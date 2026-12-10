@@ -58,7 +58,7 @@
 
 ### 图形界面
 
-1. 下载 Release 里的 `净书阁_1.0.0_x64-setup.exe`
+1. 下载 [Release v1.0.0](https://github.com/moxingyuan88/jingshuge/releases/tag/v1.0.0) 里的 `JingShuGe_1.0.0_x64-setup.exe`（35.2 MB）
 2. 首次运行会被 SmartScreen / 杀软拦一下（无签名），选「更多信息 → 仍要运行」
 3. 拖入 TXT / EPUB / DOCX → 看章节分卷 → 处理问题项 → 填书名作者封面 → 排版 → 导出
 4. 默认输出到 `桌面\电子书`（旧位置 `D:\电子书` 已弃用，配置里遇到会自动改用桌面）

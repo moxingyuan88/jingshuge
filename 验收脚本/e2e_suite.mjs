@@ -2194,7 +2194,9 @@ async function groupUpdate() {
     console.log('\n【6】启动时检查更新（第四十八棒·续）');
     await evalJS(`(() => { localStorage.removeItem('jsh.upd.pref'); localStorage.removeItem('jsh.upd.last'); localStorage.removeItem('jsh.upd.seen'); return true; })()`);
     ok(await evalJS(`Update.pref() === ''`), '没存过偏好 = 还没问过');
-    ok(await evalJS(`Update.boot() === false`), '地址没填时 boot() 什么都不做（装机版现状）');
+    // 第五十棒起地址已经填了：boot() 会挂（首次问 / 一周一次）；只有显式给空串才完全不启动
+    ok(await evalJS(`Update.boot() === true`), '地址配好后 boot() 会挂上（首问或周检查）');
+    ok(await evalJS(`Update.boot({ url: '' }) === false`), '地址给空串 → 仍然什么都不做');
     ok(await evalJS(`Update.showAsk() === true && !document.getElementById('updAsk').classList.contains('hide')`), '首次启动问一次（右上角小卡）');
     await sleep(200);
     await shot('91-检查更新-首次询问.png');
@@ -2207,10 +2209,12 @@ async function groupUpdate() {
     await evalJS(`document.getElementById('btnSettings').click()`);
     await sleep(350);
     ok(await evalJS(`document.getElementById('setAutoUpd').checked === false`), '开关跟着偏好（当前关）');
+    // 勾上会真去查一次：先把 fetch 打死成「就是当前版本」，结果才稳定
+    await evalJS(`window.fetch = () => Promise.resolve(new Response(JSON.stringify({ version: '1.0.0' }), { status: 200 }))`);
     await evalJS(`(() => { const c = document.getElementById('setAutoUpd'); c.checked = true; c.dispatchEvent(new Event('change')); return true; })()`);
-    await sleep(500);
+    await sleep(700);
     ok(await evalJS(`Update.pref() === '1'`), '勾上 → 偏好记为开');
-    ok(await evalJS(`document.getElementById('setNote').textContent === '已打开。更新地址还没填，填上才会查。'`), '地址还没填时如实说，不假装查过');
+    ok(await evalJS(`document.getElementById('setNote').textContent === '已打开：已是最新版。'`), '勾上当场查一次并如实回执');
     ok(await evalJS(`document.getElementById('updCard').classList.contains('on') === false`), '没有新版就不弹卡');
 
     console.log('\n【8】有新版：右上角小卡 + 「关于」小红点');
