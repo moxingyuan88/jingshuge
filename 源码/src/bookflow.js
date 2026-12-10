@@ -1,10 +1,10 @@
 /* ============================================================================
- * bookflow.js —— 界面与命令行共用的「载入胶水」（T16 · 第四十一棒）
+ * bookflow.js —— 界面与命令行共用的「载入胶水」（T16 ·）
  *
  * 为什么有这个文件：
  *   以前同一套规则在两个地方各写一遍 ——
- *     · 源码/src/app.js（界面）
- *     · 源码/tools/lib.mjs（命令行）
+ *   · 源码/src/app.js（界面）
+ *   · 源码/tools/lib.mjs（命令行）
  *   名字都一样（autoBounds / guessVolName / isEpubBytes / 解码三行），
  *   改一处忘一处，界面和命令行的行为就会悄悄不一致。
  *   这里收成一份，两边都调这里。**只放纯函数，不碰 DOM、不读写文件。**
@@ -58,7 +58,7 @@
   /**
    * 从卷首行往前找独立的卷名行。找不到返回 ''。
    * 实测《重塑千禧年代》只有第 1 卷有（「安得广厦千万间」），其余卷源文件里没有卷名行。
-   * 每一道否定都对应过一本真书，别随手放宽（见交接文档 §9.5）。
+   * 每一道否定都对应过一本真书，别随手放宽。
    */
   function guessVolName(lines, line, E) {
     let seen = 0;
@@ -102,7 +102,7 @@
     if (opt.notes === false) o.notes = false;
     if (opt.dedupe === false) o.dedupe = false;
     if (opt.verse === false) o.verse = false;
-    // DOCX 的 Word 标题样式（第四十一棒）：传了就交给引擎当章标题；不传则行为与旧版一致
+    // DOCX 的 Word 标题样式：传了就交给引擎当章标题；不传则行为与旧版一致
     if (opt.hints && opt.hints.size) o.hints = opt.hints;
     if (opt.keepLines && opt.keepLines.length) o.keepLines = new Set(opt.keepLines);
     if (opt.dropLines && opt.dropLines.length) o.dropLines = new Set(opt.dropLines);

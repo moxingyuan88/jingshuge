@@ -1,5 +1,5 @@
 /* ============================================================================
- * guimi_test.mjs —— 专项：《诡秘之主》卷名识别（第四十八棒·续二）
+ * guimi_test.mjs —— 专项：《诡秘之主》卷名识别
  *
  *   node 验收脚本/guimi_test.mjs
  *
@@ -14,7 +14,7 @@
  *        一个字节都不动桌面上的原文件
  *   【C】各种写法变体认不认（：／阿拉伯数字／全角空格／括号／卷 vs 部）+ 两种已知缺口（【】、裸「番外」）
  *
- * 素材不在就明确说「缺素材」，不抛 ENOENT 堆栈（交接文档 §13.1 那条验收标准）。
+ * 素材不在就明确说「缺素材」，不抛 ENOENT 堆栈。
  * **不进 run_all**：它依赖桌面上的真书，换台机器就跑不了（同 regress_engine 的 F:\zxcs）。
  * ========================================================================== */
 import fs from 'node:fs';
@@ -22,11 +22,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BOOK as CORPUS_BOOK, BOOK2 as CORPUS_BOOK2, BOOKS_DIR as CORPUS_BOOKS_DIR, GUIMI_BOOK as CORPUS_GUIMI, need, needDir } from './_corpus.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const CLI = path.join(ROOT, '源码', 'tools', 'cli.mjs');
-const BOOK = process.env.GUIMI_BOOK || 'C:/Users/Administrator/Desktop/诡秘之主.txt';
+const BOOK = CORPUS_GUIMI;   // 见 _corpus.mjs：环境变量 GUIMI_BOOK 或 corpus.local.json 的 guimi
 
 let pass = 0, fail = 0;
 const ok = (cond, msg, extra) => {
@@ -141,7 +142,7 @@ const VARIANTS = [
   ['第五部（红祭司）', true, '半角括号'],
   ['第五卷 红祭司', true, '「卷」而不是「部」'],
   ['第五部 红祭司（上）', true, '带（上）'],
-  ['【第五部 红祭司】', true, '整行方括号包裹（第四十八棒·续三补上：剥一层再判）'],
+  ['【第五部 红祭司】', true, '整行方括号包裹'],
   ['番外', false, '裸「番外」← 已知缺口'],
 ];
 for (const [head, shouldWork, why] of VARIANTS) {

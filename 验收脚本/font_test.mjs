@@ -12,11 +12,12 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { BOOK as CORPUS_BOOK, BOOK2 as CORPUS_BOOK2, BOOKS_DIR as CORPUS_BOOKS_DIR, GUIMI_BOOK as CORPUS_GUIMI, need, needDir } from './_corpus.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const FONTS = path.join(ROOT, '源码', 'fonts');
-const BOOK = 'D:/重排工具开发/测试用例/未校对/我的仙妻是反派（完结）(1).txt';
+const BOOK = need(CORPUS_BOOK2 || CORPUS_BOOK, '一本 200~400 章的中文小说 TXT（book2）');
 
 const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh-font-home-'));
 const TMP_OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh-font-out-'));

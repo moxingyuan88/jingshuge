@@ -10,15 +10,15 @@ const os = require('os');
 const { execFile } = require('child_process');
 
 const ROOT = __dirname;
-// 前端源码只有一份：源码/src（T16 · 第四十一棒）。
+// 前端源码只有一份：源码/src（T16 ·）。
 // 以前这里放的是手工 cp 出来的副本，改完界面忘了同步就会「测试跑的是旧代码」——
-// 第二十七棒出过事故，现在直接指过去，没有第二份。
+// 出过事故，现在直接指过去，没有第二份。
 const SRC = path.resolve(ROOT, '..', '源码', 'src');
-// 版本号不再手写：唯一来源是 源码/version.json（T13 · 第四十八棒），这里只是读过来。
+// 版本号不再手写：唯一来源是 源码/version.json（T13 ·），这里只是读过来。
 const { version: VERSION } = require('../源码/version.json');
 const APP_NAME = '净书阁';
 
-// ---- 输出目录：桌面\电子书（0.6.11 起；用户 2026-12-08 要求从 D 盘改到桌面） ----
+// ---- 输出目录：桌面\电子书（0.6.11 起；实测 2026-12-08 要求从 D 盘改到桌面） ----
 function desktopDir() {
   const home = os.homedir();
   const cands = [];

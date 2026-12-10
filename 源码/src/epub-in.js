@@ -701,7 +701,7 @@
     }
     // 没有标题标记的 Gutenberg 古籍：正文里整行「篇名+第N」（始計第一）
     if (!best) {
-      const RE_ANC = /^([^\s，。！？；：、]{1,10})第([一二三四五六七八九十百零〇]{1,4})$/;
+      const RE_ANC = /^([^\s。！？；：、]{1,10})第([一二三四五六七八九十百零〇]{1,4})$/;
       for (const d of docs) {
         const marks = [];
         (d.blocks || []).forEach((b, i) => {

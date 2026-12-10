@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { VERSION } from './ver.mjs';   // 版本号唯一来源：源码/version.json（T13 · 第四十八棒）
+import { VERSION } from './ver.mjs';   // 版本号唯一来源：源码/version.json（T13 ·）
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = path.resolve(here, '..', '..', '命令行');

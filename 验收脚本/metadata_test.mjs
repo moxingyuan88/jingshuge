@@ -1,5 +1,5 @@
 /* ============================================================================
- * metadata_test.mjs —— 元数据扩展验收（第十七棒新增）
+ * metadata_test.mjs —— 元数据扩展验收（新增）
  *
  *   node 验收脚本/metadata_test.mjs
  *
@@ -12,6 +12,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BOOK as CORPUS_BOOK, BOOK2 as CORPUS_BOOK2, BOOKS_DIR as CORPUS_BOOKS_DIR, GUIMI_BOOK as CORPUS_GUIMI, need, needDir } from './_corpus.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -71,9 +72,9 @@ console.log('\n【3】分类的几种写法');
 
 console.log('\n【4】命令行 --translator/--publisher/--isbn/--subject/--language/--description');
 {
-  const book = 'D:/重排工具开发/测试用例/未校对/我的仙妻是反派（完结）(1).txt';
+  const book = need(CORPUS_BOOK2 || CORPUS_BOOK, '一本 200~400 章的中文小说 TXT（book2）');
   if (!fs.existsSync(book)) {
-    console.log('  · 跳过（没找到测试书）');
+    console.log(' · 跳过（没找到测试书）');
   } else {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_meta_'));
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_meta_home_'));

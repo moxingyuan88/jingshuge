@@ -1,5 +1,5 @@
 /* ============================================================================
- * atomic_test.mjs —— 输出写盘原子提交验收（第二十九棒新增，T6）
+ * atomic_test.mjs —— 输出写盘原子提交验收（新增，T6）
  *
  *   node 验收脚本/atomic_test.mjs
  *
@@ -18,11 +18,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BOOK as CORPUS_BOOK, BOOK2 as CORPUS_BOOK2, BOOKS_DIR as CORPUS_BOOKS_DIR, GUIMI_BOOK as CORPUS_GUIMI, need, needDir } from './_corpus.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const CLI = path.join(ROOT, '源码', 'tools', 'cli.mjs');
-const BOOK = 'D:/重排工具开发/测试用例/未校对/我的仙妻是反派（完结）(1).txt';
+const BOOK = need(CORPUS_BOOK, '一本中文小说 TXT（JSH_BOOK / corpus.local.json 的 book）');
 const C = (await import('../源码/src/epub-check.js')).default;
 const { commitTemp } = await import('../源码/tools/lib.mjs');
 

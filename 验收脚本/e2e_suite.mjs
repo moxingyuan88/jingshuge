@@ -1,4 +1,4 @@
-/* 界面验收合并套件（第九棒重写）
+/* 界面验收合并套件（重写）
  * 用法：node 验收脚本/e2e_suite.mjs
  * 依赖：原型服务 node ../原型服务/server.js 已启动（127.0.0.1:8777）。
  *       T16 起它直接读 源码/src，不用再 cp 副本。
@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHarness, loadBook, sleep } from './e2e_lib.mjs';
+import { BOOK as CORPUS_BOOK, BOOK2 as CORPUS_BOOK2, BOOKS_DIR as CORPUS_BOOKS_DIR, GUIMI_BOOK as CORPUS_GUIMI, need, needDir } from './_corpus.mjs';
 
 // 从成品 epub 取指定条目（epub.js local header 带尺寸，无 data descriptor）
 function epubEntry(file, want) {
@@ -58,8 +59,8 @@ async function waitFor(evalJS, expr, ms = 5000) {
   return false;
 }
 
-const BOOK = 'D:/重排工具开发/测试用例/未校对/重塑千禧年代.txt';
-const BOOK2 = 'D:/重排工具开发/测试用例/未校对/我的仙妻是反派（完结）(1).txt';
+const BOOK = need(CORPUS_BOOK, '一本 800+ 章的中文小说 TXT（book）');
+const BOOK2 = need(CORPUS_BOOK2 || CORPUS_BOOK, '一本 200~400 章的中文小说 TXT（book2）');
 const COVER = (() => {
   const cands = [
     path.join(process.cwd(), '源码', 'src-tauri', 'icons', 'icon.png'),
@@ -158,7 +159,7 @@ async function groupSteps() {
     ok(s.nextText === '导出并完成', `最后一步按钮文字 = 「${s.nextText}」`);
     ok(await evalJS(`document.getElementById('exportHint').textContent.includes('将导出')`), '导出提示已显示');
     await shot('06-第6步-导出.png');
-    // 第四十九棒：「保存到」输入框独占一行、撑满卡片（以前和按钮挤一行，长目录名被截）
+    // 「保存到」输入框独占一行、撑满卡片（以前和按钮挤一行，长目录名被截）
     ok(await evalJS(`(()=>{const i=document.getElementById('outDir');
       const card=i.closest('.card');
       return i.getBoundingClientRect().width > card.getBoundingClientRect().width * 0.82;})()`),
@@ -296,7 +297,7 @@ async function groupNew() {
     await sleep(3000);
     ok(await evalJS(`document.getElementById('volBody').children.length === 3`), '重置后回到 3 卷');
 
-    console.log('\n【6】第 3 步：分类在左栏（第四十二棒起只有对照视图）');
+    console.log('\n【6】第 3 步：分类在左栏（起只有对照视图）');
     await evalJS(`document.getElementById('btnNext').click()`);
     await sleep(1500);
     const n = await evalJS(`document.querySelectorAll('#splitNav .si').length`);
@@ -528,7 +529,7 @@ async function groupVol() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 逐行复核（原 e2e_rows；第四十二棒改成只剩对照视图）
+// ════════════════════════════════════════════════════════════════ 逐行复核（原 e2e_rows；改成只剩对照视图）
 async function groupRows() {
   const h = await createHarness(9352, OUT);
   const { evalJS } = h;
@@ -640,7 +641,7 @@ async function groupRows() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 排版可调（第十一棒）
+// ════════════════════════════════════════════════════════════════ 排版可调
 async function groupTypo() {
   const h = await createHarness(9353, OUT);
   const { evalJS, shot } = h;
@@ -706,7 +707,7 @@ async function groupTypo() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 嵌入字体/自定义CSS（第十二棒）
+// ════════════════════════════════════════════════════════════════ 嵌入字体/自定义CSS
 async function groupFontCss() {
   const h = await createHarness(9354, OUT);
   const { evalJS, shot } = h;
@@ -766,7 +767,7 @@ async function groupFontCss() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ EPUB 输入（第十六棒）
+// ════════════════════════════════════════════════════════════════ EPUB 输入
 // 页面里用 EpubBuilder 现造一本小 EPUB 再拖进去 —— 不用真书，跑得快，也不受素材路径影响。
 async function groupEpubIn() {
   const h = await createHarness(9355, OUT);
@@ -873,7 +874,7 @@ async function groupEpubIn() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ DOCX 输入（第四十一棒）
+// ════════════════════════════════════════════════════════════════ DOCX 输入
 async function groupDocxIn() {
   const h = await createHarness(9359, OUT);
   const { evalJS, shot } = h;
@@ -939,7 +940,7 @@ async function groupDocxIn() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 正文目录页 / 章顶导航（第十七棒）
+// ════════════════════════════════════════════════════════════════ 正文目录页 / 章顶导航
 async function groupTocNav() {
   const h = await createHarness(9356, OUT);
   const { evalJS, shot } = h;
@@ -990,7 +991,7 @@ async function groupTocNav() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 自定义清理规则（第十七棒）
+// ════════════════════════════════════════════════════════════════ 自定义清理规则
 async function groupRules() {
   const h = await createHarness(9357, OUT);
   const { evalJS, shot } = h;
@@ -1075,7 +1076,7 @@ async function groupRules() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 元数据 + 简繁（第十七棒）
+// ════════════════════════════════════════════════════════════════ 元数据 + 简繁
 async function groupMetaZh() {
   const h = await createHarness(9358, OUT);
   const { evalJS, shot } = h;
@@ -1101,7 +1102,7 @@ async function groupMetaZh() {
     ok(await evalJS(`document.getElementById('language').value === 'zh-TW'`), '语言改成 zh-TW');
     await evalJS(`document.getElementById('btnPrev').click()`);
     await waitFor(evalJS, `document.querySelector('.stp.on')?.dataset.step === '3'`);
-    // 第四十九棒：简繁从第 3 步挪到第 5 步「排版」，预览要跟着转
+    // 简繁从第 3 步挪到第 5 步「排版」，预览要跟着转
     ok(await evalJS(`(() => {
       const s3 = document.querySelector('.wrap.step[data-step="3"]');
       return document.querySelector('.stp.on')?.dataset.step === '3' && !s3.querySelector('input[name=zhMode]');
@@ -1128,7 +1129,7 @@ async function groupMetaZh() {
     await evalJS(`document.getElementById('outDir').value=${JSON.stringify(tmpOut)}`);
     const done = await evalJS(`(async()=>{
       const step = () => document.querySelector('.stp.on')?.dataset.step;
-      // 第四十九棒：走到这里已经在第 5 步（简繁那步），只差第 6 步
+      // 走到这里已经在第 5 步（简繁那步），只差第 6 步
       for (const want of ['6']) {
         document.getElementById('btnNext').click();
         for(let i=0;i<60;i++){ if(step()===want) break; await new Promise(r=>setTimeout(r,150)); }
@@ -1159,7 +1160,7 @@ async function groupMetaZh() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 方案记忆（第二十棒）
+// ════════════════════════════════════════════════════════════════ 方案记忆
 // 分卷 / 清理选择 / 书籍信息 记住 + 自动恢复 + 导出导入 + 清除
 async function groupProj() {
   const h = await createHarness(9371, OUT);
@@ -1190,7 +1191,7 @@ async function groupProj() {
     ok(st.keys === 1, `方案已自动写入（${st.keys} 本）`);
     ok(st.idx === 1, `索引里有 ${st.idx} 条`);
     ok(st.note.includes('已自动记住'), '状态行显示「已自动记住」：' + st.note.slice(0, 40));
-    ok(await volName(0) === '第一卷·测试', '卷名已改成本棒测试值');
+    ok(await volName(0) === '第一卷·测试', '卷名已改成测试值');
     await shot('33-方案记忆-已保存.png');
 
     console.log('\n【2】刷新页面后重新载入同一本书 → 自动恢复');
@@ -1263,7 +1264,7 @@ async function groupProj() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 深色主题（第二十棒）
+// ════════════════════════════════════════════════════════════════ 深色主题
 async function groupTheme() {
   const h = await createHarness(9372, OUT);
   const { evalJS, shot } = h;
@@ -1381,7 +1382,7 @@ async function groupTheme() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 封面诊断（第二十棒）
+// ════════════════════════════════════════════════════════════════ 封面诊断
 async function groupCoverDiag() {
   const h = await createHarness(9373, OUT);
   const { evalJS, shot } = h;
@@ -1435,7 +1436,7 @@ async function groupCoverDiag() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 正文插图（T7·第三十一棒）
+// ════════════════════════════════════════════════════════════════ 正文插图（T7·）
 // 页面里现造一本带图 EPUB 拖进去 → 导出 → 检查成品里图片与引用都还在。
 // 这里走的是完整链路（读源书 → 界面状态 → 打包 → 落盘 → 验收），比 img_test 多一层界面对接。
 function groupEpubImg() {
@@ -1586,7 +1587,7 @@ async function groupFontPreset() {
     ok(await evalJS(`localStorage.getItem('jsh.fontPreset') === 'custom'`), '自定义选择也记住');
     await shot('17-第5步-自定义字体.png');
 
-    console.log('\n【5】字体直接作用在左边大预览上（第四十二棒删掉单独那句话样张）');
+    console.log('\n【5】字体直接作用在左边大预览上（删掉单独那句话样张）');
     ok(await evalJS(`document.getElementById('fpName').textContent === '我的字体（嵌入）'`),
       `自定义字体时字体名写「${await evalJS(`document.getElementById('fpName').textContent`)}」`);
     await evalJS(`document.querySelector('#fontChips .fchip[data-font="none"]').click()`);
@@ -1609,7 +1610,7 @@ async function groupFontPreset() {
       return { emb: m('100px ' + fam), serif: m('100px serif') };
     })()`);
     ok(ink.emb !== ink.serif, `大预览真的用了嵌入字体（墨迹盒 ${ink.emb} ≠ 宋体 ${ink.serif}）`);
-    // 第四十九棒：样张 + 就地回执（以前失败提示写去第 6 步，排版页什么都看不到）
+    // 样张 + 就地回执（以前失败提示写去第 6 步，排版页什么都看不到）
     ok(await evalJS(`getComputedStyle(document.getElementById('fontSample')).fontFamily.includes('Book Font')`), '字体样张也用上了嵌入字体');
     ok(await evalJS(`!document.getElementById('fontSampleName').textContent.includes('系统宋体')`), '样张右上角的字体名跟着换了');
     ok(await evalJS(`document.getElementById('fontNote').textContent.length > 0 && !document.getElementById('fontNote').classList.contains('hide')`),
@@ -1622,7 +1623,7 @@ async function groupFontPreset() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 自绘封面（T9 · 第三十六棒）
+// ════════════════════════════════════════════════════════════════ 自绘封面（T9 ·）
 // 选版式 → 生成 → 诊断表出现 → 导出带封面；顺带守住三条硬规矩：
 //   没作者就不加、印章不许压书名、移除后不许自动变回来。
 async function groupCoverArt() {
@@ -1796,7 +1797,7 @@ async function groupCoverArt() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 逐行并排复核（T10，第三十八棒）
+// ════════════════════════════════════════════════════════════════ 逐行并排复核（T10，）
 async function groupSplit() {
   const h = await createHarness(9360, OUT);
   const { evalJS, shot } = h;
@@ -1813,7 +1814,7 @@ async function groupSplit() {
   const firstHit = () => evalJS(`(()=>{const b=document.querySelector('#splitSrc .sline.hit');return b?{line:Number(b.dataset.line),cls:b.className}:null;})()`);
   const navText = () => evalJS(`[...document.querySelectorAll('#splitNav .si')].map(x=>x.innerText.replace(/\\n/g,' '))`);
   try {
-    console.log('\n【1】进第 3 步：只有对照视图（第四十二棒删掉列表）');
+    console.log('\n【1】进第 3 步：只有对照视图（删掉列表）');
     await loadBook(evalJS, BOOK, '重塑千禧年代.txt', 400);
     await waitFor(`!document.getElementById('btnNext').disabled`, 15000);
     await evalJS(`document.getElementById('btnNext').click()`);
@@ -1925,7 +1926,7 @@ async function groupSplit() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 设置抽屉（T12，第三十九棒）
+// ════════════════════════════════════════════════════════════════ 设置抽屉（T12，）
 async function groupSettings() {
   const h = await createHarness(9361, OUT);
   const { evalJS, shot } = h;
@@ -2055,8 +2056,8 @@ async function groupSettings() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 第 4 步布局（第三十九棒）
-// 用户要求：书名与作者 + 更多元数据合成一张卡放最上面；「封面」「生成封面」两张卡并排。
+// ════════════════════════════════════════════════════════════════ 第 4 步布局
+// 设计要求：书名与作者 + 更多元数据合成一张卡放最上面；「封面」「生成封面」两张卡并排。
 // 这几条是防回退用的：以后谁再拆成两张卡、或改回上下摞，这里立刻红。
 async function groupStep4Layout() {
   const h = await createHarness(9374, OUT);
@@ -2099,7 +2100,7 @@ async function groupStep4Layout() {
     await shot('80-第4步-书目合并-封面并排.png');
 
     console.log('\n【4】没封面时给一句「没有也能导出」，有封面后收起');
-    // 第四十九棒：生成封面改成整行主按钮（以前是个小按钮，藏在芯片下面）
+    // 生成封面改成整行主按钮（以前是个小按钮，藏在芯片下面）
     ok(await evalJS(`(()=>{const b=document.getElementById('btnArtGen');
       const row=b.parentElement; return b.classList.contains('primary')
         && b.getBoundingClientRect().width > row.getBoundingClientRect().width * 0.9;})()`),
@@ -2131,7 +2132,7 @@ async function groupStep4Layout() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 检查更新（T15，第四十六棒）
+// ════════════════════════════════════════════════════════════════ 检查更新（T15，）
 // 只测「查版本 → 摆结果 → 去下载」这一层：真联网不测，fetch 在页面里换成假响应。
 async function groupUpdate() {
   const h = await createHarness(9365, OUT);
@@ -2154,7 +2155,7 @@ async function groupUpdate() {
     ok(await evalJS(`document.getElementById('credits').getBoundingClientRect().top < window.innerHeight`), '致谢仍在首屏（没被这一行挤下去）');
 
     console.log('\n【2】地址已配置（真仓库）：点一下会去查，失败也安静');
-    // 第五十棒：VERSION_URL 填上了 raw + jsdelivr 两个地址，所以「没地址」这条线改成显式给空串来测
+    // VERSION_URL 填上了 raw + jsdelivr 两个地址，所以「没地址」这条线改成显式给空串来测
     ok(await evalJS(`(async () => (await Update.check({ url: '' })).state === 'unconfigured')()`), '地址给空串 → 判「没配地址」');
     ok(await evalJS(`Array.isArray(Update.VERSION_URLS) && Update.VERSION_URLS.length === 2`), '配了两个地址（raw + jsdelivr）');
     await evalJS(`window.__of = window.fetch; window.fetch = () => { throw new Error('断网'); }`);
@@ -2191,10 +2192,10 @@ async function groupUpdate() {
     ok(bad === 'parse', '返回 HTML 判为 parse 失败');
     ok(await evalJS(`document.getElementById('updNote').textContent === '检查失败，稍后再试。'`), '界面只给一句「检查失败，稍后再试。」');
 
-    console.log('\n【6】启动时检查更新（第四十八棒·续）');
+    console.log('\n【6】启动时检查更新');
     await evalJS(`(() => { localStorage.removeItem('jsh.upd.pref'); localStorage.removeItem('jsh.upd.last'); localStorage.removeItem('jsh.upd.seen'); return true; })()`);
     ok(await evalJS(`Update.pref() === ''`), '没存过偏好 = 还没问过');
-    // 第五十棒起地址已经填了：boot() 会挂（首次问 / 一周一次）；只有显式给空串才完全不启动
+    // 起地址已经填了：boot() 会挂（首次问 / 一周一次）；只有显式给空串才完全不启动
     ok(await evalJS(`Update.boot() === true`), '地址配好后 boot() 会挂上（首问或周检查）');
     ok(await evalJS(`Update.boot({ url: '' }) === false`), '地址给空串 → 仍然什么都不做');
     ok(await evalJS(`Update.showAsk() === true && !document.getElementById('updAsk').classList.contains('hide')`), '首次启动问一次（右上角小卡）');

@@ -1,14 +1,14 @@
 /* ============================================================================
- * formats.js —— 输入 / 输出格式登记表（T16 · 第四十一棒）
+ * formats.js —— 输入 / 输出格式登记表（T16 ·）
  *
  * 以后加一种格式，只动这里 + 新写一个适配器，主干（app.js / cli.mjs / lib.mjs）不用改：
  *
  *   输入：往 INPUTS 里加一项 { id, label, exts, sniff, read }
- *         · sniff(name, u8, flow) 认不认这本书
- *         · read(u8, ctx) 读出统一的书模型（见下）
- *         · 兜底项写 fallback:true（只能有一个，放在最后）
+ *   · sniff(name, u8, flow) 认不认这本书
+ *   · read(u8, ctx) 读出统一的书模型（见下）
+ *   · 兜底项写 fallback:true（只能有一个，放在最后）
  *   输出：往 OUTPUTS 里加一项 { id, label, convert }
- *         · convert=true 表示「先出 EPUB，再交给 sidecar 转」
+ *   · convert=true 表示「先出 EPUB，再交给 sidecar 转」
  *
  * 统一的书模型（read 的返回值）：
  *   TXT   { kind:'txt', encoding, text, lines }

@@ -1,5 +1,5 @@
 /* ============================================================================
- * epub_in_test.mjs —— EPUB 输入验收（第十六棒新增）
+ * epub_in_test.mjs —— EPUB 输入验收（新增）
  *
  *   node 验收脚本/epub_in_test.mjs
  *
@@ -82,7 +82,7 @@ console.log('\n【1】真书：参考成品（净书阁自己的成品）');
 const REF = path.join(ROOT, '参考资料', '参考成品-重塑千禧年代_封面重编号版.epub');
 let ref = null;
 if (!fs.existsSync(REF)) {
-  console.log('  · 跳过（没找到 参考资料\\参考成品…epub）');
+  console.log(' · 跳过（没找到 参考资料\\参考成品…epub）');
 } else {
   const t0 = Date.now();
   ref = await R.readEpub(new Uint8Array(fs.readFileSync(REF)));
@@ -210,7 +210,7 @@ console.log('\n【7】带卷的目录：卷页不算章');
 // ================================================================ ④ 命令行
 console.log('\n【8】命令行契约');
 if (!fs.existsSync(REF)) {
-  console.log('  · 跳过（没有参考成品）');
+  console.log(' · 跳过（没有参考成品）');
 } else {
   const cli = path.join(ROOT, '源码', 'tools', 'cli.mjs');
   const env = Object.assign({}, process.env, { JINGSHUGE_HOME: HOME });

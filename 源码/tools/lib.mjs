@@ -97,7 +97,7 @@ function desktopDir() {
   return path.join(home, 'Desktop');
 }
 
-/** 默认输出目录：桌面\电子书（0.6.11 起。用户 2026-12-08 要求从 D 盘改到桌面） */
+/** 默认输出目录：桌面\电子书（0.6.11 起。实测 2026-12-08 要求从 D 盘改到桌面） */
 export function defaultOutDir() {
   if (process.platform !== 'win32') return path.join(os.homedir(), '电子书');
   return path.join(desktopDir(), '电子书');
@@ -361,7 +361,7 @@ export function loadAny(file) {
 }
 
 /**
- * DOCX → 与 TXT 同一种书模型（第四十一棒）。
+ * DOCX → 与 TXT 同一种书模型。
  * 界面那边由 formats.js 的适配器直接返回；命令行这里补上 file/mtime 之后就能走同一条解析路径。
  */
 async function docxBook(src) {
@@ -517,7 +517,7 @@ function buildWarnings(chapters, bodyChars, loose) {
 export async function analyze(file, opt = {}) {
   const t0 = Date.now();
   let src = loadAny(file);
-  if (src.kind === 'docx') src = await docxBook(src);   // 第四十一棒：DOCX 按段落读成 TXT 模型
+  if (src.kind === 'docx') src = await docxBook(src);   // DOCX 按段落读成 TXT 模型
   if (src.kind === 'epub') {
     const e = await R.readEpub(src.bytes);
     if ((opt.volumeAt && opt.volumeAt.length) || opt.onlyVolumes) {
@@ -659,7 +659,7 @@ function collectSamples(lines) {
   const seen = new Map();
   // 必须带 freq —— 引擎有条「同书重复 ≥3 次的水印」判据，不带 freq 就漏掉这一类，
   // 于是出现「问题.广告 = 177，样例.广告 只有 6 条」，AI 读 JSON 会以为只删了 6 行
-  //（第二十四棒 D08）。界面侧 app.js 早就带了，这里补齐。
+  //（D08）。界面侧 app.js 早就带了，这里补齐。
   const adFreq = E.buildAdFreq ? E.buildAdFreq(lines) : null;
   for (let i = 0; i < lines.length; i++) {
     const s = (lines[i] || '').trim();

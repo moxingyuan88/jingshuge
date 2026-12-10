@@ -9,7 +9,7 @@
  * ========================================================================== */
 import path from 'node:path';
 import { analyze, convert, loadAny, readConfig, readHistory, homeDir, TYPO_PRESETS, usageError } from './lib.mjs';
-import { VERSION } from './ver.mjs';   // 版本号唯一来源：源码/version.json（T13 · 第四十八棒）
+import { VERSION } from './ver.mjs';   // 版本号唯一来源：源码/version.json（T13 ·）
 import C from '../src/epub-check.js';
 import { runBatch } from './batch.mjs';
 
@@ -53,17 +53,12 @@ const HELP = `净书阁 · 命令行版 ${VERSION}
 
 验收（转换后自动跑，也可以单独验一个成品）
   --no-verify           转完不做结构验收（默认会做）
-  --verify              只验收这个 .epub，不转换；退出码 0 通过 / 2 有问题
-  · 查什么：mimetype / OPF / manifest 坏链 / spine / nav+NCX / 正文 XHTML /
+  --verify              只验收这个 .epub，不转换；退出码 0 通过 / 2 有问题 · 查什么：mimetype / OPF / manifest 坏链 / spine / nav+NCX / 正文 XHTML /
     图片与字体文件头 / 封面。报告写成「书名.验收.txt」，与成品并排。
 
 规则（自定义清理，JSON 文件；界面里也能编辑 / 导入导出）
   {"rules":[{"name":"去网址","type":"plain","find":"www.","replace":""},
-            {"name":"去括号数字","type":"regex","find":"（\\d+）","replace":"","crossPara":false}]}
-  · type=plain 按字面量替换；regex 按正则（自动补 g，全部替换）
-  · crossPara=true：整章段落连起来匹配（跨段的广告/分隔线用这个）
-  · enabled=false 可临时停用；数组顺序就是执行顺序
-  · 只改正文段落，不改标题、不改行号（第 3 步逐条回退照旧）
+            {"name":"去括号数字","type":"regex","find":"（\\d+）","replace":"","crossPara":false}]} · type=plain 按字面量替换；regex 按正则（自动补 g，全部替换） · crossPara=true：整章段落连起来匹配（跨段的广告/分隔线用这个） · enabled=false 可临时停用；数组顺序就是执行顺序 · 只改正文段落，不改标题、不改行号（第 3 步逐条回退照旧）
 
 版式附加（默认关；关着时成品与旧版逐字一致）
   --toc-page            书前加一页可点的「正文目录」（排在标题页之后）

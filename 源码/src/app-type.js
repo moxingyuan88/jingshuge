@@ -1,8 +1,8 @@
 /* ============================================================================
  * 第 5 步：排版参数 + 五款内置字体（T8）
  *
- * T16 · 第四十一棒把 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
- * 来源：app.js 第 1876–2283 行（原文件已移到 _第四十一棒备份\拆app前\）
+ * T16 · 把 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
+ * 来源：app.js 第 1876–2283 行（原文件已移到 _拆分前备份\拆app前\）
  * 加载顺序见 index.html：core → load → clean → review → book → export → type → vol → shell
  * ========================================================================== */
 'use strict';
@@ -55,13 +55,13 @@ function updateTypoPreview() {
   });
 }
 
-// 第四十二棒：预览不再用固定的示例句，改成**这本书的开头**。
-// 用户原话「预览直接使用该文本的开头来展示，那么大一片填充文字进去」。
+// 预览不再用固定的示例句，改成**这本书的开头**。
+// 实测结论「预览直接使用该文本的开头来展示，那么大一片填充文字进去」。
 // 取第一章的前几段，凑到差不多一屏就停（多了会被 overflow 切在半个字上）。
 function renderTypoPreview() {
   const pv = $('typoPrev');
   if (!pv) return;
-  // 简繁（第四十九棒从第 3 步挪进来）：预览就按这里转，用户不用导一遍才知道效果
+  // 简繁（从第 3 步挪进来）：预览就按这里转，用户不用导一遍才知道效果
   const zhMode = (document.querySelector('input[name=zhMode]:checked') || {}).value || 'off';
   const cv = (s) => (zhMode !== 'off' && typeof ZC !== 'undefined' && ZC.convertText
     ? ZC.convertText(String(s == null ? '' : s), zhMode) : String(s == null ? '' : s));
@@ -106,7 +106,7 @@ document.querySelectorAll('input[name=typoPreset]').forEach((r) => {
     updateTypoPreview();
   });
 });
-// 简繁（第四十九棒）：换一下就把左边预览重排一遍，立刻能看见转出来的字
+// 简繁：换一下就把左边预览重排一遍，立刻能看见转出来的字
 document.querySelectorAll('input[name=zhMode]').forEach((r) => {
   r.addEventListener('change', () => renderTypoPreview());
 });
@@ -137,7 +137,7 @@ function setFontChips(id) {
 function applyPreviewFont() {
   let st = document.getElementById('typoFontFace');
   if (!st) { st = document.createElement('style'); st.id = 'typoFontFace'; document.head.appendChild(st); }
-  // 第四十九棒：**连后代一起点名**。以前只写 `#typoPrev{font-family:…}`，
+  // **连后代一起点名**。以前只写 `#typoPrev{font-family:…}`，
   // 只要将来哪个孩子自己写了 font-family，就会「点了字体、字却没变」。
   st.textContent = embedFont
     ? '@font-face{font-family:"Book Font";src:url(' + embedFont.url + ');}' +
@@ -173,7 +173,7 @@ async function useFontBytes(bytes, name, mime, preset) {
   $('fontName').textContent = name + '（' + fmtBytes(bytes.length) + '）';
   $('fontBar').style.display = 'flex';
   applyPreviewFont();
-  // 第四十九棒：等它真的进浏览器。失败就当作没选成 —— 否则界面写着「已嵌入」、
+  // 等它真的进浏览器。失败就当作没选成 —— 否则界面写着「已嵌入」、
   // 字却还是系统宋体，用户只会说「点了没反应」。
   const ready = await fontReady();
   if (!ready) {
@@ -415,7 +415,7 @@ async function doExport() {
     api('/api/conf', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ outDir, fmt: S.fmt }) }).catch(() => {});
 
-    // 导出成功：记下结果，回到第 1 步并把结果带过去（用户要求导出完成即回第一步）
+    // 导出成功：记下结果，回到第 1 步并把结果带过去（设计要求导出完成即回第一步）
     const done = {
       path: r.rec.path, vols: r.rec.volumes, chs: r.rec.chapters, size: r.rec.size,
       renamed: !!r.rec.renamed,
@@ -433,13 +433,13 @@ async function doExport() {
     $('btnNext').disabled = false;
     // 导出成功会 resetAll + gotoStep(1)，按钮已经变回「下一步」；
     // 只有还停在第 6 步（失败 / 中途退出）才恢复成「导出」。
-    // 这里以前无条件写 origText，结果导出完按钮还挂着「导出」（第三十六棒修）。
+    // 这里以前无条件写 origText，结果导出完按钮还挂着「导出」（修）。
     $('btnNext').textContent = curStep === TOTAL_STEPS ? origText : '下一步';
     setTimeout(() => { $('prog').classList.add('hide'); $('prog').querySelector('i').style.width = '0'; }, 700);
   }
 }
 
-// 导出成功后回到第 1 步，右上角浮层报一句，几秒后淡出（第四十棒）
+// 导出成功后回到第 1 步，右上角浮层报一句，几秒后淡出
 function showDone(d) {
   const el = $('doneCard');
   const ok = !d.verify || d.verify.ok;
@@ -448,7 +448,7 @@ function showDone(d) {
   const path = String(d.path || '');
   const file = path.split(/[\\/]/).pop() || path;
   toastPath = path;
-  // 规则与简繁原来各占一行，五行小字叠在一起像日志；并成一行（第四十二棒）。
+  // 规则与简繁原来各占一行，五行小字叠在一起像日志；并成一行。
   // 简繁那一项带上「简繁」两个字 —— 只说「简→繁 1,258 处」看不出这是哪个功能。
   const extras = [];
   if (d.rule) extras.push(`规则 ${d.rule.条数} 条 · 命中 ${d.rule.命中} 处`);

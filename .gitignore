@@ -28,6 +28,9 @@ dist/
 !fonts/OFL.txt
 
 # ---------- 本机配置 / 日志 / 临时文件 ----------
+# 测试语料的本机路径（含私人目录，绝不进仓库）
+验收脚本/corpus.local.json
+
 *.log
 *.tmp
 .jingshuge/

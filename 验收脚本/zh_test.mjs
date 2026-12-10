@@ -1,5 +1,5 @@
 /* ============================================================================
- * zh_test.mjs —— 简繁转换验收（第十七棒新增）
+ * zh_test.mjs —— 简繁转换验收（新增）
  *
  *   node 验收脚本/zh_test.mjs
  *
@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BOOK as CORPUS_BOOK, BOOK2 as CORPUS_BOOK2, BOOKS_DIR as CORPUS_BOOKS_DIR, GUIMI_BOOK as CORPUS_GUIMI, need, needDir } from './_corpus.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -35,7 +36,7 @@ console.log('\n【1】简 → 繁：常用字与歧义词');
   ok(s2t('皇后在后面') === '皇后在後面', '皇后不转、后面转', s2t('皇后在后面'));
   ok(s2t('云松轻松地说') === '雲松輕鬆地說', '云/松 的字形', s2t('云松轻松地说'));
   ok(s2t('他计划去台湾') === '他計劃去臺灣', '计划→計劃', s2t('他计划去台湾'));
-  ok(s2t('ABC 123，。') === 'ABC 123，。', '非中文原样');
+  ok(s2t('ABC 123。') === 'ABC 123。', '非中文原样');
   ok(s2t('') === '', '空串');
 }
 
@@ -75,9 +76,9 @@ console.log('\n【4】off 与非法模式');
 
 console.log('\n【5】命令行 --zh');
 {
-  const book = 'D:/重排工具开发/测试用例/未校对/我的仙妻是反派（完结）(1).txt';
+  const book = need(CORPUS_BOOK2 || CORPUS_BOOK, '一本 200~400 章的中文小说 TXT（book2）');
   if (!fs.existsSync(book)) {
-    console.log('  · 跳过（没找到测试书）');
+    console.log(' · 跳过（没找到测试书）');
   } else {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_zh_'));
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_zh_home_'));

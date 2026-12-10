@@ -10,14 +10,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { checkAll } from '../源码/tools/version.mjs';   // 版本号唯一口径（T13 · 第四十八棒）
+import { checkAll } from '../源码/tools/version.mjs';   // 版本号唯一口径（T13 ·）
+import { BOOK as CORPUS_BOOK, BOOK2 as CORPUS_BOOK2, BOOKS_DIR as CORPUS_BOOKS_DIR, GUIMI_BOOK as CORPUS_GUIMI, need, needDir } from './_corpus.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, '..');
 const EXE = path.join(ROOT, '命令行', 'jingshuge-CLI.exe');
 const CONV = path.join(ROOT, '命令行', 'jingshuge-convert.exe');
-const BOOK = 'D:/重排工具开发/测试用例/未校对/重塑千禧年代.txt';
-const SMALL = 'D:/重排工具开发/测试用例/未校对/我的仙妻是反派（完结）(1).txt';
+const BOOK = need(CORPUS_BOOK, '一本 800+ 章的中文小说 TXT（book）');
+const SMALL = need(CORPUS_BOOK2 || CORPUS_BOOK, '一本 200~400 章的中文小说 TXT（book2）');
 
 const TMP_OUT = path.join(os.tmpdir(), 'jingshuge_check_' + Date.now());
 const TMP_HOME = path.join(TMP_OUT, 'home');
@@ -47,7 +48,7 @@ for (const [name, p] of [['jingshuge-CLI.exe', EXE], ['jingshuge-convert.exe', C
   miss.length ? bad('内置字体五款随包', '缺 ' + miss.join('、')) : ok('内置字体五款随包', 'fonts\\ 目录');
 }
 {
-  // 界面预览把字体做成 blob 交给 @font-face，CSP 不放 blob 的话包内预览永远不变样子（第三十五棒踩到）
+  // 界面预览把字体做成 blob 交给 @font-face，CSP 不放 blob 的话包内预览永远不变样子（踩到）
   const conf = JSON.parse(fs.readFileSync(path.join(ROOT, '源码', 'src-tauri', 'tauri.conf.json'), 'utf8'));
   const csp = (conf.app && conf.app.security && conf.app.security.csp) || '';
   const m = csp.match(/font-src([^;]*)/);
@@ -201,11 +202,11 @@ if (process.argv.includes('--full')) {
     ['重生之大涅槃', 7, 735], ['重生之官路商途', 1, 1209], ['重生野性时代', 3, 735],
     ['问道红尘', 13, 1172], ['黎明之剑', 4, 1596],
   ];
-  const files = fs.readdirSync('F:\\zxcs').filter((f) => /\.txt$/i.test(f));
+  const files = fs.readdirSync(needDir(CORPUS_BOOKS_DIR, '放着一批 txt 的目录（--full 用）')).filter((f) => /\.txt$/i.test(f));
   for (const [kw, v, c] of BASE) {
     const f = files.find((x) => x.includes(kw));
     if (!f) { bad(kw, '找不到文件'); continue; }
-    const r = run([path.join('F:\\zxcs', f), '--inspect', '--json', '--quiet']);
+    const r = run([path.join(CORPUS_BOOKS_DIR, f), '--inspect', '--json', '--quiet']);
     let j = null;
     try { j = JSON.parse(r.stdout); } catch (e) { /* 下面报 */ }
     j && j.卷数 === v && j.章数 === c ? ok(kw, `${j.卷数} 卷 ${j.章数} 章`)
@@ -251,7 +252,7 @@ if (process.argv.includes('--full')) {
 // ---------------------------------------------------------------- 10. 版本号 16 处一致
 // 0.6.4 栽过一次：main.rs 的 const VERSION 还停在 0.6.3，装好的包顶栏显示旧号，
 // 而 --version 与文件属性都是新的 —— 光看那两处永远发现不了。
-// 第四十八棒把这个口径收到一处：核对逻辑在 源码/tools/version.mjs，
+// 把这个口径收到一处：核对逻辑在 源码/tools/version.mjs，
 // 覆盖 9 处字面量（package.json / index.html×4 / Cargo.toml / Cargo.lock / tauri.conf.json×2）
 // + 7 处派生（main.rs×3 走 env!，build.mjs / cli.mjs×2 / 原型服务 走 version.json）。
 // 那边加一处，这里自动跟着管 —— 不要再在脚本里单独 grep 版本号。
@@ -269,7 +270,7 @@ if (process.argv.includes('--full')) {
 }
 
 // ---------------------------------------------------------------- 11. 默认输出目录（0.6.11）
-// 用户 2026-12-08 要求：默认输出从 D:\电子书 改到 桌面\电子书，旧位置直接弃用（不搬文件）；
+// 实测 2026-12-08 要求：默认输出从 D:\电子书 改到 桌面\电子书，旧位置直接弃用（不搬文件）；
 // 但用户自己挑过的目录不能动。这里直接问源码里的 defaultOutDir / readConfig，
 // 配置写在临时 JINGSHUGE_HOME 里，不碰真实目录。
 {

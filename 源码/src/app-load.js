@@ -1,8 +1,8 @@
 /* ============================================================================
  * 第 1 步载入：TXT / EPUB、已载入摘要、检查结果
  *
- * T16 · 第四十一棒把 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
- * 来源：app.js 第 369–617 行（原文件已移到 _第四十一棒备份\拆app前\）
+ * T16 · 把 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
+ * 来源：app.js 第 369–617 行（原文件已移到 _拆分前备份\拆app前\）
  * 加载顺序见 index.html：core → load → clean → review → book → export → type → vol → shell
  * ========================================================================== */
 'use strict';
@@ -45,7 +45,7 @@ async function loadFile(file) {
 
     // 认格式只问 formats.js（与命令行同一份判据）。
     // 加一种输入格式 = 在 formats.js 注册一个适配器、读出同一种「书模型」，这里一行不用改。
-    // 第四十一棒加 DOCX 就是这么加的：本文件只多传了一个 DOC（docin.js）。
+    // 加 DOCX 就是这么加的：本文件只多传了一个 DOC（docin.js）。
     const src = FM.detect(file.name, u8, BF, DOC);
     const book = await src.read(u8, { engine: E, reader: window.EpubReader, flow: BF, doc: DOC });
     if (book.kind === 'epub') { await applyEpubBook(file, book, u8); return; }
@@ -67,7 +67,7 @@ function applyTxtBook(file, book, u8) {
   S.encoding = book.encoding;
   S.text = book.text;
   S.lines = book.lines;
-  // DOCX（第四十一棒）：Word 标题样式给的行号，解析时直接当章标题；TXT 没有这两个字段
+  // DOCX：Word 标题样式给的行号，解析时直接当章标题；TXT 没有这两个字段
   S.srcType = book.srcType || 'txt';
   S.headHints = book.hints || null;
   S.loadWarn = book.warnings || [];

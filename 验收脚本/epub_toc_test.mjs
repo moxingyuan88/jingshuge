@@ -1,5 +1,5 @@
 /* ============================================================================
- * epub_toc_test.mjs —— 正文目录页 + 章顶导航（第十七棒新增）
+ * epub_toc_test.mjs —— 正文目录页 + 章顶导航（新增）
  *
  *   node 验收脚本/epub_toc_test.mjs
  *
@@ -14,6 +14,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BOOK as CORPUS_BOOK, BOOK2 as CORPUS_BOOK2, BOOKS_DIR as CORPUS_BOOKS_DIR, GUIMI_BOOK as CORPUS_GUIMI, need, needDir } from './_corpus.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -118,9 +119,9 @@ console.log('\n【5】成品结构验收仍然通过');
 
 console.log('\n【6】命令行 --toc-page / --chapter-nav');
 {
-  const bookPath = 'D:/重排工具开发/测试用例/未校对/我的仙妻是反派（完结）(1).txt';
+  const bookPath = need(CORPUS_BOOK2 || CORPUS_BOOK, '一本 200~400 章的中文小说 TXT（book2）');
   if (!fs.existsSync(bookPath)) {
-    console.log('  · 跳过（没找到测试书）');
+    console.log(' · 跳过（没找到测试书）');
   } else {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_toc_'));
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_toc_home_'));

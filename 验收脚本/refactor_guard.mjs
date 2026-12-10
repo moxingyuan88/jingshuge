@@ -1,5 +1,5 @@
 /* ============================================================================
- * refactor_guard.mjs —— 重构安全网（T16 · 第四十一棒）
+ * refactor_guard.mjs —— 重构安全网（T16 ·）
  *
  *   先存基线：node 验收脚本/refactor_guard.mjs --save
  *   改完再比：node 验收脚本/refactor_guard.mjs
@@ -22,13 +22,14 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BOOK as CORPUS_BOOK, BOOK2 as CORPUS_BOOK2, BOOKS_DIR as CORPUS_BOOKS_DIR, GUIMI_BOOK as CORPUS_GUIMI, need, needDir } from './_corpus.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const CLI = path.join(ROOT, '源码', 'tools', 'cli.mjs');
 const BASE = path.join(HERE, 'refactor-baseline.json');
 
-const U8 = 'D:/重排工具开发/测试用例/未校对';
+const U8 = needDir(CORPUS_BOOKS_DIR, '放着一批 txt 的目录（成品哈希基线用）');
 const CASES = [
   // 普通 TXT：UTF-8 BOM、单卷、395 章
   { id: 'txt-basic', book: `${U8}/我的仙妻是反派（完结）(1).txt`, args: [] },

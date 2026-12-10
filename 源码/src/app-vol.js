@@ -1,8 +1,8 @@
 /* ============================================================================
  * 第 2 步：分卷调整 + 解析重跑（reparse / parseOpts / freezeIssues）
  *
- * T16 · 第四十一棒把 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
- * 来源：app.js 第 2354–2582 行（原文件已移到 _第四十一棒备份\拆app前\）
+ * T16 · 把 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
+ * 来源：app.js 第 2354–2582 行（原文件已移到 _拆分前备份\拆app前\）
  * 加载顺序见 index.html：core → load → clean → review → book → export → type → vol → shell
  * ========================================================================== */
 'use strict';
@@ -143,7 +143,7 @@ function renderVolTable() {
   $('volBody').innerHTML = rows.join('') ||
     '<tr><td colspan="4" style="text-align:center;color:var(--ink-3);padding:20px">没有卷</td></tr>';
 
-  // 第四十二棒：分卷栏下面补一行统计（全书字数 + 最长 / 最短章）。
+  // 分卷栏下面补一行统计（全书字数 + 最长 / 最短章）。
   // 单卷的书右栏原来空着大半屏，这里顺手把「有没有切歪的巨章、空章」也照出来。
   let chars = 0, hot = null, hotL = 0, cold = null, coldL = Infinity;
   for (const v of S.vols) {

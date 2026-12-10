@@ -1,8 +1,8 @@
 /* ============================================================================
  * 第 3 步：列表 / 并排逐行复核（T10）
  *
- * T16 · 第四十一棒把 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
- * 来源：app.js 第 908–1268 行（原文件已移到 _第四十一棒备份\拆app前\）
+ * T16 · 把 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
+ * 来源：app.js 第 908–1268 行（原文件已移到 _拆分前备份\拆app前\）
  * 加载顺序见 index.html：core → load → clean → review → book → export → type → vol → shell
  * ========================================================================== */
 'use strict';
@@ -17,7 +17,7 @@ const KIND_NAME = {
 };
 
 function syncIssueChrome(split) {
-  // 第 3 步现在恒为并排（第四十二棒），列表那套 DOM 一直藏着
+  // 第 3 步现在恒为并排，列表那套 DOM 一直藏着
   if ($('issueTabs')) $('issueTabs').classList.toggle('hide', split);
   // 并排时那句「上面选一项…」是重复的，收起来给三栏多留 30px
   if ($('issueLead')) $('issueLead').classList.toggle('hide', split);
@@ -33,7 +33,7 @@ function syncIssueChrome(split) {
   }
 }
 
-// 第四十二棒：按用户要求删掉「列表」，第 3 步只剩「对照」（三栏）。
+// 按设计要求删掉「列表」，第 3 步只剩「对照」（三栏）。
 // setIssueView / 视图开关一并删掉；S.issueView 恒为 'split'，
 // 列表那套渲染代码还在（renderIssuePanel / issueTabs），只是永远不显示。
 
@@ -48,7 +48,7 @@ function firstHitAt(rows) {
 function splitCats() {
   const out = [];
   // 「段落合并」用的就是重复标题那批行（joinHeaders 打开时）。两个分类同时列出来，
-  // 左栏会出现两行一模一样的 8 —— 第四十二棒只留「段落合并」那一行。
+  // 左栏会出现两行一模一样的 8 —— 只留「段落合并」那一行。
   const mergeRows = (S.opts.joinHeaders && S.snap) ? S.snap.heads.filter((r) => rowClean(r)) : [];
   (S.issueItems || []).forEach((it, i) => {
     if (!it.rows || !it.rows.length) return;
@@ -85,7 +85,7 @@ function renderSplit() {
   if (!cats.some((c) => c.id === S.splitCat)) { S.splitCat = cats[0].id; picked = true; }
   const cat = cats.find((c) => c.id === S.splitCat);
   // 第一次落到某一类时，直接跳到这一类的第一处（以前是切换看法时做的；
-  // 第四十二棒删掉开关后，进第 3 步就得自己跳，否则停在全书第 1 行、看着像没内容）
+  // 删掉开关后，进第 3 步就得自己跳，否则停在全书第 1 行、看着像没内容）
   if (picked && cat && cat.rows.length) S.splitAt = firstHitAt(cat.rows);
   const total = S.lines.length || 1;
   if (!S.splitAt || S.splitAt > total) S.splitAt = 1;
@@ -94,7 +94,7 @@ function renderSplit() {
 
   // 左栏（底部带翻段按钮：分类少的时候这里空着一大片，正好放）
   // 说明类的问题（章末注 / 重复章 / 诗词 / 空标题）没有逐行内容，删掉列表后
-  // 在底部用一行字交代，别让用户以为这些项消失了（第四十二棒）。
+  // 在底部用一行字交代，别让用户以为这些项消失了。
   const noteItems = (S.issueItems || []).filter((it) => (!it.rows || !it.rows.length) && it.count !== '');
   const noteHtml = noteItems.length
     ? `<div class="snavnote">另有 ${noteItems.map((n) => `${esc(n.short)} ${esc(String(n.count))}`).join(' · ')}</div>`
@@ -243,7 +243,7 @@ on('issuePanel', 'click',  (e) => {
 });
 
 // ---------- 并排视图的交互（T10）----------
-// 第四十二棒删掉「列表 / 对照」开关：第 3 步只有并排这一种看法，这里不再有切换处理器。
+// 删掉「列表 / 对照」开关：第 3 步只有并排这一种看法，这里不再有切换处理器。
 
 // 左栏换分类 → 落在这一类的第一处；底部的翻段按钮也走这里（内容是重渲染的，靠事件代理）
 on('splitNav', 'click',  (e) => {
@@ -335,7 +335,7 @@ function choiceHtml(key, checked) {
 function renderChapters() {
   // 只是「意思一下」：每卷列头几章 + 最后一章，中间用省略行带过。
   // 全书目录在第 2 步的分卷表和导出的电子书里看。
-  // 第四十二棒：4/1 → 8/1，把左栏那片空白填上（仍远少于 e2e 的 40 行上限）。
+  // 4/1 → 8/1，把左栏那片空白填上（仍远少于 e2e 的 40 行上限）。
   const HEAD = 8, TAIL = 1;
   const rows = [];
   let total = 0;

@@ -1,8 +1,8 @@
 /* ============================================================================
  * 设置抽屉（T12）+ 初始化（必须最后加载）
  *
- * T16 · 第四十一棒把 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
- * 来源：app.js 第 2766–3055 行（原文件已移到 _第四十一棒备份\拆app前\）
+ * T16 · 把 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
+ * 来源：app.js 第 2766–3055 行（原文件已移到 _拆分前备份\拆app前\）
  * 加载顺序见 index.html：core → load → clean → review → book → export → type → vol → shell
  * ========================================================================== */
 'use strict';
@@ -65,7 +65,7 @@ function syncSettingsUI() {
   fillArtSelects();
   if ($('setProjInfo')) $('setProjInfo').textContent = projStats();
   if ($('setVer') && $('ver')) $('setVer').textContent = $('ver').textContent;
-  // 启动时检查更新（第四十八棒·续）：偏好存在 localStorage，不占 config.json
+  // 启动时检查更新：偏好存在 localStorage，不占 config.json
   if ($('setAutoUpd') && window.Update) $('setAutoUpd').checked = window.Update.pref() === '1';
 }
 
@@ -207,7 +207,7 @@ CLEAN_BOXES.forEach(([id, key]) => {
   });
 });
 
-// 启动时检查更新（第四十八棒·续）：偏好存 localStorage（jsh.upd.pref），不进 config.json
+// 启动时检查更新：偏好存 localStorage（jsh.upd.pref），不进 config.json
 on('setAutoUpd', 'change', async () => {
   if (!window.Update) return;
   const onNow = !!$('setAutoUpd').checked;
@@ -311,7 +311,7 @@ const CREDITS = [
   restoreFontSelection();
   initCoverArt();
   if (window.Update) window.Update.initUI();   // 检查更新（T15）：只绑按钮，不发请求
-  // 第四十八棒·续：启动时也能查（首次启动先问一次；开了以后一周最多一次）。
+  // ：启动时也能查（首次启动先问一次；开了以后一周最多一次）。
   // 地址没填时 boot() 直接返回 false，什么都不做 —— 装机版现在就是这状态。
   if (window.Update && window.Update.boot) window.Update.boot();
   gotoStep(1);

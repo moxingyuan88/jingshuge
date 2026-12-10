@@ -1,6 +1,6 @@
 /* e2e 共享脚手架：Chrome headless + CDP 驱动。
- * 第九棒把原来 5 个 e2e 脚本里各自重复的 ~90 行启动/连接代码抽到这里，
- * 断言全部搬进 e2e_suite.mjs，旧脚本归档到 _第九棒备份/测试脚本归档/。
+ * 把原来 5 个 e2e 脚本里各自重复的 ~90 行启动/连接代码抽到这里，
+ * 断言全部搬进 e2e_suite.mjs，旧脚本归档到 _拆分前备份/测试脚本归档/。
  * 依赖：原型服务 node ../原型服务/server.js 已启动（127.0.0.1:8777）。
  */
 import { spawn } from 'node:child_process';
@@ -23,7 +23,7 @@ export async function createHarness(port, outDir) {
   ], { stdio: 'ignore' });
 
   async function getWs() {
-    // 第 45 棒：这台机器冷启动 Chrome 要 12~15 秒（以前 40 次 × 300ms 正好卡在边界上，
+    // 这台机器冷启动 Chrome 要 12~15 秒（以前 40 次 × 300ms 正好卡在边界上，
     // 偶发「连不上 Chrome」把整组判红）。放宽到 30 秒，只影响真失败时多等一会儿。
     for (let i = 0; i < 100; i++) {
       try {
@@ -61,7 +61,7 @@ export async function createHarness(port, outDir) {
     fs.writeFileSync(path.join(outDir, name), Buffer.from(r.data, 'base64'));
   };
   await send('Runtime.enable'); await send('Page.enable');
-  // 第 43 棒：主题默认改成「自动（跟随系统）」。headless 的 prefers-color-scheme 跟着宿主系统走，
+  // 主题默认改成「自动（跟随系统）」。headless 的 prefers-color-scheme 跟着宿主系统走，
   // 宿主机是深色时整套断言（宣纸底、白卡片）都会翻车 —— 这里把系统偏好钉成浅色，
   // 要测深色/自动跟随的组自己再 Emulation.setEmulatedMedia 覆盖。
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });

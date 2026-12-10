@@ -1,5 +1,5 @@
 /* ============================================================================
- * epub_check_test.mjs —— 成品结构验收的验收（第十七棒新增）
+ * epub_check_test.mjs —— 成品结构验收的验收（新增）
  *
  *   node 验收脚本/epub_check_test.mjs
  *
@@ -15,6 +15,7 @@ import zlib from 'node:zlib';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BOOK as CORPUS_BOOK, BOOK2 as CORPUS_BOOK2, BOOKS_DIR as CORPUS_BOOKS_DIR, GUIMI_BOOK as CORPUS_GUIMI, need, needDir } from './_corpus.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -127,7 +128,7 @@ console.log('\n【1】好成品必须全过');
     ok(rr.统计.章节 === 1464, '数到 1464 章', String(rr.统计.章节));
     ok(Date.now() - t0 < 5000, '耗时 < 5 秒', (Date.now() - t0) + ' ms');
   } else {
-    console.log('  · 跳过参考成品（没找到 参考资料\\…epub）');
+    console.log(' · 跳过参考成品（没找到 参考资料\\…epub）');
   }
 
   const built = await B.buildEpub({
@@ -218,7 +219,7 @@ console.log('\n【7】报告文本与命令行');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_chk_home_'));
   const cli = path.join(ROOT, '源码', 'tools', 'cli.mjs');
   const env = Object.assign({}, process.env, { JINGSHUGE_HOME: home });
-  const book = 'D:/重排工具开发/测试用例/未校对/我的仙妻是反派（完结）(1).txt';
+  const book = need(CORPUS_BOOK2 || CORPUS_BOOK, '一本 200~400 章的中文小说 TXT（book2）');
   if (fs.existsSync(book)) {
     // 预置一条 0.6.6 时代的老记录（没有 verify / meta 字段），检验新代码读旧文件不会坏
     const oldRec = {
@@ -256,7 +257,7 @@ console.log('\n【7】报告文本与命令行');
     try { j3 = JSON.parse(r3.stdout); } catch (e) { /* 忽略 */ }
     ok(r3.status === 2 && j3.ok === false, '坏成品：退出码 2 且 ok=false', '实际 ' + r3.status);
   } else {
-    console.log('  · 跳过命令行部分（没找到测试书）');
+    console.log(' · 跳过命令行部分（没找到测试书）');
   }
   try { fs.rmSync(tmp, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
 }

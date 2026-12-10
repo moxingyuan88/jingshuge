@@ -21,7 +21,7 @@ const APP_NAME: &str = "净书阁";
 // 真值在 源码/version.json，`node 源码/tools/version.mjs --set x.y.z` 会一起改。
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// 输出目录的名字（用户 2026-12-08 要求：默认放到桌面，文件夹仍叫「电子书」）。
+/// 输出目录的名字（实测 2026-12-08 要求：默认放到桌面，文件夹仍叫「电子书」）。
 /// 旧位置（0.1 的 D:\重排工具输出、0.2–0.6.10 的 D:\电子书）**直接弃用**：
 /// 不搬文件、不建旧目录、不留兼容分支 —— 配置里若还写着旧位置，一律按桌面算。
 const OLD_DIR_NAME: &str = "重排工具输出";
@@ -183,7 +183,7 @@ fn desktop_dir(app: &tauri::AppHandle) -> PathBuf {
     PathBuf::from(home).join("Desktop")
 }
 
-/// 默认输出目录：桌面\电子书（0.6.11 起。用户 2026-12-08 要求从 D 盘改到桌面）
+/// 默认输出目录：桌面\电子书（0.6.11 起。实测 2026-12-08 要求从 D 盘改到桌面）
 fn default_out_dir(app: &tauri::AppHandle) -> String {
     default_out_dir_at(&desktop_dir(app))
 }

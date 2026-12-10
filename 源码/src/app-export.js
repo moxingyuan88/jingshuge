@@ -1,8 +1,8 @@
 /* ============================================================================
  * 第 6 步：导出 + 历史记录
  *
- * T16 · 第四十一棒把 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
- * 来源：app.js 第 1831–1875 + 2583–2765 行（原文件已移到 _第四十一棒备份\拆app前\）
+ * T16 · 把 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
+ * 来源：app.js 第 1831–1875 + 2583–2765 行（原文件已移到 _拆分前备份\拆app前\）
  * 加载顺序见 index.html：core → load → clean → review → book → export → type → vol → shell
  * ========================================================================== */
 'use strict';
@@ -31,7 +31,7 @@ function updateExportHint() {
     $('exMeta').textContent = chs
       ? [$('author').value, `${S.vols.length} 卷 ${chs.toLocaleString()} 章`].filter(Boolean).join(' · ') : '';
     $('exFile').textContent = chs ? `文件名　${t}.${S.fmt}` : '';
-    // 第四十二棒：导出前把排版参数收成一行，最后一屏也能确认（不用退回第 5 步）
+    // 导出前把排版参数收成一行，最后一屏也能确认（不用退回第 5 步）
     const sum = $('exSum');
     if (sum) {
       if (!chs) sum.textContent = '';

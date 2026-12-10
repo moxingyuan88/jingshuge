@@ -1,5 +1,5 @@
 /* ============================================================================
- * rules_test.mjs —— 自定义清理规则验收（第十七棒新增）
+ * rules_test.mjs —— 自定义清理规则验收（新增）
  *
  *   node 验收脚本/rules_test.mjs
  *
@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BOOK as CORPUS_BOOK, BOOK2 as CORPUS_BOOK2, BOOKS_DIR as CORPUS_BOOKS_DIR, GUIMI_BOOK as CORPUS_GUIMI, need, needDir } from './_corpus.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -105,9 +106,9 @@ console.log('\n【5】导入导出');
 
 console.log('\n【6】命令行 --rules');
 {
-  const book = 'D:/重排工具开发/测试用例/未校对/我的仙妻是反派（完结）(1).txt';
+  const book = need(CORPUS_BOOK2 || CORPUS_BOOK, '一本 200~400 章的中文小说 TXT（book2）');
   if (!fs.existsSync(book)) {
-    console.log('  · 跳过（没找到测试书）');
+    console.log(' · 跳过（没找到测试书）');
   } else {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_rules_'));
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_rules_home_'));

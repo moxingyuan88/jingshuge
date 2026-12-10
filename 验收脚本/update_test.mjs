@@ -52,7 +52,7 @@ console.log('\n【2】远端字段归一');
 
 console.log('\n【3】没配地址：一个请求都不发');
 {
-  // 第五十棒起真仓库地址已经填进 update.js 了，所以这里显式给空串来测「没地址」这条线
+  // 起真仓库地址已经填进 update.js 了，所以这里显式给空串来测「没地址」这条线
   stub(() => { calls++; throw new Error('不该发请求'); });
   const r = await U.check({ url: '', current: '0.9.3' });
   eq(r.state, 'unconfigured', '状态是 unconfigured');

@@ -177,7 +177,7 @@ p.end { text-indent: 0; text-align: center; color: #666; margin: 1.6em 0; }
 p.verse { text-indent: 0; text-align: left; line-height: 2; margin: 0 0 .1em 0; letter-spacing: .04em; }
 /* 诗块：整体居中、行内左对齐。
    只用「每行各自 text-align:center」时，长短行会各居各的 —— 带前引号的首行、带后引号的末行
-   宽度差半个字到两个字，视觉上就是歪的（用户 2026-12-08 截图指出）。
+   宽度差半个字到两个字，视觉上就是歪的（实测 2026-12-08 截图指出）。
    display:table 收缩到最长那行，auto margin 把整块摆到中间，行与行左边缘自然对齐。
    注意 boko（AZW3/KFX）的 display 枚举里没有 table，转档后这条会丢、div 退化成普通块；
    所以块上带 padding-left:2em 兜底 —— 退化时是「缩进两字的左对齐块」，仍然整齐，只是不居中。 */
@@ -463,7 +463,7 @@ nav#toc a { text-decoration: none; color: inherit; }
         const useSec = useSections && ch.sections && ch.sections.length >= 2;
         // 章末注（T2）：引擎在正文里删掉圈码后只留了 ch.noteCount，这里按段数切分。
         // 段数对不上（规则/简繁改过注文、或最后一段已经不是「①」开头）就整章按普通正文排
-        // —— 宁可少一层样式，也不要把正文错排成注。章末注与小节同时成立时不切（少见，见交接文档）。
+        // —— 宁可少一层样式，也不要把正文错排成注。章末注与小节同时成立时不切（少见）。
         const nc = ch.noteCount | 0;
         const noteFrom = (!useSec && nc > 0 && ch.paras && ch.paras.length > nc &&
           String(ch.paras[ch.paras.length - nc]).trim().charAt(0) === '①')

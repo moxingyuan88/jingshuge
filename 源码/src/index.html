@@ -39,7 +39,7 @@
   --line-soft:rgba(222,212,190,.5);
   --seal-ink:#fff8ee;     /* 朱砂印上的字（深色下也用它） */
   --seal-ring:rgba(255,255,255,.25);  /* 印章内描边 */
-  /* 色调（第三十七棒收口）：朱砂 / 青玉 / 泥金的淡底与描边，原来在各条规则里写死成
+  /* 色调（收口）：朱砂 / 青玉 / 泥金的淡底与描边，原来在各条规则里写死成
      浅色版的 rgba，深色下几乎看不见；现在按主题给值。
      注意：这里必须是**具体的 rgba**，不能写成 var(--cinn-1) 自引用 ——
      自引用在 CSS 里是无效值，会解析成透明（上一轮就是这么写的，浅色下所有淡底全丢了）。 */
@@ -59,7 +59,7 @@
 }
 /* 深色主题：只覆盖变量，布局与字号一个字不动。
    用户点顶栏的月亮按钮切换，选择记在 localStorage（jingshuge.theme）。
-   第三十七棒按用户要求重做成**水墨风**：墨底 + 墨晕 + 宣纸白字 + 朱砂泥金点缀。 */
+   按设计要求重做成**水墨风**：墨底 + 墨晕 + 宣纸白字 + 朱砂泥金点缀。 */
 html[data-theme=dark]{
   color-scheme:dark;
   --paper:#15130f;        /* 墨底 */
@@ -85,7 +85,7 @@ html[data-theme=dark]{
   --bar:rgba(33,29,23,.62);
   --gone-1:#221d17;
   --gone-2:#1b1813;
-  /* 斜纹底在深色下只要一点点：0.16 时整个落书页像铺了条纹地毯（第四十二棒） */
+  /* 斜纹底在深色下只要一点点：0.16 时整个落书页像铺了条纹地毯 */
   --stripe:rgba(96,86,68,.07);
   --line-soft:rgba(118,106,84,.6);
   --seal-ring:rgba(0,0,0,.22);
@@ -114,7 +114,7 @@ body{
   isolation:isolate;              /* 让下面那层纸纹 / 墨晕待在内容下面 */
   transition:background-color .2s,color .2s;
 }
-/* 背景层：两团光晕 + 极淡的纸纹。深色下换成墨晕（第三十七棒） */
+/* 背景层：两团光晕 + 极淡的纸纹。深色下换成墨晕 */
 body::before{
   content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
   background:
@@ -134,7 +134,7 @@ html[data-theme=dark] body::before{
     repeating-linear-gradient(115deg,var(--fiber) 0 2px,transparent 2px 7px);
 }
 
-/* 主题切换动效（第三十七棒）：墨晕从按钮处晕开，新主题像墨一样盖过旧的。
+/* 主题切换动效：墨晕从按钮处晕开，新主题像墨一样盖过旧的。
    走 View Transitions；不支持时自动退化成一次普通切换。 */
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 ::view-transition-old(root){z-index:1}
@@ -226,7 +226,7 @@ main{flex:1;min-height:0;position:relative;overflow:hidden}
 h2.title{font-size:17px;margin:0 0 2px}
 p.sub{color:var(--ink-3);margin:0 0 10px;font-size:12.5px}
 /* 次级页（历史 / 关于）的页头：标题 + 一句副标题，右侧可挂一个动作按钮。
-   关于页的「打开设置」以前挤在副标题行内、紧贴版本号，看着像临时加的（第四十二棒） */
+   关于页的「打开设置」以前挤在副标题行内、紧贴版本号，看着像临时加的 */
 .pagehead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
 .pagehead > div{min-width:0}
 .pagehead .title{margin:0 0 2px}
@@ -241,7 +241,7 @@ p.sub{color:var(--ink-3);margin:0 0 10px;font-size:12.5px}
 .card > h3::before{content:"";width:3px;height:13px;background:var(--cinnabar);border-radius:2px}
 /* 标题里的计数 / 一句话副标题统一 12px 灰字。
    以前只有 .panehead / .ruleshead 有这条规则，第 3 步的「共 5 项」跟着 h3 长成了 14.5px 粗体，
-   跟第 2 步「章节结构 共 1 卷…」差一号（第四十二棒）。 */
+   跟第 2 步「章节结构 共 1 卷…」差一号。 */
 h3 .cnt,h3 .h3sub{font-size:12px;font-weight:400;color:var(--ink-3);letter-spacing:0}
 .h3sub{font-weight:400;color:var(--ink-3);font-size:12px;letter-spacing:0}
 
@@ -275,12 +275,12 @@ h3 .cnt,h3 .h3sub{font-size:12px;font-weight:400;color:var(--ink-3);letter-spaci
   background:var(--card-2);color:var(--ink);
 }
 .row input[type=text]:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(--cinn-3)}
-/* 第 6 步「保存到」（第四十九棒）：路径独占一行、撑满卡片，长目录名也放得下 */
+/* 第 6 步「保存到」：路径独占一行、撑满卡片，长目录名也放得下 */
 .ourow{flex-wrap:nowrap}
 .ourow #outDir{flex:1 1 auto;width:100%;min-width:0;font-family:ui-monospace,Consolas,monospace;
   font-size:12px;letter-spacing:0}
 .pathhint{font-size:11.5px;color:var(--ink-3)}
-/* 生成封面（第四十九棒）：改成整行主按钮，别让它藏在芯片下面像个次要操作 */
+/* 生成封面：改成整行主按钮，别让它藏在芯片下面像个次要操作 */
 .artgen{width:100%;justify-content:center;font-size:13.5px;padding:9px 12px;letter-spacing:.5px}
 
 /* 统计格 */
@@ -396,7 +396,7 @@ h3 .cnt,h3 .h3sub{font-size:12px;font-weight:400;color:var(--ink-3);letter-spaci
 .iview .lb{font-size:12.5px;color:var(--ink-3)}
 /* 第 3 步「列表 / 对照」是分段控件（外壳带边框）。
    别写成通用 .seg：第 5 步的预设、第 6 步的格式也用 .seg 装 label，
-   套上这层边框后右边会多出一截空框（第四十二棒修）。 */
+   套上这层边框后右边会多出一截空框（修）。 */
 #issueViewSeg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card-2)}
 #issueViewSeg button{
   font:inherit;font-size:13px;padding:5px 15px;border:0;background:transparent;color:var(--ink-2);
@@ -436,7 +436,7 @@ h3 .cnt,h3 .h3sub{font-size:12px;font-weight:400;color:var(--ink-3);letter-spaci
 .snav .si.on .ct{color:var(--cinnabar)}
 .snavfoot{display:flex;gap:6px;margin-top:auto;padding-top:9px;border-top:1px dashed var(--line);flex:none}
 /* 删掉列表视图后，说明类的问题（章末注 / 重复章 / 诗词 / 空标题）没有逐行内容，
-   在左栏底部用一行字交代一声，别让用户以为它们消失了（第四十二棒） */
+   在左栏底部用一行字交代一声，别让用户以为它们消失了 */
 .snavnote{margin-top:auto;padding:8px 4px 2px;font-size:11px;line-height:1.7;color:var(--ink-3);flex:none}
 .snavnote + .snavfoot{margin-top:0;border-top:1px dashed var(--line)}
 .snavfoot button{
@@ -496,7 +496,7 @@ h3 .cnt,h3 .h3sub{font-size:12px;font-weight:400;color:var(--ink-3);letter-spaci
   background:var(--card-2);color:var(--ink);line-height:1.55;resize:vertical;
 }
 .field textarea:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(--cinn-3)}
-/* 书目信息：八项四列排（书名占两列、简介整行）—— 第三十九棒把「更多元数据」并进来，
+/* 书目信息：八项四列排（书名占两列、简介整行）—— 把「更多元数据」并进来，
    一屏能看完；原来八项分在两张卡里，光表单就吃掉一屏半 */
 .meta-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:0 12px}
 .meta-grid .field{margin-bottom:7px}
@@ -540,7 +540,7 @@ h3 .cnt,h3 .h3sub{font-size:12px;font-weight:400;color:var(--ink-3);letter-spaci
 .typo-prev{margin-top:10px;border:1px solid var(--line);border-radius:8px;background:var(--card-2);
   font-family:var(--serif);color:var(--ink);overflow:hidden;padding:14px 18px;position:relative}
 /* 字号拉到 200% 时这一屏装不下整章：底部淡出，看起来是「页到头了」，
-   而不是被切在半个字上（第四十二棒） */
+   而不是被切在半个字上 */
 .typo-prev::after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;
   background:linear-gradient(to bottom,transparent,var(--card-2));pointer-events:none;
   opacity:0;transition:opacity .2s}
@@ -558,11 +558,11 @@ h3 .cnt,h3 .h3sub{font-size:12px;font-weight:400;color:var(--ink-3);letter-spaci
   padding:4px 11px;font:inherit;font-size:12.5px;color:var(--ink-2);cursor:pointer;transition:.15s}
 .fchip:hover{border-color:var(--ink-3)}
 .fchip.on{border-color:var(--cinnabar);color:var(--cinnabar);background:var(--cinn-2);font-weight:600}
-/* 字体名（第四十二棒）：单独那块「一句话字体预览」删了，字体直接作用在左边大预览上，
+/* 字体名：单独那块「一句话字体预览」删了，字体直接作用在左边大预览上，
    现在这行只负责写清「当前用的是哪一款」。 */
 .fp-name{flex:none;font-size:11px;color:var(--ink-3);line-height:1.5;text-align:right;  font-family:var(--sans);letter-spacing:0;white-space:nowrap}
 .fp-name.on{color:var(--cinnabar)}
-/* 字体样张（第四十九棒）：点芯片时这块一定看得见变化。
+/* 字体样张：点芯片时这块一定看得见变化。
    左边大预览里，思源宋体和系统宋体几乎分辨不出来，用户会以为「点了没反应」。 */
 .font-sample{
   margin-top:8px;padding:7px 12px;border:1px dashed var(--line);border-radius:8px;
@@ -571,7 +571,7 @@ h3 .cnt,h3 .h3sub{font-size:12px;font-weight:400;color:var(--ink-3);letter-spaci
 }
 .font-sample .fs-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .font-sample .fs-n{flex:none;font-size:11px;color:var(--ink-3);font-family:var(--sans)}
-/* 简繁（第四十九棒从第 3 步挪过来）：和字体放在一起，都是「文字」这一组 */
+/* 简繁（从第 3 步挪过来）：和字体放在一起，都是「文字」这一组 */
 .zhrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:9px;
   font-size:12px;color:var(--ink-3);padding-top:9px;border-top:1px dashed var(--line)}
 .zhrow .zhlab{color:var(--ink-2);font-weight:600}
@@ -582,7 +582,7 @@ h3 .cnt,h3 .h3sub{font-size:12px;font-weight:400;color:var(--ink-3);letter-spaci
   background:var(--card-2);padding:7px 9px;font-family:ui-monospace,Consolas,monospace;font-size:12px;
   color:var(--ink);resize:vertical;min-height:54px}
 
-/* 封面（第三十九棒布局收口）
+/* 封面（布局收口）
    原来「封面」「生成封面」两张卡上下摞着，各占一行、左预览右控件，纵向吃掉大半屏，
    右边还空着一大片。现在两张卡并排、预览同尺寸（3:4），「自己拖一张」和「按版式生成」
    摆在同一条视线上，比完就能选。窄窗口（<900px）自动退回上下摞。 */
@@ -706,7 +706,7 @@ table.ch td.act{white-space:nowrap}
 .updtxt.err{color:var(--cinnabar)}
 .updtxt.new{color:var(--cinnabar)}
 .updnotes{margin:6px 0 0;font-size:12.5px;color:var(--ink-2);line-height:1.6;white-space:pre-wrap}
-/* 说明先显示三行，点「展开说明」再看全（第四十八棒·续） */
+/* 说明先显示三行，点「展开说明」再看全 */
 .updnotes:not(.open){
   display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
 }
@@ -736,14 +736,14 @@ table.ch td.act{white-space:nowrap}
 .stepnav .mid{flex:1;text-align:center;font-size:12px;color:var(--ink-3);letter-spacing:.02em}
 .stepnav .btn{min-width:104px}
 
-/* ===== 第四十棒：一屏一步的骨架 ===== */
+/* ===== 一屏一步的骨架 ===== */
 /* 第 1 步：拖放框撑满整个内容区 */
 .step-fill{max-width:1140px;display:flex;flex-direction:column}
 .step-fill .drop{flex:1;max-height:none;display:flex;flex-direction:column;justify-content:center}
 .step-fill .note{margin-top:10px}
 #card-picked{margin-top:12px}
 /* 载入过一本书、只是退回来看一眼时：把「已载入」提到最上面，下面仍是整块拖放区（换一本）。
-   原来摘要被挤在屏幕最底下，像根尾巴（第四十二棒） */
+   原来摘要被挤在屏幕最底下，像根尾巴 */
 .step-fill.has-book #card-picked{order:-1;margin:0 0 10px}
 
 /* 第 2 步：左边章节表，右边分卷栏 */
@@ -781,7 +781,7 @@ table.ch td.act{white-space:nowrap}
 .issuecard > .ipanel{flex:1;min-height:0}
 .issuehead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px;flex:none}
 .issuehead h3{margin:0;font-size:14.5px;display:flex;align-items:center;gap:8px}
-/* 第四十二棒：第 3 步这两处标题包在 .issuehead / .ruleshead 里，不是 .card 的直接子元素，
+/* 第 3 步这两处标题包在 .issuehead / .ruleshead 里，不是 .card 的直接子元素，
    少了一条竖朱砂条 —— 和别页的卡片标题差了 11px，左边缘对不齐。补上。 */
 .issuehead h3::before,.ruleshead h3::before{
   content:"";width:3px;height:13px;background:var(--cinnabar);border-radius:2px;flex:none;
@@ -804,7 +804,7 @@ table.ch td.act{white-space:nowrap}
 .typo-layout{display:grid;grid-template-columns:minmax(0,1fr) 404px;gap:10px;height:100%}
 .typo-layout > .card{margin:0;display:flex;flex-direction:column;min-height:0;min-width:0}
 /* 右卡里的块按内容高度排；窗口压到最小（940×640）时整卡内部滚动，
-   别把「字体预览」压成 18px 一条缝（第四十二棒发现：flex 子项默认可收缩） */
+   别把「字体预览」压成 18px 一条缝（实测发现：flex 子项默认可收缩） */
 .typo-layout > .card:nth-child(2){overflow-y:auto}
 .typo-layout > .card:nth-child(2) > *{flex:none}
 #typoPrev{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;margin-top:8px}
@@ -822,7 +822,7 @@ table.ch td.act{white-space:nowrap}
 @media (max-width:1040px){.typo-layout{grid-template-columns:minmax(0,1fr) 360px}}
 
 /* 第 6 步：左边一张封面卡，右边书目 / 格式 / 保存位置三张卡。
-   第四十二棒第二版按用户「有点丑、要和前几页一个风格」重排 —— 上一版封面是悬在页面上的
+   第二版按用户「有点丑、要和前几页一个风格」重排 —— 上一版封面是悬在页面上的
    一块带边框的图，和别页的卡片不是一个语言；现在封面也有卡和「封面」标题条，
    和「预览 / 正文」「封面 / 生成封面」是同一套。 */
 .step6{display:flex;flex-direction:column}
@@ -879,7 +879,7 @@ table.ch td.act{white-space:nowrap}
   background:var(--card);box-shadow:0 14px 36px -16px rgba(0,0,0,.45),inset 0 1px 0 var(--card-hi);
 }
 .toast-card.err{border-left-color:var(--cinnabar)}
-/* 有新版：用朱砂，和关于页那句「有新版本」同一个颜色（第四十八棒·续） */
+/* 有新版：用朱砂，和关于页那句「有新版本」同一个颜色 */
 .toast-card.new{border-left-color:var(--cinnabar)}
 .toast-card.new .toast-ico{background:var(--cinn-2);color:var(--cinnabar);border-color:var(--cinn-line)}
 .toast-ico{
@@ -892,7 +892,7 @@ table.ch td.act{white-space:nowrap}
 .toast-file{font-size:12px;color:var(--ink-2);margin-top:3px;font-family:ui-monospace,Consolas,monospace;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toast-meta{font-size:12px;color:var(--ink-3);margin-top:4px}
-/* 浮层里的说明行放大到 12px、行距 1.55：11.5px 挤在一起像日志（第四十二棒） */
+/* 浮层里的说明行放大到 12px、行距 1.55：11.5px 挤在一起像日志 */
 .toast-note{font-size:12px;color:var(--ink-3);margin-top:3px;line-height:1.55}
 /* 动作前加一道虚线：和卡片里「正文 / 脚注」的分隔是同一种语言 */
 .toast-acts{display:flex;gap:6px;margin-top:10px;padding-top:9px;border-top:1px dashed var(--line)}
@@ -1153,7 +1153,7 @@ table.ch td.act{white-space:nowrap}
       <div class="card issuecard">
         <div class="issuehead">
           <h3>清理正文 <span class="cnt" id="issueCount"></span></h3>
-          <!-- 简繁已挪到第 5 步「排版」（第四十九棒）：那里有大预览，能当场看见转出来的样子 -->
+          <!-- 简繁已挪到第 5 步「排版」：那里有大预览，能当场看见转出来的样子 -->
         </div>
         <div class="itabs" id="issueTabs"></div>
         <div class="ipanel" id="issuePanel"></div>
@@ -1356,7 +1356,7 @@ table.ch td.act{white-space:nowrap}
               <input type="range" id="tIndent" min="0" max="4" step="0.5" value="2">
             </div>
           </div>
-          <!-- 简繁（第四十九棒从第 3 步挪过来）：卷名、章名、正文一起转；左边预览按这里显示。
+          <!-- 简繁（从第 3 步挪过来）：卷名、章名、正文一起转；左边预览按这里显示。
                放在字体之前 —— 这一屏会滚，放最底下就等于让用户去翻。 -->
           <div class="zhrow" title="卷名、章名、正文一起转；个别词可能只转单字">
             <span class="zhlab">简繁</span>
@@ -1381,7 +1381,7 @@ table.ch td.act{white-space:nowrap}
             <span class="font-name" id="fontName"></span>
             <button class="btn sm" id="fontClear">重置</button>
           </div>
-          <!-- 字体样张（第四十九棒）：点字体芯片时这块一定看得见变化 ——
+          <!-- 字体样张：点字体芯片时这块一定看得见变化 ——
                只靠左边大预览的话，思源宋体和系统宋体几乎分辨不出来，用户会以为「点了没反应」 -->
           <div class="font-sample" id="fontSample" aria-live="polite"><span class="fs-t">净书阁 · 永字八法　Aa 123</span><span class="fs-n" id="fontSampleName">系统宋体</span></div>
           <div class="note hide" id="fontNote" style="margin:6px 0 0"></div>
@@ -1403,7 +1403,7 @@ table.ch td.act{white-space:nowrap}
       </div>
     </div>
 
-    <!-- 第 6 步：导出（第四十二棒改版：左边一张封面卡，右边书目 / 格式 / 保存位置三张卡） -->
+    <!-- 第 6 步：导出（改版：左边一张封面卡，右边书目 / 格式 / 保存位置三张卡） -->
     <div class="wrap step step6 hide" data-step="6">
       <div class="export-wrap">
         <div class="card exleft">
@@ -1437,7 +1437,7 @@ table.ch td.act{white-space:nowrap}
           </div>
           <div class="card">
             <h3>保存到</h3>
-            <!-- 路径单独占一行（第四十九棒）：以前和「恢复默认」挤在一行，
+            <!-- 路径单独占一行：以前和「恢复默认」挤在一行，
                  稍长一点的文件夹名就被截掉，用户看不出导到哪儿 -->
             <div class="row ourow">
               <input type="text" id="outDir" spellcheck="false">
@@ -1514,7 +1514,7 @@ table.ch td.act{white-space:nowrap}
   </section>
 </main>
 
-<!-- 导出完成提示：右上角浮层，几秒后淡出（第四十棒） -->
+<!-- 导出完成提示：右上角浮层，几秒后淡出 -->
 <div class="toast hide" id="doneCard" role="status" aria-live="polite">
   <div class="toast-card">
     <div class="toast-ico">✓</div>
@@ -1523,7 +1523,7 @@ table.ch td.act{white-space:nowrap}
   </div>
 </div>
 
-<!-- 检查更新（T15 · 第四十八棒·续）：右上角两张卡。
+<!-- 检查更新（T15 ·）：右上角两张卡。
      ① 首次启动问一次「要不要自动检查」；② 发现新版时提示。
      都不弹模态框、不挡流程；新版卡 20 秒自己收，「关于」菜单上另留一个小红点。 -->
 <div class="toast hide" id="updAsk" role="dialog" aria-live="polite" aria-label="启动时检查更新">

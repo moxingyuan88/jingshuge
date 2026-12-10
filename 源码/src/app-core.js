@@ -20,13 +20,13 @@ const EC = window.EpubChecker || null;
 // T16：载入胶水与格式登记表。界面和命令行共用同一份（以前两边各抄一遍）。
 const BF = window.BookFlow;
 const FM = window.BookFormats;
-const DOC = window.DocInput || null;   // DOCX / .doc / PDF 的文件头判据与读入（第四十一棒新增）
+const DOC = window.DocInput || null;   // DOCX / .doc / PDF 的文件头判据与读入（新增）
 
 const S = {
   fileName: '', encoding: '', text: '', lines: [],
   // 这一本是从什么读进来的：'txt' 走引擎切章，'epub' 按自带目录还原
   kind: 'txt', size: 0,
-  // 源格式（第四十一棒加 DOCX 用）：'txt' | 'docx' | 'epub'，只影响展示与解析提示
+  // 源格式（加 DOCX 用）：'txt' | 'docx' | 'epub'，只影响展示与解析提示
   srcType: 'txt',
   // DOCX 的 Word 标题样式给的行号集合（0 基）：解析时直接当章标题；TXT 为 null
   headHints: null,
@@ -56,7 +56,7 @@ const S = {
   // 载入时冻结的问题行清单。之后不管怎么清理，列表里的行都不变，
   // 每一行都能随时改回去 —— 否则清掉一行它就消失了，没法回退。
   snap: null,
-  // 第 3 步的看法：第四十二棒按用户要求**删掉列表，只留对照**（并排三栏）。
+  // 第 3 步的看法：按设计要求**删掉列表，只留对照**（并排三栏）。
   // 字段留着是为了不动导出与方案记忆的代码路径；现在恒为 'split'。
   issueView: 'split',
   issueTouched: false,   // 用户自己点过分类没有（没点过时默认落在第一个有逐行内容的项上）
@@ -70,7 +70,7 @@ const S = {
 // 每一本的临时调整仍在第 3 / 5 步里做 —— 两处职责分开，流程不用变长。
 // 存 localStorage（jsh.settings），换机器要重设；输出目录/格式仍在 config.json（后端管）。
 const SET_KEY = 'jsh.settings';
-const SET_VER = 2;              // 设置结构版本：第 43 棒起拿它做一次性迁移
+const SET_VER = 2;              // 设置结构版本：起拿它做一次性迁移
 const SET_DEF = {
   theme: 'system',           // light | dark | system（默认「自动」：跟着系统的深浅色走）
   font: 'none',              // none | song | hei | kai | fang | yuan | custom
@@ -90,7 +90,7 @@ function loadSettings() {
       if (t === 'dark' || t === 'light') o.theme = t;
     } catch (e) { /* 隐私模式读不到就用默认 */ }
   }
-  // 第 43 棒：主题默认从「浅色」改成「自动」。老设置里是 'light' 的，绝大多数是以前的默认值
+  // 主题默认从「浅色」改成「自动」。老设置里是 'light' 的，绝大多数是以前的默认值
   // （根本没进设置选过）—— 一次性改成 system，让「自动」真正生效；明确选过 dark 的保留原样。
   // ver >= 2 之后不再迁移，用户之后再选浅色就是真的选浅色。
   if (o.theme === 'light' && !(o.ver >= SET_VER)) o.theme = 'system';
@@ -116,7 +116,7 @@ function defaultOpts() { return Object.assign({}, SET.clean); }
 // ---------- 深浅色主题 ----------
 // 只切 <html data-theme>，颜色全在 index.html 的 CSS 变量里，布局一个字不动。
 // 三态：浅色 / 深色 / 跟随系统（SET.theme）；顶栏月亮按钮仍是快速切浅深。
-// 第三十七棒：切换加了「墨晕晕开」动效（View Transitions + 一团墨），不支持时自动退化成普通切换。
+// 切换加了「墨晕晕开」动效（View Transitions + 一团墨），不支持时自动退化成普通切换。
 const THEME_KEY = 'jingshuge.theme';
 function systemDark() {
   return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -131,7 +131,7 @@ function applyTheme(pref) {
   else document.documentElement.removeAttribute('data-theme');
   const b = document.getElementById('btnTheme');
   if (b) {
-    // 图标显示的是「现在是什么」，不是「点了会变成什么」（第 43 棒，用户要求）：
+    // 图标显示的是「现在是什么」，不是「点了会变成什么」（设计要求）：
     // 浅色 → 太阳，深色 → 月亮；自动模式在图标右下角挂一个 A。
     b.dataset.dark = dark ? '1' : '0';
     b.dataset.mode = p;
@@ -339,7 +339,7 @@ function gotoStep(n) {
   }
   if (n === 3) { renderIssues(); renderRules(); }
   if (n === 4) paintArt();          // 书名/作者可能刚被填上或被方案记忆恢复
-  if (n === 5) renderTypoPreview(); // 预览用这本书的开头（第四十二棒）
+  if (n === 5) renderTypoPreview(); // 预览用这本书的开头
   if (n === 6) updateExportHint();
 }
 
