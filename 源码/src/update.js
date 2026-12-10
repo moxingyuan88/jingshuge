@@ -23,9 +23,17 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const VERSION_URL = '';   // TODO(T13)：仓库建好后填 version.json 的地址
-  const PAGE_URL = '';      // TODO(T13)：仓库建好后填 Releases 页地址
-  const TIMEOUT = 3000;     // 3 秒；清单里写的就是这个数
+  // 两个地址（第五十棒接真仓库时定）：**GitHub raw 优先，jsdelivr CDN 兜底**。
+  // 国内网络访问 raw.githubusercontent.com 时不时会抽（实测这台机器第一次就超时，
+  // 换 IPv4 又通了），而 cdn.jsdelivr.net 一般更稳。两个都超时才算失败。
+  // 仓库：https://github.com/moxingyuan88/jingshuge
+  const VERSION_URLS = [
+    'https://raw.githubusercontent.com/moxingyuan88/jingshuge/main/version.json',
+    'https://cdn.jsdelivr.net/gh/moxingyuan88/jingshuge@main/version.json',
+  ];
+  const VERSION_URL = VERSION_URLS[0];   // 兼容旧的单地址引用（--json / 验收脚本读它）
+  const PAGE_URL = 'https://github.com/moxingyuan88/jingshuge/releases';
+  const TIMEOUT = 3000;     // 单次 3 秒；两个地址最多 6 秒，安静失败
   const WEEK = 7 * 24 * 3600 * 1000;   // 自动检查的节流：一周一次（用户定的）
   const ASK_DELAY = 1500;   // 启动后多久问「要不要自动检查」
   const CHECK_DELAY = 3000; // 启动后多久真去查（别抢启动那一下）
@@ -108,10 +116,21 @@
   async function check(opts) {
     opts = opts || {};
     const current = opts.current || currentVersion();
-    const url = opts.url != null ? opts.url : VERSION_URL;
-    const timeout = opts.timeout || TIMEOUT;
-    if (!url) return { state: 'unconfigured', current };
+    // opts.url 显式给了就只打那一个（验收用）；传空串表示「当作没配地址」
+    const urls = opts.url != null ? (opts.url ? [opts.url] : []) : VERSION_URLS;
+    if (!urls.length) return { state: 'unconfigured', current };
+    let last = null;
+    for (const url of urls) {
+      const r = await checkOne(url, opts, current);
+      if (r.state !== 'error') return r;   // 拿到合法结果就停（或 latest/older/newer）
+      last = r;
+    }
+    return last;                            // 两个都失败：返回最后一次的错误
+  }
 
+  /** 打一个地址。抽出来是为了「多个镜像依次试」，逻辑与原来单地址完全一致 */
+  async function checkOne(url, opts, current) {
+    const timeout = opts.timeout || TIMEOUT;
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), timeout) : 0;
     try {
@@ -414,8 +433,9 @@
     opts = opts || {};
     if (typeof document === 'undefined') return false;
     dotFromStore();
-    const url = opts.url != null ? opts.url : VERSION_URL;
-    if (!url) return false;
+    // 地址空着就完全不启动（问了也没用）；现在仓库建好、两个地址都填上了
+    const hasUrl = opts.url != null ? !!opts.url : VERSION_URLS.length > 0;
+    if (!hasUrl) return false;
     if (!pref()) {
       setTimeout(() => showAsk(), opts.askDelay != null ? opts.askDelay : ASK_DELAY);
       return true;
@@ -430,7 +450,7 @@
   }
 
   return {
-    VERSION_URL, PAGE_URL, TIMEOUT, WEEK,
+    VERSION_URL, VERSION_URLS, PAGE_URL, TIMEOUT, WEEK,
     parseVer, cmpVer, normalize, check, currentVersion,
     pref, setPref, lastChecked, markChecked, shouldAuto, autoCheck,
     render, showNew, showAsk, closeAsk, dot, dotFromStore, boot,

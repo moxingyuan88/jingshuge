@@ -52,10 +52,38 @@ console.log('\n【2】远端字段归一');
 
 console.log('\n【3】没配地址：一个请求都不发');
 {
+  // 第五十棒起真仓库地址已经填进 update.js 了，所以这里显式给空串来测「没地址」这条线
   stub(() => { calls++; throw new Error('不该发请求'); });
-  const r = await U.check({ current: '0.9.3' });
+  const r = await U.check({ url: '', current: '0.9.3' });
   eq(r.state, 'unconfigured', '状态是 unconfigured');
   eq(calls, 0, 'fetch 没有被调用');
+  restore();
+}
+
+console.log('\n【3b】两个镜像：第一个挂了就试第二个');
+{
+  ok(Array.isArray(U.VERSION_URLS) && U.VERSION_URLS.length >= 2, '配了至少两个地址（raw + jsdelivr）');
+  ok(U.VERSION_URLS[0].includes('raw.githubusercontent.com'), '第一个是 GitHub raw');
+  ok(U.VERSION_URLS[1].includes('jsdelivr.net'), '第二个是 jsdelivr 兜底');
+
+  let n = 0;
+  const hit = [];
+  stub((u) => {
+    n++; hit.push(String(u));
+    if (String(u).includes('raw.githubusercontent')) return Promise.reject(new TypeError('Failed to fetch'));
+    return json({ version: '9.9.9', url: 'https://x/dl', notes: '从兜底地址拿到' });
+  });
+  const r = await U.check({ current: '1.0.0' });
+  eq(r.state, 'newer', '第一个失败，第二个给到结果');
+  eq(n, 2, '按顺序打了两个地址');
+  ok(hit[0].includes('raw') && hit[1].includes('jsdelivr'), '顺序没反');
+
+  // 两个都失败：安静返回 error，不抛
+  n = 0;
+  stub(() => { n++; return Promise.reject(new TypeError('Failed to fetch')); });
+  const r2 = await U.check({ current: '1.0.0' });
+  eq(r2.state, 'error', '两个都挂 → error');
+  eq(n, 2, '只打两次（不重试、不循环）');
   restore();
 }
 

@@ -59,7 +59,7 @@ const SUITES = [
   ['guji_test.mjs', 11],
   ['atomic_test.mjs', 19],
   ['batch_test.mjs', 60],
-  ['update_test.mjs', 64],
+  ['update_test.mjs', 72],
 ];
 
 const before = snapshot();

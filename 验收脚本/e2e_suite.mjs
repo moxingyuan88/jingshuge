@@ -2153,11 +2153,14 @@ async function groupUpdate() {
     ok(await evalJS(`document.getElementById('updGo').classList.contains('hide')`), '「去下载」默认收起');
     ok(await evalJS(`document.getElementById('credits').getBoundingClientRect().top < window.innerHeight`), '致谢仍在首屏（没被这一行挤下去）');
 
-    console.log('\n【2】没配地址：点一下只给一句话，不发请求');
-    await evalJS(`window.__of = window.fetch; window.fetch = () => { throw new Error('不该发请求'); }`);
+    console.log('\n【2】地址已配置（真仓库）：点一下会去查，失败也安静');
+    // 第五十棒：VERSION_URL 填上了 raw + jsdelivr 两个地址，所以「没地址」这条线改成显式给空串来测
+    ok(await evalJS(`(async () => (await Update.check({ url: '' })).state === 'unconfigured')()`), '地址给空串 → 判「没配地址」');
+    ok(await evalJS(`Array.isArray(Update.VERSION_URLS) && Update.VERSION_URLS.length === 2`), '配了两个地址（raw + jsdelivr）');
+    await evalJS(`window.__of = window.fetch; window.fetch = () => { throw new Error('断网'); }`);
     await evalJS(`document.getElementById('updCheck').click()`);
-    await waitFor(`document.getElementById('updNote').textContent === '更新地址还没填。'`);
-    ok(await evalJS(`document.getElementById('updNote').textContent === '更新地址还没填。'`), '说「更新地址还没填。」');
+    await waitFor(`document.getElementById('updNote').textContent === '检查失败，稍后再试。'`);
+    ok(await evalJS(`document.getElementById('updNote').textContent === '检查失败，稍后再试。'`), '断网时只说「检查失败，稍后再试。」');
     ok(await evalJS(`document.getElementById('updGo').classList.contains('hide')`), '没有下载按钮');
 
     console.log('\n【3】远端更高：新版号 + 说明 + 去下载');
