@@ -1,19 +1,20 @@
-/* 引擎回归：F:\zxcs 20 本真书，章数卷数必须与基线表。
- * 改过 src/engine.js 之后必须跑这个。
+/* 引擎回归：20 本真书，章数卷数必须与基线表一致（语料位置见 `_corpus.mjs`）。
+ * 改过 源码/src/engine.js 之后必须跑这个。
  *
- *   node 交接资料/验收脚本/regress_engine.mjs
+ *   node 验收脚本/regress_engine.mjs
  *
- * 复刻的是 app.js 的载入流程：解码 → 去隐形字符 → detectSegments → parse → splitSpecial。
- * 两种模式都跑：不带行号集合（老行为）、带三个空集合（现在 app.js 实际走的路径）。
+ * 复刻的是界面（app-load/app-vol）的载入流程：解码 → 去隐形字符 → detectSegments → parse → splitSpecial。
+ * 两种模式都跑：不带行号集合（老行为）、带三个空集合（界面实际走的路径）。
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { BASELINE_DIR as CORPUS_BASELINE_DIR, needDir } from './_corpus.mjs';
 
 const require = createRequire(import.meta.url);
 const E = require('../源码/src/engine.js');
 
-const DIR = 'F:\\zxcs';
+const DIR = needDir(CORPUS_BASELINE_DIR, '20 本引擎基线的目录（JSH_BASELINE_DIR / baselineDir）');
 
 // 交付基线表：[书名关键词, 卷, 章]
 const BASE = [

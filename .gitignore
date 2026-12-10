@@ -25,6 +25,7 @@ dist/
 *.txt
 # 例外：随依赖分发的许可证原文
 !原型服务/bin/boko-LICENSE.txt
+!源码/fonts/OFL.txt
 !fonts/OFL.txt
 
 # ---------- 本机配置 / 日志 / 临时文件 ----------

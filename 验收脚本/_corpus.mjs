@@ -7,7 +7,7 @@
  * 查找顺序（先到先得）：
  *   1. 环境变量：JSH_BOOK / JSH_BOOK2 / JSH_BOOKS_DIR / GUIMI_BOOK
  *   2. 同目录 `corpus.local.json`（**不进仓库**，见 .gitignore）：
- *      { "book": "…", "book2": "…", "booksDir": "…", "guimi": "…" }
+ *      { "book": "…", "book2": "…", "booksDir": "…", "baselineDir": "…", "guimi": "…" }
  *   3. 都没有 → 脚本报「缺素材」并退出（退出码 2），不甩 ENOENT 堆栈
  *
  * 需要哪两本书：
@@ -32,6 +32,8 @@ const pick = (...vals) => vals.find((v) => typeof v === 'string' && v.trim()) ||
 export const BOOK = pick(process.env.JSH_BOOK, conf.book);
 export const BOOK2 = pick(process.env.JSH_BOOK2, conf.book2);
 export const BOOKS_DIR = pick(process.env.JSH_BOOKS_DIR, conf.booksDir);
+// 20 本引擎基线单独一个目录（和「随手抽几十本」的目录常常不是同一个）
+export const BASELINE_DIR = pick(process.env.JSH_BASELINE_DIR, conf.baselineDir, conf.booksDir);
 export const GUIMI_BOOK = pick(process.env.GUIMI_BOOK, conf.guimi);
 
 /** 缺素材时给一句人话并退出，别让脚本在半路 ENOENT 炸出一屏堆栈 */
