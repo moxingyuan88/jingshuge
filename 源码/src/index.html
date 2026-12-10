@@ -1,0 +1,1703 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>净书阁</title>
+<style>
+:root{
+  --paper:#f6f1e7;        /* 宣纸 */
+  --paper-2:#efe8d8;      /* 旧纸 */
+  --card:#fbf8f1;
+  --ink:#2b2620;          /* 墨 */
+  --ink-2:#5c5347;        /* 淡墨 */
+  --ink-3:#8c8171;        /* 更淡 */
+  --line:#ded4be;         /* 界栏 */
+  --cinnabar:#a8322a;     /* 朱砂 */
+  --cinnabar-2:#c2473c;
+  --jade:#4a6b5d;         /* 青玉 */
+  --gold:#b08d4f;         /* 泥金 */
+  --warn:#b9791f;
+  --ok:#4a6b5d;
+  --radius:10px;
+  --shadow:0 1px 2px rgba(43,38,32,.06),0 8px 24px -12px rgba(43,38,32,.22);
+  --serif:"Source Han Serif SC","Noto Serif SC","Songti SC","STSong","SimSun",serif;
+  --sans:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+  /* 深色主题要一起换的颜色：凡是「比卡片还白一层」的底、渐变、条纹都收在这里，
+     换主题只改这一组，别在下面各处再写死颜色（早期写死的那些已经全部收进来了）。 */
+  --card-2:#fffdf8;       /* 输入框 / 小标签底 */
+  --card-3:#fffaf0;       /* 统计格 / 详情面板底 */
+  --hover:#fff;           /* 按钮悬停 */
+  --glow-1:#fbf7ee;       /* 背景右上光晕 */
+  --glow-2:#f0e9d9;       /* 背景左下光晕 */
+  --hdr-1:rgba(251,248,241,.9);
+  --hdr-2:rgba(246,241,231,.6);
+  --bar:rgba(251,248,241,.5);
+  --gone-1:#f3ecdc;
+  --gone-2:#efe8d8;
+  --stripe:rgba(222,212,190,.16);
+  --line-soft:rgba(222,212,190,.5);
+  --seal-ink:#fff8ee;     /* 朱砂印上的字（深色下也用它） */
+  --seal-ring:rgba(255,255,255,.25);  /* 印章内描边 */
+  /* 色调（第三十七棒收口）：朱砂 / 青玉 / 泥金的淡底与描边，原来在各条规则里写死成
+     浅色版的 rgba，深色下几乎看不见；现在按主题给值。
+     注意：这里必须是**具体的 rgba**，不能写成 var(--cinn-1) 自引用 ——
+     自引用在 CSS 里是无效值，会解析成透明（上一轮就是这么写的，浅色下所有淡底全丢了）。 */
+  --cinn-1:rgba(168,50,42,.07);   /* 悬停 / 极淡底 */
+  --cinn-2:rgba(168,50,42,.12);   /* 选中底 */
+  --cinn-3:rgba(168,50,42,.2);    /* 计数底 / 焦点环 */
+  --cinn-line:rgba(168,50,42,.38);/* 描边 */
+  --jade-1:rgba(74,107,93,.09);
+  --jade-2:rgba(74,107,93,.15);
+  --jade-line:rgba(74,107,93,.38);
+  --warn-1:rgba(185,121,31,.10);
+  --warn-line:rgba(185,121,31,.38);
+  --gold-1:rgba(176,141,79,.12);
+  --on-accent:#fff8ee;    /* 朱砂 / 青玉底上的字 */
+  --card-hi:rgba(255,255,255,.7);   /* 卡片顶上一道高光 */
+  --fiber:rgba(43,38,32,.014);      /* 纸纹 */
+}
+/* 深色主题：只覆盖变量，布局与字号一个字不动。
+   用户点顶栏的月亮按钮切换，选择记在 localStorage（jingshuge.theme）。
+   第三十七棒按用户要求重做成**水墨风**：墨底 + 墨晕 + 宣纸白字 + 朱砂泥金点缀。 */
+html[data-theme=dark]{
+  color-scheme:dark;
+  --paper:#15130f;        /* 墨底 */
+  --paper-2:#1b1813;
+  --card:#211d17;         /* 墨色卡片 */
+  --ink:#ebe3d2;          /* 宣纸白 */
+  --ink-2:#b8ae9a;
+  --ink-3:#8b8171;
+  --line:#3a342a;
+  --cinnabar:#c9523f;     /* 朱砂（深底上要亮一档才立得住） */
+  --cinnabar-2:#e06f58;
+  --jade:#7fa896;
+  --gold:#c9a86a;
+  --warn:#d9a04a;
+  --ok:#7fa896;
+  --card-2:#26221b;
+  --card-3:#241f18;
+  --hover:#2f2920;
+  --glow-1:#2b251c;       /* 右上墨晕 */
+  --glow-2:#191613;       /* 左下墨晕 */
+  --hdr-1:rgba(33,29,23,.94);
+  --hdr-2:rgba(21,19,15,.6);
+  --bar:rgba(33,29,23,.62);
+  --gone-1:#221d17;
+  --gone-2:#1b1813;
+  /* 斜纹底在深色下只要一点点：0.16 时整个落书页像铺了条纹地毯（第四十二棒） */
+  --stripe:rgba(96,86,68,.07);
+  --line-soft:rgba(118,106,84,.6);
+  --seal-ring:rgba(0,0,0,.22);
+  --shadow:0 1px 2px rgba(0,0,0,.5),0 8px 24px -12px rgba(0,0,0,.72);
+  --cinn-1:rgba(201,82,63,.12);
+  --cinn-2:rgba(201,82,63,.16);
+  --cinn-3:rgba(201,82,63,.3);
+  --cinn-line:rgba(201,82,63,.5);
+  --jade-1:rgba(127,168,150,.14);
+  --jade-2:rgba(127,168,150,.18);
+  --jade-line:rgba(127,168,150,.45);
+  --warn-1:rgba(217,160,74,.14);
+  --warn-line:rgba(217,160,74,.45);
+  --gold-1:rgba(201,168,106,.14);
+  --on-accent:#fff8ee;
+  --card-hi:rgba(255,248,230,.05);
+  --fiber:rgba(255,248,230,.012);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{
+  background:var(--paper);
+  color:var(--ink);font-family:var(--sans);font-size:14.5px;line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+  display:flex;flex-direction:column;
+  isolation:isolate;              /* 让下面那层纸纹 / 墨晕待在内容下面 */
+  transition:background-color .2s,color .2s;
+}
+/* 背景层：两团光晕 + 极淡的纸纹。深色下换成墨晕（第三十七棒） */
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+  background:
+    radial-gradient(1200px 600px at 80% -10%,var(--glow-1) 0%,transparent 60%),
+    radial-gradient(900px 500px at -10% 110%,var(--glow-2) 0%,transparent 55%),
+    repeating-linear-gradient(115deg,var(--fiber) 0 2px,transparent 2px 7px),
+    repeating-linear-gradient(25deg,var(--fiber) 0 1px,transparent 1px 9px);
+}
+html[data-theme=dark] body::before{
+  background:
+    radial-gradient(1200px 600px at 80% -10%,var(--glow-1) 0%,transparent 60%),
+    radial-gradient(900px 500px at -10% 110%,var(--glow-2) 0%,transparent 55%),
+    radial-gradient(560px 400px at 15% 22%,rgba(255,248,230,.055) 0%,transparent 70%),
+    radial-gradient(480px 360px at 88% 82%,rgba(255,248,230,.04) 0%,transparent 72%),
+    radial-gradient(300px 300px at 92% 8%,rgba(255,248,230,.05) 0%,rgba(255,248,230,.02) 55%,transparent 72%),
+    radial-gradient(820px 260px at 50% 112%,rgba(0,0,0,.4) 0%,transparent 70%),
+    repeating-linear-gradient(115deg,var(--fiber) 0 2px,transparent 2px 7px);
+}
+
+/* 主题切换动效（第三十七棒）：墨晕从按钮处晕开，新主题像墨一样盖过旧的。
+   走 View Transitions；不支持时自动退化成一次普通切换。 */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-old(root){z-index:1}
+::view-transition-new(root){z-index:2;animation:ink-spread 1.15s cubic-bezier(.32,.62,.24,1) both}
+@keyframes ink-spread{
+  from{clip-path:circle(0 at var(--ink-x,50%) var(--ink-y,50%))}
+  to{clip-path:circle(150vmax at var(--ink-x,50%) var(--ink-y,50%))}
+}
+#inkBlob{
+  position:fixed;left:var(--ink-x,50%);top:var(--ink-y,50%);
+  width:760px;height:760px;margin:-380px 0 0 -380px;border-radius:50%;
+  pointer-events:none;z-index:9999;opacity:0;transform:scale(.1);
+  background:radial-gradient(circle,rgba(18,16,13,.42) 0%,rgba(18,16,13,.2) 38%,rgba(18,16,13,.06) 62%,transparent 74%);
+}
+#inkBlob[data-to=light]{
+  background:radial-gradient(circle,rgba(246,241,231,.72) 0%,rgba(246,241,231,.36) 38%,rgba(246,241,231,.1) 62%,transparent 74%);
+}
+#inkBlob.on{animation:ink-bloom 1.2s cubic-bezier(.28,.6,.24,1) both}
+@keyframes ink-bloom{
+  0%{opacity:.5;transform:scale(.1)}
+  45%{opacity:.34}
+  100%{opacity:0;transform:scale(2.6)}
+}
+#btnTheme{transition:transform .5s cubic-bezier(.3,1.5,.5,1)}
+#btnTheme.spin{transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){
+  ::view-transition-new(root){animation:none}
+  #inkBlob{display:none}
+  #btnTheme{transition:none}
+}
+h1,h2,h3,.serif{font-family:var(--serif);font-weight:600;letter-spacing:.02em}
+
+/* 顶栏 */
+header{
+  display:flex;align-items:center;gap:14px;padding:9px 20px;
+  border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,var(--hdr-1),var(--hdr-2));
+  flex:none;
+}
+.brand{display:flex;align-items:baseline;gap:10px}
+.seal{
+  width:28px;height:28px;border-radius:6px;background:var(--cinnabar);color:var(--on-accent);
+  display:grid;place-items:center;font-family:var(--serif);font-size:16px;font-weight:700;
+  box-shadow:inset 0 0 0 2px var(--seal-ring);flex:none;align-self:center;
+}
+.brand h1{margin:0;font-size:18px}
+.brand .slogan{font-size:11.5px;color:var(--ink-3);letter-spacing:.08em;white-space:nowrap}
+.brand .ver{font-size:11px;color:var(--ink-3);border:1px solid var(--line);
+  padding:0 6px;border-radius:99px;background:var(--card)}
+.spacer{flex:1}
+nav{display:flex;gap:4px}
+nav button{
+  font:inherit;font-size:13.5px;color:var(--ink-2);background:transparent;border:1px solid transparent;
+  padding:5px 13px;border-radius:99px;cursor:pointer;transition:.15s;
+}
+nav button:hover{background:var(--paper-2);color:var(--ink)}
+nav button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+
+/* 步骤条 */
+.stepper{
+  display:flex;align-items:center;justify-content:center;gap:0;
+  padding:8px 20px;border-bottom:1px solid var(--line);flex:none;
+  background:var(--bar);
+}
+.stp{display:flex;align-items:center;gap:7px;color:var(--ink-3);font-size:13px}
+.stp .dot{
+  width:24px;height:24px;border-radius:50%;border:1.5px solid var(--line);
+  display:grid;place-items:center;font-family:var(--serif);font-size:12.5px;
+  background:var(--card);transition:.2s;flex:none;
+}
+.stp .nm{white-space:nowrap}
+.stp.on{color:var(--ink);font-weight:600}
+.stp.on .dot{background:var(--cinnabar);border-color:var(--cinnabar);color:var(--on-accent);
+  box-shadow:0 0 0 3px var(--cinn-3)}
+.stp.done{color:var(--ink-2)}
+.stp.done .dot{background:var(--jade);border-color:var(--jade);color:#fff}
+.stp-bar{width:36px;height:1.5px;background:var(--line);margin:0 10px;flex:none}
+.stp.done + .stp-bar{background:var(--jade)}
+
+/* 主体：固定高度，内部滚动 */
+main{flex:1;min-height:0;position:relative;overflow:hidden}
+.view{position:absolute;inset:0;overflow-y:auto;display:none;padding:14px 20px 16px}
+.view.on{display:block}
+.view::-webkit-scrollbar{width:10px}
+.view::-webkit-scrollbar-thumb{background:var(--line);border-radius:99px;
+  border:3px solid var(--paper)}
+.wrap{max-width:1140px;margin:0 auto;height:100%}
+
+h2.title{font-size:17px;margin:0 0 2px}
+p.sub{color:var(--ink-3);margin:0 0 10px;font-size:12.5px}
+/* 次级页（历史 / 关于）的页头：标题 + 一句副标题，右侧可挂一个动作按钮。
+   关于页的「打开设置」以前挤在副标题行内、紧贴版本号，看着像临时加的（第四十二棒） */
+.pagehead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.pagehead > div{min-width:0}
+.pagehead .title{margin:0 0 2px}
+.pagehead .sub{margin:0}
+
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--shadow),inset 0 1px 0 var(--card-hi);padding:14px 16px;margin-bottom:10px;
+}
+.card:last-child{margin-bottom:0}
+.card > h3{margin:0 0 9px;font-size:14.5px;display:flex;align-items:center;gap:8px}
+.card > h3::before{content:"";width:3px;height:13px;background:var(--cinnabar);border-radius:2px}
+/* 标题里的计数 / 一句话副标题统一 12px 灰字。
+   以前只有 .panehead / .ruleshead 有这条规则，第 3 步的「共 5 项」跟着 h3 长成了 14.5px 粗体，
+   跟第 2 步「章节结构 共 1 卷…」差一号（第四十二棒）。 */
+h3 .cnt,h3 .h3sub{font-size:12px;font-weight:400;color:var(--ink-3);letter-spacing:0}
+.h3sub{font-weight:400;color:var(--ink-3);font-size:12px;letter-spacing:0}
+
+/* 落书页 */
+.drop{
+  border:1.5px dashed var(--ink-3);border-radius:var(--radius);
+  background:repeating-linear-gradient(45deg,var(--stripe) 0 10px,transparent 10px 20px);
+  padding:34px 24px;text-align:center;cursor:pointer;transition:.2s;
+}
+.drop:hover,.drop.over{border-color:var(--cinnabar);background:var(--cinn-1)}
+.drop .big{font-family:var(--serif);font-size:24px;margin-bottom:7px}
+.drop .hint{color:var(--ink-3);font-size:13px}
+.drop .glyph{font-family:var(--serif);font-size:48px;color:var(--cinnabar);opacity:.85;margin-bottom:6px}
+
+/* 按钮 */
+.btn{
+  font:inherit;padding:7px 18px;border-radius:8px;border:1px solid var(--line);
+  background:var(--card);color:var(--ink);cursor:pointer;transition:.15s;
+}
+.btn:hover{border-color:var(--ink-3);background:var(--hover)}
+.btn.primary{background:var(--cinnabar);border-color:var(--cinnabar);color:var(--on-accent);font-weight:600}
+.btn.primary:hover{background:var(--cinnabar-2);border-color:var(--cinnabar-2)}
+.btn.primary:disabled,.btn:disabled{opacity:.42;cursor:not-allowed}
+.btn.ghost{background:transparent}
+.btn.sm{padding:4px 10px;font-size:12.5px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* 一行里的文本框（第 2 步「搜章节」、第 6 步「保存到」）以前没套样式，
+   深色下是系统给的白底 —— 统一成和表单一致的输入框 */
+.row input[type=text]{
+  font:inherit;font-size:13.5px;padding:7px 10px;border:1px solid var(--line);border-radius:7px;
+  background:var(--card-2);color:var(--ink);
+}
+.row input[type=text]:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(--cinn-3)}
+/* 第 6 步「保存到」（第四十九棒）：路径独占一行、撑满卡片，长目录名也放得下 */
+.ourow{flex-wrap:nowrap}
+.ourow #outDir{flex:1 1 auto;width:100%;min-width:0;font-family:ui-monospace,Consolas,monospace;
+  font-size:12px;letter-spacing:0}
+.pathhint{font-size:11.5px;color:var(--ink-3)}
+/* 生成封面（第四十九棒）：改成整行主按钮，别让它藏在芯片下面像个次要操作 */
+.artgen{width:100%;justify-content:center;font-size:13.5px;padding:9px 12px;letter-spacing:.5px}
+
+/* 统计格 */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:5px}
+.stat{border:1px solid var(--line);border-radius:7px;padding:4px 8px;background:var(--card-3);
+  display:flex;flex-direction:column;justify-content:flex-start;min-height:44px}
+.stat .k{font-size:10.5px;color:var(--ink-3);line-height:1.4}
+.stat .v{font-family:var(--serif);font-size:15.5px;margin-top:0;line-height:1.35;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 长文本值（编码、文件名）用小一号字，避免被截断 */
+.stat .v.sm{font-size:12px;line-height:1.45}
+.stat.bad .v{color:var(--cinnabar)}
+.stat.good .v{color:var(--ok)}
+
+/* 问题列表 */
+.issues{list-style:none;margin:0;padding:0}
+.issues li{display:flex;gap:12px;padding:11px 4px;border-bottom:1px dashed var(--line)}
+.issues li:last-child{border-bottom:0}
+.tag{
+  flex:none;font-size:12px;padding:2px 9px;border-radius:99px;height:fit-content;
+  border:1px solid;white-space:nowrap;
+}
+.tag.err{color:var(--cinnabar);border-color:var(--cinn-line);background:var(--cinn-2)}
+.tag.warn{color:var(--warn);border-color:var(--warn-line);background:var(--warn-1)}
+.tag.info{color:var(--jade);border-color:var(--jade-line);background:var(--jade-1)}
+.tag.ok{color:var(--ok);border-color:var(--jade-line);background:var(--jade-2)}
+/* 致谢列表：许可证那一列定宽，名字/作者/地址才能上下对齐。
+   112px 是实测「GPL-3.0-or-later」的宽度，其它标签窄一些也占同样宽度。 */
+.credits .tag{width:112px;text-align:center;padding-left:0;padding-right:0}
+.issues .txt{flex:1;min-width:0}
+.issues .txt b{font-weight:600}
+.issues .mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--ink-2);
+  word-break:break-all;margin-top:3px}
+
+/* 问题项：顶部标签 + 下方详情面板（切换式，其余项始终可见） */
+.itabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.itab{
+  display:flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line);
+  border-radius:7px;background:var(--card-2);cursor:pointer;font-size:12.5px;color:var(--ink-2);
+  transition:.15s;user-select:none;max-width:100%;
+}
+.itab:hover{border-color:var(--ink-3);color:var(--ink)}
+.itab .dot{width:6px;height:6px;border-radius:50%;flex:none}
+.itab .dot.err{background:var(--cinnabar)}
+.itab .dot.warn{background:var(--warn)}
+.itab .dot.info{background:var(--jade)}
+.itab .dot.ok{background:var(--ok)}
+.itab .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px}
+.itab .ct{
+  flex:none;font-size:10.5px;color:var(--ink-3);font-family:ui-monospace,Consolas,monospace;
+  padding:0 5px;border-radius:99px;background:var(--paper-2);
+}
+.itab.on{border-color:var(--cinnabar);background:var(--cinn-2);color:var(--ink);font-weight:600}
+.itab.on .ct{background:var(--cinn-3);color:var(--cinnabar)}
+
+.ipanel{
+  border:1px solid var(--line);border-radius:8px;background:var(--card-3);padding:12px 14px;
+  min-height:0;display:flex;flex-direction:column;
+}
+.ipanel .ptitle{
+  font-family:var(--serif);font-size:14.5px;margin:0 0 2px;display:flex;align-items:center;gap:9px;
+}
+.ipanel .pdesc{margin:0 0 8px;font-size:12.5px;color:var(--ink-2);line-height:1.6}
+.ipanel .prows{
+  flex:0 1 auto;min-height:0;overflow-y:auto;border:1px solid var(--line);border-radius:7px;
+  background:var(--card-2);margin-bottom:2px;
+}
+.ipanel .prow{
+  display:flex;gap:10px;padding:5px 10px;border-bottom:1px solid var(--line-soft);
+  font-size:12.5px;
+}
+.ipanel .prow:last-child{border-bottom:0}
+.ipanel .prow .ln{
+  flex:none;width:96px;color:var(--ink-3);font-family:ui-monospace,Consolas,monospace;font-size:11.5px;
+  white-space:nowrap;
+}
+.ipanel .prow .tx{flex:1;min-width:0;word-break:break-all;color:var(--ink-2)}
+.ipanel .pmore{
+  text-align:center;padding:6px;font-size:12px;color:var(--ink-3);
+  border-top:1px solid var(--line);background:var(--paper-2);
+}
+.ipanel .pnone{color:var(--ink-3);font-size:13px;padding:4px 0}
+/* 逐行按钮：红 = 这一行清掉，灰 = 这一行留着。
+   一屏能列几十行，全画成实心红会晃眼（深色下尤其刺），改成淡底朱字，悬停才实心。 */
+.ipanel .prow .act{flex:none;display:flex;align-items:center}
+.rbtn{
+  font:inherit;font-size:12px;padding:3px 12px;border-radius:6px;cursor:pointer;
+  border:1px solid var(--line);background:var(--card-2);color:var(--ink-3);
+  white-space:nowrap;transition:.15s;
+}
+.rbtn:hover{border-color:var(--ink-3);color:var(--ink)}
+.rbtn.clean{background:var(--cinn-1);border-color:var(--cinn-line);color:var(--cinnabar);font-weight:600}
+.rbtn.clean:hover{background:var(--cinnabar);border-color:var(--cinnabar);color:var(--on-accent)}
+.ipanel .prow.is-clean .tx{text-decoration:line-through;color:var(--ink-3)}
+/* 行少的时候别把说明吊到面板最底下：跟着列表走，剩下的空间留在面板底部 */
+.ipanel .phint{margin-top:8px;font-size:12.5px;color:var(--ink-3);line-height:1.6}
+/* 清理/保留 选择 */
+.choice{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.choice .lb{font-size:12.5px;color:var(--ink-3);margin-right:2px}
+.choice label{
+  border:1px solid var(--line);border-radius:7px;padding:5px 14px;cursor:pointer;
+  background:var(--card-2);font-size:13px;transition:.15s;user-select:none;
+}
+.choice label:hover{border-color:var(--ink-3)}
+.choice input{display:none}
+.choice input:checked + span{color:var(--cinnabar);font-weight:600}
+.choice label:has(input:checked){border-color:var(--cinnabar);background:var(--cinn-2)}
+
+/* 第 3 步：列表 / 并排 两种看法（T10）。
+   并排 = 左分类 · 中原文逐行 · 右处理后，勾选状态与列表共用 S.rowState。
+   颜色全部走主题变量，浅深两套都不另写一份。 */
+.iview{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.iview .lb{font-size:12.5px;color:var(--ink-3)}
+/* 第 3 步「列表 / 对照」是分段控件（外壳带边框）。
+   别写成通用 .seg：第 5 步的预设、第 6 步的格式也用 .seg 装 label，
+   套上这层边框后右边会多出一截空框（第四十二棒修）。 */
+#issueViewSeg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card-2)}
+#issueViewSeg button{
+  font:inherit;font-size:13px;padding:5px 15px;border:0;background:transparent;color:var(--ink-2);
+  cursor:pointer;transition:.15s;
+}
+#issueViewSeg button:hover{color:var(--ink)}
+#issueViewSeg button.on{background:var(--cinn-2);color:var(--ink);font-weight:600}
+.ivhint{font-size:12.5px;color:var(--ink-3)}
+
+.splitbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.splitbar .sgo{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-3)}
+.splitbar .sgo input{
+  width:80px;font:inherit;font-size:12px;padding:2px 7px;border:1px solid var(--line);
+  border-radius:6px;background:var(--card-2);color:var(--ink);
+}
+.split{
+  flex:1;min-height:0;
+  display:grid;grid-template-columns:160px minmax(0,1.5fr) minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);
+  border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card-2);
+}
+.snav{border-right:1px solid var(--line);background:var(--card-3);padding:6px;overflow-y:auto;min-height:0;
+  display:flex;flex-direction:column}
+.snav .si{
+  display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:6px;cursor:pointer;
+  font-size:12.5px;color:var(--ink-2);transition:.12s;user-select:none;
+}
+.snav .si:hover{background:var(--paper-2);color:var(--ink)}
+.snav .si.on{background:var(--cinn-2);color:var(--ink);font-weight:600}
+.snav .si .dot{width:6px;height:6px;border-radius:50%;flex:none}
+.snav .si .dot.err{background:var(--cinnabar)}
+.snav .si .dot.warn{background:var(--warn)}
+.snav .si .dot.info{background:var(--jade)}
+.snav .si .dot.ok{background:var(--ok)}
+.snav .si .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snav .si .ct{flex:none;font-size:11px;color:var(--ink-3);font-family:ui-monospace,Consolas,monospace}
+.snav .si.on .ct{color:var(--cinnabar)}
+.snavfoot{display:flex;gap:6px;margin-top:auto;padding-top:9px;border-top:1px dashed var(--line);flex:none}
+/* 删掉列表视图后，说明类的问题（章末注 / 重复章 / 诗词 / 空标题）没有逐行内容，
+   在左栏底部用一行字交代一声，别让用户以为它们消失了（第四十二棒） */
+.snavnote{margin-top:auto;padding:8px 4px 2px;font-size:11px;line-height:1.7;color:var(--ink-3);flex:none}
+.snavnote + .snavfoot{margin-top:0;border-top:1px dashed var(--line)}
+.snavfoot button{
+  flex:1;font:inherit;font-size:11.5px;padding:4px 0;border:1px solid var(--line);
+  border-radius:6px;background:var(--card-2);color:var(--ink-3);cursor:pointer;transition:.12s;
+}
+.snavfoot button:hover{border-color:var(--ink-3);color:var(--ink)}
+.spane{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)}
+.spane:last-child{border-right:0}
+.shead{
+  display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);
+  background:var(--paper-2);font-size:12.5px;color:var(--ink-3);flex:none;
+}
+.shead .spacer{flex:1}
+.shead .legend{display:inline-flex;align-items:center;gap:4px;font-size:11.5px}
+.shead .legend .sw{width:14px;height:9px;border-radius:3px;border:1px solid var(--line);display:inline-block}
+.shead .legend .sw.clean{background:var(--cinn-2);border-color:var(--cinn-line)}
+.shead .legend .sw.keep{background:var(--paper-2)}
+.shead .legend .sw.keep{margin-left:6px}
+/* 三栏高度跟着卡片走（卡片本身一屏高），页面不滚 */
+.sbody{flex:1;min-height:0;overflow-y:auto;padding:3px 0}
+.sline{
+  display:flex;gap:8px;padding:2px 12px 2px 10px;font-size:12.5px;line-height:1.7;
+  border-left:3px solid transparent;
+}
+.sline .ln{
+  flex:none;width:52px;text-align:right;color:var(--ink-3);
+  font-family:ui-monospace,Consolas,monospace;font-size:11px;opacity:.85;
+}
+.sline .tx{flex:1;min-width:0;word-break:break-all;color:var(--ink-2)}
+.sline.mark{cursor:pointer}
+.sline.mark:hover{background:var(--hover)}
+.sline.other .tx{color:var(--ink-3)}
+.sline.clean{background:var(--cinn-1);border-left-color:var(--cinnabar)}
+.sline.clean .tx{text-decoration:line-through;color:var(--ink-3)}
+.sline.hit.clean{background:var(--cinn-2);border-left-color:var(--cinnabar)}
+.sline.hit.keep{border-left-color:var(--ink-3);background:var(--paper-2)}
+.ochap{padding:7px 12px 12px}
+.ochap + .ochap{border-top:1px dashed var(--line)}
+.ochap .oht{font-family:var(--serif);font-size:13.5px;font-weight:600;color:var(--ink);margin:0 0 6px}
+.ochap .ohv{font-size:11px;font-weight:400;color:var(--ink-3);margin-left:6px}
+.ochap p{margin:0 0 6px;font-size:12.5px;line-height:1.8;text-indent:2em;color:var(--ink-2)}
+.ochap p.illus{text-indent:0;text-align:center;color:var(--ink-3);font-size:12px}
+.ochap .omore{font-size:11.5px;color:var(--ink-3)}
+/* 表单 */
+.field{margin-bottom:8px}
+.field label{display:block;font-size:12.5px;color:var(--ink-2);margin-bottom:3px}
+.field input[type=text]{
+  width:100%;font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:7px;
+  background:var(--card-2);color:var(--ink);
+}
+.field input[type=text]:focus{outline:none;border-color:var(--cinnabar);
+  box-shadow:0 0 0 3px var(--cinn-3)}
+/* 简介这类多行输入：以前没给样式，一直是浏览器默认（方角、等宽字），和单行框不像一套 */
+.field textarea{
+  width:100%;font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:7px;
+  background:var(--card-2);color:var(--ink);line-height:1.55;resize:vertical;
+}
+.field textarea:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(--cinn-3)}
+/* 书目信息：八项四列排（书名占两列、简介整行）—— 第三十九棒把「更多元数据」并进来，
+   一屏能看完；原来八项分在两张卡里，光表单就吃掉一屏半 */
+.meta-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:0 12px}
+.meta-grid .field{margin-bottom:7px}
+.meta-grid .field.w2{grid-column:span 2}
+.meta-grid .field.wide{grid-column:1/-1}
+@media (max-width:940px){.meta-grid{grid-template-columns:1fr 1fr}}
+@media (max-width:620px){.meta-grid{grid-template-columns:1fr}.meta-grid .field.w2{grid-column:auto}}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg label{
+  border:1px solid var(--line);border-radius:8px;padding:9px 18px;cursor:pointer;
+  background:var(--card-2);font-size:14px;transition:.15s;user-select:none;
+}
+.seg input{display:none}
+.seg label:hover{border-color:var(--ink-3)}
+.seg input:checked + span{color:var(--cinnabar);font-weight:600}
+.seg label:has(input:checked){border-color:var(--cinnabar);background:var(--cinn-2)}
+
+/* 排版 */
+.typo-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 22px;margin-top:10px}
+.typo-grid.one{grid-template-columns:1fr;gap:6px}
+.typo-row label{display:flex;justify-content:space-between;align-items:baseline;
+  font-size:12.5px;color:var(--ink-2);margin-bottom:2px}
+.typo-row label b{color:var(--cinnabar);font-family:ui-monospace,Consolas,monospace;font-weight:600}
+/* 滑轨自己画。只给 accent-color 的话，系统轨道在深色主题下是一条白线（原生控件不跟主题），
+   浅色下也偏灰；这里用 --p（已选比例，JS 在 updateTypoPreview 里写）画「朱砂进度 + 界栏底色」。 */
+.typo-row input[type=range]{
+  -webkit-appearance:none;appearance:none;width:100%;height:18px;background:transparent;
+  cursor:pointer;--p:50%;
+}
+.typo-row input[type=range]::-webkit-slider-runnable-track{
+  height:4px;border-radius:99px;
+  background:linear-gradient(90deg,var(--cinnabar) var(--p),var(--line) var(--p));
+}
+.typo-row input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;width:13px;height:13px;border-radius:50%;
+  background:var(--cinnabar);border:2px solid var(--card);margin-top:-4.5px;
+  box-shadow:0 1px 2px rgba(0,0,0,.28);
+}
+.typo-row input[type=range]:focus{outline:none}
+.typo-row input[type=range]:focus::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--cinn-3)}
+.typo-prev{margin-top:10px;border:1px solid var(--line);border-radius:8px;background:var(--card-2);
+  font-family:var(--serif);color:var(--ink);overflow:hidden;padding:14px 18px;position:relative}
+/* 字号拉到 200% 时这一屏装不下整章：底部淡出，看起来是「页到头了」，
+   而不是被切在半个字上（第四十二棒） */
+.typo-prev::after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;
+  background:linear-gradient(to bottom,transparent,var(--card-2));pointer-events:none;
+  opacity:0;transition:opacity .2s}
+.typo-prev.clip::after{opacity:1}
+.typo-prev .tp-h{font-weight:bold;text-align:center;font-size:1.3em;line-height:1.5;
+  margin:0 0 .7em;text-indent:0}
+.typo-prev p{margin:0 0 .42em 0}
+.typo-prev .tp-end{text-indent:0;text-align:center;color:var(--ink-3);margin:1em 0 0}
+.font-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.font-line input[type=file]{flex:1;min-width:0;font-size:12px;color:var(--ink-2)}
+#fontBar{justify-content:space-between}
+.font-name{font-size:12px;color:var(--ink-2)}
+.font-chips{display:flex;flex-wrap:wrap;gap:5px}
+.fchip{border:1px solid var(--line);background:var(--card-2);border-radius:99px;
+  padding:4px 11px;font:inherit;font-size:12.5px;color:var(--ink-2);cursor:pointer;transition:.15s}
+.fchip:hover{border-color:var(--ink-3)}
+.fchip.on{border-color:var(--cinnabar);color:var(--cinnabar);background:var(--cinn-2);font-weight:600}
+/* 字体名（第四十二棒）：单独那块「一句话字体预览」删了，字体直接作用在左边大预览上，
+   现在这行只负责写清「当前用的是哪一款」。 */
+.fp-name{flex:none;font-size:11px;color:var(--ink-3);line-height:1.5;text-align:right;  font-family:var(--sans);letter-spacing:0;white-space:nowrap}
+.fp-name.on{color:var(--cinnabar)}
+/* 字体样张（第四十九棒）：点芯片时这块一定看得见变化。
+   左边大预览里，思源宋体和系统宋体几乎分辨不出来，用户会以为「点了没反应」。 */
+.font-sample{
+  margin-top:8px;padding:7px 12px;border:1px dashed var(--line);border-radius:8px;
+  background:var(--card-2);color:var(--ink);font-size:19px;line-height:1.6;
+  font-family:var(--serif);display:flex;align-items:baseline;gap:10px;min-width:0;
+}
+.font-sample .fs-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.font-sample .fs-n{flex:none;font-size:11px;color:var(--ink-3);font-family:var(--sans)}
+/* 简繁（第四十九棒从第 3 步挪过来）：和字体放在一起，都是「文字」这一组 */
+.zhrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:9px;
+  font-size:12px;color:var(--ink-3);padding-top:9px;border-top:1px dashed var(--line)}
+.zhrow .zhlab{color:var(--ink-2);font-weight:600}
+.zhrow label{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.zhrow input{accent-color:var(--cinnabar)}
+.zhrow .zhhint{font-size:11.5px;color:var(--ink-3);margin-left:auto}
+#customCSS{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:7px;
+  background:var(--card-2);padding:7px 9px;font-family:ui-monospace,Consolas,monospace;font-size:12px;
+  color:var(--ink);resize:vertical;min-height:54px}
+
+/* 封面（第三十九棒布局收口）
+   原来「封面」「生成封面」两张卡上下摞着，各占一行、左预览右控件，纵向吃掉大半屏，
+   右边还空着一大片。现在两张卡并排、预览同尺寸（3:4），「自己拖一张」和「按版式生成」
+   摆在同一条视线上，比完就能选。窄窗口（<900px）自动退回上下摞。 */
+.cover-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}
+.cover-row > .card{margin-bottom:0;display:flex;flex-direction:column;min-width:0}
+.cover-row .coverbox{flex:1;align-items:center}
+.coverbox{display:flex;gap:12px;align-items:flex-start}
+.cover-prev{
+  width:132px;height:176px;border:1px solid var(--line);border-radius:6px;flex:none;
+  background:var(--paper-2) center/cover no-repeat;display:grid;place-items:center;
+  color:var(--ink-3);font-size:12px;line-height:1.6;text-align:center;padding:6px;overflow:hidden;
+}
+.cover-prev img{width:100%;height:100%;object-fit:cover;display:block}
+.cside{flex:1;min-width:0}
+.chint{margin:7px 0 0;font-size:12px;color:var(--ink-3);line-height:1.6}
+.chint b{color:var(--ink-2)}
+/* 卡片底部的脚注：左边那张卡收在诊断表（也是虚线上边），右边这张收在这句话，两张卡底边对齐 */
+.ctail{margin-top:8px;padding-top:7px;border-top:1px dashed var(--line)}
+@media (max-width:900px){.cover-row{grid-template-columns:1fr}}
+
+/* 自绘封面（T9） */
+.art-prev{
+  width:132px;height:176px;border:1px solid var(--line);border-radius:6px;flex:none;
+  background:var(--paper-2);display:block
+}
+.art-chips{display:flex;gap:8px;flex-wrap:wrap}
+.art-row{margin-bottom:10px}
+.art-row > label{display:block;font-size:13px;color:var(--ink-2);margin-bottom:5px}
+.art-hint{font-size:12.5px;color:var(--ink-3);line-height:1.7;flex:1;min-width:0}
+
+/* 章节表 */
+.chwrap{overflow:auto;border:1px solid var(--line);border-radius:7px;min-height:0}
+.chwrap.grow{flex:1}
+table.ch{width:100%;border-collapse:collapse;font-size:13px}
+table.ch th{
+  position:sticky;top:0;background:var(--paper-2);text-align:left;padding:6px 10px;
+  font-weight:600;color:var(--ink-2);border-bottom:1px solid var(--line);z-index:1;
+}
+table.ch td{padding:5px 10px;border-bottom:1px solid var(--line-soft)}
+table.ch tr:hover td{background:var(--cinn-1)}
+table.ch td.num{font-family:ui-monospace,Consolas,monospace;color:var(--ink-3);width:54px}
+table.ch td.vol{color:var(--cinnabar);font-family:var(--serif);white-space:nowrap}
+table.ch input.volname{
+  width:100%;font:inherit;font-size:12.5px;padding:3px 7px;border:1px solid var(--line);
+  border-radius:6px;background:var(--card-2);color:var(--ink);
+}
+table.ch input.volname:focus{outline:none;border-color:var(--cinnabar)}
+table.ch td.act{white-space:nowrap}
+
+/* 历史 */
+.hist{display:flex;flex-direction:column;gap:8px}
+.hitem{
+  display:flex;gap:12px;align-items:flex-start;padding:10px 14px;border:1px solid var(--line);
+  border-radius:var(--radius);background:var(--card);transition:.15s;
+}
+.hitem:hover{border-color:var(--ink-3);box-shadow:var(--shadow)}
+.hitem .info{flex:1;min-width:0}
+.hitem .name{font-family:var(--serif);font-size:15.5px;margin-bottom:1px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hitem .name .au{font-family:var(--sans);font-size:12.5px;color:var(--ink-3);font-weight:400}
+.hitem .meta{font-size:12px;color:var(--ink-3)}
+.hitem .fname{font-size:11.5px;color:var(--ink-3);font-family:ui-monospace,Consolas,monospace;
+  margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hitem.gone{opacity:.62;background:repeating-linear-gradient(45deg,var(--gone-1) 0 8px,var(--gone-2) 8px 16px)}
+.hacts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;flex:none}
+.badge{font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);
+  color:var(--ink-2);background:var(--card-3);flex:none;letter-spacing:.02em}
+.badge.gone{color:var(--cinnabar);border-color:var(--cinn-line)}
+/* 历史里的检查结论徽标（T5） */
+.vbadge{font-size:11px;padding:1px 7px;border-radius:99px;flex:none;
+  border:1px solid var(--line);letter-spacing:.02em;font-family:var(--sans);font-weight:400}
+.vbadge.ok{color:var(--ok);border-color:var(--jade-line);background:var(--jade-1)}
+.vbadge.err{color:var(--cinnabar);border-color:var(--cinn-line);background:var(--cinn-2)}
+.vbadge.none{color:var(--ink-3);background:var(--paper-2)}
+/* 检查结果（展开后贴在该条记录里）：先结论，再人话清单，技术原文折在最下面 */
+.repbox{margin-top:8px}
+.rep{border:1px solid var(--line);border-radius:9px;background:var(--card-2);overflow:hidden}
+.rephead{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-bottom:1px dashed var(--line)}
+.rephead .ic{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;
+  font-size:13px;font-weight:600;margin-top:1px}
+.rephead.ok .ic{background:var(--jade-1);color:var(--ok);border:1px solid var(--jade-line)}
+.rephead.err .ic{background:var(--cinn-2);color:var(--cinnabar);border:1px solid var(--cinn-line)}
+.rephead .tt{font-family:var(--serif);font-size:14.5px;line-height:1.4}
+.rephead .ss{font-size:12px;color:var(--ink-3);margin-top:2px}
+.rephead .st{margin-left:auto;flex:none;font-size:11.5px;color:var(--ink-3);white-space:nowrap;padding-top:3px}
+.repsec{padding:9px 13px;border-bottom:1px dashed var(--line)}
+.repsec:last-child{border-bottom:0}
+.repsec .sh{font-size:12px;color:var(--ink-3);margin-bottom:5px;display:flex;align-items:center;gap:8px}
+.ritem{display:flex;gap:8px;align-items:baseline;padding:3px 0;font-size:12.5px;line-height:1.55}
+.ritem .rk{flex:none;width:74px;color:var(--ink-2)}
+.ritem .rv{flex:1;min-width:0;color:var(--ink-3)}
+.ritem.bad .rk{color:var(--cinnabar)}
+.ritem.warn .rk{color:var(--warn)}
+.rpass{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 14px;margin-top:6px;
+  font-size:12.5px;color:var(--ink-2)}
+.rpass .rp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rpass .rp i{font-style:normal;color:var(--ok);margin-right:4px}
+.repsec .more{background:none;border:0;color:var(--cinnabar);font:inherit;font-size:12px;cursor:pointer;padding:0}
+.repsec details summary{cursor:pointer;font-size:12px;color:var(--ink-3);list-style:none}
+.repsec details summary::-webkit-details-marker{display:none}
+.repsec details summary::before{content:"▸ ";color:var(--ink-3)}
+.repsec details[open] summary::before{content:"▾ "}
+.repsec pre.repraw{
+  margin:7px 0 0;padding:8px 10px;border-radius:7px;background:var(--card-3);border:1px solid var(--line);
+  font:11.5px/1.6 ui-monospace,Consolas,monospace;color:var(--ink-2);
+  max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;
+}
+
+/* 提示条 */
+.note{
+  border-left:3px solid var(--gold);background:var(--gold-1);
+  padding:8px 13px;border-radius:0 8px 8px 0;font-size:13px;color:var(--ink-2);margin:9px 0;
+}
+.note.err{border-color:var(--cinnabar);background:var(--cinn-2)}
+.note.ok{border-color:var(--ok);background:var(--jade-1)}
+/* 检查更新（T15）：挤在「本软件」卡片里，只占一行 —— 不再加一张卡，
+   关于页的致谢仍在首屏（e2e 有这条断言）。 */
+.updline{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;
+  border-top:1px dashed var(--line);flex-wrap:wrap}
+.updtxt{font-size:12.5px;color:var(--ink-3)}
+.updtxt.ok{color:var(--ok)}
+.updtxt.err{color:var(--cinnabar)}
+.updtxt.new{color:var(--cinnabar)}
+.updnotes{margin:6px 0 0;font-size:12.5px;color:var(--ink-2);line-height:1.6;white-space:pre-wrap}
+/* 说明先显示三行，点「展开说明」再看全（第四十八棒·续） */
+.updnotes:not(.open){
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
+}
+#updMore{margin-top:6px}
+/* 「关于」菜单上的小红点：有新版本才出现，撑过重启（记住见过的版本号） */
+.upddot{
+  display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--cinnabar);
+  margin-left:6px;vertical-align:2px;box-shadow:0 0 0 2px var(--cinn-2);
+}
+/* 右上角小卡里的说明也只给两行，想看全去「关于」页展开 */
+.toast-note.clamp{
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;
+}
+.empty{text-align:center;padding:44px 20px;color:var(--ink-3)}
+.empty .glyph{font-family:var(--serif);font-size:40px;color:var(--line);margin-bottom:8px}
+
+/* 进度 */
+.prog{height:6px;border-radius:99px;background:var(--paper-2);overflow:hidden;margin:10px 0}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--cinnabar),var(--gold));
+  width:0;transition:width .2s}
+
+/* 底部步骤导航 */
+.stepnav{
+  flex:none;display:flex;align-items:center;gap:12px;padding:8px 20px;
+  border-top:1px solid var(--line);background:var(--hdr-1);
+}
+.stepnav .mid{flex:1;text-align:center;font-size:12px;color:var(--ink-3);letter-spacing:.02em}
+.stepnav .btn{min-width:104px}
+
+/* ===== 第四十棒：一屏一步的骨架 ===== */
+/* 第 1 步：拖放框撑满整个内容区 */
+.step-fill{max-width:1140px;display:flex;flex-direction:column}
+.step-fill .drop{flex:1;max-height:none;display:flex;flex-direction:column;justify-content:center}
+.step-fill .note{margin-top:10px}
+#card-picked{margin-top:12px}
+/* 载入过一本书、只是退回来看一眼时：把「已载入」提到最上面，下面仍是整块拖放区（换一本）。
+   原来摘要被挤在屏幕最底下，像根尾巴（第四十二棒） */
+.step-fill.has-book #card-picked{order:-1;margin:0 0 10px}
+
+/* 第 2 步：左边章节表，右边分卷栏 */
+.step2{display:flex;flex-direction:column}
+.step2 > .card.tight{flex:none}
+.split2{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 352px;gap:10px}
+.split2:has(#volCard.hide){grid-template-columns:1fr}
+.split2 > .card{margin:0;display:flex;flex-direction:column;min-height:0;min-width:0}
+.split2 .grow{flex:1;min-height:0}
+.panehead{display:flex;align-items:center;gap:8px;margin-bottom:7px;flex:none}
+.panehead h3{margin:0;font-size:14.5px;display:flex;align-items:center;gap:6px}
+.panehead h3::before{content:"";width:3px;height:13px;background:var(--cinnabar);border-radius:2px}
+.panehead .cnt{font-size:12px;color:var(--ink-3);font-weight:400}
+#volCard{position:relative}
+#volSearchWrap{position:absolute;left:12px;right:12px;top:42px;bottom:76px;z-index:3;
+  background:var(--card-2);box-shadow:var(--shadow)}
+/* 分卷栏里的一行统计：全书字数 + 最长 / 最短章。
+   切歪的书常见「一章几十万字」或「一章 8 个字」，这里一眼能看出来。 */
+.volstat{margin-top:8px;padding-top:7px;border-top:1px dashed var(--line);display:grid;gap:3px;flex:none}
+.volstat .vr{display:flex;gap:6px;align-items:baseline;font-size:11.5px;color:var(--ink-3);min-width:0}
+.volstat .vr b{color:var(--ink-2);font-weight:600;font-family:ui-monospace,Consolas,monospace;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.volstat .vr b.hot{color:var(--cinnabar)}
+.projline{display:flex;align-items:center;gap:8px;margin-top:6px;padding-top:6px;
+  border-top:1px dashed var(--line);font-size:11.5px;color:var(--ink-3);flex-wrap:wrap;flex:none}
+.projline .lnk{background:none;border:0;padding:0;font:inherit;font-size:11.5px;color:var(--ink-2);
+  cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.projline .lnk:hover{color:var(--cinnabar)}
+@media (max-width:1000px){.split2{grid-template-columns:minmax(0,1fr) 310px}}
+
+/* 第 3 步：清单占满，简繁一行，规则折叠 */
+.step3{display:flex;flex-direction:column}
+.issuecard{flex:1;min-height:0;display:flex;flex-direction:column}
+/* 详情面板要跟着卡片一起长：原来只按内容高度排，列表下面（尤其条目少时）空一大块 */
+.issuecard > .ipanel{flex:1;min-height:0}
+.issuehead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px;flex:none}
+.issuehead h3{margin:0;font-size:14.5px;display:flex;align-items:center;gap:8px}
+/* 第四十二棒：第 3 步这两处标题包在 .issuehead / .ruleshead 里，不是 .card 的直接子元素，
+   少了一条竖朱砂条 —— 和别页的卡片标题差了 11px，左边缘对不齐。补上。 */
+.issuehead h3::before,.ruleshead h3::before{
+  content:"";width:3px;height:13px;background:var(--cinnabar);border-radius:2px;flex:none;
+}
+.zhmini{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ink-3)}
+.zhmini label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
+.zhmini input{accent-color:var(--cinnabar)}
+.rulescard{flex:none;margin-top:10px}
+.ruleshead{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+/* h3 也要 flex：::before 是行内伪元素，不给 flex 的话 3×13 的红条画不出来 */
+.ruleshead h3{margin:0;display:flex;align-items:center;gap:8px}
+.ruleshead .cnt{font-size:12px;color:var(--ink-3);font-weight:400}
+.ruleshead .tog{margin-left:auto;background:none;border:0;font:inherit;font-size:12px;
+  color:var(--ink-3);cursor:pointer}
+.ruleshead .tog:hover{color:var(--cinnabar)}
+.rulesbody{margin-top:9px;max-height:46vh;overflow:auto}
+.rulesbody .chwrap{max-height:none}
+
+/* 第 5 步：左预览，右控件 */
+.typo-layout{display:grid;grid-template-columns:minmax(0,1fr) 404px;gap:10px;height:100%}
+.typo-layout > .card{margin:0;display:flex;flex-direction:column;min-height:0;min-width:0}
+/* 右卡里的块按内容高度排；窗口压到最小（940×640）时整卡内部滚动，
+   别把「字体预览」压成 18px 一条缝（第四十二棒发现：flex 子项默认可收缩） */
+.typo-layout > .card:nth-child(2){overflow-y:auto}
+.typo-layout > .card:nth-child(2) > *{flex:none}
+#typoPrev{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;margin-top:8px}
+/* 内容比这一屏高时从标题开始排（居中会把开头顶到看不见），底部再淡出 */
+#typoPrev.clip{justify-content:flex-start}
+.typo-layout .font-prev{margin-top:6px}
+.typo-layout .tocrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px;font-size:12.5px}
+.typo-layout .tocrow label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.typo-layout .tocrow input{accent-color:var(--cinnabar)}
+.typo-layout details.adv{margin-top:8px;border-top:1px dashed var(--line);padding-top:7px}
+.typo-layout details.adv summary{cursor:pointer;font-size:12px;color:var(--ink-3);list-style:none}
+.typo-layout details.adv summary::-webkit-details-marker{display:none}
+.typo-layout details.adv summary::before{content:"▸ ";color:var(--ink-3)}
+.typo-layout details.adv[open] summary::before{content:"▾ "}
+@media (max-width:1040px){.typo-layout{grid-template-columns:minmax(0,1fr) 360px}}
+
+/* 第 6 步：左边一张封面卡，右边书目 / 格式 / 保存位置三张卡。
+   第四十二棒第二版按用户「有点丑、要和前几页一个风格」重排 —— 上一版封面是悬在页面上的
+   一块带边框的图，和别页的卡片不是一个语言；现在封面也有卡和「封面」标题条，
+   和「预览 / 正文」「封面 / 生成封面」是同一套。 */
+.step6{display:flex;flex-direction:column}
+.export-wrap{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 448px;gap:12px}
+.export-wrap > .card{margin:0}
+.exleft{display:flex;flex-direction:column;min-height:0;min-width:0}
+.excover-box{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin-top:8px}
+.excover-big{
+  height:100%;aspect-ratio:3/4;max-width:100%;
+  border:1px solid var(--line);border-radius:6px;
+  background:var(--paper-2) center/cover no-repeat;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;
+  color:var(--ink-3);
+  box-shadow:0 12px 28px -18px rgba(43,38,32,.5),inset 0 1px 0 var(--card-hi);
+}
+.exglyph{font-family:var(--serif);font-size:64px;line-height:1;color:var(--ink-3)}
+.exchint{font-family:var(--sans);font-size:12px;color:var(--ink-3);max-width:76%;text-align:center;line-height:1.8}
+/* 没有封面时用虚框：与第 1 步的落书区、第 4 步的「把图片拖到这里」是同一句话 ——
+   这块是空的、等你去填，不是一块填了色的白板 */
+.excover-big.empty{border-style:dashed;border-color:var(--ink-3);background:transparent;box-shadow:none}
+/* 右栏三张卡等分整列高度（内容在卡内居中），底边与封面卡齐平。
+   不用 space-between：窗口高的时候会拉出七八十像素的空档，看着像三块浮着的瓦片。 */
+.exright{display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto}
+.exright > .card{margin:0;flex:1 0 auto;display:flex;flex-direction:column;justify-content:center}
+.exright > .card{margin:0}
+.exbook{display:block}
+.exinfo{min-width:0}
+.extitle{font-family:var(--serif);font-size:20px;line-height:1.4;word-break:break-all}
+.exmeta{font-size:12.5px;color:var(--ink-3);margin-top:4px}
+.exfile{font-size:12px;color:var(--ink-2);margin-top:7px;font-family:ui-monospace,Consolas,monospace;
+  word-break:break-all}
+/* 导出前一行排版摘要：最后一屏也能确认字号/字体/目录，不用退回第 5 步 */
+.exsum{font-size:11.5px;color:var(--ink-3);margin-top:6px;padding-top:6px;
+  border-top:1px dashed var(--line);word-break:break-all}
+@media (max-width:1000px){.export-wrap{grid-template-columns:minmax(0,1fr) 344px}}
+@media (max-width:900px){
+  .export-wrap{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
+  .excover-big{height:auto;max-height:100%;width:100%;max-width:300px}
+}
+
+.about-line{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-3);margin:0 0 10px}
+
+/* 导出完成浮层（右上角，淡出） */
+.toast{
+  position:fixed;top:96px;right:20px;z-index:70;width:380px;max-width:calc(100vw - 40px);
+  opacity:0;transform:translateY(-8px);pointer-events:none;
+  transition:opacity .28s ease,transform .28s ease;
+}
+.toast.on{opacity:1;transform:none;pointer-events:auto}
+.toast.out{opacity:0;transform:translateY(-6px)}
+.toast-card{
+  display:flex;gap:11px;align-items:flex-start;padding:13px 14px 12px 16px;
+  border:1px solid var(--line);border-left:3px solid var(--ok);border-radius:10px;
+  background:var(--card);box-shadow:0 14px 36px -16px rgba(0,0,0,.45),inset 0 1px 0 var(--card-hi);
+}
+.toast-card.err{border-left-color:var(--cinnabar)}
+/* 有新版：用朱砂，和关于页那句「有新版本」同一个颜色（第四十八棒·续） */
+.toast-card.new{border-left-color:var(--cinnabar)}
+.toast-card.new .toast-ico{background:var(--cinn-2);color:var(--cinnabar);border-color:var(--cinn-line)}
+.toast-ico{
+  flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;
+  background:var(--jade-1);color:var(--ok);border:1px solid var(--jade-line);font-size:12px;margin-top:1px;
+}
+.toast-card.err .toast-ico{background:var(--cinn-2);color:var(--cinnabar);border-color:var(--cinn-line)}
+.toast-main{flex:1;min-width:0}
+.toast-tt{font-family:var(--serif);font-size:14.5px;line-height:1.4;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.toast-file{font-size:12px;color:var(--ink-2);margin-top:3px;font-family:ui-monospace,Consolas,monospace;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toast-meta{font-size:12px;color:var(--ink-3);margin-top:4px}
+/* 浮层里的说明行放大到 12px、行距 1.55：11.5px 挤在一起像日志（第四十二棒） */
+.toast-note{font-size:12px;color:var(--ink-3);margin-top:3px;line-height:1.55}
+/* 动作前加一道虚线：和卡片里「正文 / 脚注」的分隔是同一种语言 */
+.toast-acts{display:flex;gap:6px;margin-top:10px;padding-top:9px;border-top:1px dashed var(--line)}
+.toast-x{
+  flex:none;background:none;border:0;color:var(--ink-3);font:inherit;font-size:13px;
+  cursor:pointer;padding:0 2px;line-height:1;
+}
+.toast-x:hover{color:var(--ink)}
+
+.hide{display:none!important}
+
+/* 深浅色切换按钮（顶栏） */
+.themebtn{
+  font:inherit;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);
+  background:var(--card);color:var(--ink-2);cursor:pointer;display:grid;place-items:center;
+  font-size:15px;line-height:1;transition:.15s;flex:none;margin-right:8px;position:relative;
+}
+.themebtn:hover{color:var(--ink);border-color:var(--ink-3);background:var(--hover)}
+/* 主题按钮用 SVG：浅色显示太阳、深色显示月亮（显示的是「现在是什么」）。
+   以前用的是 ☾ / ☀ 两个文字字符，字重和基线都跟着字体跑，所以「月亮有点丑」。 */
+.themebtn .ti{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round;display:none}
+.themebtn[data-dark="0"] .ti-sun{display:block}
+.themebtn[data-dark="1"] .ti-moon{display:block}
+/* 手动：一个图标（浅色太阳 / 深色月亮）。
+   自动：同款图标缩到 14px，右边紧贴一个 A —— 用户给的参考图就是这个做法（太阳+A 连成一枚）。 */
+.themebtn .ti-row{display:flex;align-items:center;justify-content:center;gap:0}
+.themebtn .ti{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round;display:none}
+.themebtn[data-dark="0"] .ti-sun{display:block}
+.themebtn[data-dark="1"] .ti-moon{display:block}
+.themebtn .ta{display:none;font-family:var(--sans);font-weight:700;font-size:11.5px;line-height:1;
+  letter-spacing:0;margin-left:0}
+.themebtn[data-mode="system"] .ti{width:14px;height:14px}
+.themebtn[data-mode="system"] .ta{display:block}
+
+/* 封面诊断表：一行一条，标签定宽，结论用右边的彩色小标 */
+.diag{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px;display:grid;gap:5px}
+.drow{display:flex;align-items:center;gap:10px;font-size:13px;min-height:22px}
+.drow .dk{flex:none;width:84px;color:var(--ink-3)}
+.drow .dv{flex:1;min-width:0;color:var(--ink-2);word-break:break-all}
+
+/* 设置抽屉（T12）：低频操作放右侧抽屉，不新增一步、不打断 5 步流程。
+   里面只放「全局默认」，每一本的临时调整仍在第 3 / 5 步。 */
+.drawer-mask{
+  position:fixed;inset:0;z-index:80;background:rgba(20,16,12,.36);
+  opacity:0;pointer-events:none;transition:opacity .22s;
+}
+.drawer-mask.on{opacity:1;pointer-events:auto}
+.drawer{
+  position:fixed;top:0;right:0;bottom:0;width:404px;max-width:92vw;z-index:81;
+  display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--line);
+  box-shadow:-20px 0 48px -24px rgba(0,0,0,.5);
+  transform:translateX(103%);transition:transform .28s cubic-bezier(.3,.8,.3,1);
+}
+.drawer.open{transform:none}
+@media (prefers-reduced-motion:reduce){.drawer{transition:none}}
+.dhead{
+  flex:none;display:flex;align-items:center;gap:10px;padding:16px 20px;
+  border-bottom:1px solid var(--line);
+}
+.dhead h3{margin:0;font-size:17px;display:flex;align-items:center;gap:8px}
+.dhead h3::before{content:"";width:3px;height:15px;background:var(--cinnabar);border-radius:2px}
+.dclose{
+  margin-left:auto;width:30px;height:30px;border-radius:8px;border:1px solid transparent;
+  background:transparent;color:var(--ink-3);font:inherit;font-size:15px;cursor:pointer;
+}
+.dclose:hover{background:var(--paper-2);color:var(--ink)}
+.dbody{flex:1;overflow-y:auto;padding:2px 20px 18px}
+.dsec{padding:15px 0;border-bottom:1px dashed var(--line)}
+.dsec:last-child{border-bottom:0}
+.dsec h4{margin:0 0 4px;font-size:14px;color:var(--ink)}
+.dhint{margin:0 0 8px;font-size:12px;color:var(--ink-3);line-height:1.7}
+.drow2{margin:10px 0}
+.drow2 > label{display:block;font-size:12.5px;color:var(--ink-3);margin-bottom:5px}
+.dline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dline input[type=text]{
+  flex:1;min-width:150px;font:inherit;font-size:13px;padding:7px 10px;
+  border:1px solid var(--line);border-radius:7px;background:var(--card-2);color:var(--ink);
+}
+.dline input[type=text]:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(--cinn-3)}
+.dseg{display:flex;gap:6px;flex-wrap:wrap}
+.dseg label{
+  border:1px solid var(--line);border-radius:7px;padding:5px 12px;cursor:pointer;
+  background:var(--card-2);font-size:12.5px;color:var(--ink-2);transition:.15s;user-select:none;
+}
+.dseg label:hover{border-color:var(--ink-3)}
+.dseg input{display:none}
+.dseg input:checked + span{color:var(--cinnabar);font-weight:600}
+.dseg label:has(input:checked){border-color:var(--cinnabar);background:var(--cinn-2)}
+.dselect{
+  width:100%;font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--line);
+  border-radius:7px;background:var(--card-2);color:var(--ink);
+}
+.dselect:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(--cinn-3)}
+.dcheck{
+  display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2);
+  padding:4px 0;cursor:pointer;user-select:none;
+}
+.dcheck input{width:15px;height:15px;accent-color:var(--cinnabar);cursor:pointer}
+.dmono{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--ink-2);word-break:break-all}
+.dbody .note{margin-top:9px}
+.dfoot{
+  flex:none;display:flex;align-items:center;gap:10px;padding:12px 20px;
+  border-top:1px solid var(--line);background:var(--paper-2);font-size:12px;color:var(--ink-3);
+}
+.dfoot .spacer{flex:1}
+
+/* 矮窗口（最小窗口 940×640）下第 4 步的做法：不滚，改成紧凑排。
+   这一步要放 8 个书目字段 + 两张封面卡，正常排版在 640 高里塞不下（会滚 378px）。
+   这里只在 max-height:740px 生效，默认的 1180×860 一个像素都不变。
+   做法：表单四列→三列、标签和输入框同排压紧、封面预览 104×139、两张卡底部的脚注先收起来。 */
+@media (max-height:740px){
+  .view{padding-top:10px;padding-bottom:6px}
+  [data-step="4"] .card{padding:10px 12px;margin-bottom:7px}
+  [data-step="4"] .card > h3{margin-bottom:4px}
+  [data-step="4"] .meta-grid{grid-template-columns:repeat(3,1fr);gap:0 10px}
+  [data-step="4"] .meta-grid .field.w2{grid-column:span 1}
+  [data-step="4"] .meta-grid .field.wide{grid-column:span 2}
+  [data-step="4"] .meta-grid .field{margin-bottom:4px}
+  [data-step="4"] .field label{font-size:11px;margin-bottom:1px}
+  [data-step="4"] .field input[type=text]{padding:4px 8px;font-size:13px}
+  [data-step="4"] .field textarea{padding:4px 8px;font-size:13px;height:42px;min-height:42px}
+  [data-step="4"] .cover-row{gap:8px}
+  [data-step="4"] .coverbox{gap:10px}
+  [data-step="4"] .cover-prev,
+  [data-step="4"] .art-prev{width:100px;height:133px}
+  [data-step="4"] .ctail{display:none}
+  /* 矮窗口里「拖进来或按 Ctrl+V」这条先让位（封面框自己写着「把图片拖到这里」） */
+  [data-step="4"] .coverbox .cside > .chint:not(#artHint){display:none}
+  [data-step="4"] .art-row{margin-bottom:4px}
+  [data-step="4"] .art-row > label{margin-bottom:3px;font-size:12px}
+  [data-step="4"] .art-chips{gap:6px}
+  [data-step="4"] .fchip{padding:2px 9px;font-size:12px}
+  [data-step="4"] .chint{font-size:11.5px;margin-top:5px}
+}
+</style>
+</head>
+<body>
+<div id="inkBlob" aria-hidden="true"></div>
+
+<header>
+  <div class="brand">
+    <div class="seal">書</div>
+    <h1>净书阁</h1>
+    <span class="slogan">去芜存菁，净字成书</span>
+    <span class="ver" id="ver">v1.0.0</span>
+  </div>
+  <div class="spacer"></div>
+  <button class="themebtn" id="btnSettings" title="设置" aria-label="设置">⚙</button>
+  <button class="themebtn auto" id="btnTheme" data-mode="system" data-dark="0"
+          title="跟随系统（现在是浅色）· 点一下改为手动" aria-label="切换深色浅色">
+    <span class="ti-row">
+      <svg class="ti ti-sun" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="4.1" fill="currentColor" stroke="none"/>
+        <path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M18.4 5.6l-1.5 1.5M7.1 16.9l-1.5 1.5"/>
+      </svg>
+      <svg class="ti ti-moon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M20.8 13.2A8.8 8.8 0 1 1 10.8 3.2a6.6 6.6 0 0 0 10 10z" fill="currentColor" stroke="none"/>
+      </svg>
+      <span class="ta" aria-hidden="true">A</span>
+    </span>
+  </button>
+  <nav>
+    <button class="on" data-view="home">转换</button>
+    <button data-view="history">历史记录</button>
+    <button data-view="about">关于<i class="upddot hide" id="updDot" title="有新版本"></i></button>
+  </nav>
+</header>
+
+<!-- 步骤条：只在「转换」视图显示 -->
+<div class="stepper" id="stepper">
+  <div class="stp on" data-step="1"><span class="dot">一</span><span class="nm">选择文件</span></div>
+  <div class="stp-bar"></div>
+  <div class="stp" data-step="2"><span class="dot">二</span><span class="nm">章节分卷</span></div>
+  <div class="stp-bar"></div>
+  <div class="stp" data-step="3"><span class="dot">三</span><span class="nm">清理正文</span></div>
+  <div class="stp-bar"></div>
+  <div class="stp" data-step="4"><span class="dot">四</span><span class="nm">书籍信息</span></div>
+  <div class="stp-bar"></div>
+  <div class="stp" data-step="5"><span class="dot">五</span><span class="nm">排版</span></div>
+  <div class="stp-bar"></div>
+  <div class="stp" data-step="6"><span class="dot">六</span><span class="nm">导出</span></div>
+</div>
+
+<main>
+  <!-- ============ 转换（分 5 步）============ -->
+  <section class="view on" id="v-home">
+
+    <!-- 第 1 步：选择文件 -->
+    <div class="wrap step step-fill" data-step="1" id="step1">
+      <div class="drop" id="drop">
+        <div class="glyph">卷</div>
+        <div class="big">把 TXT、EPUB 或 DOCX 拖到这里</div>
+        <div class="hint">点这里选文件 · 只在本机处理</div>
+        <input type="file" id="file" accept=".txt,.epub,.docx,.doc,.pdf" hidden>
+      </div>
+      <div class="note hide" id="loadNote"></div>
+      <div class="card hide" id="card-picked">
+        <h3>已载入</h3>
+        <div class="stats" id="pickedStats"></div>
+      </div>
+    </div>
+
+    <!-- 第 2 步：章节与分卷 -->
+    <div class="wrap step step2 hide" data-step="2">
+      <div class="card" style="padding:9px 12px">
+        <div class="stats" id="stats"></div>
+        <div id="checkNotes"></div>
+      </div>
+      <div class="split2">
+        <div class="card">
+          <div class="panehead"><h3>章节结构</h3><span class="cnt" id="chCount"></span></div>
+          <div class="chwrap grow">
+            <table class="ch">
+              <thead><tr><th class="num">编号</th><th>卷</th><th>标题</th><th style="width:70px">字数</th></tr></thead>
+              <tbody id="chBody"></tbody>
+            </table>
+          </div>
+          <div class="note" id="chNote" style="margin:7px 0 0"></div>
+        </div>
+        <div class="card" id="volCard">
+          <div class="panehead"><h3>分卷</h3><span class="cnt" id="volCount"></span></div>
+          <div class="note hide" id="volNote"></div>
+          <div class="chwrap grow">
+            <table class="ch">
+              <thead><tr><th style="width:32px">序</th><th>卷名</th>
+                <th style="width:54px">章数</th><th style="width:50px">操作</th></tr></thead>
+              <tbody id="volBody"></tbody>
+            </table>
+          </div>
+          <div class="volstat hide" id="volStat"></div>
+          <div class="row" style="margin-top:8px">
+            <input type="text" id="volSearch" placeholder="搜章节，加卷首" style="flex:1;min-width:0">
+            <button class="btn sm" id="btnVolSearch">查找</button>
+            <button class="btn sm ghost" id="btnVolReset">重置</button>
+          </div>
+          <div class="chwrap hide" id="volSearchWrap">
+            <table class="ch">
+              <thead><tr><th class="num">编号</th><th>标题</th><th style="width:76px">操作</th></tr></thead>
+              <tbody id="volSearchBody"></tbody>
+            </table>
+          </div>
+          <div class="projline" id="projCard">
+            <span id="projState">方案会自动记住</span>
+            <button class="lnk" id="btnProjExport" type="button">导出</button>
+            <button class="lnk" id="btnProjImport" type="button">导入</button>
+            <button class="lnk" id="btnProjClear" type="button">清除</button>
+            <input type="file" id="projFile" accept=".json,application/json" hidden>
+          </div>
+          <div class="note hide" id="projNote"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 第 3 步：清理正文 -->
+    <div class="wrap step step3 hide" data-step="3">
+      <div class="card issuecard">
+        <div class="issuehead">
+          <h3>清理正文 <span class="cnt" id="issueCount"></span></h3>
+          <!-- 简繁已挪到第 5 步「排版」（第四十九棒）：那里有大预览，能当场看见转出来的样子 -->
+        </div>
+        <div class="itabs" id="issueTabs"></div>
+        <div class="ipanel" id="issuePanel"></div>
+        <div class="splitbar hide" id="splitBar"></div>
+        <div class="split hide" id="issueSplit">
+          <div class="snav" id="splitNav"></div>
+          <div class="spane">
+            <div class="shead">
+              <span id="splitRange">原文</span>
+              <span class="spacer"></span>
+              <button class="btn sm ghost" id="splitPrevHit" type="button">↑ 上一处</button>
+              <button class="btn sm ghost" id="splitNextHit" type="button">下一处 ↓</button>
+            </div>
+            <div class="sbody" id="splitSrc"></div>
+          </div>
+          <div class="spane">
+            <div class="shead">
+              <span id="splitOutHead">处理后</span>
+              <span class="spacer"></span>
+              <span class="legend"><i class="sw clean"></i>清掉 <i class="sw keep"></i>留着</span>
+            </div>
+            <div class="sbody" id="splitOut"></div>
+          </div>
+        </div>
+        <div id="issueEmpty" class="empty hide"><div class="glyph">無</div>没有发现需要处理的问题</div>
+        <div class="note hide" id="epubIssueNote"></div>
+      </div>
+      <div class="card rulescard" id="ruleCard">
+        <div class="ruleshead" id="ruleHead">
+          <h3>自定义规则 <span class="cnt" id="ruleCount"></span></h3>
+          <button class="tog" id="btnRuleToggle" type="button">展开</button>
+        </div>
+        <div class="rulesbody hide" id="ruleBodyBox">
+          <div class="note hide" id="ruleNote"></div>
+          <div class="chwrap">
+            <table class="ch">
+              <thead><tr><th style="width:46px">启用</th><th style="width:60px">类型</th>
+                <th style="width:140px">名称</th><th>查找 → 替换</th><th style="width:96px">操作</th></tr></thead>
+              <tbody id="ruleBody"></tbody>
+            </table>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn sm" id="btnRuleAdd">＋ 添加规则</button>
+            <button class="btn sm ghost" id="btnRuleImport">导入</button>
+            <button class="btn sm ghost" id="btnRuleExport">导出</button>
+            <span class="spacer"></span>
+            <button class="btn sm ghost" id="btnRuleClear">清空</button>
+            <input type="file" id="ruleFile" accept=".json,application/json" hidden>
+          </div>
+          <div id="ruleEdit" class="hide" style="margin-top:10px;border-top:1px dashed var(--line);padding-top:10px">
+            <div class="typo-row">
+              <label for="ruleName">名称</label>
+              <input type="text" id="ruleName" placeholder="例如：去网址" style="flex:1;max-width:320px">
+            </div>
+            <div class="typo-row" style="margin-top:7px">
+              <label for="ruleType">类型</label>
+              <select id="ruleType" style="max-width:200px">
+                <option value="plain">普通（按字面量）</option>
+                <option value="regex">正则</option>
+              </select>
+              <label style="margin-left:14px;display:inline-flex;align-items:center;gap:6px">
+                <input type="checkbox" id="ruleCross" style="width:15px;height:15px;accent-color:var(--cinnabar)">
+                <span style="font-size:12.5px">跨段匹配</span>
+              </label>
+            </div>
+            <div class="typo-row" style="margin-top:7px">
+              <label for="ruleFind">查找</label>
+              <textarea id="ruleFind" rows="2" placeholder="要删掉或替换的内容；正则模式下写表达式"></textarea>
+            </div>
+            <div class="typo-row" style="margin-top:7px">
+              <label for="ruleReplace">替换为</label>
+              <input type="text" id="ruleReplace" placeholder="留空 = 删除" style="flex:1">
+            </div>
+            <div class="row" style="margin-top:9px">
+              <button class="btn sm" id="btnRuleSave">保存规则</button>
+              <button class="btn sm ghost" id="btnRuleCancel">取消</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 第 4 步：书籍信息 -->
+    <div class="wrap step hide" data-step="4">
+      <div class="card">
+        <h3>书目信息 <span class="h3sub">书名会用作出文件名，其他可以不填</span></h3>
+        <div class="meta-grid">
+          <div class="field w2">
+            <label for="title">书名</label>
+            <input type="text" id="title" placeholder="留空则取文件名">
+          </div>
+          <div class="field">
+            <label for="author">作者</label>
+            <input type="text" id="author" placeholder="可留空">
+          </div>
+          <div class="field">
+            <label for="translator">译者</label>
+            <input type="text" id="translator" placeholder="可留空">
+          </div>
+          <div class="field">
+            <label for="publisher">出版社</label>
+            <input type="text" id="publisher" placeholder="可留空">
+          </div>
+          <div class="field">
+            <label for="isbn">ISBN</label>
+            <input type="text" id="isbn" placeholder="可留空，连字符自动去掉">
+          </div>
+          <div class="field">
+            <label for="language">语言</label>
+            <input type="text" id="language" value="zh-CN" placeholder="zh-CN">
+          </div>
+          <div class="field">
+            <label for="subjects">分类（逗号分隔）</label>
+            <input type="text" id="subjects" placeholder="例如：玄幻, 网络小说">
+          </div>
+          <div class="field wide">
+            <label for="description">简介</label>
+            <textarea id="description" rows="2" placeholder="可留空；会显示在阅读器的书籍详情里"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="cover-row">
+        <div class="card">
+          <h3>封面</h3>
+          <div class="coverbox">
+            <div class="cover-prev" id="coverPrev">把图片<br>拖到这里</div>
+            <div class="cside">
+              <div class="row">
+                <button class="btn sm" id="btnCover">选择图片</button>
+                <button class="btn sm ghost hide" id="btnCoverRm">移除</button>
+              </div>
+              <p class="chint">拖进来或按 <b>Ctrl+V</b> 粘贴，太大的会自动缩小。</p>
+              <div class="note hide" id="coverNote" style="margin:7px 0 0"></div>
+            </div>
+          </div>
+          <div class="diag hide" id="coverDiag"></div>
+          <p class="chint ctail" id="coverEmpty">没有封面也能导出。</p>
+          <input type="file" id="coverFile" accept="image/*" hidden>
+        </div>
+        <div class="card" id="artCard">
+          <h3>生成封面</h3>
+          <div class="coverbox">
+            <canvas class="art-prev" id="artPrev" width="240" height="320"></canvas>
+            <div class="cside">
+              <div class="art-row">
+                <label>版式</label>
+                <div class="art-chips" id="artTpls"></div>
+              </div>
+              <div class="art-row">
+                <label>配色</label>
+                <div class="art-chips" id="artPals"></div>
+              </div>
+              <div class="row">
+                <button class="btn primary artgen" id="btnArtGen">生成封面</button>
+              </div>
+              <p class="chint" id="artHint"></p>
+              <div class="note hide" id="artNote" style="margin:7px 0 0"></div>
+            </div>
+          </div>
+          <p class="chint ctail">改书名会重画；想用自己的图，拖到左边「封面」。</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 第 5 步：排版 -->
+    <div class="wrap step hide" data-step="5">
+      <div class="typo-layout">
+        <div class="card">
+          <div class="panehead"><h3>预览</h3><span class="cnt">这本书的开头，成品按这里排</span></div>
+          <div class="typo-prev" id="typoPrev">
+            <div class="tp-h">第一章　示例</div>
+            <p>这是正文预览。拖动右边的滑块，字号、行高、边距和缩进会实时变化。</p>
+            <p>净书阁把 TXT 排成电子书。</p>
+            <p class="tp-end">（本章完）</p>
+          </div>
+        </div>
+        <div class="card">
+          <div class="panehead"><h3>正文</h3></div>
+          <div class="seg" id="typoSeg">
+            <label><input type="radio" name="typoPreset" value="标准" checked><span>标准</span></label>
+            <label><input type="radio" name="typoPreset" value="舒朗"><span>舒朗</span></label>
+            <label><input type="radio" name="typoPreset" value="紧凑"><span>紧凑</span></label>
+            <label><input type="radio" name="typoPreset" value="自定义"><span>自定义</span></label>
+          </div>
+          <div class="typo-grid one">
+            <div class="typo-row">
+              <label for="tFontSize">字号 <b id="tFontSizeV">100%</b></label>
+              <input type="range" id="tFontSize" min="60" max="200" step="5" value="100">
+            </div>
+            <div class="typo-row">
+              <label for="tLineHeight">行高 <b id="tLineHeightV">1.8</b></label>
+              <input type="range" id="tLineHeight" min="1" max="3" step="0.05" value="1.8">
+            </div>
+            <div class="typo-row">
+              <label for="tMargin">左右边距 <b id="tMarginV">1.1em</b></label>
+              <input type="range" id="tMargin" min="0" max="4" step="0.1" value="1.1">
+            </div>
+            <div class="typo-row">
+              <label for="tIndent">首行缩进 <b id="tIndentV">2em</b></label>
+              <input type="range" id="tIndent" min="0" max="4" step="0.5" value="2">
+            </div>
+          </div>
+          <!-- 简繁（第四十九棒从第 3 步挪过来）：卷名、章名、正文一起转；左边预览按这里显示。
+               放在字体之前 —— 这一屏会滚，放最底下就等于让用户去翻。 -->
+          <div class="zhrow" title="卷名、章名、正文一起转；个别词可能只转单字">
+            <span class="zhlab">简繁</span>
+            <label><input type="radio" name="zhMode" value="off" checked>原文</label>
+            <label><input type="radio" name="zhMode" value="s2t">简→繁</label>
+            <label><input type="radio" name="zhMode" value="t2s">繁→简</label>
+            <span class="zhhint">左边预览按这里转，成品同样处理</span>
+          </div>
+          <div class="panehead" style="margin-top:10px"><h3>字体</h3><span class="spacer"></span>
+            <span class="fp-name" id="fpName">系统宋体（不嵌入）</span></div>
+          <div class="font-chips" id="fontChips">
+            <button type="button" class="fchip on" data-font="none">不嵌入</button>
+            <button type="button" class="fchip" data-font="song">思源宋体</button>
+            <button type="button" class="fchip" data-font="hei">思源黑体</button>
+            <button type="button" class="fchip" data-font="kai">霞鹜文楷</button>
+            <button type="button" class="fchip" data-font="fang">朱雀仿宋</button>
+            <button type="button" class="fchip" data-font="yuan">975圆体</button>
+            <button type="button" class="fchip" data-font="custom">自定义…</button>
+          </div>
+          <input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2" style="display:none">
+          <div class="font-line" id="fontBar" style="margin-top:6px;display:none">
+            <span class="font-name" id="fontName"></span>
+            <button class="btn sm" id="fontClear">重置</button>
+          </div>
+          <!-- 字体样张（第四十九棒）：点字体芯片时这块一定看得见变化 ——
+               只靠左边大预览的话，思源宋体和系统宋体几乎分辨不出来，用户会以为「点了没反应」 -->
+          <div class="font-sample" id="fontSample" aria-live="polite"><span class="fs-t">净书阁 · 永字八法　Aa 123</span><span class="fs-n" id="fontSampleName">系统宋体</span></div>
+          <div class="note hide" id="fontNote" style="margin:6px 0 0"></div>
+          <div class="tocrow">
+            <label><input type="checkbox" id="optTocPage">正文目录页</label>
+            <label><input type="checkbox" id="optChapterNav">章顶导航</label>
+          </div>
+          <div class="tocrow">
+            <span style="color:var(--ink-3)">目录层级</span>
+            <label><input type="radio" name="tocLevel" value="auto" checked>自适应</label>
+            <label><input type="radio" name="tocLevel" value="2">两级</label>
+            <label><input type="radio" name="tocLevel" value="3">有节切三级</label>
+          </div>
+          <details class="adv">
+            <summary>自定义 CSS</summary>
+            <textarea id="customCSS" rows="3" placeholder="留空则不追加。例如：p { color:#333; }"></textarea>
+          </details>
+        </div>
+      </div>
+    </div>
+
+    <!-- 第 6 步：导出（第四十二棒改版：左边一张封面卡，右边书目 / 格式 / 保存位置三张卡） -->
+    <div class="wrap step step6 hide" data-step="6">
+      <div class="export-wrap">
+        <div class="card exleft">
+          <div class="panehead"><h3>封面</h3><span class="cnt">导出后显示在书架上</span></div>
+          <div class="excover-box">
+            <div class="excover-big empty" id="exCover">
+              <span class="exglyph">书</span>
+              <span class="exchint">还没有封面</span>
+              <button class="btn sm" type="button" data-go-step="4">去第 4 步生成</button>
+            </div>
+          </div>
+        </div>
+        <div class="exright">
+          <div class="card exbook">
+            <h3>书目</h3>
+            <div class="exinfo">
+              <div class="extitle" id="exTitle">—</div>
+              <div class="exmeta" id="exMeta"></div>
+              <div class="exfile" id="exFile"></div>
+              <div class="exsum" id="exSum"></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>格式</h3>
+            <div class="seg" id="fmtSeg">
+              <label><input type="radio" name="fmt" value="epub" checked><span>EPUB</span></label>
+              <label><input type="radio" name="fmt" value="azw3"><span>AZW3</span></label>
+              <label><input type="radio" name="fmt" value="kfx"><span>KFX</span></label>
+            </div>
+            <div style="font-size:12px;color:var(--ink-3);margin-top:6px" id="fmtHint"></div>
+          </div>
+          <div class="card">
+            <h3>保存到</h3>
+            <!-- 路径单独占一行（第四十九棒）：以前和「恢复默认」挤在一行，
+                 稍长一点的文件夹名就被截掉，用户看不出导到哪儿 -->
+            <div class="row ourow">
+              <input type="text" id="outDir" spellcheck="false">
+            </div>
+            <div class="row" style="margin-top:6px">
+              <button class="btn sm ghost" id="btnResetOut">恢复默认</button>
+              <span class="pathhint" id="outHint">点输入框可以全选后再改；路径长也能左右滚动</span>
+            </div>
+            <div class="note" id="exportHint" style="margin:8px 0 0"></div>
+          </div>
+        </div>
+      </div>
+      <div class="prog hide" id="prog"><i></i></div>
+      <div id="exportResult"></div>
+    </div>
+  </section>
+
+  <!-- ============ 历史 ============ -->
+  <section class="view" id="v-history">
+    <div class="wrap">
+      <h2 class="title">历史记录</h2>
+      <p class="sub">导出过的书都在这儿。文件搬走了，也能打开原来的文件夹。</p>
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn sm" id="btnRefreshHist">刷新</button>
+        <button class="btn sm ghost" id="btnOpenOut">打开输出文件夹</button>
+        <span class="spacer"></span>
+        <button class="btn sm ghost" id="btnClearGone">清除失效记录</button>
+      </div>
+      <div class="note hide" id="histNote"></div>
+      <div class="hist" id="hist"></div>
+      <div class="empty" id="histEmpty"><div class="glyph">空</div>还没有转换记录</div>
+    </div>
+  </section>
+
+  <!-- ============ 关于 ============ -->
+  <section class="view" id="v-about">
+    <div class="wrap">
+      <div class="pagehead">
+        <div>
+          <h2 class="title">关于</h2>
+          <p class="sub">净书阁 v1.0.0</p>
+        </div>
+        <button class="btn sm ghost" id="btnAboutSet">打开设置</button>
+      </div>
+      <div class="card">
+        <h3>本软件</h3>
+        <div class="row"><span>名称：净书阁</span></div>
+        <div class="row"><span>版本：<b>1.0.0</b></span></div>
+        <div class="row"><span>授权：GNU GPL-3.0-or-later</span></div>
+        <!-- 检查更新（T15）：只查版本、引导去下载；覆盖安装不丢记录 -->
+        <div class="updline">
+          <button class="btn sm" id="updCheck" type="button">检查更新</button>
+          <span class="updtxt" id="updNote">看看有没有新版本。</span>
+          <span class="spacer"></span>
+          <button class="btn sm primary hide" id="updGo" type="button">去下载</button>
+        </div>
+        <p class="updnotes hide" id="updNotes"></p>
+        <button class="btn sm ghost hide" id="updMore" type="button">展开说明</button>
+      </div>
+      <div class="card">
+        <h3>开源内核与致谢</h3>
+        <ul class="issues credits" id="credits"></ul>
+      </div>
+      <div class="card">
+        <h3>说明</h3>
+        <ul class="issues">
+          <li><span class="tag info">输入</span><span class="txt">TXT（自动认编码）· EPUB（按自带目录还原卷章）· DOCX（Word 2007+，标题样式当章名）</span></li>
+          <li><span class="tag info">格式</span><span class="txt">EPUB、AZW3、KFX</span></li>
+          <li><span class="tag info">隐私</span><span class="txt">本地运行，不上传。检查更新只发一个请求，可在设置里关掉。</span></li>
+          <li><span class="tag info">命令行</span><span class="txt">安装目录里的 <b>jingshuge-CLI.exe</b>，和界面用同一套排版引擎。</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- 导出完成提示：右上角浮层，几秒后淡出（第四十棒） -->
+<div class="toast hide" id="doneCard" role="status" aria-live="polite">
+  <div class="toast-card">
+    <div class="toast-ico">✓</div>
+    <div class="toast-main" id="doneBox"></div>
+    <button class="toast-x" id="toastClose" type="button" aria-label="关闭">✕</button>
+  </div>
+</div>
+
+<!-- 检查更新（T15 · 第四十八棒·续）：右上角两张卡。
+     ① 首次启动问一次「要不要自动检查」；② 发现新版时提示。
+     都不弹模态框、不挡流程；新版卡 20 秒自己收，「关于」菜单上另留一个小红点。 -->
+<div class="toast hide" id="updAsk" role="dialog" aria-live="polite" aria-label="启动时检查更新">
+  <div class="toast-card">
+    <div class="toast-ico">更</div>
+    <div class="toast-main">
+      <div class="toast-tt">启动时检查更新？</div>
+      <div class="toast-note">一周查一次，只发一个请求、不带任何信息。发现新版会在这里提示，点一下才去下载。</div>
+      <div class="toast-acts">
+        <button class="btn sm primary" id="updAskYes" type="button">开启</button>
+        <button class="btn sm ghost" id="updAskNo" type="button">先不用</button>
+      </div>
+    </div>
+    <button class="toast-x" id="updAskX" type="button" aria-label="关闭">✕</button>
+  </div>
+</div>
+
+<div class="toast hide" id="updCard" role="status" aria-live="polite">
+  <div class="toast-card new">
+    <div class="toast-ico">↑</div>
+    <div class="toast-main" id="updCardBox"></div>
+    <button class="toast-x" id="updCardX" type="button" aria-label="关闭">✕</button>
+  </div>
+</div>
+
+<!-- 底部步骤导航（只在「转换」视图显示） -->
+<div class="stepnav" id="stepnav">
+  <button class="btn" id="btnPrev" disabled>上一步</button>
+  <div class="mid" id="stepHint">第 1 步 / 共 6 步</div>
+  <button class="btn primary" id="btnNext" disabled>下一步</button>
+</div>
+
+<!-- ============ 设置抽屉（T12）============
+     低频操作放进抽屉，不占一步、不打断 5 步流程；这里只放「全局默认」，
+     每一本的临时调整仍在第 3 / 5 步里做。 -->
+<div class="drawer-mask" id="setMask"></div>
+<aside class="drawer" id="setDrawer" aria-label="设置" aria-hidden="true">
+  <div class="dhead">
+    <h3>设置</h3>
+    <button class="dclose" id="setClose" title="关闭设置" aria-label="关闭设置">✕</button>
+  </div>
+  <div class="dbody">
+
+    <section class="dsec">
+      <h4>输出</h4>
+      <p class="dhint">改完立刻保存。第 6 步里还能为这一本临时改。</p>
+      <div class="drow2">
+        <label for="setOutDir">默认输出目录</label>
+        <div class="dline">
+          <input type="text" id="setOutDir" spellcheck="false">
+          <button class="btn sm ghost" id="setOutReset" type="button">恢复默认</button>
+        </div>
+      </div>
+      <div class="drow2">
+        <label>默认格式</label>
+        <div class="dseg" id="setFmtSeg">
+          <label><input type="radio" name="setFmt" value="epub"><span>EPUB</span></label>
+          <label><input type="radio" name="setFmt" value="azw3"><span>AZW3</span></label>
+          <label><input type="radio" name="setFmt" value="kfx"><span>KFX</span></label>
+        </div>
+      </div>
+    </section>
+
+    <section class="dsec">
+      <h4>外观</h4>
+      <div class="drow2">
+        <label>主题</label>
+        <div class="dseg" id="setThemeSeg">
+          <label><input type="radio" name="setTheme" value="light"><span>浅色</span></label>
+          <label><input type="radio" name="setTheme" value="dark"><span>深色</span></label>
+          <label title="自动识别系统深浅色（跟随系统）"><input type="radio" name="setTheme" value="system"><span>自动</span></label>
+        </div>
+      </div>
+      <p class="dhint">「自动」跟着系统的深浅色走（顶栏图标上带个 A）；点顶栏那个图标会改成手动。</p>
+      <div class="drow2">
+        <label for="setArtTpl">生成封面的默认版式</label>
+        <select class="dselect" id="setArtTpl"></select>
+      </div>
+      <div class="drow2">
+        <label for="setArtPal">默认配色</label>
+        <select class="dselect" id="setArtPal"></select>
+      </div>
+      <p class="dhint">第 4 步生成封面时用这套，那一页还能临时换。</p>
+    </section>
+
+    <section class="dsec">
+      <h4>新书的默认值</h4>
+      <p class="dhint">字体选了立刻生效；目录选项只影响之后载入的书。</p>
+      <div class="drow2">
+        <label for="setFont">默认字体</label>
+        <select class="dselect" id="setFont">
+          <option value="none">不嵌入（与旧版一致）</option>
+          <option value="song">思源宋体</option>
+          <option value="hei">思源黑体</option>
+          <option value="kai">霞鹜文楷</option>
+          <option value="fang">朱雀仿宋</option>
+          <option value="yuan">975圆体</option>
+          <option value="custom">自定义（第 5 步导入的那份）</option>
+        </select>
+      </div>
+      <label class="dcheck"><input type="checkbox" id="setTocPage"> 默认加正文目录页</label>
+      <label class="dcheck"><input type="checkbox" id="setChapterNav"> 默认加章顶导航</label>
+      <div class="drow2">
+        <label>目录层级</label>
+        <div class="dseg" id="setTocSeg">
+          <label><input type="radio" name="setTocLevel" value="auto"><span>自适应</span></label>
+          <label><input type="radio" name="setTocLevel" value="2"><span>两级</span></label>
+          <label><input type="radio" name="setTocLevel" value="3"><span>有节切三级</span></label>
+        </div>
+      </div>
+    </section>
+
+    <section class="dsec">
+      <h4>清理默认</h4>
+      <p class="dhint">新载入的书按这套勾，第 3 步还能逐项改。</p>
+      <label class="dcheck"><input type="checkbox" id="setCleanAds"> 疑似广告</label>
+      <label class="dcheck"><input type="checkbox" id="setCleanSeps"> 分隔线</label>
+      <label class="dcheck"><input type="checkbox" id="setCleanHeads"> 重复标题</label>
+      <label class="dcheck"><input type="checkbox" id="setCleanSkip"> 疑似标题未计入</label>
+      <label class="dcheck"><input type="checkbox" id="setCleanTypo"> 编号不连续</label>
+    </section>
+
+    <section class="dsec">
+      <h4>数据</h4>
+      <div class="drow2">
+        <label>方案记忆</label>
+        <span class="dmono" id="setProjInfo">—</span>
+      </div>
+      <div class="dline">
+        <button class="btn sm ghost" id="setProjClear" type="button">清空全部方案记忆</button>
+      </div>
+      <p class="dhint">只删记住的方案，不动历史记录和已导出的书。</p>
+      <label class="dcheck"><input type="checkbox" id="setAutoUpd"> 启动时检查更新</label>
+      <p class="dhint">一周最多查一次，只发一个请求、不带任何信息。关掉后就只在你点「检查更新」时联网。</p>
+      <div class="drow2">
+        <label>配置与历史的位置</label>
+        <span class="dmono">%USERPROFILE%\.jingshuge</span>
+      </div>
+      <div class="dline">
+        <button class="btn sm ghost" id="setCopyPath" type="button">复制路径</button>
+        <button class="btn sm ghost" id="setOpenOut" type="button">打开输出文件夹</button>
+      </div>
+      <div class="note hide" id="setNote"></div>
+    </section>
+
+  </div>
+  <div class="dfoot">
+    <span>净书阁 <b id="setVer">v1.0.0</b></span>
+    <span class="spacer"></span>
+    <button class="btn sm ghost" id="setAbout" type="button">关于与致谢</button>
+  </div>
+</aside>
+
+<script src="ad-sites.js"></script>
+<script src="engine.js"></script>
+<script src="bookflow.js"></script>
+<script src="formats.js"></script>
+<script src="docin.js"></script>
+<script src="epub.js"></script>
+<script src="epub-in.js"></script>
+<script src="epub-check.js"></script>
+<script src="zh-data.js"></script>
+<script src="zh-convert.js"></script>
+<script src="rules.js"></script>
+<script src="cover-art.js"></script>
+<script src="app-core.js"></script>
+<script src="update.js"></script>
+<script src="app-load.js"></script>
+<script src="app-clean.js"></script>
+<script src="app-review.js"></script>
+<script src="app-book.js"></script>
+<script src="app-export.js"></script>
+<script src="app-type.js"></script>
+<script src="app-vol.js"></script>
+<script src="app-shell.js"></script>
+</body>
+</html>

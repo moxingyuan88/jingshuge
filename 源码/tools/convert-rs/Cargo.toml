@@ -1,0 +1,18 @@
+[package]
+name = "jingshuge-convert"
+version = "0.2.0"
+edition = "2021"
+description = "净书阁的格式转换小工具：EPUB → AZW3 / KFX"
+license = "GPL-3.0-or-later"
+
+# 单独一个 crate，不碰界面版的 src-tauri。
+# 好处：编译只拉 boko，几秒钟搞定；界面版怎么改都不影响这里。
+[dependencies]
+boko = "0.6.0"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

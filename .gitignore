@@ -1,0 +1,45 @@
+# ---------- 构建产物 ----------
+src-tauri/target/
+src-tauri/gen/
+src-tauri/binaries/
+src-tauri/fonts/   # build.mjs 从 fonts/ 拷进来的，仓库只留一份
+tools/node_modules/
+tools/.build/
+tools/convert-rs/target/
+node_modules/
+dist/
+
+# ---------- 可执行文件与安装包（走 Releases，不进 git）----------
+*.exe
+*.msi
+*.dll
+*.pdb
+安装包/
+
+# ---------- 书籍与测试语料 ----------
+# 本仓库不分发任何书籍内容；这条也顺带防止误把小说提交上来。
+*.epub
+*.azw3
+*.kfx
+*.mobi
+*.txt
+# 例外：随依赖分发的许可证原文
+!原型服务/bin/boko-LICENSE.txt
+!fonts/OFL.txt
+
+# ---------- 本机配置 / 日志 / 临时文件 ----------
+*.log
+*.tmp
+.jingshuge/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---------- 编辑器 ----------
+.vscode/
+.idea/
+*.swp
+
+# 原型服务的 src/ 是 e2e 前用 cp 从 src/ 同步过来的副本，不入库（避免两份引擎漂移）
+原型服务/src/*
+!原型服务/src/.gitkeep

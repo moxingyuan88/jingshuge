@@ -1,0 +1,322 @@
+/* ============================================================================
+ * 设置抽屉（T12）+ 初始化（必须最后加载）
+ *
+ * T16 · 第四十一棒把 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
+ * 来源：app.js 第 2766–3055 行（原文件已移到 _第四十一棒备份\拆app前\）
+ * 加载顺序见 index.html：core → load → clean → review → book → export → type → vol → shell
+ * ========================================================================== */
+'use strict';
+// ---------- 设置抽屉（T12）----------
+// 入口：顶栏 ⚙ / 关于页「打开设置」。只放全局默认，具体到某一本的调整仍在第 3 / 5 步。
+function setNote(html, cls) {
+  const el = $('setNote');
+  if (!el) return;
+  if (!html) { el.className = 'note hide'; el.innerHTML = ''; return; }
+  el.className = 'note' + (cls ? ' ' + cls : '');
+  el.innerHTML = html;
+}
+
+// 新书 / 换书时套用「导出默认」：清理五项 + 目录页 / 章顶导航 / 目录层级
+function applyExportDefaults() {
+  S.opts = defaultOpts();
+  if ($('optTocPage')) $('optTocPage').checked = !!SET.tocPage;
+  if ($('optChapterNav')) $('optChapterNav').checked = !!SET.chapterNav;
+  const r = document.querySelector(`input[name=tocLevel][value="${SET.tocLevel}"]`);
+  if (r) r.checked = true;
+}
+
+function fillArtSelects() {
+  const T = window.CoverArt;
+  const ts = $('setArtTpl'), ps = $('setArtPal');
+  if (!T || !ts || !ps) return;
+  if (!ts.options.length) {
+    ts.innerHTML = T.TEMPLATES.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+    ps.innerHTML = T.PALETTES.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  }
+  ts.value = artTpl;
+  ps.value = artPal;
+}
+
+function projStats() {
+  let idx = [];
+  try { idx = JSON.parse(localStorage.getItem(PROJ_INDEX) || '[]'); } catch (e) { idx = []; }
+  let bytes = 0;
+  for (const it of idx) {
+    try { bytes += (localStorage.getItem(PROJ_ITEM(it.fp)) || '').length; } catch (e) { /* 忽略 */ }
+  }
+  return `${idx.length} 本 · 约 ${fmtBytes(bytes)}`;
+}
+
+function syncSettingsUI() {
+  if (!$('setDrawer')) return;
+  const out = $('setOutDir');
+  if (out && document.activeElement !== out) out.value = S.outDir || S.defaultOutDir || '';
+  document.querySelectorAll('input[name=setFmt]').forEach((r) => { r.checked = r.value === S.fmt; });
+  document.querySelectorAll('input[name=setTheme]').forEach((r) => { r.checked = r.value === SET.theme; });
+  if ($('setFont')) $('setFont').value = SET.font;
+  if ($('setTocPage')) $('setTocPage').checked = !!SET.tocPage;
+  if ($('setChapterNav')) $('setChapterNav').checked = !!SET.chapterNav;
+  document.querySelectorAll('input[name=setTocLevel]').forEach((r) => { r.checked = r.value === SET.tocLevel; });
+  if ($('setCleanAds')) $('setCleanAds').checked = !!SET.clean.removeAds;
+  if ($('setCleanSeps')) $('setCleanSeps').checked = !!SET.clean.removeSeps;
+  if ($('setCleanHeads')) $('setCleanHeads').checked = !!SET.clean.joinHeaders;
+  if ($('setCleanSkip')) $('setCleanSkip').checked = !!SET.clean.skipClean;
+  if ($('setCleanTypo')) $('setCleanTypo').checked = !!SET.clean.typoClean;
+  fillArtSelects();
+  if ($('setProjInfo')) $('setProjInfo').textContent = projStats();
+  if ($('setVer') && $('ver')) $('setVer').textContent = $('ver').textContent;
+  // 启动时检查更新（第四十八棒·续）：偏好存在 localStorage，不占 config.json
+  if ($('setAutoUpd') && window.Update) $('setAutoUpd').checked = window.Update.pref() === '1';
+}
+
+function openSettings() {
+  syncSettingsUI();
+  setNote('');
+  if ($('setMask')) $('setMask').classList.add('on');
+  if ($('setDrawer')) {
+    $('setDrawer').classList.add('open');
+    $('setDrawer').setAttribute('aria-hidden', 'false');
+  }
+}
+function closeSettings() {
+  if ($('setMask')) $('setMask').classList.remove('on');
+  if ($('setDrawer')) {
+    $('setDrawer').classList.remove('open');
+    $('setDrawer').setAttribute('aria-hidden', 'true');
+  }
+}
+on('btnSettings', 'click', openSettings);
+on('btnAboutSet', 'click', openSettings);
+on('setClose', 'click', closeSettings);
+on('setMask', 'click', closeSettings);
+on('setAbout', 'click', () => {
+  closeSettings();
+  const b = document.querySelector('nav button[data-view="about"]');
+  if (b) b.click();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('setDrawer') && $('setDrawer').classList.contains('open')) closeSettings();
+});
+
+// 输出目录 / 格式：写回 config.json（后端管），同时同步第 5 步
+async function saveOutConf(msg) {
+  const v = (($('setOutDir') && $('setOutDir').value) || '').trim() || S.defaultOutDir;
+  try {
+    const r = await api('/api/conf', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ outDir: v, fmt: S.fmt }) });
+    S.outDir = (r.conf && r.conf.outDir) || v;
+    if ($('setOutDir')) $('setOutDir').value = S.outDir;
+    if ($('outDir')) $('outDir').value = S.outDir;
+    setNote(msg || '默认输出目录已保存。', 'ok');
+  } catch (e) {
+    setNote('保存失败：' + esc(e.message), 'err');
+  }
+}
+on('setOutDir', 'change', () => saveOutConf());
+on('setOutReset', 'click', () => {
+  if ($('setOutDir')) $('setOutDir').value = S.defaultOutDir || S.outDir;
+  saveOutConf('已恢复成内置默认目录。');
+});
+document.querySelectorAll('input[name=setFmt]').forEach((r) => {
+  r.addEventListener('change', async () => {
+    S.fmt = r.value;
+    const sr = document.querySelector(`input[name=fmt][value="${S.fmt}"]`);
+    if (sr) sr.checked = true;
+    updateExportHint();
+    try {
+      await api('/api/conf', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ outDir: S.outDir, fmt: S.fmt }) });
+      setNote('默认格式已保存。', 'ok');
+    } catch (e) {
+      setNote('保存失败：' + esc(e.message), 'err');
+    }
+  });
+});
+
+// 主题三态
+document.querySelectorAll('input[name=setTheme]').forEach((r) => {
+  r.addEventListener('change', () => {
+    SET.theme = r.value;
+    saveSettings();
+    applyTheme(SET.theme);
+    try { localStorage.setItem(THEME_KEY, curTheme()); } catch (e) { /* 忽略 */ }
+    setNote(SET.theme === 'system' ? '主题：跟随系统。' : '主题已切换。', 'ok');
+  });
+});
+
+// 默认字体：选了就立刻加载（预览与导出一致），并把「上一本用过的字体」一起更新
+async function applyFontChoice(id) {
+  SET.font = id;
+  saveSettings();
+  if (id === 'none') { clearEmbedFont(); return; }
+  if (id === 'custom') {
+    const rec = await idbGet('customFont').catch(() => null);
+    if (!rec || !rec.bytes) throw new Error('还没导入过自定义字体，请到第 5 步导入一次');
+    await useFontBytes(new Uint8Array(rec.bytes), rec.name, rec.mime, 'custom');
+    try { localStorage.setItem('jsh.fontPreset', 'custom'); } catch (e) { /* 忽略 */ }
+    return;
+  }
+  await loadPresetFont(id);
+}
+function applyDefaultFont() {
+  const id = SET.font;
+  if (!id || id === 'none') { if (embedFont) clearEmbedFont(); return; }
+  if (embedFont && embedFont.preset === id) return;   // 已经是这份，不重复读字节
+  applyFontChoice(id).catch(() => { /* 字体文件缺了不影响转书 */ });
+}
+on('setFont', 'change', async () => {
+  const id = $('setFont').value;
+  const old = SET.font;
+  try {
+    await applyFontChoice(id);
+    setNote('默认字体已保存，下一本自动用。', 'ok');
+  } catch (e) {
+    SET.font = old;
+    saveSettings();
+    $('setFont').value = old;
+    setNote('字体没能切换：' + esc(e.message), 'err');
+  }
+});
+
+// 新书的目录默认值：只存默认，不动当前这本（当前这本在第 5 步改）
+on('setTocPage', 'change', () => {
+  SET.tocPage = !!$('setTocPage').checked; saveSettings();
+  setNote('已保存，下一本生效。', 'ok');
+});
+on('setChapterNav', 'change', () => {
+  SET.chapterNav = !!$('setChapterNav').checked; saveSettings();
+  setNote('已保存，下一本生效。', 'ok');
+});
+document.querySelectorAll('input[name=setTocLevel]').forEach((r) => {
+  r.addEventListener('change', () => {
+    SET.tocLevel = r.value; saveSettings();
+    setNote('已保存，下一本生效。', 'ok');
+  });
+});
+
+// 清理默认
+const CLEAN_BOXES = [
+  ['setCleanAds', 'removeAds'], ['setCleanSeps', 'removeSeps'], ['setCleanHeads', 'joinHeaders'],
+  ['setCleanSkip', 'skipClean'], ['setCleanTypo', 'typoClean'],
+];
+CLEAN_BOXES.forEach(([id, key]) => {
+  on(id, 'change', () => {
+    SET.clean[key] = !!$(id).checked;
+    saveSettings();
+    setNote('清理默认已保存；新载入的书按这套勾。', 'ok');
+  });
+});
+
+// 启动时检查更新（第四十八棒·续）：偏好存 localStorage（jsh.upd.pref），不进 config.json
+on('setAutoUpd', 'change', async () => {
+  if (!window.Update) return;
+  const onNow = !!$('setAutoUpd').checked;
+  window.Update.setPref(onNow);
+  if (!onNow) {
+    setNote('已关闭：只在你点「检查更新」时联网。', 'ok');
+    return;
+  }
+  setNote('已打开，正在查一次…', 'ok');
+  // 刚说「要」的那一刻就查一次，别让人等一周才知道有没有新版
+  const r = await window.Update.autoCheck({ force: true });
+  if (r.state === 'newer') window.Update.showNew(r);
+  else if (r.state === 'error') setNote('已打开。这次没连上，一周后再试。', 'ok');
+  else if (r.state === 'unconfigured') setNote('已打开。更新地址还没填，填上才会查。', 'ok');
+  else setNote('已打开：已是最新版。', 'ok');
+});
+
+// 封面默认版式 / 配色（与第 4 步共用同一份偏好）
+on('setArtTpl', 'change', () => {
+  artTpl = $('setArtTpl').value;
+  try { localStorage.setItem(ART_TPL_KEY, artTpl); } catch (e) { /* 忽略 */ }
+  paintArt();
+  setNote('默认版式已保存。', 'ok');
+});
+on('setArtPal', 'change', () => {
+  artPal = $('setArtPal').value;
+  try { localStorage.setItem(ART_PAL_KEY, artPal); } catch (e) { /* 忽略 */ }
+  paintArt();
+  setNote('默认配色已保存。', 'ok');
+});
+
+// 方案记忆：清空（只删方案，不动历史与成品）
+on('setProjClear', 'click', () => {
+  let idx = [];
+  try { idx = JSON.parse(localStorage.getItem(PROJ_INDEX) || '[]'); } catch (e) { idx = []; }
+  if (!idx.length) { setNote('现在没有存下来的方案。', ''); return; }
+  if (!window.confirm(`清空 ${idx.length} 本书的方案记忆？\n只删「记住的分卷 / 清理选择 / 书名封面 / 排版」，不动历史记录和已导出的书。`)) return;
+  for (const it of idx) {
+    try { localStorage.removeItem(PROJ_ITEM(it.fp)); } catch (e) { /* 忽略 */ }
+  }
+  try { localStorage.removeItem(PROJ_INDEX); } catch (e) { /* 忽略 */ }
+  projRestoredFp = '';
+  if ($('setProjInfo')) $('setProjInfo').textContent = projStats();
+  setNote('方案记忆已清空。', 'ok');
+});
+
+// 配置目录：复制路径（WebView 里 clipboard 不一定可用，带一个 textarea 兜底）
+on('setCopyPath', 'click', async () => {
+  const txt = '%USERPROFILE%\\.jingshuge';
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = txt; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+    }
+    setNote('已复制。粘到资源管理器地址栏回车即可打开。', 'ok');
+  } catch (e) {
+    setNote('复制失败，手动输入即可：<b>%USERPROFILE%\\.jingshuge</b>', 'err');
+  }
+});
+on('setOpenOut', 'click', () => {
+  try {
+    api('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: (S.outDir || S.defaultOutDir) + '\\' }) });
+  } catch (e) { /* 打不开就算了，不影响 */ }
+});
+
+// ---------- 初始化 ----------
+const CREDITS = [
+  ['boko', '电子书格式转换内核（EPUB / AZW3 / KFX 读写）', 'zacharydenton',
+    'https://github.com/zacharydenton/boko', 'GPL-3.0-or-later'],
+  ['calibre', 'KFX / MOBI 格式规范参考与一致性校验', 'Kovid Goyal 及贡献者',
+    'https://calibre-ebook.com/', 'GPL-3.0'],
+  ['kfxlib', 'KFX 一致性参考实现', 'John Howell (jhowell)',
+    'https://www.mobileread.com/forums/showthread.php?t=291290', '—'],
+  ['epubcheck', 'EPUB 校验工具', 'DAISY Consortium / W3C',
+    'https://github.com/w3c/epubcheck', 'BSD-3-Clause'],
+  ['内置字体', '思源宋体 / 思源黑体 / 霞鹜文楷 / 朱雀仿宋 / 975 圆体（各取常用 7,306 字子集，原字体名，SIL OFL 1.1）',
+    'Adobe / Google / LXGW / TrionesType / 975Maru', 'https://openfontlicense.org', 'SIL OFL 1.1'],
+];
+
+(async function init() {
+  try {
+    const env = await api('/api/env');
+    $('ver').textContent = 'v' + env.version;
+    S.outDir = env.outDir; S.defaultOutDir = env.defaultOutDir; S.fmt = env.fmt || 'epub';
+    $('outDir').value = S.outDir;
+    const r = document.querySelector(`input[name=fmt][value="${S.fmt}"]`);
+    if (r) r.checked = true;
+    updateExportHint();
+  } catch (err) {
+    note('loadNote', '无法连接本地服务：' + esc(err.message), 'err');
+  }
+  // 初始化停在第 1 步，等用户拖入文件
+  S.rules = loadRulesFromStore();
+  renderRules();
+  resetTypo();
+  applyExportDefaults();          // 第 5 步的目录选项先按设置里的默认值摆好
+  restoreFontSelection();
+  initCoverArt();
+  if (window.Update) window.Update.initUI();   // 检查更新（T15）：只绑按钮，不发请求
+  // 第四十八棒·续：启动时也能查（首次启动先问一次；开了以后一周最多一次）。
+  // 地址没填时 boot() 直接返回 false，什么都不做 —— 装机版现在就是这状态。
+  if (window.Update && window.Update.boot) window.Update.boot();
+  gotoStep(1);
+
+  $('credits').innerHTML = CREDITS.map(([n, d, a, u, l]) =>
+    `<li><span class="tag info">${esc(l)}</span><span class="txt"><b>${esc(n)}</b>　${esc(d)}` +
+    `<div class="mono">作者：${esc(a)}　·　<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a></div></span></li>`).join('');
+})();

@@ -1,0 +1,44 @@
+净书阁（JingShuGe）
+Copyright (C) 2026
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+this program. If not, see <https://www.gnu.org/licenses/>.
+
+================================================================================
+
+本软件使用以下开源组件：
+
+boko — https://github.com/zacharydenton/boko
+  EPUB / AZW3 / KFX 格式转换内核
+  Copyright (c) zacharydenton
+  GNU General Public License v3.0 or later
+  许可证全文见 src-tauri/bin/boko-LICENSE.txt（如随包分发）
+
+calibre — https://calibre-ebook.com/
+  KFX / MOBI 格式规范参考与一致性校验
+  Copyright (c) Kovid Goyal and contributors
+  GNU General Public License v3.0
+
+kfxlib — https://www.mobileread.com/forums/showthread.php?t=291290
+  KFX 一致性参考实现
+  Copyright (c) John Howell (jhowell)
+
+epubcheck — https://github.com/w3c/epubcheck
+  EPUB 校验工具
+  Copyright (c) DAISY Consortium / W3C
+  BSD 3-Clause License
+
+OpenCC — https://github.com/BYVoid/OpenCC
+  简繁转换字表与词表（本软件内 src/zh-data.js 由其生成，只保留歧义词）
+  Copyright (c) BYVoid and contributors
+  Apache License 2.0
+
+完整 GPL-3.0 许可证文本：https://www.gnu.org/licenses/gpl-3.0.txt

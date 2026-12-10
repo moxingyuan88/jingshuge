@@ -1,0 +1,1212 @@
+/* ============================================================================
+ * 净书阁 · 自绘封面（T9 · 第三十六棒）
+ *
+ * 没封面图也能出一张像样的封面：书名 + 作者（没填作者就不加）+ 一方印章，
+ * 六款古风版式 × 五套配色，纯前端 canvas，不碰引擎、不动 Rust。
+ *
+ * 用法（app.js 里）：
+ *   await CoverArt.ready(async (id) => bytesOf(id));      // 载入内置字体，失败静默回落系统字体
+ *   const { canvas, info } = CoverArt.render({ title, author, tpl, pal });
+ *   const blob = await CoverArt.toBlob(canvas, 'image/jpeg', 0.92);
+ *   await setCoverFile(new File([blob], 'cover.jpg', { type: 'image/jpeg' }));
+ *
+ * 约定：
+ *   - 画布固定 900×1200（3:4，够大：诊断表不会给「偏小」/「偏宽」）；
+ *   - 同一份输入（版式 + 配色 + 书名 + 作者）出同一张图 —— 随机量全走带种子的 PRNG，
+ *     验收脚本才能断言像素，而不是每次都不一样；
+ *   - 竖排书名：汉字逐字下落，半角字母数字整段顺时针转 90°（竖排里西文的惯例）；
+ *   - 书名太长自动分列（右起第一列），字号跟着降，封面上永远放得下；
+ *   - 作者为空 → 封面上一个字都不提，只留书名与印章。
+ * ========================================================================== */
+(function (root) {
+  'use strict';
+
+  const W = 900, H = 1200;
+
+  // ------------------------------------------------------------------ 配色
+  // base 底色 · base2 底色暗部 · ink 正文墨色 · sub 次要字色 · accent 点缀（朱）
+  // gold 泥金 · mount 绫边/裱边 · cloth 布面 · wall 宫墙红 · label 题签纸色
+  const PALETTES = [
+    { id: 'xuan', name: '宣纸', base: '#EFE6D3', base2: '#DFD3BA', ink: '#2A2420', sub: '#5F5448',
+      accent: '#A8322A', gold: '#B08A45', mount: '#4B4038', cloth: '#2E4A5A', wall: '#96322A',
+      label: '#F6F0E0', labelInk: '#2A2420' },
+    { id: 'silk', name: '绢金', base: '#E7D4A8', base2: '#D6BE8A', ink: '#2B2118', sub: '#6A553B',
+      accent: '#9C2B22', gold: '#A9792B', mount: '#5A4526', cloth: '#7A2E26', wall: '#8E2B22',
+      label: '#F3E7C8', labelInk: '#2B2118' },
+    { id: 'dai', name: '黛青', base: '#2B4453', base2: '#1B2F3B', ink: '#EFE6D0', sub: '#C7BDA6',
+      accent: '#C4473A', gold: '#DCBA72', mount: '#16252E', cloth: '#1B2E3A', wall: '#A63A2E',
+      label: '#E9E1CC', labelInk: '#1E2A31' },
+    { id: 'zhu', name: '朱砂', base: '#8B2A21', base2: '#6B1C16', ink: '#F7E9CC', sub: '#EBCFA6',
+      accent: '#E7C067', gold: '#E7C067', mount: '#4E1510', cloth: '#5C1B16', wall: '#8B2A21',
+      label: '#F1E0BE', labelInk: '#6B1C16' },
+    { id: 'mo', name: '墨黑', base: '#1E1B19', base2: '#121110', ink: '#EDE4CF', sub: '#B9AE9B',
+      accent: '#B7402F', gold: '#C9A65C', mount: '#0F0E0D', cloth: '#191817', wall: '#7E261E',
+      label: '#E8DFC8', labelInk: '#1E1B19' },
+  ];
+
+  // ------------------------------------------------------------------ 版式
+  const TEMPLATES = [
+    { id: 'scroll', name: '立轴画卷', hint: '天杆地轴 · 远山淡墨 · 竖排题款' },
+    { id: 'bind',   name: '线装题签', hint: '靛蓝布面 · 四眼线装 · 白笺题签' },
+    { id: 'jian',   name: '素笺朱栏', hint: '宣纸留白 · 版框界行 · 朱丝栏' },
+    { id: 'qinglv', name: '青绿山水', hint: '石青石绿 · 金碧远山 · 朱日' },
+    { id: 'gong',   name: '朱墙鎏金', hint: '朱砂底 · 回纹金框 · 锦地暗纹' },
+    { id: 'shuimo', name: '水墨寒江', hint: '大留白 · 淡墨远山 · 孤舟飞鸟' },
+    { id: 'bamboo', name: '墨竹', hint: '淡月 · 墨竹分节 · 个字叶 · 大留白' },
+  ];
+
+  // 字体链：内置字体（CoverSong 等，由 ready() 注册）→ 系统同名/近似字体 → 通用族
+  const FONT = {
+    song: '"CoverSong","Source Han Serif SC","Noto Serif CJK SC","SimSun","宋体",serif',
+    kai:  '"CoverKai","LXGW WenKai","STKaiti","KaiTi","楷体",serif',
+    fang: '"CoverFang","FangSong","STFangsong","仿宋",serif',
+  };
+  const FAM = { song: 'CoverSong', kai: 'CoverKai', fang: 'CoverFang' };
+  const fontOf = (k, px) => `${Math.round(px)}px ${FONT[k] || FONT.song}`;
+
+  // ------------------------------------------------------------------ 小工具
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function hashStr(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function rgb(hex) {
+    const h = String(hex).replace('#', '');
+    const n = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+    return [parseInt(n.slice(0, 2), 16), parseInt(n.slice(2, 4), 16), parseInt(n.slice(4, 6), 16)];
+  }
+  function rgba(hex, a) {
+    const c = rgb(hex);
+    return `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a))})`;
+  }
+  function lum(hex) {
+    const c = rgb(hex);
+    return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+  }
+  function rr(cx, x, y, w, h, r) {
+    cx.beginPath();
+    cx.moveTo(x + r, y);
+    cx.arcTo(x + w, y, x + w, y + h, r);
+    cx.arcTo(x + w, y + h, x, y + h, r);
+    cx.arcTo(x, y + h, x, y, r);
+    cx.arcTo(x, y, x + w, y, r);
+    cx.closePath();
+  }
+  function cleanText(s) {
+    return String(s || '')
+      .replace(/[《》〈〉「」『』【】〔〕（）()［］\[\]"“”‘’]/g, '')
+      .replace(/^[\s·、，。：；！？—\-]+|[\s·、，。：；！？—\-]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // ------------------------------------------------------------------ 纸 / 绢 / 布
+  function paper(cx, P, R, x, y, w, h, o) {
+    o = o || {};
+    cx.save();
+    cx.beginPath(); cx.rect(x, y, w, h); cx.clip();
+    cx.fillStyle = P.base; cx.fillRect(x, y, w, h);
+    const g = cx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, rgba(P.base2, 0));
+    g.addColorStop(1, rgba(P.base2, o.shade == null ? 0.85 : o.shade));
+    cx.fillStyle = g; cx.fillRect(x, y, w, h);
+
+    const n = Math.round((w * h) / 1500);
+    for (let i = 0; i < n; i++) {
+      const px = x + R() * w, py = y + R() * h, r = 0.4 + R() * 1.3;
+      cx.fillStyle = R() < 0.5 ? rgba(P.ink, 0.03 + R() * 0.05) : rgba('#ffffff', 0.05 + R() * 0.07);
+      cx.beginPath(); cx.arc(px, py, r, 0, 6.2832); cx.fill();
+    }
+    const f = Math.round((w * h) / 8500);
+    cx.lineWidth = 0.8;
+    for (let i = 0; i < f; i++) {
+      const px = x + R() * w, py = y + R() * h, a = R() * 6.2832, len = 8 + R() * 28;
+      cx.strokeStyle = rgba(P.ink, 0.03 + R() * 0.05);
+      cx.beginPath(); cx.moveTo(px, py);
+      cx.quadraticCurveTo(px + Math.cos(a) * len * 0.5 + (R() - 0.5) * 9,
+        py + Math.sin(a) * len * 0.5 + (R() - 0.5) * 9,
+        px + Math.cos(a) * len, py + Math.sin(a) * len);
+      cx.stroke();
+    }
+    if (o.vignette !== false) {
+      const vg = cx.createRadialGradient(x + w / 2, y + h * 0.45, Math.min(w, h) * 0.32,
+        x + w / 2, y + h / 2, Math.max(w, h) * 0.78);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, o.vig || (lum(P.base) > 0.5 ? 'rgba(60,40,20,0.16)' : 'rgba(0,0,0,0.34)'));
+      cx.fillStyle = vg; cx.fillRect(x, y, w, h);
+    }
+    cx.restore();
+  }
+
+  function cloth(cx, P, R, x, y, w, h, a) {
+    cx.save();
+    cx.beginPath(); cx.rect(x, y, w, h); cx.clip();
+    cx.lineWidth = 1;
+    for (let i = 0; i < w; i += 4) {
+      cx.strokeStyle = rgba('#ffffff', a * (0.4 + R() * 0.9));
+      cx.beginPath(); cx.moveTo(x + i, y); cx.lineTo(x + i, y + h); cx.stroke();
+    }
+    for (let j = 0; j < h; j += 4) {
+      cx.strokeStyle = rgba('#000000', a * (0.5 + R() * 0.9));
+      cx.beginPath(); cx.moveTo(x, y + j); cx.lineTo(x + w, y + j); cx.stroke();
+    }
+    cx.restore();
+  }
+
+  function lattice(cx, x, y, w, h, color, a, step) {
+    cx.save();
+    cx.beginPath(); cx.rect(x, y, w, h); cx.clip();
+    cx.strokeStyle = rgba(color, a); cx.lineWidth = 1;
+    for (let i = -h; i < w + h; i += step) {
+      cx.beginPath(); cx.moveTo(x + i, y); cx.lineTo(x + i + h, y + h); cx.stroke();
+      cx.beginPath(); cx.moveTo(x + i + h, y); cx.lineTo(x + i, y + h); cx.stroke();
+    }
+    cx.restore();
+  }
+
+  // ------------------------------------------------------------------ 山 / 云 / 日 / 鸟 / 舟
+  function blob(cx, cx0, cy0, rx, ry, color, a) {
+    cx.save();
+    cx.translate(cx0, cy0); cx.scale(1, ry / rx);
+    const g = cx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    g.addColorStop(0, rgba(color, a));
+    g.addColorStop(0.55, rgba(color, a * 0.5));
+    g.addColorStop(1, rgba(color, 0));
+    cx.fillStyle = g;
+    cx.beginPath(); cx.arc(0, 0, rx, 0, 6.2832); cx.fill();
+    cx.restore();
+  }
+
+  // 山脊：若干高斯峰叠出山峦（左右宽窄不一，一侧陡一侧缓）；谷底再垫一层低频起伏，
+  // 不然峰与峰之间会拉出一条笔直的横线，一眼就露馅。
+  // 第三十七棒按用户反馈「山太突兀、要柔和」调过：峰更宽更矮、细碎抖动更小、
+  // 填充带一点模糊（淡墨晕开的感觉），金线也调细调淡。
+  function ridgePts(R, x0, x1, topY, amp, n, custom) {
+    const peaks = [];
+    if (custom && custom.length) {
+      // 指定峰形：[位置 0~1, 高 0~1, 宽, 左右陡缓(±1)] —— 巨碑式主峰、「一河两岸」远山都靠它摆
+      for (const c of custom) peaks.push({ t: c[0], h: c[1], w: c[2], s: c[3] || 1 });
+    } else {
+      for (let i = 0; i < n; i++) {
+        peaks.push({
+          t: (i + 0.12 + R() * 0.76) / n,
+          h: 0.4 + R() * 0.5,
+          w: 0.042 + R() * 0.04,
+          s: R() < 0.5 ? -1 : 1,
+        });
+      }
+    }
+    const p1 = R() * 6.28, p2 = R() * 6.28, p3 = R() * 6.28;
+    const pts = [];
+    const steps = 180;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      let v = 0;
+      for (const p of peaks) {
+        const d = t - p.t;
+        const w = d * p.s > 0 ? p.w : p.w * 0.68;
+        v = Math.max(v, p.h * Math.exp(-(d * d) / (2 * w * w)));
+      }
+      const valley = 0.2 + 0.1 * Math.sin(t * 4.3 + p3) + 0.05 * Math.sin(t * 9.1 + p1);
+      v = Math.max(v, valley) * 0.84 + 0.018 * Math.sin(t * 41 + p1) + 0.01 * Math.sin(t * 83 + p2);
+      pts.push([x0 + (x1 - x0) * t, topY + amp * (1 - Math.max(0, Math.min(1.15, v)))]);
+    }
+    return pts;
+  }
+
+  function mountain(cx, R, o) {
+    const pts = ridgePts(R, o.x0, o.x1, o.topY, o.amp, o.n || 3);
+    cx.save();
+    if (o.soft) cx.filter = `blur(${o.soft}px)`;      // 淡墨晕开：边缘不再是一条硬线
+    cx.beginPath();
+    cx.moveTo(o.x0, o.bottomY);
+    for (const [x, y] of pts) cx.lineTo(x, y);
+    cx.lineTo(o.x1, o.bottomY);
+    cx.closePath();
+    const g = cx.createLinearGradient(0, o.topY - o.amp, 0, o.bottomY);
+    g.addColorStop(0, rgba(o.color, o.alpha));
+    g.addColorStop(1, rgba(o.color2 || o.color, o.alpha2 == null ? o.alpha * 0.2 : o.alpha2));
+    cx.fillStyle = g; cx.fill();
+    cx.filter = 'none';
+    if (o.fadeR || o.fadeL) {                        // 山体两侧化进雾里，不留竖直硬边
+      const pc = o.paper || '#ffffff';
+      const top = o.topY - o.amp;
+      cx.save(); path(); cx.clip();                   // 只盖山体，别把天空也盖出一块矩形
+      if (o.fadeR) {
+        const w = (o.x1 - o.x0) * o.fadeR;
+        const g2 = cx.createLinearGradient(o.x1 - w, 0, o.x1, 0);
+        g2.addColorStop(0, rgba(pc, 0)); g2.addColorStop(1, rgba(pc, 0.96));
+        cx.fillStyle = g2; cx.fillRect(o.x1 - w, top, w + 4, o.baseY - top);
+      }
+      if (o.fadeL) {
+        const w = (o.x1 - o.x0) * o.fadeL;
+        const g2 = cx.createLinearGradient(o.x0, 0, o.x0 + w, 0);
+        g2.addColorStop(0, rgba(pc, 0.96)); g2.addColorStop(1, rgba(pc, 0));
+        cx.fillStyle = g2; cx.fillRect(o.x0 - 4, top, w + 4, o.baseY - top);
+      }
+      cx.restore();
+    }
+    if (o.gold) {
+      cx.beginPath();
+      pts.forEach(([x, y], i) => (i ? cx.lineTo(x, y) : cx.moveTo(x, y)));
+      cx.strokeStyle = rgba(o.gold, o.goldAlpha == null ? 0.4 : o.goldAlpha);
+      cx.lineWidth = o.goldW || 1.2;
+      cx.lineJoin = 'round';
+      cx.stroke();
+    }
+    cx.restore();
+    return pts;
+  }
+
+  function sun(cx, x, y, r, color) {
+    blob(cx, x, y, r * 3, r * 3, color, 0.2);
+    cx.save();
+    cx.fillStyle = rgba(color, 0.9);
+    cx.beginPath(); cx.arc(x, y, r, 0, 6.2832); cx.fill();
+    cx.restore();
+  }
+
+  function birds(cx, R, x, y, n, color, a) {
+    cx.save();
+    cx.lineCap = 'round'; cx.lineWidth = 2;
+    for (let i = 0; i < n; i++) {
+      const bx = x + i * 44 + R() * 16, by = y + (i % 2 ? 15 : -9) + R() * 10, s = 11 + R() * 6;
+      cx.strokeStyle = rgba(color, a);
+      cx.beginPath();
+      cx.moveTo(bx - s, by);
+      cx.quadraticCurveTo(bx - s * 0.45, by - s * 0.6, bx, by);
+      cx.quadraticCurveTo(bx + s * 0.45, by - s * 0.6, bx + s, by);
+      cx.stroke();
+    }
+    cx.restore();
+  }
+
+  function boat(cx, x, y, w, color) {
+    cx.save();
+    cx.fillStyle = rgba(color, 0.72);
+    cx.beginPath();
+    cx.moveTo(x - w / 2, y);
+    cx.quadraticCurveTo(x, y + w * 0.17, x + w / 2, y);
+    cx.quadraticCurveTo(x, y + w * 0.075, x - w / 2, y);
+    cx.fill();
+    cx.beginPath();                                    // 篷
+    cx.moveTo(x - w * 0.1, y + w * 0.025);
+    cx.quadraticCurveTo(x + w * 0.04, y - w * 0.17, x + w * 0.2, y + w * 0.025);
+    cx.fill();
+    cx.beginPath(); cx.arc(x - w * 0.28, y - w * 0.05, w * 0.035, 0, 6.2832); cx.fill();   // 人
+    cx.strokeStyle = rgba(color, 0.66); cx.lineWidth = 2; cx.lineCap = 'round';
+    cx.beginPath(); cx.moveTo(x - w * 0.33, y - w * 0.02); cx.lineTo(x - w * 0.54, y + w * 0.1); cx.stroke();
+    cx.restore();
+  }
+
+  // ---- 山水（参考宋元大师）----
+  // 山体 = 罩染（淡墨 / 石青，带一点晕开）+ 皴（自山脊向下的披麻皴）+ 苔点（沿脊线攒点）+ 可选泥金勾边。
+  // 只画「罩染」的山是剪纸；有了皴和苔点才有骨法。
+  function shan(cx, R, o) {
+    const pts = ridgePts(R, o.x0, o.x1, o.topY, o.amp, o.n || 3, o.peaks);
+    // 山脊在两侧自然降到山脚：不然填充区在边缘是一条竖直硬边
+    const taper = (fromEnd, k) => {
+      const n = pts.length, cnt = Math.max(2, Math.round(n * k));
+      for (let i = 0; i < cnt; i++) {
+        const idx = fromEnd ? n - 1 - i : i;
+        const t = 1 - i / cnt;
+        pts[idx][1] += (o.baseY - pts[idx][1]) * Math.pow(t, 1.6);
+      }
+    };
+    if (o.taperR) taper(true, o.taperR);
+    if (o.taperL) taper(false, o.taperL);
+    const path = () => {
+      cx.beginPath();
+      cx.moveTo(o.x0, o.baseY);
+      for (const [x, y] of pts) cx.lineTo(x, y);
+      cx.lineTo(o.x1, o.baseY);
+      cx.closePath();
+    };
+    cx.save();
+    if (o.soft) cx.filter = `blur(${o.soft}px)`;
+    path();
+    const g = cx.createLinearGradient(0, o.topY - o.amp, 0, o.baseY);
+    g.addColorStop(0, rgba(o.color, o.alpha));
+    if (o.bodyFade) {
+      // 山体向下尽快化掉：不然山脊下面是一大片平涂的灰板，像块板子不像山
+      g.addColorStop(o.bodyFade * 0.5, rgba(o.color, o.alpha * 0.62));
+      g.addColorStop(o.bodyFade, rgba(o.color, o.alpha * 0.26));
+      g.addColorStop(Math.min(1, o.bodyFade + 0.22), rgba(o.color2 || o.color, (o.alpha2 || 0) * 0.3));
+      g.addColorStop(1, rgba(o.color2 || o.color, 0));
+    } else {
+      g.addColorStop(1, rgba(o.color2 || o.color, o.alpha2 == null ? o.alpha * 0.2 : o.alpha2));
+    }
+    cx.fillStyle = g; cx.fill();
+    cx.filter = 'none';
+
+    if (o.cun || o.dots) {
+      cx.save();
+      path(); cx.clip();
+      if (o.cun) {                                   // 披麻皴：顺着山势往下排线
+        cx.lineCap = 'round';
+        const N = Math.round((o.x1 - o.x0) / (o.cunGap || 9));
+        for (let i = 0; i < N; i++) {
+          const idx = Math.floor(R() * (pts.length - 2)) + 1;
+          const [px, py] = pts[idx];
+          const slope = (pts[idx + 1][1] - pts[idx - 1][1]) / ((pts[idx + 1][0] - pts[idx - 1][0]) || 1);
+          const len = (o.cunLen || 60) * (0.4 + R() * 0.9);
+          const dx = Math.max(-len * 0.42, Math.min(len * 0.42, -slope * len * 0.4 + (R() - 0.5) * len * 0.1));
+          cx.strokeStyle = rgba(o.cunColor || o.color, (o.cunA || 0.16) * (0.5 + R() * 0.8));
+          cx.lineWidth = 0.8 + R() * 1.1;
+          cx.beginPath();
+          cx.moveTo(px, py + 2 + R() * 6);
+          cx.quadraticCurveTo(px + dx * 0.3, py + len * 0.5, px + dx, py + len);
+          cx.stroke();
+        }
+      }
+      if (o.dots) {                                  // 苔点：沿脊线三两成簇
+        for (let i = 0; i < o.dots; i++) {
+          const [px, py] = pts[Math.floor(R() * (pts.length - 1))];
+          const k = 1 + Math.floor(R() * 3);
+          for (let j = 0; j < k; j++) {
+            cx.fillStyle = rgba(o.dotColor || o.color, (o.dotA || 0.6) * (0.5 + R() * 0.6));
+            cx.beginPath();
+            cx.arc(px + (R() - 0.5) * 14, py + 2 + R() * 10, 1.2 + R() * 1.8, 0, 6.2832);
+            cx.fill();
+          }
+        }
+      }
+      cx.restore();
+    }
+    if (o.fadeR || o.fadeL) {                        // 山体两侧化进雾里，不留竖直硬边
+      const pc = o.paper || '#ffffff';
+      const top = o.topY - o.amp;
+      cx.save(); path(); cx.clip();                   // 只盖山体，别把天空也盖出一块矩形
+      if (o.fadeR) {
+        const w = (o.x1 - o.x0) * o.fadeR;
+        const g2 = cx.createLinearGradient(o.x1 - w, 0, o.x1, 0);
+        g2.addColorStop(0, rgba(pc, 0)); g2.addColorStop(1, rgba(pc, 0.96));
+        cx.fillStyle = g2; cx.fillRect(o.x1 - w, top, w + 4, o.baseY - top);
+      }
+      if (o.fadeL) {
+        const w = (o.x1 - o.x0) * o.fadeL;
+        const g2 = cx.createLinearGradient(o.x0, 0, o.x0 + w, 0);
+        g2.addColorStop(0, rgba(pc, 0.96)); g2.addColorStop(1, rgba(pc, 0));
+        cx.fillStyle = g2; cx.fillRect(o.x0 - 4, top, w + 4, o.baseY - top);
+      }
+      cx.restore();
+    }
+    if (o.gold) {
+      cx.beginPath();
+      pts.forEach(([x, y], i) => (i ? cx.lineTo(x, y) : cx.moveTo(x, y)));
+      cx.strokeStyle = rgba(o.gold, o.goldAlpha == null ? 0.4 : o.goldAlpha);
+      cx.lineWidth = o.goldW || 1.2;
+      cx.lineJoin = 'round';
+      cx.stroke();
+    }
+    cx.restore();
+    return pts;
+  }
+
+  // 水纹：几道极淡的横线，其余全留白（水在中国画里就是「不画」）
+  function water(cx, R, o) {
+    cx.save();
+    cx.lineCap = 'round'; cx.lineWidth = 1;
+    for (let i = 0; i < o.n; i++) {
+      const y = o.y0 + (o.y1 - o.y0) * R();
+      const x = o.x0 + (o.x1 - o.x0) * R();
+      const len = 40 + R() * 120;
+      cx.strokeStyle = rgba(o.color, o.a * (0.4 + R() * 0.8));
+      cx.beginPath();
+      cx.moveTo(x, y);
+      cx.quadraticCurveTo(x + len * 0.5, y + (R() - 0.5) * 3, x + len, y);
+      cx.stroke();
+    }
+    cx.restore();
+  }
+
+  // 树：倪瓒式的疏树 —— 直干 + 蟹爪枝，叶子只点几笔
+  function tree(cx, R, o) {
+    const topX = o.x + (R() - 0.5) * o.h * 0.12, topY = o.yBase - o.h;
+    cx.save();
+    cx.lineCap = 'round';
+    cx.strokeStyle = rgba(o.color, o.a);
+    cx.lineWidth = Math.max(1.6, o.h * 0.035);
+    cx.beginPath();
+    cx.moveTo(o.x, o.yBase);
+    cx.quadraticCurveTo(o.x + (R() - 0.5) * o.h * 0.1, o.yBase - o.h * 0.5, topX, topY);
+    cx.stroke();
+    const nb = o.bare ? 5 : 4;
+    for (let i = 0; i < nb; i++) {
+      const t = 0.42 + 0.58 * (i / nb);
+      const bx = o.x + (topX - o.x) * t, by = o.yBase - o.h * t;
+      const dir = i % 2 ? 1 : -1;
+      const len = o.h * (0.2 + R() * 0.22);
+      const ang = -Math.PI / 2 + dir * (0.45 + R() * 0.55);
+      const ex = bx + Math.cos(ang) * len, ey = by + Math.sin(ang) * len;
+      cx.lineWidth = Math.max(1, o.h * 0.018);
+      cx.beginPath();
+      cx.moveTo(bx, by);
+      cx.quadraticCurveTo(bx + Math.cos(ang) * len * 0.5, by + Math.sin(ang) * len * 0.5 - len * 0.12, ex, ey);
+      cx.stroke();
+      if (!o.bare) {
+        for (let j = 0; j < 5; j++) {
+          cx.fillStyle = rgba(o.color, o.a * (0.4 + R() * 0.4));
+          cx.beginPath();
+          cx.arc(ex + (R() - 0.5) * 12, ey + (R() - 0.5) * 9, 1.5 + R() * 2, 0, 6.2832);
+          cx.fill();
+        }
+      }
+    }
+    cx.restore();
+  }
+
+  // 近岸石：几块不规则的石头叠在一条基线上，带皴
+  function rocks(cx, R, o) {
+    cx.save();
+    const n = o.n || 4;
+    for (let i = 0; i < n; i++) {
+      const w = (o.x1 - o.x0) / n * (0.9 + R() * 0.5);
+      const x = o.x0 + ((o.x1 - o.x0) / n) * i + (R() - 0.5) * 20;
+      const h = o.h * (0.45 + R() * 0.75);
+      cx.beginPath();
+      cx.moveTo(x - w * 0.5, o.yBase);
+      cx.quadraticCurveTo(x - w * 0.42, o.yBase - h * 0.7, x - w * 0.1, o.yBase - h);
+      cx.quadraticCurveTo(x + w * 0.3, o.yBase - h * 0.9, x + w * 0.5, o.yBase - h * 0.3);
+      cx.lineTo(x + w * 0.55, o.yBase);
+      cx.closePath();
+      const g = cx.createLinearGradient(0, o.yBase - h, 0, o.yBase);
+      g.addColorStop(0, rgba(o.color, o.a));
+      g.addColorStop(1, rgba(o.color, o.a * 0.25));
+      cx.fillStyle = g; cx.fill();
+      cx.strokeStyle = rgba(o.color, o.a * 0.9); cx.lineWidth = 1.4;
+      cx.beginPath();
+      cx.moveTo(x - w * 0.5, o.yBase);
+      cx.quadraticCurveTo(x - w * 0.42, o.yBase - h * 0.7, x - w * 0.1, o.yBase - h);
+      cx.stroke();
+      for (let k = 0; k < 5; k++) {
+        const sx = x - w * 0.3 + R() * w * 0.6, sy = o.yBase - h * (0.2 + R() * 0.6);
+        cx.strokeStyle = rgba(o.color, o.a * (0.3 + R() * 0.4)); cx.lineWidth = 1;
+        cx.beginPath(); cx.moveTo(sx, sy); cx.lineTo(sx + (R() - 0.5) * 8, sy + h * 0.25); cx.stroke();
+      }
+    }
+    cx.restore();
+  }
+
+  // 竹：竹竿分节（节间留一道细缝、两侧偏淡中间浓），竹节一道深线；竹叶是两头尖的「个字叶」
+  function leaf(cx, x, y, len, wid, ang, color, a) {
+    cx.save();
+    cx.translate(x, y); cx.rotate(ang);
+    cx.beginPath();
+    cx.moveTo(0, 0);
+    cx.quadraticCurveTo(len * 0.36, -wid, len, 0);       // 起笔轻 → 中段按 → 收笔尖
+    cx.quadraticCurveTo(len * 0.36, wid, 0, 0);
+    cx.fillStyle = rgba(color, a);
+    cx.fill();
+    cx.restore();
+  }
+
+  // 竹竿：自下而上渐细；每节左右微抖（不然是一根直杆）；节上留一道深线、节间留细缝。
+  // 返回竿梢位置与所有竹节位置 —— 竹枝要从竹节上长出来。
+  function bambooStalk(cx, R, o) {
+    let y = o.yBase, x = o.x;
+    const top = o.yBase - o.h;
+    const nodes = [];
+    while (y > top + 12) {
+      const seg = o.seg * (0.82 + R() * 0.34);
+      const ny = Math.max(top, y - seg);
+      const prog = (o.yBase - ny) / o.h;
+      const nx = x + (o.lean || 0) * (y - ny) + (R() - 0.5) * o.w * 0.2;
+      const w0 = o.w * (1 - 0.58 * ((o.yBase - y) / o.h));
+      const w1 = o.w * (1 - 0.58 * prog);
+      cx.beginPath();
+      cx.moveTo(x - w0 / 2, y);
+      cx.lineTo(nx - w1 / 2, ny + 2.5);
+      cx.lineTo(nx + w1 / 2, ny + 2.5);
+      cx.lineTo(x + w0 / 2, y);
+      cx.closePath();
+      const g = cx.createLinearGradient(x - w0 / 2, 0, x + w0 / 2, 0);
+      g.addColorStop(0, rgba(o.color, o.a * 0.5));
+      g.addColorStop(0.42, rgba(o.color, o.a));
+      g.addColorStop(1, rgba(o.color, o.a * 0.62));
+      cx.fillStyle = g; cx.fill();
+      // 飞白：竿身一两道干笔擦出来的浅痕
+      cx.save();
+      cx.strokeStyle = rgba(o.paper || '#ffffff', 0.22);
+      cx.lineWidth = Math.max(1, w0 * 0.09);
+      cx.beginPath();
+      cx.moveTo(x - w0 * 0.18, y - 6);
+      cx.lineTo(nx - w1 * 0.18, ny + 8);
+      cx.stroke();
+      cx.restore();
+      cx.strokeStyle = rgba(o.color, Math.min(1, o.a * 1.1));
+      cx.lineWidth = Math.max(1.8, w1 * 0.12);
+      cx.lineCap = 'round';
+      cx.beginPath(); cx.moveTo(nx - w1 * 0.62, ny + 1.5); cx.lineTo(nx + w1 * 0.62, ny + 1.5); cx.stroke();
+      nodes.push({ x: nx, y: ny, w: w1 });
+      y = ny - 2.5; x = nx;
+    }
+    return { x, y, nodes };
+  }
+
+  // 竹枝：细线带一点弧，叶子从枝上长出来（不是直接从竿上长）
+  function bambooBranch(cx, R, o) {
+    const ex = o.x + Math.cos(o.ang) * o.len, ey = o.y + Math.sin(o.ang) * o.len;
+    const mx = (o.x + ex) / 2 + (R() - 0.5) * o.len * 0.14;
+    const my = (o.y + ey) / 2 - o.len * 0.07;
+    cx.save();
+    cx.strokeStyle = rgba(o.color, o.a);
+    cx.lineWidth = o.w; cx.lineCap = 'round';
+    cx.beginPath(); cx.moveTo(o.x, o.y); cx.quadraticCurveTo(mx, my, ex, ey); cx.stroke();
+    cx.restore();
+    return { x: ex, y: ey, ang: o.ang };
+  }
+
+  // 一簇竹叶：国画的「个」（3 叶）、「介」（4 叶）、「分」（5 叶）字组合 —— 基准角朝外下方散开
+  function leafCluster(cx, R, o) {
+    const spread = o.n >= 5 ? 0.95 : (o.n === 4 ? 0.72 : 0.52);
+    for (let i = 0; i < o.n; i++) {
+      const t = o.n === 1 ? 0 : i / (o.n - 1) - 0.5;
+      const ang = o.base + t * spread * 2 + (R() - 0.5) * 0.16;
+      const len = o.len * (0.72 + R() * 0.5);
+      leaf(cx, o.x, o.y, len, len * 0.15, ang, o.color, o.a * (0.68 + R() * 0.32));
+    }
+  }
+
+  // 回纹单元：一个完整的方形回旋（比只画一半的「钩」像样得多）
+  function fretUnit(cx, x, y, s) {
+    cx.beginPath();
+    cx.moveTo(x, y + s);
+    cx.lineTo(x, y);
+    cx.lineTo(x + s, y);
+    cx.lineTo(x + s, y + s);
+    cx.lineTo(x + s * 0.28, y + s);
+    cx.lineTo(x + s * 0.28, y + s * 0.28);
+    cx.lineTo(x + s * 0.72, y + s * 0.28);
+    cx.lineTo(x + s * 0.72, y + s * 0.72);
+    cx.lineTo(x + s * 0.5, y + s * 0.72);
+    cx.stroke();
+  }
+
+  // 团花暗纹：给大面积留白一点「锦地」的底气
+  function rosette(cx, x, y, r, color, a) {
+    cx.save();
+    cx.translate(x, y);
+    cx.strokeStyle = rgba(color, a); cx.lineWidth = 2;
+    cx.beginPath(); cx.arc(0, 0, r, 0, 6.2832); cx.stroke();
+    cx.beginPath(); cx.arc(0, 0, r * 0.74, 0, 6.2832); cx.stroke();
+    for (let i = 0; i < 8; i++) {
+      cx.save(); cx.rotate((i * Math.PI) / 4);
+      cx.beginPath(); cx.ellipse(0, -r * 0.37, r * 0.15, r * 0.29, 0, 0, 6.2832); cx.stroke();
+      cx.restore();
+    }
+    cx.beginPath(); cx.arc(0, 0, r * 0.15, 0, 6.2832); cx.stroke();
+    cx.restore();
+  }
+
+  // ------------------------------------------------------------------ 竖排题款
+  function runs(text) {
+    const out = [];
+    let cur = null;
+    for (const ch of String(text)) {
+      if (ch === ' ') { cur = null; continue; }
+      if (/[\x21-\x7E]/.test(ch)) {
+        if (!cur) { cur = { t: 'lat', s: '' }; out.push(cur); }
+        cur.s += ch;
+      } else { out.push({ t: 'cjk', s: ch }); cur = null; }
+    }
+    return out;
+  }
+  function runH(cx, r, fs, fk, lineH) {
+    if (r.t === 'cjk') return fs * lineH;
+    cx.save(); cx.font = fontOf(fk, fs);
+    const w = cx.measureText(r.s).width;
+    cx.restore();
+    return w + fs * 0.22;
+  }
+  function layoutV(cx, text, fs, fk, maxH, lineH) {
+    const rs = runs(text);
+    if (!rs.length) return { columns: [], total: 0 };
+    const hs = rs.map((r) => runH(cx, r, fs, fk, lineH));
+    const total = hs.reduce((a, b) => a + b, 0);
+    const n = Math.max(1, Math.ceil(total / maxH));
+    const target = total / n;
+    const columns = [];
+    let cur = [], curH = 0;
+    for (let i = 0; i < rs.length; i++) {
+      if (columns.length < n - 1 && cur.length && curH + hs[i] > target * 1.12) {
+        columns.push({ items: cur, h: curH }); cur = []; curH = 0;
+      }
+      cur.push(rs[i]); curH += hs[i];
+    }
+    if (cur.length) columns.push({ items: cur, h: curH });
+    return { columns, total };
+  }
+  // 短书名优先单列：宁可字号小一点，也不要把「大道争锋」拆成两列。
+  // 单列放到 oneMin 还放不下，才允许分列（古籍里长书名本来就是两列）。
+  function fitV(cx, text, fk, maxH, maxFS, minFS, maxCols, lineH, oneMin) {
+    const floor1 = Math.max(minFS, oneMin == null ? 56 : oneMin);
+    if (floor1 > 0) {
+      for (let fs = maxFS; fs >= floor1; fs -= 3) {
+        const L = layoutV(cx, text, fs, fk, maxH, lineH);
+        if (L.columns.length <= 1) return { fs, columns: L.columns, total: L.total };
+      }
+    }
+    let fs = maxFS, L = null;
+    while (fs >= minFS) {
+      L = layoutV(cx, text, fs, fk, maxH, lineH);
+      if (L.columns.length <= maxCols) return { fs, columns: L.columns, total: L.total };
+      fs -= 3;
+    }
+    L = layoutV(cx, text, minFS, fk, maxH, lineH);
+    return { fs: minFS, columns: L.columns, total: L.total };
+  }
+  function drawRun(cx, r, x, cy) {
+    if (r.t === 'cjk') { cx.fillText(r.s, x, cy); return; }
+    cx.save(); cx.translate(x, cy); cx.rotate(Math.PI / 2); cx.fillText(r.s, 0, 0); cx.restore();
+  }
+  function drawV(cx, col, x, yTop, fs, fk, color, lineH, shadow) {
+    cx.save();
+    cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    let y = yTop;
+    for (const r of col.items) {
+      const h = runH(cx, r, fs, fk, lineH);
+      cx.font = fontOf(fk, fs);
+      if (shadow) { cx.fillStyle = shadow.c; drawRun(cx, r, x + shadow.dx, y + h / 2 + shadow.dy); }
+      cx.fillStyle = color;
+      drawRun(cx, r, x, y + h / 2);
+      y += h;
+    }
+    cx.restore();
+    return y - yTop;
+  }
+
+  // 印章：先画在离屏画布上，再挖掉几粒「印泥斑驳」，最后贴到主图 —— 直接在主图上
+  // destination-out 会把底下的纸一起挖穿。
+  function seal(cx, R, x, y, size, ch, bg, fg, fk) {
+    const c = document.createElement('canvas');
+    c.width = c.height = Math.ceil(size * 1.3);
+    const g = c.getContext('2d');
+    const o = (c.width - size) / 2, s = size;
+    rr(g, o, o, s, s, s * 0.09); g.fillStyle = bg; g.fill();
+    g.strokeStyle = fg; g.globalAlpha = 0.5; g.lineWidth = Math.max(1.4, s * 0.028);
+    rr(g, o + s * 0.075, o + s * 0.075, s * 0.85, s * 0.85, s * 0.05); g.stroke();
+    g.globalAlpha = 1;
+    g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = fontOf(fk || 'song', s * 0.6);
+    g.fillText(ch, c.width / 2, c.height / 2 + s * 0.02);
+    g.globalCompositeOperation = 'destination-out';
+    const n = Math.round(s * 0.85);
+    for (let i = 0; i < n; i++) {
+      const px = o + R() * s, py = o + R() * s, pr = 0.4 + R() * s * 0.03;
+      g.beginPath(); g.arc(px, py, pr, 0, 6.2832); g.fill();
+    }
+    g.globalCompositeOperation = 'source-over';
+    cx.drawImage(c, x - o, y - o);
+  }
+
+  function sealChar(title) {
+    const m = String(title).match(/[\u3400-\u9FFF]/);
+    return m ? m[0] : '书';
+  }
+
+  /* 题款：书名（右起竖排）+ 作者（小字一列，无作者则不画）+ 印章。
+   * cfg: { title, author, xRight, yTop, maxH, maxFS, minFS, maxCols, lineH, colGap,
+   *        font, authorFont, color, subColor, sealBg, sealFg, shadow, authorMax, authorBias, sealSize } */
+  function inscribe(cx, R, P, cfg, info) {
+    const lineH = cfg.lineH || 1.16;
+    const fit = fitV(cx, cfg.title, cfg.font || 'song', cfg.maxH, cfg.maxFS,
+      cfg.minFS || 30, cfg.maxCols || 2, lineH, cfg.oneMin);
+    const fs = fit.fs;
+    const colGap = fs * (cfg.colGap || 1.28);
+    const shadow = cfg.shadow || null;
+    let x = cfg.xRight - fs / 2;
+    let bottom = cfg.yTop;
+    for (const col of fit.columns) {
+      const h = drawV(cx, col, x, cfg.yTop, fs, cfg.font || 'song', cfg.color, lineH, shadow);
+      bottom = Math.max(bottom, cfg.yTop + h);
+      x -= colGap;
+    }
+    const blockLeft = x + colGap - fs / 2;
+    info.cols = fit.columns.length;
+    info.fs = fs;
+    info.hasAuthor = !!cfg.author;
+
+    // 印章：右缘永远留在题款左侧留白之外，绝不压到书名
+    const gap = fs * 0.24;
+    let sealX = Math.min(cfg.xRight - fs * 0.9, blockLeft - gap);
+    let sealY = bottom + fs * 0.32;
+    let sz = cfg.sealSize || Math.max(54, Math.min(96, Math.round(fs * 0.62)));
+    let authorLeft = blockLeft;
+    let aRect = null;
+    if (cfg.author) {
+      const afs = Math.max(18, Math.round(Math.min(fs * 0.44, cfg.authorMax || 36)));
+      const aL = layoutV(cx, cfg.author, afs, cfg.authorFont || cfg.font || 'song', cfg.maxH, 1.2);
+      const aH = aL.total;
+      const ax = blockLeft - afs * 0.95;
+      const ay = cfg.yTop + Math.max(0, (bottom - cfg.yTop - aH) * (cfg.authorBias == null ? 0.62 : cfg.authorBias));
+      let lx = ax;
+      for (const col of aL.columns) {
+        drawV(cx, col, lx, ay, afs, cfg.authorFont || cfg.font || 'song', cfg.subColor, 1.2, shadow);
+        lx -= afs * 1.3;
+      }
+      authorLeft = Math.min(ax - afs * 0.6, lx);
+      aRect = { x0: Math.round(authorLeft), y0: Math.round(ay), x1: Math.round(ax + afs * 0.5), y1: Math.round(ay + aH) };
+      sz = cfg.sealSize || Math.max(54, Math.min(96, Math.round(afs * 2.1)));
+      sealX = Math.min(ax - sz / 2, blockLeft - sz - gap);
+      sealY = ay + aH + afs * 0.5;
+      info.authorFs = afs;
+    }
+    sealX = Math.max(24, sealX);
+    sealY = Math.max(24, Math.min(sealY, H - sz - 24));
+    seal(cx, R, sealX, sealY, sz, sealChar(cfg.title), cfg.sealBg || P.accent, cfg.sealFg || P.label, 'song');
+    info.blockLeft = blockLeft;
+    info.blockBottom = bottom;
+    info.block = { x0: Math.round(blockLeft), y0: Math.round(cfg.yTop), x1: Math.round(cfg.xRight), y1: Math.round(bottom) };
+    info.authorRect = aRect;
+    info.seal = { x: Math.round(sealX), y: Math.round(sealY), size: sz };
+  }
+
+  // ------------------------------------------------------------------ 六款版式
+  const DRAW = {
+    // 立轴：天杆地轴 + 绫边裱边 + 画心里的远山与朱日
+    scroll(cx, P, R, T, info) {
+      cx.fillStyle = P.mount; cx.fillRect(0, 0, W, H);
+      cloth(cx, P, R, 0, 0, W, H, 0.045);
+
+      // 天杆 / 地轴
+      const rodH = 52;
+      cx.fillStyle = rgba('#000000', 0.28); cx.fillRect(0, 0, W, rodH);
+      cx.fillStyle = rgba('#ffffff', 0.07); cx.fillRect(0, rodH - 4, W, 3);
+      cx.fillStyle = rgba('#000000', 0.34); cx.fillRect(0, H - rodH - 14, W, rodH + 14);
+      cx.fillStyle = rgba('#ffffff', 0.06); cx.fillRect(0, H - rodH - 14, W, 3);
+      // 轴头
+      cx.fillStyle = rgba(P.gold, 0.55);
+      rr(cx, 26, H - rodH - 8, 54, rodH + 2, 8); cx.fill();
+      rr(cx, W - 80, H - rodH - 8, 54, rodH + 2, 8); cx.fill();
+
+      // 隔水（上下一条窄绫）
+      const px = 74, py = rodH + 26, pw = W - px * 2, ph = H - py - rodH - 40;
+      cx.fillStyle = rgba('#ffffff', 0.06); cx.fillRect(px - 14, py - 16, pw + 28, ph + 32);
+      cx.strokeStyle = rgba(P.gold, 0.42); cx.lineWidth = 1.5;
+      cx.strokeRect(px - 14.5, py - 16.5, pw + 29, ph + 33);
+
+      paper(cx, P, R, px, py, pw, ph);
+      cx.save();
+      cx.beginPath(); cx.rect(px, py, pw, ph); cx.clip();
+      // 远山：极淡，不勾不皴（范宽画里的「远山无皴」）
+      shan(cx, R, { x0: px, x1: px + pw * 0.72, topY: py + ph * 0.16, amp: 70, n: 3, baseY: py + ph * 0.6,
+        color: P.ink, alpha: 0.07, alpha2: 0.01, soft: 3, taperR: 0.3 });
+      // 主峰：巨碑式一座大山压在画面左中 —— 一座主峰 + 两肩，披麻皴 + 苔点，山腰一道瀑布留白
+      const main = shan(cx, R, { x0: px - 30, x1: px + pw * 0.68, topY: py + ph * 0.13, amp: 262, n: 2,
+        baseY: py + ph * 0.84, color: P.ink, alpha: 0.42, alpha2: 0.08, soft: 1.4,
+        peaks: [[0.3, 1, 0.092, 1], [0.12, 0.6, 0.06, -1], [0.5, 0.74, 0.064, 1], [0.74, 0.42, 0.05, 1]],
+        cun: true, cunGap: 5, cunLen: 48, cunA: 0.22, dots: 60, dotA: 0.55,
+        bodyFade: 0.62, taperR: 0.26 });
+      const peak = main[Math.floor(main.length * 0.3)];
+      cx.fillStyle = rgba(P.base, 0.8);                  // 瀑布：一道细长的留白
+      cx.beginPath();
+      cx.moveTo(peak[0] + 14, peak[1] + 70);
+      cx.quadraticCurveTo(peak[0] + 24, peak[1] + 170, peak[0] + 12, peak[1] + 270);
+      cx.lineTo(peak[0] + 20, peak[1] + 270);
+      cx.quadraticCurveTo(peak[0] + 34, peak[1] + 170, peak[0] + 22, peak[1] + 70);
+      cx.closePath(); cx.fill();
+      // 山脚云雾：把山腰以下化掉
+      blob(cx, px + pw * 0.34, py + ph * 0.82, pw * 0.7, 70, P.base, 0.74);
+      blob(cx, px + pw * 0.62, py + ph * 0.74, pw * 0.36, 46, P.base, 0.5);
+      // 近景：坡石 + 几棵疏树
+      rocks(cx, R, { x0: px, x1: px + pw * 0.9, yBase: py + ph, h: 56, color: P.ink, a: 0.34, n: 5 });
+      for (const [tx, th, bare] of [[px + 60, 96, true], [px + 112, 78, false], [px + 168, 104, true], [px + 420, 84, false]]) {
+        tree(cx, R, { x: tx, yBase: py + ph - 14, h: th, color: P.ink, a: 0.5, bare });
+      }
+      blob(cx, px + pw * 0.5, py + ph * 0.97, pw * 0.7, 34, P.base, 0.5);
+      cx.restore();
+
+      const dark = lum(P.base) < 0.5;
+      inscribe(cx, R, P, {
+        title: T.title, author: T.author,
+        xRight: px + pw - 96, yTop: py + 76, maxH: ph * 0.56, maxFS: 118, minFS: 34, maxCols: 2,
+        font: 'kai', authorFont: 'kai',
+        color: dark ? P.gold : P.ink, subColor: dark ? P.sub : P.sub,
+        sealBg: P.accent, sealFg: P.label,
+        shadow: dark ? { c: 'rgba(0,0,0,0.35)', dx: 2, dy: 2 } : null,
+      }, info);
+    },
+
+    // 线装：靛蓝布面 + 四眼线装 + 白笺题签
+    bind(cx, P, R, T, info) {
+      cx.fillStyle = P.cloth; cx.fillRect(0, 0, W, H);
+      cloth(cx, P, R, 0, 0, W, H, 0.05);
+      const vg = cx.createRadialGradient(W * 0.55, H * 0.42, 120, W * 0.5, H * 0.5, H * 0.8);
+      vg.addColorStop(0, 'rgba(255,255,255,0.07)');
+      vg.addColorStop(1, 'rgba(0,0,0,0.3)');
+      cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
+      // 一圈暗边：把大片布面收住，像书衣的压边
+      cx.strokeStyle = rgba(P.label, 0.16); cx.lineWidth = 1.6;
+      cx.strokeRect(40, 40, W - 80, H - 80);
+
+      // 订口：靠左一条暗带 + 四眼 + 线
+      cx.fillStyle = rgba('#000000', 0.2); cx.fillRect(0, 0, 96, H);
+      cx.fillStyle = rgba('#ffffff', 0.05); cx.fillRect(96, 0, 2, H);
+      const hx = 58, ys = [H * 0.13, H * 0.38, H * 0.62, H * 0.87];
+      const thread = rgba(P.label, 0.92);
+      cx.save();
+      cx.lineCap = 'round';
+      cx.strokeStyle = thread; cx.lineWidth = 3;
+      cx.beginPath(); cx.moveTo(hx, ys[0]); cx.lineTo(hx, ys[3]); cx.stroke();
+      for (const y of ys) {
+        cx.beginPath(); cx.moveTo(0, y); cx.lineTo(hx, y); cx.stroke();
+      }
+      cx.beginPath(); cx.moveTo(hx, ys[0]); cx.lineTo(hx, 0); cx.stroke();
+      cx.beginPath(); cx.moveTo(hx, ys[3]); cx.lineTo(hx, H); cx.stroke();
+      cx.fillStyle = rgba('#000000', 0.55);
+      for (const y of ys) { cx.beginPath(); cx.arc(hx, y, 6.5, 0, 6.2832); cx.fill(); }
+      cx.strokeStyle = thread; cx.lineWidth = 2.4;
+      for (const y of ys) { cx.beginPath(); cx.arc(hx, y, 6.5, 0, 6.2832); cx.stroke(); }
+      cx.restore();
+
+      // 题签
+      const padX = 26, padY = 30;
+      const maxH = H - 300;
+      // 题签是竖长条：书名一长就分两列，不然那根白笺会顶到天上去
+      const fit = fitV(cx, T.title, 'song', maxH, 92, 34, 2, 1.16, 72);
+      const fs = fit.fs;
+      const colGap = fs * 1.3;
+      const titleH = fit.total / fit.columns.length;
+      let authorH = 0, afs = 0, aL = null;
+      if (T.author) {
+        afs = Math.max(18, Math.round(Math.min(fs * 0.44, 34)));
+        aL = layoutV(cx, T.author, afs, 'kai', maxH * 0.6, 1.2);
+        authorH = aL.total + fs * 0.4;
+      }
+      const cols = fit.columns.length;
+      const innerW = Math.max(fs, cols * fs + (cols - 1) * (colGap - fs)) + padX * 2;
+      const sw = Math.max(170, innerW + 8);
+      const sh = Math.min(H - 190, padY * 2 + titleH + authorH + 8);
+      const sx = 142, sy = 112;
+      cx.save();
+      cx.shadowColor = 'rgba(0,0,0,0.35)'; cx.shadowBlur = 18; cx.shadowOffsetY = 6;
+      cx.fillStyle = P.label; cx.fillRect(sx, sy, sw, sh);
+      cx.restore();
+      cx.strokeStyle = rgba(P.labelInk, 0.85); cx.lineWidth = 2.4;
+      cx.strokeRect(sx + 9, sy + 9, sw - 18, sh - 18);
+      cx.lineWidth = 1;
+      cx.strokeRect(sx + 14.5, sy + 14.5, sw - 29, sh - 29);
+
+      let x = sx + sw - padX - fs / 2;
+      let y = sy + padY;
+      for (const col of fit.columns) {
+        drawV(cx, col, x, y, fs, 'song', P.labelInk, 1.16, null);
+        x -= colGap;
+      }
+      if (T.author && aL) {
+        const ay = y + titleH + fs * 0.4;
+        const ax = sx + sw / 2;
+        let lx = ax + (aL.columns.length - 1) * afs * 0.65;
+        for (const col of aL.columns) {
+          drawV(cx, col, lx, ay, afs, 'kai', rgba(P.labelInk, 0.82), 1.2, null);
+          lx -= afs * 1.3;
+        }
+      }
+      info.cols = cols; info.fs = fs; info.hasAuthor = !!T.author;
+      info.blockLeft = sx; info.blockBottom = sy + sh;
+      info.block = { x0: sx, y0: sy, x1: sx + sw, y1: sy + sh };
+
+      const sz = 98;
+      seal(cx, R, W - 200, H - 236, sz, sealChar(T.title), P.accent, P.label, 'song');
+      info.seal = { x: W - 200, y: H - 236, size: sz };
+    },
+
+    // 素笺：宣纸留白 + 版框 + 朱丝界行（题款处让开不压线）
+    jian(cx, P, R, T, info) {
+      paper(cx, P, R, 0, 0, W, H);
+      const m = 86;
+      const line = lum(P.base) > 0.5 ? P.accent : P.gold;
+      const x0 = m + 11, x1 = W - m - 11, y0 = m + 11, y1 = H - m - 11;
+
+      const cfg = {
+        title: T.title, author: T.author,
+        xRight: x1 - 70, yTop: y0 + 60, maxH: (y1 - y0) * 0.62, maxFS: 116, minFS: 34, maxCols: 2,
+        font: 'kai', authorFont: 'kai',
+        color: P.ink, subColor: P.sub, sealBg: P.accent, sealFg: P.label,
+      };
+      // 先在离屏画布上把题款「空跑」一遍，量出它占哪一块 —— 界行直接不画进这一段，
+      // 而不是画完再盖一块纯色（那样会露出一块没纹理的色块，还会压到版框）。
+      const probe = document.createElement('canvas').getContext('2d');
+      const pinfo = {};
+      inscribe(probe, mulberry32(7), P, cfg, pinfo);
+      const bandL = pinfo.block.x0 - 16;
+      const bandR = cfg.xRight + 16;
+
+      cx.save();
+      cx.strokeStyle = rgba(line, 0.9); cx.lineWidth = 5;
+      cx.strokeRect(m, m, W - m * 2, H - m * 2);
+      cx.lineWidth = 1.4; cx.strokeStyle = rgba(line, 0.75);
+      cx.strokeRect(m + 11, m + 11, W - m * 2 - 22, H - m * 2 - 22);
+      const n = 10;
+      cx.lineWidth = 1; cx.strokeStyle = rgba(line, 0.26);
+      for (let i = 1; i < n; i++) {
+        const x = x0 + ((x1 - x0) * i) / n;
+        if (x > bandL && x < bandR) continue;          // 让开题款
+        cx.beginPath(); cx.moveTo(x, y0); cx.lineTo(x, y1); cx.stroke();
+      }
+      cx.restore();
+
+      inscribe(cx, R, P, cfg, info);
+    },
+
+    // 青绿：参考王希孟《千里江山图》—— 层层山峦向后退，层与层之间是留白的水，
+    // 石青石绿罩染、泥金勾边、山脚赭石；水面只有几道水纹和两只小舟。
+    qinglv(cx, P, R, T, info) {
+      paper(cx, P, R, 0, 0, W, H, { vignette: false, shade: 0.5 });
+      const sky = cx.createLinearGradient(0, 0, 0, H * 0.5);
+      sky.addColorStop(0, rgba('#2F5D7C', lum(P.base) > 0.5 ? 0.42 : 0.36));
+      sky.addColorStop(1, rgba('#2F5D7C', 0));
+      cx.fillStyle = sky; cx.fillRect(0, 0, W, H * 0.5);
+      const gold = P.gold;
+      // 远山：淡青，不勾不皴
+      shan(cx, R, { x0: -20, x1: W + 20, topY: H * 0.34, amp: 84, baseY: H * 0.5,
+        peaks: [[0.12, 0.7, 0.05, 1], [0.3, 1, 0.045, -1], [0.47, 0.55, 0.04, 1], [0.66, 0.85, 0.05, 1], [0.86, 0.5, 0.04, -1]],
+        color: '#2F5D7C', alpha: 0.3, alpha2: 0.05, soft: 3 });
+      // 第二层：石青为主，泥金勾边
+      shan(cx, R, { x0: -20, x1: W + 20, topY: H * 0.44, amp: 112, baseY: H * 0.58,
+        peaks: [[0.2, 0.9, 0.05, -1], [0.4, 0.62, 0.042, 1], [0.58, 1, 0.052, 1], [0.8, 0.6, 0.04, -1]],
+        color: '#2F5D7C', alpha: 0.52, alpha2: 0.12, soft: 1.8, gold, goldAlpha: 0.5, goldW: 1.3,
+        cun: true, cunGap: 12, cunLen: 48, cunA: 0.16, dots: 22, dotA: 0.4 });
+      water(cx, R, { x0: 0, x1: W * 0.7, y0: H * 0.58, y1: H * 0.64, color: P.ink, a: 0.16, n: 7 });
+      blob(cx, W * 0.4, H * 0.6, W * 0.62, 40, '#ffffff', 0.2);
+      // 第三层：石绿 + 赭石山脚
+      shan(cx, R, { x0: -20, x1: W + 20, topY: H * 0.62, amp: 124, baseY: H * 0.78,
+        peaks: [[0.1, 0.6, 0.04, 1], [0.27, 1, 0.055, -1], [0.48, 0.7, 0.045, 1], [0.7, 0.92, 0.05, 1], [0.9, 0.5, 0.04, -1]],
+        color: '#3E7C68', alpha: 0.62, alpha2: 0.2, color2: '#A4653D', soft: 1.6, gold, goldAlpha: 0.5,
+        goldW: 1.3, cun: true, cunGap: 11, cunLen: 54, cunA: 0.18, dots: 26, dotA: 0.42 });
+      water(cx, R, { x0: W * 0.1, x1: W, y0: H * 0.78, y1: H * 0.84, color: P.ink, a: 0.16, n: 6 });
+      boat(cx, W * 0.62, H * 0.82, 84, P.ink);
+      boat(cx, W * 0.36, H * 0.6, 62, P.ink);
+      // 近景：深青绿 + 树点
+      shan(cx, R, { x0: -20, x1: W + 20, topY: H * 0.82, amp: 110, baseY: H,
+        peaks: [[0.16, 0.8, 0.05, -1], [0.36, 0.55, 0.04, 1], [0.56, 1, 0.055, 1], [0.78, 0.66, 0.045, -1]],
+        color: '#1E3A44', alpha: 0.82, alpha2: 0.46, soft: 1.2, gold, goldAlpha: 0.34, goldW: 1.1,
+        cun: true, cunGap: 10, cunLen: 56, cunA: 0.2, dots: 34, dotA: 0.5 });
+      for (const [tx, th] of [[70, 58], [118, 46], [W - 150, 52], [W - 96, 44]]) {
+        tree(cx, R, { x: tx, yBase: H - 6, h: th, color: '#1E3A44', a: 0.55, bare: false });
+      }
+      blob(cx, W * 0.5, H * 0.99, W * 0.7, 34, P.base, 0.34);
+
+      const dark = lum(P.base) < 0.5;
+      inscribe(cx, R, P, {
+        title: T.title, author: T.author,
+        xRight: W - 132, yTop: 112, maxH: H * 0.38, maxFS: 104, minFS: 32, maxCols: 2,
+        font: 'song', authorFont: 'kai',
+        color: dark ? gold : P.ink, subColor: dark ? P.sub : P.sub,
+        sealBg: P.accent, sealFg: P.label,
+        shadow: { c: dark ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.4)', dx: 2, dy: 2 },
+      }, info);
+    },
+
+    // 朱墙：朱砂底 + 锦地暗纹 + 鎏金回纹框
+    gong(cx, P, R, T, info) {
+      cx.fillStyle = P.wall; cx.fillRect(0, 0, W, H);
+      lattice(cx, 0, 0, W, H, '#000000', 0.055, 46);
+      const vg = cx.createRadialGradient(W * 0.5, H * 0.4, 90, W * 0.5, H * 0.5, H * 0.85);
+      vg.addColorStop(0, 'rgba(255,220,170,0.14)');
+      vg.addColorStop(1, 'rgba(0,0,0,0.36)');
+      cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
+      rosette(cx, W * 0.3, H * 0.52, 150, P.gold, 0.1);
+
+      const gold = P.gold;
+      cx.save();
+      cx.strokeStyle = rgba(gold, 0.95); cx.lineWidth = 3.6;
+      cx.strokeRect(56, 56, W - 112, H - 112);
+      cx.lineWidth = 1.4; cx.strokeStyle = rgba(gold, 0.7);
+      cx.strokeRect(72, 72, W - 144, H - 144);
+
+      // 四角回纹（整只回字，转四个方向）
+      const unit = 54;
+      const corners = [[86, 86, 0], [W - 86, 86, 1], [W - 86, H - 86, 2], [86, H - 86, 3]];
+      for (const [cxp, cyp, rot] of corners) {
+        cx.save();
+        cx.translate(cxp, cyp); cx.rotate((rot * Math.PI) / 2);
+        cx.strokeStyle = rgba(gold, 0.88); cx.lineWidth = 2.2; cx.lineCap = 'square'; cx.lineJoin = 'miter';
+        fretUnit(cx, 0, 0, unit);
+        cx.restore();
+      }
+      // 上下回纹带
+      const bs = 26, bgap = 40;
+      for (const by of [118, H - 118 - bs]) {
+        cx.strokeStyle = rgba(gold, 0.6); cx.lineWidth = 1.8; cx.lineCap = 'square'; cx.lineJoin = 'miter';
+        const from = 150, to = W - 150 - bs;
+        for (let x = from; x <= to; x += bgap) fretUnit(cx, x, by, bs);
+      }
+      cx.restore();
+
+      inscribe(cx, R, P, {
+        title: T.title, author: T.author,
+        xRight: W - 196, yTop: 206, maxH: H * 0.46, maxFS: 112, minFS: 34, maxCols: 2,
+        font: 'song', authorFont: 'kai',
+        color: gold, subColor: rgba(gold, 0.82),
+        sealBg: P.label, sealFg: P.wall,
+        shadow: { c: 'rgba(0,0,0,0.4)', dx: 2, dy: 2 },
+      }, info);
+    },
+
+    // 水墨：参考倪瓒「一河两岸」—— 近岸坡石疏树、大片留白的水、远处一抹淡山。
+    // 水在中国画里就是「不画」，所以中段整段留白，正好给题款。
+    shuimo(cx, P, R, T, info) {
+      paper(cx, P, R, 0, 0, W, H);
+      blob(cx, W * 0.74, H * 0.16, 320, 200, P.ink, 0.04);
+      // 远山：两抹极淡的墨，不勾不皴
+      shan(cx, R, { x0: -20, x1: W + 20, topY: H * 0.2, amp: 62, n: 3, baseY: H * 0.34,
+        color: P.ink, alpha: 0.09, alpha2: 0.01, soft: 3.4 });
+      blob(cx, W * 0.5, H * 0.31, W * 0.8, 52, P.base, 0.7);
+      shan(cx, R, { x0: -20, x1: W * 0.8, topY: H * 0.29, amp: 56, n: 2, baseY: H * 0.4,
+        color: P.ink, alpha: 0.13, alpha2: 0.02, soft: 2.8, taperR: 0.3 });
+      blob(cx, W * 0.4, H * 0.38, W * 0.75, 48, P.base, 0.72);
+      // 水：只有几道水纹和一只小舟
+      water(cx, R, { x0: 0, x1: W, y0: H * 0.42, y1: H * 0.7, color: P.ink, a: 0.13, n: 10 });
+      boat(cx, W * 0.3, H * 0.6, 110, P.ink);
+      // 近岸：坡石 + 疏树
+      rocks(cx, R, { x0: -10, x1: W * 0.95, yBase: H * 0.995, h: 64, color: P.ink, a: 0.36, n: 5 });
+      for (const [tx, th, bare] of [[84, 132, true], [140, 104, false], [196, 150, true],
+        [300, 96, true], [420, 118, false], [520, 88, true]]) {
+        tree(cx, R, { x: tx, yBase: H * 0.985, h: th, color: P.ink, a: 0.52, bare });
+      }
+      blob(cx, W * 0.4, H * 0.99, W * 0.7, 30, P.base, 0.5);
+
+      inscribe(cx, R, P, {
+        title: T.title, author: T.author,
+        xRight: W - 138, yTop: 126, maxH: H * 0.5, maxFS: 116, minFS: 34, maxCols: 2,
+        font: 'kai', authorFont: 'kai',
+        color: P.ink, subColor: P.sub, sealBg: P.accent, sealFg: P.label,
+      }, info);
+    },
+
+    // 墨竹（第三十七棒按「参考名家」重画）：一角构图 —— 两竿竹自左下斜出，竹枝从竹节上生，
+    // 叶按「个 / 介 / 分」字组合分浓淡两层；右上大片留白给题款。
+    bamboo(cx, P, R, T, info) {
+      paper(cx, P, R, 0, 0, W, H);
+      const dark = lum(P.base) < 0.5;
+      const ink = P.ink;
+      // 淡月：柔光圆盘 + 极淡轮廓（只描线会像几何圆，不像素月）
+      const mx = W * 0.7, my = H * 0.19, mr = 104;
+      blob(cx, mx, my, mr * 2.2, mr * 2.2, dark ? ink : '#ffffff', dark ? 0.05 : 0.42);
+      cx.save();
+      const mg = cx.createRadialGradient(mx, my, 0, mx, my, mr);
+      mg.addColorStop(0, rgba(dark ? ink : '#ffffff', dark ? 0.09 : 0.62));
+      mg.addColorStop(0.85, rgba(dark ? ink : '#ffffff', dark ? 0.06 : 0.5));
+      mg.addColorStop(1, rgba(dark ? ink : '#ffffff', 0));
+      cx.fillStyle = mg;
+      cx.beginPath(); cx.arc(mx, my, mr, 0, 6.2832); cx.fill();
+      cx.strokeStyle = rgba(dark ? ink : P.gold, 0.1); cx.lineWidth = 1.5;
+      cx.beginPath(); cx.arc(mx, my, mr, 0, 6.2832); cx.stroke();
+      cx.restore();
+
+      const s1 = bambooStalk(cx, R, { x: W * 0.15, yBase: H * 0.995, h: H * 0.9, w: 34, seg: 148,
+        lean: 0.034, color: ink, paper: P.base, a: dark ? 0.55 : 0.68 });
+      const s2 = bambooStalk(cx, R, { x: W * 0.27, yBase: H * 0.995, h: H * 0.6, w: 21, seg: 118,
+        lean: 0.05, color: ink, paper: P.base, a: dark ? 0.38 : 0.46 });
+
+      // 竹枝：从上半段的竹节上生出来，左右交替
+      const branches = [];
+      const up = s1.nodes.filter((n) => n.y < H * 0.66);
+      up.forEach((n, i) => {
+        const right = i % 2 === 0;
+        const ang = right ? -0.55 + R() * 0.35 : Math.PI + 0.25 + R() * 0.35;
+        branches.push(bambooBranch(cx, R, { x: n.x, y: n.y, ang, len: 120 + R() * 80,
+          color: ink, a: dark ? 0.4 : 0.5, w: 2.4 }));
+      });
+      s2.nodes.filter((n) => n.y < H * 0.5).forEach((n, i) => {
+        branches.push(bambooBranch(cx, R, { x: n.x, y: n.y, ang: i % 2 ? -0.4 + R() * 0.3 : Math.PI + 0.3 + R() * 0.3,
+          len: 96 + R() * 60, color: ink, a: dark ? 0.3 : 0.38, w: 2 }));
+      });
+
+      // 叶：先铺一层淡的（远叶），再压一层浓的（近叶）—— 浓淡相间才像墨竹
+      const hang = (b) => (b.ang > -Math.PI / 2 && b.ang < Math.PI / 2 ? 1.05 : -1.05);
+      const all = branches.concat([{ x: s1.x, y: s1.y, ang: -1.2 }]);
+      for (const pass of [0, 1]) {
+        for (const b of all) {
+          const base = b.ang + hang(b);
+          const pts = [0.45, 0.72, 1];
+          pts.forEach((t, k) => {
+            if (pass === 0 && k === 2) return;              // 远叶只铺前两处
+            const px = b.x - Math.cos(b.ang) * (1 - t) * 90;
+            const py = b.y - Math.sin(b.ang) * (1 - t) * 90;
+            const n = pass === 0 ? 3 : (k === 2 ? 5 : 4);
+            leafCluster(cx, R, { x: px, y: py, n, len: 104 + R() * 22, base,
+              color: ink, a: pass === 0 ? (dark ? 0.2 : 0.24) : (dark ? 0.46 : 0.62) });
+          });
+        }
+      }
+      blob(cx, W * 0.2, H * 0.995, W * 0.34, 34, ink, 0.06);
+
+      inscribe(cx, R, P, {
+        title: T.title, author: T.author,
+        xRight: W - 138, yTop: 126, maxH: H * 0.5, maxFS: 116, minFS: 34, maxCols: 2,
+        font: 'kai', authorFont: 'kai',
+        color: P.ink, subColor: P.sub, sealBg: P.accent, sealFg: P.label,
+      }, info);
+    },
+  };
+
+  // ------------------------------------------------------------------ 对外接口
+  let lastInfo = null;
+  let fontPromise = null;
+
+  /** 载入内置字体（song / kai / fang）。任何一个失败都静默回落系统字体，绝不挡封面生成。 */
+  function ready(provider) {
+    if (fontPromise) return fontPromise;
+    fontPromise = (async () => {
+      if (!provider || typeof FontFace === 'undefined' || !document.fonts) return false;
+      let any = false;
+      for (const id of ['song', 'kai', 'fang']) {
+        try {
+          const b = await provider(id);
+          if (!b) continue;
+          const u8 = b instanceof Uint8Array ? b : new Uint8Array(b);
+          const ab = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+          const fe = new FontFace(FAM[id], ab);
+          await fe.load();
+          document.fonts.add(fe);
+          any = true;
+        } catch (e) { /* 回落系统字体 */ }
+      }
+      return any;
+    })();
+    return fontPromise;
+  }
+
+  function render(o) {
+    o = o || {};
+    const title = cleanText(o.title) || '未命名';
+    const author = cleanText(o.author);
+    const tpl = TEMPLATES.find((t) => t.id === o.tpl) || TEMPLATES[0];
+    const pal = PALETTES.find((p) => p.id === o.pal) || PALETTES[0];
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const cx = cv.getContext('2d');
+    const R = mulberry32(hashStr([tpl.id, pal.id, title, author].join('|')));
+    const info = { tpl: tpl.id, pal: pal.id, title, author, hasAuthor: !!author, w: W, h: H,
+      cols: 1, fs: 0, seal: null };
+    cx.fillStyle = pal.base; cx.fillRect(0, 0, W, H);
+    (DRAW[tpl.id] || DRAW.scroll)(cx, pal, R, { title, author }, info);
+    lastInfo = info;
+    return { canvas: cv, info };
+  }
+
+  function toBlob(canvas, type, q) {
+    return new Promise((resolve, reject) => {
+      try {
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('编码失败'))), type || 'image/jpeg', q);
+      } catch (e) { reject(e); }
+    });
+  }
+
+  root.CoverArt = {
+    W, H, TEMPLATES, PALETTES,
+    ready, render, toBlob,
+    get lastInfo() { return lastInfo; },
+  };
+})(window);

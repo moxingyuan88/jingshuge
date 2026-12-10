@@ -1,0 +1,16 @@
+{
+  "name": "jingshuge-tools",
+  "version": "0.2.0",
+  "description": "净书阁 · 命令行接口",
+  "type": "module",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "inspect": "node cli.mjs --inspect",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6"
+  }
+}
