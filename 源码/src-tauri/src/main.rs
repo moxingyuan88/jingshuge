@@ -14,7 +14,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const APP_NAME: &str = "净书阁";
 // 版本号不再手写：跟 Cargo.toml 的 package.version 走（编译期定值）。
@@ -234,27 +234,113 @@ fn read_config(app: &tauri::AppHandle) -> Config {
     c
 }
 
+/// 原子写：先写同目录的临时文件，再 rename 覆盖（Windows 上 `fs::rename` 走
+/// `MoveFileEx(MOVEFILE_REPLACE_EXISTING)`，是原子的）。
+///
+/// 为什么不能直接 `fs::write`（审计 M4）：写一半被杀 / 断电会留下截断的 JSON，
+/// 下次读就是「解析失败」—— 历史整份丢、配置回落默认值。
+fn atomic_write(path: &Path, body: &str) -> Result<(), String> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| format!("路径没有上级目录：{}", path.display()))?;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "jsh".into());
+    let tmp = dir.join(format!(".{}.jsh-w-{}", name, gen_id()));
+    fs::write(&tmp, body).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("写临时文件失败：{}（{}）", e, tmp.display())
+    })?;
+    match fs::rename(&tmp, path) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let _ = fs::remove_file(&tmp);
+            Err(format!("写盘失败：{}（{}）", e, path.display()))
+        }
+    }
+}
+
+/// 历史 / 配置的跨进程锁：`history.lock` 用 `create_new` 抢。
+///
+/// 为什么需要（审计 M4）：界面和命令行默认写同一个 `~/.jingshuge/history.json`，
+/// 「读-改-写」不加锁，两边同时导出就会互相覆盖（丢一条记录）。
+/// 抢不到就等 20ms 重试，最多等 3 秒；超过 3 秒当没锁也能写 —— 宁可少一层保护，也不让导出卡死。
+/// 锁文件 10 秒没动静视为残留（进程被杀），删掉重抢。
+fn with_conf_lock<T>(dir: &Path, f: impl FnOnce() -> T) -> T {
+    let lock = dir.join("history.lock");
+    let start = Instant::now();
+    loop {
+        match fs::OpenOptions::new().write(true).create_new(true).open(&lock) {
+            Ok(_) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                let stale = fs::metadata(&lock)
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .map(|d| d.as_secs() >= 10)
+                    .unwrap_or(false);
+                if stale {
+                    let _ = fs::remove_file(&lock);
+                    continue;
+                }
+                if start.elapsed() >= Duration::from_secs(3) {
+                    break; // 放弃加锁，照常写：导出不该被一把破锁挡住
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(_) => break,
+        }
+    }
+    let out = f();
+    let _ = fs::remove_file(&lock);
+    out
+}
+
 fn write_config(c: &Config) -> Result<(), String> {
     let p = conf_dir()?.join("config.json");
     let s = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
-    fs::write(p, s).map_err(|e| format!("写配置失败：{}", e))
+    atomic_write(&p, &s)
+}
+
+/// 读历史。**解析失败先备份再当空**（审计 M4）：
+/// 老代码 `unwrap_or_default()` 会把损坏的 history.json 当空数组，紧接着导出又把它写回去 ——
+/// 用户几百条记录就这么没了，而且原文件还没了。现在把坏文件改名成
+/// `history.json.bad-<毫秒>` 留在原地，用户至少还能手动捞。
+fn read_history_at(dir: &Path) -> Vec<HistRec> {
+    let p = dir.join("history.json");
+    let s = match fs::read_to_string(&p) {
+        Ok(s) => s,
+        Err(_) => return vec![],
+    };
+    if s.trim().is_empty() {
+        return vec![]; // 空文件不算坏，别每天备份一个空壳
+    }
+    match serde_json::from_str::<Vec<HistRec>>(&s) {
+        Ok(v) => v,
+        Err(_) => {
+            let bad = dir.join(format!("history.json.bad-{}", now_ms()));
+            let _ = fs::rename(&p, &bad);
+            vec![]
+        }
+    }
+}
+
+fn write_history_at(dir: &Path, h: &[HistRec]) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|e| format!("创建配置目录失败：{}", e))?;
+    let s = serde_json::to_string_pretty(h).map_err(|e| e.to_string())?;
+    atomic_write(&dir.join("history.json"), &s)
 }
 
 fn read_history() -> Vec<HistRec> {
-    let p = match conf_dir() {
-        Ok(d) => d.join("history.json"),
-        Err(_) => return vec![],
-    };
-    fs::read_to_string(p)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+    match conf_dir() {
+        Ok(d) => read_history_at(&d),
+        Err(_) => vec![],
+    }
 }
 
 fn write_history(h: &[HistRec]) -> Result<(), String> {
-    let p = conf_dir()?.join("history.json");
-    let s = serde_json::to_string_pretty(h).map_err(|e| e.to_string())?;
-    fs::write(p, s).map_err(|e| format!("写历史失败：{}", e))
+    write_history_at(&conf_dir()?, h)
 }
 
 fn now_ms() -> u64 {
@@ -323,13 +409,28 @@ fn safe_name(s: &str) -> String {
     if t.is_empty() { "未命名".into() } else { t }
 }
 
+/// 占名结果：路径 + **这个空占位是不是我建的**。
+///
+/// 为什么要带 owned：`create_new` 失败时如果只是「权限不够 / 目录不可写」，
+/// 返回的路径上**没有**我的占位文件 —— 之后 rename 一失败就去删它，
+/// 删掉的是别人的文件（审计 M2）。现在只有 owned=true 才允许清理。
+#[derive(Debug)]
+struct Claim {
+    path: PathBuf,
+    owned: bool,
+}
+
 /// 生成不与现有文件冲突的路径：书名.ext → 书名(2).ext → 书名(3).ext …
 /// 2026-12-07：改用 create_new 原子占名。原来只用 exists() 看一眼，两个进程会同时
 /// 判「不存在」选同一个名字，后写的覆盖先写的（全量测试 M2，与 CLI claimPath 同一修法）。
 /// create_new 是操作系统级原子操作：文件已存在就报错，只有一个进程能占到名字。
 /// 占名会创建一个 0 字节占位文件 —— 0.6.8 起不再往里直接写内容（那会留半截），
 /// 而是内容先写到 temp_sibling，最后由 commit_temp 用 rename 一次性覆盖这个占位。
-fn claim_path(dir: &str, stem: &str, ext: &str) -> PathBuf {
+///
+/// 2026-12-11（审计 M2）：**非「已存在」的错误一律报错**，不再「先把名字返回去、让后面那步去报」。
+/// 那种写法在 Windows 共享冲突 / 权限错误下会拿到一个自己没占住的名字，后面 rename 失败时
+/// 清理逻辑就会删掉别人放在那儿的文件。CLI 的 claimPath 一直是直接抛错的，这次两端对齐。
+fn claim_path(dir: &str, stem: &str, ext: &str) -> Result<Claim, String> {
     for n in 1..=9999 {
         let name = if n == 1 {
             format!("{}.{}", stem, ext)
@@ -338,16 +439,33 @@ fn claim_path(dir: &str, stem: &str, ext: &str) -> PathBuf {
         };
         let p = PathBuf::from(dir).join(name);
         match fs::OpenOptions::new().write(true).create_new(true).open(&p) {
-            Ok(_) => return p,
+            Ok(f) => {
+                drop(f); // 只要那个 0 字节占位，句柄立刻放掉（Windows 上手不松就删不掉）
+                return Ok(Claim { path: p, owned: true });
+            }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            // 其它错误（权限等）留给后续写出步骤报具体原因
-            Err(_) => return p,
+            Err(e) => {
+                return Err(format!(
+                    "没法在输出目录里占名（{}）：{}",
+                    p.display(),
+                    e
+                ))
+            }
         }
     }
-    // 极端情况：退回带时间戳的名字，仍走原子占名
+    // 极端情况：退回带时间戳的名字，同样必须确认占住了才返回
     let p = PathBuf::from(dir).join(format!("{}_{}.{}", stem, now_ms(), ext));
-    let _ = fs::OpenOptions::new().write(true).create_new(true).open(&p);
-    p
+    match fs::OpenOptions::new().write(true).create_new(true).open(&p) {
+        Ok(f) => {
+            drop(f);
+            Ok(Claim { path: p, owned: true })
+        }
+        Err(e) => Err(format!(
+            "没法在输出目录里占名（{}）：{}",
+            p.display(),
+            e
+        )),
+    }
 }
 
 /// 成品的临时名：必须落在**输出目录**里（同目录 = 同一个卷，rename 才是原子的），
@@ -361,12 +479,14 @@ fn temp_sibling(dir: &str, stem: &str, ext: &str) -> PathBuf {
 /// rename 是原子的，所以正式名字上要么没有文件、要么是一份完整的成品 —— 断电 / 杀进程
 /// 都不会在书库里留下打不开的半截 .epub。
 fn commit_temp(tmp: &Path, dir: &str, stem: &str, ext: &str) -> Result<PathBuf, String> {
-    let final_path = claim_path(dir, stem, ext);
-    match fs::rename(tmp, &final_path) {
-        Ok(()) => Ok(final_path),
+    let claim = claim_path(dir, stem, ext)?;
+    match fs::rename(tmp, &claim.path) {
+        Ok(()) => Ok(claim.path),
         Err(e) => {
-            // 占名留下的是 0 字节空壳，留着就是一本打不开的假书，先清掉再报错
-            let _ = fs::remove_file(&final_path);
+            // 只清**自己建的**那个 0 字节空壳；不是自己建的一律不碰（审计 M2）
+            if claim.owned {
+                let _ = fs::remove_file(&claim.path);
+            }
             // 临时成品也清掉：名字带随机串，留着用户也认不出、下次导出还要等一小时才被扫走
             let _ = fs::remove_file(tmp);
             Err(format!("写出成品失败（目标可能正被别的程序打开）：{}", e))
@@ -533,17 +653,22 @@ fn export_book(app: tauri::AppHandle, req: ExportReq) -> Result<HistRec, String>
         meta,
     };
 
-    let mut h = read_history();
-    h.insert(0, rec.clone());
-    // 超出的老记录连它们的验收明细一起清掉，别留一堆没人认领的 json
-    if h.len() > 500 {
-        for dropped in h.split_off(500) {
-            remove_report(&dropped.id);
+    // 读-改-写要跨进程加锁：界面和命令行写的是同一个 history.json（审计 M4）
+    let dir = conf_dir()?;
+    let rec_out = with_conf_lock(&dir, || -> Result<HistRec, String> {
+        let mut h = read_history_at(&dir);
+        h.insert(0, rec.clone());
+        // 超出的老记录连它们的验收明细一起清掉，别留一堆没人认领的 json
+        if h.len() > 500 {
+            for dropped in h.split_off(500) {
+                remove_report(&dropped.id);
+            }
         }
-    }
-    write_history(&h)?;
+        write_history_at(&dir, &h)?;
+        Ok(rec.clone())
+    });
 
-    Ok(rec)
+    rec_out
 }
 
 /// 删掉某条记录的验收明细（没有就什么也不做）
@@ -958,6 +1083,116 @@ mod tests {
         let out = serde_json::to_string(&v[0]).unwrap();
         assert!(!out.contains("verify"), "空字段不该写出来：{}", out);
         assert!(!out.contains("meta"), "空字段不该写出来：{}", out);
+    }
+
+    // ---- 审计 M2：占名失败不许误删别人的文件 ----
+
+    fn tmp_dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("jsh_test_{}_{}", tag, now_ms()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// 目录不存在（≈ 权限错 / 盘拔了）：必须报错，而不是返回一个**没占住**的名字。
+    /// 老实现会把名字原样返回，随后 rename 失败 → 清理逻辑删掉那个名字上的既有文件。
+    #[test]
+    fn claim_path_errors_when_dir_missing() {
+        let d = std::env::temp_dir().join(format!("jsh_nodir_{}", now_ms()));
+        let _ = fs::remove_dir_all(&d);
+        let r = claim_path(d.to_string_lossy().as_ref(), "书", "epub");
+        assert!(r.is_err(), "目录不可写时必须报错");
+        assert!(r.unwrap_err().contains("占名"), "错误要说清是占名失败");
+    }
+
+    /// 正常情况：占位是自己建的（owned=true），重名自动顺延到 (2)。
+    #[test]
+    fn claim_path_owns_placeholder_and_skips_taken_names() {
+        let d = tmp_dir("claim");
+        fs::write(d.join("书.epub"), b"x").unwrap();
+        let c = claim_path(d.to_string_lossy().as_ref(), "书", "epub").unwrap();
+        assert!(c.owned, "自己 create_new 出来的占位，owned 必须是 true");
+        assert_eq!(c.path.file_name().unwrap().to_string_lossy(), "书(2).epub");
+        assert_eq!(fs::metadata(&c.path).unwrap().len(), 0, "占位是 0 字节空壳");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// 提交失败：只清自己建的占位，别人的同名文件一个字节都不许动。
+    #[test]
+    fn commit_temp_failure_cleans_only_own_placeholder() {
+        let d = tmp_dir("commit");
+        // 别人的成品：同名文件已存在，且内容非空
+        fs::write(d.join("书.epub"), [0u8, 1, 70, 88]).unwrap();   // 内容不像空占位
+        let tmp = d.join(".书.epub.jsh-tmp-x");
+        // 故意不建 tmp：rename 必失败
+        let r = commit_temp(&tmp, d.to_string_lossy().as_ref(), "书", "epub");
+        assert!(r.is_err(), "tmp 不存在时提交要失败");
+        // claim 顺延到了 书(2).epub，失败后这个空壳要清掉
+        assert!(!d.join("书(2).epub").exists(), "自己建的空占位要清掉");
+        // 别人的 书.epub 必须原样还在
+        let keep = fs::read(d.join("书.epub")).unwrap();
+        assert_eq!(keep, vec![0u8, 1, 70, 88], "别人的同名成品不许被删");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    // ---- 审计 M4：历史 / 配置原子写 + 坏文件备份 ----
+
+    /// 坏 JSON：留一份 .bad-<时间>，不要静默当空又原样写回（老实现就是这么丢记录的）。
+    #[test]
+    fn bad_history_is_backed_up_instead_of_dropped() {
+        let d = tmp_dir("badhist");
+        fs::write(d.join("history.json"), "{ 这不是 JSON").unwrap();
+        let v = read_history_at(&d);
+        assert!(v.is_empty(), "解析失败按空历史处理");
+        assert!(!d.join("history.json").exists(), "坏文件已被挪走");
+        let bad = fs::read_dir(&d)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .any(|e| e.file_name().to_string_lossy().starts_with("history.json.bad-"));
+        assert!(bad, "坏文件要留一份 .bad-<毫秒>");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// 空文件不算坏：不要每天给它备份一个空壳。
+    #[test]
+    fn empty_history_is_not_treated_as_broken() {
+        let d = tmp_dir("emptyhist");
+        fs::write(d.join("history.json"), "").unwrap();
+        assert!(read_history_at(&d).is_empty());
+        assert!(d.join("history.json").exists(), "空文件保持原样");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// 原子写：覆盖已有文件，且不留 .jsh-w- 临时文件。
+    #[test]
+    fn atomic_write_replaces_file_without_leaving_temps() {
+        let d = tmp_dir("atomic");
+        let p = d.join("config.json");
+        fs::write(&p, "old").unwrap();
+        atomic_write(&p, "new").unwrap();
+        assert_eq!(fs::read_to_string(&p).unwrap(), "new");
+        let leftover = fs::read_dir(&d)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .any(|e| e.file_name().to_string_lossy().contains(".jsh-w-"));
+        assert!(!leftover, "不许留下临时文件");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// 跨进程锁：抢到的那个能进去；锁被占着时第二个要等（这里给它 3 秒上限，锁文件还在就放弃但不 panic）。
+    #[test]
+    fn conf_lock_is_exclusive_and_does_not_deadlock() {
+        let d = tmp_dir("lock");
+        let a = with_conf_lock(&d, || 1);
+        assert_eq!(a, 1);
+        assert!(!d.join("history.lock").exists(), "用完要删锁");
+        // 手工放一把「新鲜的」锁：函数最多等 3 秒，然后照常放行（不能卡死导出）
+        fs::write(d.join("history.lock"), b"").unwrap();
+        let t0 = Instant::now();
+        let b = with_conf_lock(&d, || 2);
+        assert_eq!(b, 2);
+        assert!(t0.elapsed() < Duration::from_secs(6), "放弃加锁也要在几秒内返回");
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -57,7 +57,7 @@ const SUITES = [
   ['zh_test.mjs', 28],
   ['sections_test.mjs', 29],
   ['guji_test.mjs', 11],
-  ['atomic_test.mjs', 19],
+  ['atomic_test.mjs', 32],
   ['batch_test.mjs', 60],
   ['update_test.mjs', 72],
 ];

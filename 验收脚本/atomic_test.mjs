@@ -9,6 +9,8 @@
  *   ③ **写盘中途强杀进程**：正式名字上要么没有文件、要么是完整的一份（不能有半截）
  *   ④ 强杀留下的临时成品：一小时以前的会被下次导出顺手清掉，刚生成的不能误删
  *   ⑤ 提交失败（临时文件不见了）不留 0 字节空壳
+ *   ⑧ 占名撞上同名目录：报错且不许删别人的东西（审计 M2）
+ *   ⑨ 历史/配置：原子写 + 坏文件备份 + 锁不残留（审计 M4）
  *
  * 依赖真书：D:/重排工具开发/测试用例/未校对/我的仙妻是反派（完结）(1).txt
  * 找不到就地跳过（和 epub_check_test 一个规矩），换机器也不会红。
@@ -182,6 +184,68 @@ console.log('\n【6】提交失败不留 0 字节空壳');
   ok(threw, '提交失败会抛错（不静默成功）');
   ok(!fs.existsSync(path.join(dz, '半成品.epub')), '失败后不留 0 字节空壳');
   fs.rmSync(dz, { recursive: true, force: true });
+}
+
+console.log('\n【8】占名失败的分支：不许动别人的东西（审计 M2）');
+{
+  const { claimPath } = await import('../源码/tools/lib.mjs');
+
+  // 8.1 输出目录根本不存在 → open('wx') 报 ENOENT（**不是 EEXIST**）→ 必须直接抛错。
+  //     老实现会把这个名字原样返回，后面 rename 失败再把那个名字上的文件删掉。
+  const nodir = path.join(os.tmpdir(), 'jsh_atomic_nodir_' + Date.now());
+  let msg = '';
+  let threw = false;
+  try { claimPath(nodir, '书', 'epub'); } catch (e) { threw = true; msg = e.message; }
+  ok(threw, '非 EEXIST 的占名失败直接抛错', (msg || '').slice(0, 30));
+  ok(!fs.existsSync(nodir), '抛错时不会顺手建目录');
+
+  // 8.2 同名位置被一个**目录**占着：'wx' 也算 EEXIST → 自动顺延到 (2)，原目录一个字节都不动。
+  const dz = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_atomic_claim_'));
+  fs.mkdirSync(path.join(dz, '占位书.epub'));
+  fs.writeFileSync(path.join(dz, '占位书.epub', '里面.txt'), 'keep', 'utf8');
+  let p2 = '';
+  try { p2 = claimPath(dz, '占位书', 'epub'); } catch (e) { p2 = ''; }
+  ok(/占位书\(2\)\.epub$/.test(p2), '顺延到 (2) 而不是覆盖', path.basename(p2 || '(抛错)'));
+  ok(fs.existsSync(path.join(dz, '占位书.epub', '里面.txt')), '原同名目录里的文件还在');
+  fs.rmSync(p2, { force: true });   // 8.2 那个占位先清掉，下面才能量「回滚」
+
+  // 8.3 提交失败只回滚自己建的占位
+  let threw2 = false;
+  try { commitTemp(path.join(dz, '不存在的临时文件.tmp'), dz, '占位书', 'epub'); } catch (e) { threw2 = true; }
+  ok(threw2, '提交失败要抛错');
+  ok(!fs.existsSync(path.join(dz, '占位书(2).epub')) && !fs.existsSync(path.join(dz, '占位书(3).epub')),
+    '自己建的空占位被回滚干净');
+  ok(fs.existsSync(path.join(dz, '占位书.epub', '里面.txt')), '别人的同名目录始终没被动过');
+  fs.rmSync(dz, { recursive: true, force: true });
+}
+
+console.log('\n【9】历史与配置：原子写 + 坏文件备份（审计 M4）');
+{
+  const { appendHistory, atomicWrite } = await import('../源码/tools/lib.mjs');
+  const hd = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_atomic_hist_'));
+  const old = process.env.JINGSHUGE_HOME;
+  process.env.JINGSHUGE_HOME = hd;
+  try {
+    // 9.1 坏 JSON：要先备份成 .bad-<时间>，再把新记录写进一份新的 history.json
+    fs.writeFileSync(path.join(hd, 'history.json'), '{ 这不是 JSON', 'utf8');
+    ok(appendHistory({ id: 'h1', title: '书', fmt: 'epub', time: 1 }) === true, '坏文件也能把新记录写进去');
+    const bads = fs.readdirSync(hd).filter((n) => n.startsWith('history.json.bad-'));
+    ok(bads.length === 1, '坏文件被改名备份成 history.json.bad-<时间>', bads.join(','));
+    const list = JSON.parse(fs.readFileSync(path.join(hd, 'history.json'), 'utf8'));
+    ok(Array.isArray(list) && list.length === 1 && list[0].id === 'h1', '新的 history.json 只有这一条');
+
+    // 9.2 原子写：覆盖旧文件，且不留 .jsh-w- 临时文件
+    atomicWrite(path.join(hd, 'config.json'), '{"a":1}');
+    atomicWrite(path.join(hd, 'config.json'), '{"a":2}');
+    ok(fs.readFileSync(path.join(hd, 'config.json'), 'utf8') === '{"a":2}', '第二次写覆盖第一次');
+    ok(!fs.readdirSync(hd).some((n) => n.includes('.jsh-w-')), '不留 .jsh-w- 临时文件');
+
+    // 9.3 锁不残留：写完不该留下 history.lock
+    ok(!fs.existsSync(path.join(hd, 'history.lock')), '写完锁文件已删（下次不会被挡）');
+  } finally {
+    if (old === undefined) delete process.env.JINGSHUGE_HOME; else process.env.JINGSHUGE_HOME = old;
+    fs.rmSync(hd, { recursive: true, force: true });
+  }
 }
 
 console.log('\n【7】临时文件名字不会撞上正式名字');

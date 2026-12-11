@@ -77,7 +77,7 @@ export function readConfig() {
     // 读到就换成桌面，不搬文件、不提示；只改 outDir，别的字段原样保留。
     if (isDeprecatedOutDir(outDir)) {
       outDir = def.outDir;
-      try { fs.writeFileSync(file, JSON.stringify({ ...raw, outDir }, null, 2), 'utf8'); } catch (e) { /* 写不进去不影响本次 */ }
+      try { atomicWrite(file, JSON.stringify({ ...raw, outDir }, null, 2)); } catch (e) { /* 写不进去不影响本次 */ }
     }
     return { outDir, fmt: (raw.fmt || def.fmt).toLowerCase() };
   } catch (e) {
@@ -119,30 +119,89 @@ export function readHistory() {
 }
 
 /**
+ * 原子写：先写同目录临时文件，再 rename 覆盖。
+ * Windows 上 `renameSync` 走 MoveFileEx(REPLACE_EXISTING)，是原子的 —— 写一半被杀 / 断电
+ * 不会留下截断的 JSON（审计 M4：以前直接 writeFileSync，截断后下次读就是「解析失败」）。
+ */
+export function atomicWrite(file, body) {
+  const dir = path.dirname(file);
+  const tmp = path.join(dir, `.${path.basename(file)}.jsh-w-${process.pid}-${Date.now().toString(36)}`);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(tmp, body, 'utf8');
+  try {
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch (_) { /* 清不掉就算了 */ }
+    throw e;
+  }
+}
+
+/** 同步睡一会儿（用于抢锁；Node 没有同步 sleep） */
+function sleepSync(ms) {
+  try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch (e) { /* 不支持就忙等 */ }
+}
+
+/**
+ * 跨进程锁：`history.lock` 用 'wx' 抢。
+ * 为什么需要（审计 M4）：界面（Rust）和命令行写的是同一个 `~/.jingshuge/history.json`，
+ * 「读-改-写」不加锁，同时导出就会互相覆盖，丢一条记录。
+ * 抢不到等 20ms 重试，最多 3 秒；锁文件 10 秒没动静当残留（进程被杀）删掉重抢。
+ * 3 秒还抢不到就照常写 —— 宁可少一层保护，也不让导出卡住。
+ */
+function withConfLock(fn) {
+  const dir = homeDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const lock = path.join(dir, 'history.lock');
+  const t0 = Date.now();
+  for (;;) {
+    try {
+      fs.closeSync(fs.openSync(lock, 'wx'));
+      break;
+    } catch (e) {
+      if (e.code !== 'EEXIST') break;               // 目录不可写之类：别卡着，直接写
+      let stale = false;
+      try { stale = Date.now() - fs.statSync(lock).mtimeMs >= 10000; } catch (_) { /* 刚被删 */ }
+      if (stale) { try { fs.unlinkSync(lock); } catch (_) { /* 抢不到重来 */ } continue; }
+      if (Date.now() - t0 >= 3000) break;           // 放弃加锁
+      sleepSync(20);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    try { fs.unlinkSync(lock); } catch (_) { /* 别人先删了 */ }
+  }
+}
+
+/**
  * 写一条历史（结构与 Rust 端 HistRec 的序列化字段一致，界面读得懂）。
- * 读不出来就返回 false 并且**不覆盖**，宁可不写，也不能把用户的历史冲掉。
+ * 读不出来：**先把坏文件改名备份**（history.json.bad-<毫秒>），再当空历史重建 ——
+ * 与 Rust 端 read_history 同一口径（审计 M4）。原实现是「读不出就返回 false 什么也不写」，
+ * 界面那边却是「当空数组写回」，两端行为不一致；现在都留备份。
  */
 export function appendHistory(rec) {
-  const file = path.join(homeDir(), 'history.json');
-  let list = [];
-  if (fs.existsSync(file)) {
+  return withConfLock(() => {
+    const file = path.join(homeDir(), 'history.json');
+    let list = [];
+    if (fs.existsSync(file)) {
+      try {
+        const v = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (Array.isArray(v)) list = v;
+        else throw new Error('不是数组');
+      } catch (e) {
+        try { fs.renameSync(file, `${file}.bad-${Date.now()}`); } catch (_) { return false; }
+        list = [];
+      }
+    }
+    list.unshift(rec);
+    if (list.length > 500) list.length = 500;
     try {
-      const v = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (!Array.isArray(v)) return false;
-      list = v;
+      atomicWrite(file, JSON.stringify(list, null, 2));
+      return true;
     } catch (e) {
       return false;
     }
-  }
-  list.unshift(rec);
-  if (list.length > 500) list.length = 500;
-  try {
-    fs.mkdirSync(homeDir(), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(list, null, 2), 'utf8');
-    return true;
-  } catch (e) {
-    return false;
-  }
+  });
 }
 
 /** 验收明细目录（T5）：配置目录\reports\ */
@@ -271,6 +330,8 @@ export function tempSibling(dir, stem, ext) {
  * 中途杀进程 / 断电都不会在书库里留下打不开的半截 epub。
  */
 export function commitTemp(tmp, dir, stem, ext) {
+  // claimPath 现在只有「真的建出了空占位」才返回（其余错误直接抛），
+  // 所以下面删 finalPath 一定是删自己建的那个 —— 与 Rust 端 Claim.owned 同一语义（审计 M2）。
   const finalPath = claimPath(dir, stem, ext);
   try {
     fs.renameSync(tmp, finalPath);
