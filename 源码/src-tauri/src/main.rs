@@ -111,6 +111,10 @@ struct HistRec {
     /// 元数据六项（T5），同样可缺省
     #[serde(default, skip_serializing_if = "Option::is_none")]
     meta: Option<MetaInfo>,
+    /// 成品内容指纹（FNV-1a 64，与 CLI 的 fileHash 同一算法）。
+    /// 重新关联历史时用它确认「同名同大小」的确实是同一本书；旧记录没有这个字段，留空即回退到「同名 + 大小」。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    hash: String,
 }
 
 #[derive(Serialize)]
@@ -310,12 +314,20 @@ fn atomic_write(path: &Path, body: &str) -> Result<(), String> {
 /// 「读-改-写」不加锁，两边同时导出就会互相覆盖（丢一条记录）。
 /// 抢不到就等 20ms 重试，最多等 3 秒；超过 3 秒当没锁也能写 —— 宁可少一层保护，也不让导出卡死。
 /// 锁文件 10 秒没动静视为残留（进程被杀），删掉重抢。
+///
+/// **只有真正抢到锁的那一方才删锁**：旧实现在「超时放弃」和「非 AlreadyExists 错误」
+/// 两条分支上照样 `remove_file`，于是没抢到锁的进程会把别人刚建的有效锁删掉 ——
+/// 两个进程同时写历史，正是这把锁本来要防的事。
 fn with_conf_lock<T>(dir: &Path, f: impl FnOnce() -> T) -> T {
     let lock = dir.join("history.lock");
     let start = Instant::now();
+    let mut owned = false;
     loop {
         match fs::OpenOptions::new().write(true).create_new(true).open(&lock) {
-            Ok(_) => break,
+            Ok(_) => {
+                owned = true;
+                break;
+            }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                 let stale = fs::metadata(&lock)
                     .and_then(|m| m.modified())
@@ -336,7 +348,9 @@ fn with_conf_lock<T>(dir: &Path, f: impl FnOnce() -> T) -> T {
         }
     }
     let out = f();
-    let _ = fs::remove_file(&lock);
+    if owned {
+        let _ = fs::remove_file(&lock);
+    }
     out
 }
 
@@ -391,6 +405,21 @@ fn now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
+}
+
+/// 文件内容指纹：FNV-1a 64 位，十六进制小写 16 位（读不出来返回空串）。
+/// 与 CLI `tools/lib.mjs::fileHash` 同一算法 —— 两端写的是同一份 history.json。
+fn file_hash(path: &Path) -> String {
+    let data = match fs::read(path) {
+        Ok(d) => d,
+        Err(_) => return String::new(),
+    };
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in data {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{:016x}", h)
 }
 
 /// 历史记录 id：毫秒时间 + 进程号 + 进程内序号。
@@ -584,6 +613,35 @@ fn ensure_dir(p: &str) -> Result<(), String> {
     fs::create_dir_all(p).map_err(|e| format!("创建目录失败 {}：{}", p, e))
 }
 
+/// 输出目录能不能存进配置。
+///
+/// out_dir_allowed 把「配置里的 out_dir」当合法根，而 save_config 又能被页面脚本调用 ——
+/// 于是「先 save_config 把目录改成 C:\Windows，再 export_book」就绕过了目录白名单。
+/// 这里把明显不该当输出目录的位置挡掉：盘符根、系统目录、程序目录、程序数据目录。
+/// 用户自己挑的普通目录（D:\我的书、桌面\电子书）不受影响。
+fn out_dir_sane(p: &str) -> bool {
+    let t = p.trim();
+    if t.is_empty() {
+        return false;
+    }
+    let path = Path::new(t);
+    if !path.is_absolute() || path.parent().is_none() {
+        return false;
+    }
+    let tail = t.trim_end_matches(['\\', '/']);
+    if tail.len() <= 2 && tail.ends_with(':') {
+        return false; // C:\ / D:\ 这种盘符根
+    }
+    for key in ["WINDIR", "SYSTEMROOT", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"] {
+        if let Ok(root) = std::env::var(key) {
+            if !root.trim().is_empty() && path_under(t, &root) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 // ------------------------------------------------------------ 命令
 
 #[tauri::command]
@@ -696,6 +754,7 @@ fn export_book(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Resul
         renamed,
         verify,
         meta,
+        hash: file_hash(&final_path),
     };
 
     // 读-改-写要跨进程加锁：界面和命令行写的是同一个 history.json
@@ -748,27 +807,39 @@ fn get_history() -> Vec<HistItem> {
 
 #[tauri::command]
 fn delete_history(id: String) -> Result<(), String> {
-    let mut h = read_history();
-    h.retain(|x| x.id != id);
-    remove_report(&id);
-    write_history(&h)
+    // 读-改-写要上锁：CLI 可能正在写同一条历史（与 export_book 同一把 history.lock）
+    let dir = conf_dir()?;
+    with_conf_lock(&dir, || {
+        let mut h = read_history();
+        h.retain(|x| x.id != id);
+        remove_report(&id);
+        write_history(&h)
+    })
 }
 
-/// 在输出目录里找「同名且大小一致」的成品。
-/// 只按文件名找会把两本同名不同书认成同一本；大小对不上就不认领。
-fn recheck_candidate(dirs: &[String], fname: &str, size: u64) -> Option<PathBuf> {
+/// 在输出目录里找「同名、同大小、同内容」的成品。
+/// 只按文件名找会把两本同名不同书认成同一本；大小对不上直接不认领；
+/// 记了内容指纹的（新记录）还要指纹一致 —— 同名同大小但不是同一本（换过版本的书）不会被认错。
+/// 老记录没有指纹，退回到「同名 + 大小」，与以前行为一致。
+fn recheck_candidate(dirs: &[String], fname: &str, size: u64, want_hash: &str) -> Option<PathBuf> {
     if fname.is_empty() {
         return None;
     }
     for dir in dirs {
         let cand = PathBuf::from(dir).join(fname);
-        if cand.exists()
-            && fs::metadata(&cand)
-                .map(|m| m.len() == size)
-                .unwrap_or(false)
-        {
-            return Some(cand);
+        if !cand.exists() {
+            continue;
         }
+        let same_size = fs::metadata(&cand)
+            .map(|m| m.len() == size)
+            .unwrap_or(false);
+        if !same_size {
+            continue;
+        }
+        if !want_hash.is_empty() && file_hash(&cand) != want_hash {
+            continue;
+        }
+        return Some(cand);
     }
     None
 }
@@ -779,31 +850,36 @@ fn recheck_candidate(dirs: &[String], fname: &str, size: u64) -> Option<PathBuf>
 #[tauri::command]
 fn recheck_history(app: tauri::AppHandle) -> Result<(usize, usize), String> {
     let cfg = read_config(&app);
-    let mut h = read_history();
-    let mut fixed = 0usize;
-    let mut gone = 0usize;
-    let dirs = vec![cfg.out_dir.clone(), default_out_dir(&app)];
-    for rec in h.iter_mut() {
-        if Path::new(&rec.path).exists() {
-            continue;
-        }
-        let fname = Path::new(&rec.path)
-            .file_name()
-            .map(|f| f.to_string_lossy().to_string())
-            .unwrap_or_default();
-        match recheck_candidate(&dirs, &fname, rec.size) {
-            Some(p) => {
-                rec.path = p.to_string_lossy().to_string();
-                rec.size = fs::metadata(&p).map(|m| m.len()).unwrap_or(rec.size);
-                fixed += 1;
+    let default_dir = default_out_dir(&app);
+    // 整段「读-改-写」套同一把 history.lock：命令行可能正在追加历史
+    let dir = conf_dir()?;
+    with_conf_lock(&dir, || {
+        let mut h = read_history();
+        let mut fixed = 0usize;
+        let mut gone = 0usize;
+        let dirs = vec![cfg.out_dir.clone(), default_dir];
+        for rec in h.iter_mut() {
+            if Path::new(&rec.path).exists() {
+                continue;
             }
-            None => gone += 1,
+            let fname = Path::new(&rec.path)
+                .file_name()
+                .map(|f| f.to_string_lossy().to_string())
+                .unwrap_or_default();
+            match recheck_candidate(&dirs, &fname, rec.size, &rec.hash) {
+                Some(p) => {
+                    rec.path = p.to_string_lossy().to_string();
+                    rec.size = fs::metadata(&p).map(|m| m.len()).unwrap_or(rec.size);
+                    fixed += 1;
+                }
+                None => gone += 1,
+            }
         }
-    }
-    if fixed > 0 {
-        write_history(&h)?;
-    }
-    Ok((fixed, gone))
+        if fixed > 0 {
+            write_history(&h)?;
+        }
+        Ok((fixed, gone))
+    })
 }
 
 /// 路径比较用：统一分隔符、去掉尾部斜杠、Windows 大小写不敏感。
@@ -882,6 +958,11 @@ fn url_allowed(u: &str) -> bool {
         return false;
     }
     let host_port = rest.split(['/', '?', '#']).next().unwrap_or("");
+    // userinfo 伪装：`https://github.com:443@evil.com` 的真正主机是 evil.com，
+    // 不剥 @ 会被当成 github.com 放行（标准 URL 解析里 @ 之前是 userinfo）
+    if host_port.contains('@') {
+        return false;
+    }
     let host = host_port.split(':').next().unwrap_or("");
     match host {
         "github.com" | "raw.githubusercontent.com" | "cdn.jsdelivr.net" => scheme == "https",
@@ -908,8 +989,14 @@ fn open_url(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn save_config(app: tauri::AppHandle, out_dir: Option<String>, fmt: Option<String>) -> Result<Config, String> {    let mut c = read_config(&app);
-    if let Some(d) = out_dir { c.out_dir = d; }
+fn save_config(app: tauri::AppHandle, out_dir: Option<String>, fmt: Option<String>) -> Result<Config, String> {
+    let mut c = read_config(&app);
+    if let Some(d) = out_dir {
+        if !out_dir_sane(&d) {
+            return Err("这个位置不能当输出目录（磁盘根目录、系统目录、程序目录都不行），请选一个普通文件夹".into());
+        }
+        c.out_dir = d;
+    }
     if let Some(f) = fmt { c.fmt = f; }
     ensure_dir(&c.out_dir)?;
     write_config(&c)?;
@@ -1243,6 +1330,49 @@ mod tests {
 
     // ---- 历史 / 配置原子写 + 坏文件备份 ----
 
+    /// 放弃加锁时**不许**删别人的锁：旧实现无条件 remove_file，会把并发进程刚建的有效锁删掉。
+    #[test]
+    fn conf_lock_keeps_foreign_lock_when_giving_up() {
+        let d = tmp_dir("lock_foreign");
+        fs::write(d.join("history.lock"), b"").unwrap();   // 别人正在写
+        let v = with_conf_lock(&d, || 7);
+        assert_eq!(v, 7, "拿不到锁也要照常执行（不能卡住导出）");
+        assert!(d.join("history.lock").exists(), "别人的锁必须还在");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// 内容指纹要和 CLI `fileHash`（FNV-1a 64）完全一致，否则两端写的历史互相认不出来。
+    #[test]
+    fn file_hash_matches_cli_vectors() {
+        let d = tmp_dir("hash");
+        let p = d.join("a.bin");
+        fs::write(&p, "a").unwrap();
+        assert_eq!(file_hash(&p), "af63dc4c8601ec8c", "FNV1a64(\"a\")");
+        fs::write(&p, "").unwrap();
+        assert_eq!(file_hash(&p), "cbf29ce484222325", "FNV1a64(空)");
+        assert_eq!(file_hash(&d.join("missing.bin")), "", "读不出来返回空串");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// 重新关联：同名同大小但内容不同（换过版本的书）不许认领。
+    #[test]
+    fn recheck_candidate_requires_same_content() {
+        let d = tmp_dir("recheck_hash");
+        let dirs = vec![d.to_string_lossy().to_string()];
+        let p = d.join("书.epub");
+        fs::write(&p, "AAAA").unwrap();
+        let h_good = file_hash(&p);
+        assert!(recheck_candidate(&dirs, "书.epub", 4, &h_good).is_some(), "同名同大小同内容要认领");
+        fs::write(&p, "BBBB").unwrap();
+        assert!(
+            recheck_candidate(&dirs, "书.epub", 4, &h_good).is_none(),
+            "同名同大小但内容不同，不许认领"
+        );
+        // 老记录没指纹（空串）：退回「同名 + 大小」，保持向后兼容
+        assert!(recheck_candidate(&dirs, "书.epub", 4, "").is_some());
+        let _ = fs::remove_dir_all(&d);
+    }
+
     /// 坏 JSON：留一份 .bad-<时间>，不要静默当空又原样写回（老实现就是这么丢记录的）。
     #[test]
     fn bad_history_is_backed_up_instead_of_dropped() {
@@ -1480,6 +1610,27 @@ mod tests {
         assert!(!url_allowed("http://github.com/x"), "更新域名只走 https");
         assert!(!url_allowed("file:///C:/Windows/notepad.exe"));
         assert!(!url_allowed("javascript:alert(1)"));
+        // userinfo 伪装：真正的主机在 @ 之后，不剥 @ 会被当成 github.com 放行
+        assert!(!url_allowed("https://github.com:443@evil.com/x"), "userinfo 伪装要拒绝");
+        assert!(!url_allowed("https://raw.githubusercontent.com@evil.com/version.json"));
+        assert!(!url_allowed("https://user:pass@github.com/x"), "带 userinfo 一律拒绝");
+    }
+
+    /// save_config 的目录闸：盘符根 / 系统目录 / 程序目录都不许当输出目录。
+    #[test]
+    fn out_dir_sane_rejects_roots_and_system_dirs() {
+        assert!(out_dir_sane("D:\\我的书"));
+        assert!(out_dir_sane(concat!("C:\\Users\\tester\\Desktop\\电子书")));
+        assert!(!out_dir_sane("C:\\"), "盘符根不行");
+        assert!(!out_dir_sane("D:/"), "盘符根不行（正斜杠）");
+        assert!(!out_dir_sane("relative\\dir"), "相对路径不行");
+        assert!(!out_dir_sane(""), "空路径不行");
+        if let Ok(w) = std::env::var("WINDIR") {
+            assert!(!out_dir_sane(&format!("{}\\System32", w)), "系统目录不行");
+        }
+        if let Ok(p) = std::env::var("ProgramFiles") {
+            assert!(!out_dir_sane(&format!("{}\\SomeApp", p)), "程序目录不行");
+        }
     }
 
     #[test]
@@ -1492,7 +1643,7 @@ mod tests {
         assert!(!reveal_allowed("C:\\Users\\tester\\Desktop\\电子书\\别的书.epub", &hist));
     }
 
-    // ---- 重新关联必须大小一致 ----
+    // ---- 重新关联必须大小一致（老记录没有内容指纹，传空串）----
 
     #[test]
     fn recheck_requires_same_name_and_size() {
@@ -1500,9 +1651,9 @@ mod tests {
         let f = d.join("书.epub");
         fs::write(&f, b"12345").unwrap();
         let dirs = vec![d.to_string_lossy().to_string()];
-        assert!(recheck_candidate(&dirs, "书.epub", 5).is_some(), "同名同大小认领");
-        assert!(recheck_candidate(&dirs, "书.epub", 9).is_none(), "同名不同大小不认领（两本不同的书）");
-        assert!(recheck_candidate(&dirs, "别的.epub", 5).is_none());
+        assert!(recheck_candidate(&dirs, "书.epub", 5, "").is_some(), "同名同大小认领");
+        assert!(recheck_candidate(&dirs, "书.epub", 9, "").is_none(), "同名不同大小不认领（两本不同的书）");
+        assert!(recheck_candidate(&dirs, "别的.epub", 5, "").is_none());
         let _ = fs::remove_dir_all(&d);
     }
 }

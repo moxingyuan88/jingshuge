@@ -1,7 +1,7 @@
 /* 命令行接口自检
  *
  *   node 验收脚本/check_tools.mjs           快速（约 20 秒）
- *   node 验收脚本/check_tools.mjs --full    加上 F:\zxcs 20 本回归（约 1 分钟）
+ *   node 验收脚本/check_tools.mjs --full    加上 JSH_BOOKS_DIR 20 本回归（约 1 分钟）
  *
  * 检查的是成品 exe，不是源码 —— 打包之后跑这个。
  */

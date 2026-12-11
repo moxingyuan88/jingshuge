@@ -22,6 +22,7 @@ import Z from '../src/zh-convert.js';
 import BF from '../src/bookflow.js';
 import F from '../src/formats.js';
 import DocIn from '../src/docin.js';
+import IF from '../src/imgfmt.js';
 
 // SEA 打包成 CJS 后 import.meta.url 是 undefined，fileURLToPath 会直接抛错；
 // 这里兜底用 cwd —— exe 版找字体优先看 exe 同级的 fonts\，不依赖这个值。
@@ -137,6 +138,23 @@ export function atomicWrite(file, body) {
   }
 }
 
+/**
+ * 成品内容指纹：FNV-1a 64 位，十六进制 16 位（读不出来返回空串）。
+ * 与 Rust `main.rs::file_hash` 同一算法 —— 界面「重新关联历史」靠它确认
+ * 「同名同大小」的确实是同一本书；以前只比名字和大小，换了版本的同名书会认错。
+ */
+export function fileHash(file) {
+  let b;
+  try { b = fs.readFileSync(file); } catch (e) { return ''; }
+  let h = 0xcbf29ce484222325n;
+  const P = 0x100000001b3n;
+  const M = (1n << 64n) - 1n;
+  for (let i = 0; i < b.length; i++) {
+    h = ((h ^ BigInt(b[i])) * P) & M;
+  }
+  return h.toString(16).padStart(16, '0');
+}
+
 /** 同步睡一会儿（用于抢锁；Node 没有同步 sleep） */
 function sleepSync(ms) {
   try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch (e) { /* 不支持就忙等 */ }
@@ -154,9 +172,11 @@ function withConfLock(fn) {
   fs.mkdirSync(dir, { recursive: true });
   const lock = path.join(dir, 'history.lock');
   const t0 = Date.now();
+  let owned = false;
   for (;;) {
     try {
       fs.closeSync(fs.openSync(lock, 'wx'));
+      owned = true;
       break;
     } catch (e) {
       if (e.code !== 'EEXIST') break;               // 目录不可写之类：别卡着，直接写
@@ -170,7 +190,9 @@ function withConfLock(fn) {
   try {
     return fn();
   } finally {
-    try { fs.unlinkSync(lock); } catch (_) { /* 别人先删了 */ }
+    // 只删自己抢到的那把：放弃加锁时删掉的是别人刚建的有效锁，
+    // 两个进程就会同时写 history.json —— 正是这把锁要防的事。
+    if (owned) { try { fs.unlinkSync(lock); } catch (_) { /* 别人先删了 */ } }
   }
 }
 
@@ -361,14 +383,15 @@ export function sweepTemps(dir) {
   }
 }
 
+/** 封面格式：与正文插图 / 写出 / 自检共用 imgfmt.js 那张表，别再写第二份映射 */
 function mimeOf(name, bytes) {
-  const b = bytes;
-  if (b.length > 3 && b[0] === 0x89 && b[1] === 0x50) return { mime: 'image/png', ext: 'png' };
-  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8) return { mime: 'image/jpeg', ext: 'jpg' };
-  if (b.length > 2 && b[0] === 0x47 && b[1] === 0x49) return { mime: 'image/gif', ext: 'gif' };
-  // 以前这里默认按 JPEG 放行：塞一个改了扩展名的文本文件也能「成功」，EPUB 里就是一张坏图。
-  // 魔数认不出就明确拒绝，别让坏封面混进成品。
-  throw new Error(`封面不是有效的 JPG / PNG / GIF 图片：${name}`);
+  const mime = IF.sniff(bytes);
+  const ext = IF.extOf(mime);
+  if (!ext) {
+    // 以前这里默认按 JPEG 放行：塞一个改了扩展名的文本文件也能「成功」，EPUB 里就是一张坏图。
+    throw new Error(`封面不是有效的图片（PNG / JPEG / GIF / WebP / SVG / AVIF）：${name}`);
+  }
+  return { mime, ext };
 }
 
 // ------------------------------------------------------------ 载入
@@ -1188,6 +1211,7 @@ export async function convert(opt) {
       srcName: path.basename(file),
       hasCover: !!cover,
       renamed,
+      hash: fileHash(finalPath),
     };
     // T5：验收摘要 + 元数据一起进历史（两者都可缺省，旧记录读出来仍是十项）
     const vs = verifySum(vr, reportFile);

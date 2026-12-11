@@ -358,23 +358,7 @@ h3 .cnt,h3 .h3sub{font-size:var(--fs-sm);font-weight:400;color:var(--ink-3);lett
 .choice input:checked + span{color:var(--cinnabar);font-weight:600}
 .choice label:has(input:checked){border-color:var(--cinnabar);background:var(--cinn-2)}
 
-/* 第 3 步：列表 / 并排 两种看法（T10）。
-   并排 = 左分类 · 中原文逐行 · 右处理后，勾选状态与列表共用 S.rowState。
-   颜色全部走主题变量，浅深两套都不另写一份。 */
-.iview{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
-.iview .lb{font-size:var(--fs-sm);color:var(--ink-3)}
-/* 第 3 步「列表 / 对照」是分段控件（外壳带边框）。
-   别写成通用 .seg：第 5 步的预设、第 6 步的格式也用 .seg 装 label，
-   套上这层边框后右边会多出一截空框（修）。 */
-#issueViewSeg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-panel);overflow:hidden;background:var(--card-2)}
-#issueViewSeg button{
-  font:inherit;font-size:var(--fs-sm);padding:5px 15px;border:0;background:transparent;color:var(--ink-2);
-  cursor:pointer;transition:var(--t-1);
-}
-#issueViewSeg button:hover{color:var(--ink)}
-#issueViewSeg button.on{background:var(--cinn-2);color:var(--ink);font-weight:600}
-.ivhint{font-size:var(--fs-sm);color:var(--ink-3)}
-
+/* 第 3 步只剩「对照」一种看法：列表视图的 DOM / 渲染 / 分段控件样式都已删除，别再写回来。 */
 .splitbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}
 .splitbar .sgo{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--ink-3)}
 .splitbar .sgo input{

@@ -25,9 +25,13 @@
   }
 
   /**
-   * 粗查「灾难性回溯」骨架：分组体本身带量词、分组外又套了一个量词，
-   * 如 `(a+)+` / `(\w*)*`。JS 正则没法中断执行，只能写之前把它拦下来。
-   * 保守起见只认这一种（最典型）结构，`(个|介|分)+` 这类正常写法不受影响。
+   * 粗查「灾难性回溯」骨架。JS 正则没法中断执行，只能写之前把它拦下来。
+   *
+   * 认三种结构：
+   *   ① 分组体自带量词、分组外又套量词 —— `(a+)+` / `(\w*)*`
+   *   ② 分组里是**前缀重叠**的交替、外面又套量词 —— `(a|aa)+` / `(第|第一)+`
+   *      （`(个|介|分)+` 这种互不为前缀的正常写法不受影响）
+   *   ③ 分组里是 `{n,}` 形式的量词、外面再套量词（同 ①）
    */
   function regexRisk(src) {
     const s = String(src);
@@ -46,6 +50,39 @@
         out += d;
       }
       return out;
+    };
+    /** 按顶层 | 切开分组体（跳过转义与字符类），返回各分支原文 */
+    const altsOf = (a, b) => {
+      const out = [];
+      let cur = '';
+      for (let k = a + 1; k < b; k++) {
+        const d = s[k];
+        if (d === '\\' && k + 1 < b) { cur += d + s[k + 1]; k++; continue; }
+        if (d === '[') {
+          let m = k + 1;
+          while (m < b && s[m] !== ']') { if (s[m] === '\\') m++; m++; }
+          cur += s.slice(k, m + 1);
+          k = m;
+          continue;
+        }
+        if (d === '|') { out.push(cur); cur = ''; continue; }
+        cur += d;
+      }
+      out.push(cur);
+      return out;
+    };
+    /** 有没有「一个是另一个的前缀」的分支对 —— 这类交替再套 + 就会指数回溯 */
+    const prefixPair = (alts) => {
+      // 去掉分组修饰符（?: / ?= / ?! / ?<name>），否则 `(?:x|xy)+` 会被当成两个不相干分支
+      const clean = (x) => x.replace(/^\?(?:[:=!]|<[^>]*>)/, '');
+      const list = alts.map(clean).filter((x) => x.length);
+      for (let i = 0; i < list.length; i++) {
+        for (let j = 0; j < list.length; j++) {
+          if (i === j) continue;
+          if (list[i].length < list[j].length && list[j].indexOf(list[i]) === 0) return true;
+        }
+      }
+      return false;
     };
     for (let i = 0; i < s.length; i++) {
       const c = s[i];
@@ -69,6 +106,7 @@
       }
       if (!quant) continue;
       if (/[*+]|\{\s*\d+\s*,/.test(bodyOf(start, i))) return true;
+      if (prefixPair(altsOf(start, i))) return true;
     }
     return false;
   }
@@ -88,7 +126,7 @@
       let re = null;
       if (type === 'regex') {
         if (regexRisk(find)) {
-          errors.push(`${at}：这个正则可能卡死界面（分组里套了 + 或 *，外面又重复），已拒绝 —— 改成分开写两条规则试试`);
+          errors.push(`${at}：这个正则可能卡死界面（分组里重复、外面又重复，例如 (a+)+ 或 (a|aa)+），已拒绝 —— 改成分开写两条规则试试`);
           return;
         }
         let flags = String(raw.flags == null ? 'g' : raw.flags).replace(/[^gimsuy]/g, '');

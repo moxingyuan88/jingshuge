@@ -187,7 +187,12 @@ if (process.env.JSH_DEV !== '1') {
   process.exit(1);
 }
 const TOKEN = crypto.randomBytes(16).toString('hex');
-try { fs.writeFileSync(path.join(CONF_DIR, 'proto-token'), TOKEN, 'utf8'); } catch (e) { /* 写不进去只影响外部读取 */ }
+try {
+  // 写之前先把配置目录建出来：JINGSHUGE_HOME 指到不存在的目录时，
+  // 旧实现会静默失败，外部 e2e 就读不到 token（页面内注入不受影响，极难排查）
+  ensureDir(CONF_DIR);
+  fs.writeFileSync(path.join(CONF_DIR, 'proto-token'), TOKEN, 'utf8');
+} catch (e) { /* 写不进去只影响外部读取 */ }
 
 function hostOk(req) {
   const h = String(req.headers.host || '');
@@ -240,7 +245,11 @@ function urlAllowed(u) {
   if (s.startsWith('https://')) { scheme = 'https'; rest = s.slice(8); }
   else if (s.startsWith('http://')) { scheme = 'http'; rest = s.slice(7); }
   else return false;
-  const host = (rest.split(/[/?#]/)[0] || '').split(':')[0];
+  const hostPort = rest.split(/[/?#]/)[0] || '';
+  // userinfo 伪装：`https://github.com:443@evil.com` 的真正主机是 evil.com，
+  // 不剥 @ 会被当成 github.com 放行
+  if (hostPort.includes('@')) return false;
+  const host = hostPort.split(':')[0];
   if (['github.com', 'raw.githubusercontent.com', 'cdn.jsdelivr.net'].includes(host)) return scheme === 'https';
   if (host === '127.0.0.1' || host === 'localhost') return true;
   return false;

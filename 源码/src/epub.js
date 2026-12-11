@@ -374,10 +374,15 @@ nav#toc a { text-decoration: none; color: inherit; }
 
     const hasCover = !!(book.cover && book.cover.bytes && opts.withCoverPage);
     if (hasCover) {
-      // 以实际字节的魔数为准；封面只支持 PNG / JPEG（界面会先把图转成这两种）
-      const cm = IF.sniff(book.cover.bytes) || book.cover.mime || '';
-      const ext = cm === 'image/png' || (!cm && /\.png$/i.test(book.cover.name || '')) ? 'png' : 'jpg';
-      const mime = ext === 'png' ? 'image/png' : 'image/jpeg';
+      // 封面和正文插图同一口径：只信实际字节的魔数，写出真实的扩展名 + media-type。
+      // 旧写法是「PNG 否则 JPEG」，GIF / AVIF / WebP 封面会被标成 image/jpeg，
+      // 自带校验随即判「实际是 image/gif，manifest 写的是 image/jpeg」。
+      const cm = IF.sniff(book.cover.bytes);
+      const ext = IF.extOf(cm);
+      if (!ext) {
+        throw new Error('封面图片格式不支持：只认 PNG / JPEG / GIF / WebP / SVG / AVIF（转成 PNG 再用）');
+      }
+      const mime = cm;
       entries.push({ name: 'OEBPS/images/cover.' + ext, data: book.cover.bytes, store: true });
       manifest.push('<item id="cover-img" href="images/cover.' + ext + '" media-type="' + mime + '" properties="cover-image"/>');
       entries.push({

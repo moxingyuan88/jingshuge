@@ -11,8 +11,8 @@
  *   - 两个并发坑都堵上：
  *     ① 历史记录：子进程一律 --no-history，跑完由主进程**串行**合并写入，
  *        不会读-改-写互相冲掉。
- *     ② 同名覆盖：每本书先写到自己的暂存子目录，主进程再用 uniquePath
- *        串行占位、rename 到最终目录 —— 单线程同步段，绝不撞名。
+ *     ② 同名覆盖：每本书先写到自己的暂存子目录，主进程再串行占名（claimPath）、
+ *        rename 到最终目录 —— 跨进程也不会撞名。
  *   - 错误隔离：一本失败不影响其余；汇总报告逐本给 ok/错误。
  *
  * 清单格式（JSON）：
@@ -326,7 +326,7 @@ export async function runBatch(a) {
       const title = rep.书名 || safeName(path.basename(b.file, path.extname(b.file)));
       fs.mkdirSync(bookOut, { recursive: true });
       // 原子占名：多进程同时抢同一个名字也只有一个成功，其余顺延 (2)/(3)，
-      // 再 rename 覆盖那个 0 字节占位。uniquePath 的 existsSync 挡不住跨进程撞名（M2）。
+      // 再 rename 覆盖那个 0 字节占位（旧的 existsSync 判断挡不住跨进程撞名）。
       const dest = claimPath(bookOut, safeName(title), fmt);
       try {
         fs.renameSync(staged, dest);
