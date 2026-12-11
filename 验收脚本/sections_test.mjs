@@ -172,6 +172,24 @@ console.log('\n【4】命令行 --toc-level');
   try { fs.rmSync(tmp, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(out2, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
 }
 
+console.log('\n【4】标点字符类：`，` 与 `（）` 必须留在判据里（42567ca 误删过一次）');
+{
+  // 42567ca 在「逻辑一行未动」的提交里删掉了 15 处字符类中的 ，和 （），
+  // 实测后果之一：`序章，（一）` 会被当成章标题，凭空多切一章。
+  const body = ['书名', '', '序章，（一）', '他推开门，屋里没人。', '', '又一段正文，写得长一些，够长了。'];
+  for (const loose of [false, true]) {
+    const r = E.parse(body, null, null, { loose });
+    const vols = r.vols || r.volumes || [];
+    const n = vols.reduce((a, v) => a + (v.chapters || []).length, 0);
+    ok(n === 0, `「序章，（一）」不当章标题（loose=${loose}）`, `${n} 章`);
+  }
+  // 全角括号留在「有标点」判据里：否则 `（一）` 这种小节标记会被当成无标点短标题。
+  // （`委托（一）` 本身就是 RE_SPECIAL_SEQ 要认的小节标题，不在此列。）
+  const r2 = E.parse(['书名', '', '开端（一） 正文', '正文，够长了够长了。'], null, null, { loose: true });
+  const v2 = r2.vols || r2.volumes || [];
+  ok(v2.every((v) => (v.chapters || []).every((c) => c.text.indexOf('正文') < 0)), '带（）的行不因「无标点」被当成短标题');
+}
+
 console.log('\n' + '='.repeat(60));
 console.log(`三级目录验收　通过 ${pass} / 失败 ${fail}`);
 console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
