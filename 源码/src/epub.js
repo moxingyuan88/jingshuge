@@ -6,6 +6,10 @@
 (function (root) {
   'use strict';
 
+  // 图片格式的唯一口径（审计 M6）：写出 / 读入 / 自检共用 imgfmt.js
+  const IF = (typeof require === 'function' && typeof module !== 'undefined')
+    ? require('./imgfmt.js') : root.JshImgFmt;
+
   // ------------------------------------------------------------------ CRC32
   const CRC_TABLE = (() => {
     const t = new Uint32Array(256);
@@ -46,6 +50,12 @@
   }
 
   async function makeZip(entries) {
+    // 手写 ZIP 没有 ZIP64 分支：EOCD 的条目数是 16 位、大小/偏移是 32 位（审计 L7）。
+    // 超限时宁可明确报错，也不能生成一个「能写出、打不开」的坏 EPUB。
+    if (!entries || !entries.length) throw new Error('没有要写入的内容');
+    if (entries.length > 0xffff) {
+      throw new Error('这本书的文件条目太多（' + entries.length + ' 个，上限 65,535 个），暂不支持导出');
+    }
     const now = new Date();
     const { time, date } = dosTime(now);
     const locals = [];
@@ -80,6 +90,10 @@
 
       locals.push(lh, payload);
 
+      if (raw.length > 0xfffffffe || payload.length > 0xfffffffe) {
+        throw new Error('单个文件超过 4 GB（' + e.name + '），暂不支持导出');
+      }
+
       const ch = new Uint8Array(46 + nameBytes.length);
       const cv = new DataView(ch.buffer);
       cv.setUint32(0, 0x02014b50, true);
@@ -101,6 +115,9 @@
     }
 
     const cdSize = central.reduce((a, c) => a + c.length, 0);
+    if (offset + cdSize + 22 > 0xfffffffe) {
+      throw new Error('整本体积超过 4 GB，暂不支持导出');
+    }
     const eocd = new Uint8Array(22);
     const ev = new DataView(eocd.buffer);
     ev.setUint32(0, 0x06054b50, true);
@@ -331,10 +348,14 @@ nav#toc a { text-decoration: none; color: inherit; }
       .filter((im) => im && im.bytes && im.bytes.length);
     const imgHref = [];            // 下标 → 包内路径（相对 OEBPS）
     imgs.forEach((im, i) => {
-      const m = String(im.mime || '').toLowerCase();
-      const ext = m === 'image/png' ? 'png' : m === 'image/gif' ? 'gif'
-        : m === 'image/webp' ? 'webp' : m === 'image/svg+xml' ? 'svg' : 'jpg';
-      const type = ext === 'jpg' ? 'image/jpeg' : 'image/' + ext;
+      // 扩展名与 media-type 都从共享表来（审计 M6）：不再把 AVIF 冒充成 JPEG。
+      // 只信魔数，不信调用方声明 —— 否则「改名的文本 + 假 media-type」也会被写进成品。
+      const mime = IF.sniff(im.bytes);
+      const ext = IF.extOf(mime);
+      if (!ext) {
+        throw new Error('图片格式不支持（' + (im.src || '第 ' + (i + 1) + ' 张') + '）：只认 PNG / JPEG / GIF / WebP / SVG / AVIF');
+      }
+      const type = mime;
       const href = 'images/i' + String(i + 1).padStart(4, '0') + '.' + ext;
       entries.push({ name: 'OEBPS/' + href, data: im.bytes, store: true });
       manifest.push('<item id="img' + (i + 1) + '" href="' + href + '" media-type="' + type + '"/>');
@@ -353,8 +374,8 @@ nav#toc a { text-decoration: none; color: inherit; }
 
     const hasCover = !!(book.cover && book.cover.bytes && opts.withCoverPage);
     if (hasCover) {
-      // 以实际 MIME 为准，文件名可能是 .png 但内容已经被转成 JPG
-      const cm = book.cover.mime || '';
+      // 以实际字节的魔数为准；封面只支持 PNG / JPEG（界面会先把图转成这两种）
+      const cm = IF.sniff(book.cover.bytes) || book.cover.mime || '';
       const ext = cm === 'image/png' || (!cm && /\.png$/i.test(book.cover.name || '')) ? 'png' : 'jpg';
       const mime = ext === 'png' ? 'image/png' : 'image/jpeg';
       entries.push({ name: 'OEBPS/images/cover.' + ext, data: book.cover.bytes, store: true });

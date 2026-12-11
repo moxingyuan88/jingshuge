@@ -255,4 +255,5 @@ console.log('\n【10】体检（inspect）口径与导出一致');
 
 console.log('\n' + '='.repeat(60));
 console.log(`广告清理验收　通过 ${pass} / 失败 ${fail}`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

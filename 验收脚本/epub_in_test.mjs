@@ -242,4 +242,5 @@ if (!fs.existsSync(REF)) {
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) { /* 临时目录删不掉不影响结论 */ }
 console.log('\n' + '='.repeat(60));
 console.log(`EPUB 输入验收　通过 ${pass} / 失败 ${fail}`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

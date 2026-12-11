@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import E from '../src/engine.js';
 import B from '../src/epub.js';
 import R from '../src/epub-in.js';
@@ -263,32 +264,33 @@ export function usageError(msg) {
   return e;
 }
 
+/** Windows 保留设备名（不分大小写，带扩展名也一样不能用） */
+const WIN_RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/;
+
 export function safeName(s) {
-  // 只替换非法字符还不够：Windows 单段文件名上限 255 个 UTF-16 单元，
-  // 超长书名会让落盘报 ENOENT/ENAMETOOLONG。截到 80 字，保留可读前缀。
-  const t = String(s == null ? '' : s)
+  // 与 Rust 端 safe_name 共用同一张规则表（审计 L5），两边导出的文件名必须一致：
+  // 非法字符 → _；控制字符删掉；截 80 字（Windows 单段路径上限）；去掉结尾的点/空格；
+  // 命中 CON / PRN / AUX / NUL / COM1-9 / LPT1-9 的加一个下划线后缀。
+  let t = String(s == null ? '' : s)
     .replace(/[\\/:*?"<>|]/g, '_')
     .replace(/[\x00-\x1f]/g, '')
     .trim()
     .slice(0, 80)
-    .replace(/[. ]+$/, '')          // Windows 不允许文件名以点或空格结尾
+    .replace(/[. ]+$/, '')
     .trim();
-  return t || '未命名';
+  if (!t) return '未命名';
+  if (WIN_RESERVED.test(t.split('.')[0].toUpperCase())) t += '_';
+  return t;
 }
 
-/** 同名文件不覆盖：书名.ext → 书名(2).ext → 书名(3).ext …（与 Rust 端 unique_path 同一规则） */
-export function uniquePath(dir, stem, ext) {
-  const first = path.join(dir, stem + '.' + ext);
-  if (!fs.existsSync(first)) return first;
-  for (let n = 2; n <= 9999; n++) {
-    const p = path.join(dir, `${stem}(${n}).${ext}`);
-    if (!fs.existsSync(p)) return p;
-  }
-  return path.join(dir, `${stem}_${Date.now()}.${ext}`);
+/** 历史记录 id：UUID（审计 L6）。毫秒 + 16 位随机在并发下会撞，撞了 reports 互相覆盖。 */
+export function genHistId() {
+  return randomUUID();
 }
 
+// 原 uniquePath（existsSync 看一眼就选名字）已删除：它挡不住跨进程撞名，已被 claimPath 取代（审计 L2）。
 /**
- * 原子占名：和 uniquePath 同一套命名规则，但用 `open(..., 'wx')` 真正创建一个空占位文件。
+ * 原子占名：书名.ext → 书名(2).ext → 书名(3).ext …，用 `open(..., 'wx')` 真正创建一个空占位文件。
  * 'wx' 在文件已存在时抛 EEXIST —— 这是操作系统级的原子操作，多个进程同时抢同一个名字，
  * 只有一个能成功，其余自动顺延到 (2)/(3)。uniquePath 的 existsSync 只是「看一眼」，
  * 两个进程会同时看到「不存在」然后选同一个名字，后写的把先写的覆盖掉（全量测试 M2）。
@@ -1093,7 +1095,7 @@ export async function convert(opt) {
 
   // 验收（T5）：结论进 stdout JSON 与历史，明细进 配置目录\reports\<id>.json。
   // 0.6.7 起不再往成品旁边写「书名.验收.txt」侧车。
-  const histId = Date.now().toString(16) + Math.floor(Math.random() * 0xffff).toString(16);
+  const histId = genHistId();
   let reportFile = '';
   if (vr) {
     reportFile = saveReportFile(histId, vr);

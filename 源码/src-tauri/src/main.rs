@@ -135,6 +135,8 @@ struct EnvInfo {
     platform: String,
 }
 
+/// 导出参数（EPUB 字节不再放这里：审计 M7-2 起走二进制请求体，
+/// 4 字节小端 meta 长度 + meta JSON + 原始 EPUB 字节，全程不做 base64）。
 #[derive(Deserialize)]
 struct ExportReq {
     title: String,
@@ -143,8 +145,6 @@ struct ExportReq {
     fmt: String,
     #[serde(rename = "outDir")]
     out_dir: Option<String>,
-    /// 前端已打包好的 EPUB（base64）
-    epub: String,
     #[serde(default)]
     chapters: u32,
     #[serde(default)]
@@ -153,9 +153,6 @@ struct ExportReq {
     src_name: String,
     #[serde(rename = "hasCover", default)]
     has_cover: bool,
-    /// 本次导出是否因为重名被自动改名
-    #[serde(default)]
-    renamed: bool,
     /// 前端做好的成品结构验收结果（整份对象）。结论进历史，明细落 reports\<id>.json。
     /// 0.6.7 起不再写「书名.验收.txt」侧车。
     #[serde(default)]
@@ -163,6 +160,34 @@ struct ExportReq {
     /// 元数据六项（译者/出版社/ISBN/分类/语言/简介）
     #[serde(default)]
     meta: Option<MetaInfo>,
+}
+
+/// 解析二进制导出请求体：4 字节小端 meta 长度 + meta JSON + EPUB 原始字节。
+fn parse_export_payload(body: &[u8]) -> Result<(ExportReq, Vec<u8>), String> {
+    if body.len() < 4 {
+        return Err("导出请求格式不对（缺少长度前缀）".into());
+    }
+    let n = u32::from_le_bytes([body[0], body[1], body[2], body[3]]) as usize;
+    if n == 0 || n > 16 * 1024 * 1024 || 4 + n > body.len() {
+        return Err("导出请求格式不对（参数长度不合法）".into());
+    }
+    let meta: ExportReq = serde_json::from_slice(&body[4..4 + n])
+        .map_err(|e| format!("导出参数读不出来：{}", e))?;
+    Ok((meta, body[4 + n..].to_vec()))
+}
+
+/// 路径是否等于 root 或位于 root 之下（Windows 大小写不敏感；分隔符统一成 `\`）。
+fn path_under(dir: &str, root: &str) -> bool {
+    let norm = |p: &str| p.trim_end_matches(['\\', '/']).replace('/', "\\").to_lowercase();
+    let d = norm(dir);
+    let r = norm(root);
+    !r.is_empty() && (d == r || d.starts_with(&(r + "\\")))
+}
+
+/// 导出目录白名单（审计 M1）：默认输出目录，或用户在设置里存过的那一个。
+/// 界面在导出前会先把用户选定的目录写进配置，所以「用户选过的」= config.outDir。
+fn out_dir_allowed(dir: &str, cfg_out: &str, default_out: &str) -> bool {
+    path_under(dir, cfg_out) || path_under(dir, default_out)
 }
 
 // ------------------------------------------------------------ 路径与配置
@@ -204,13 +229,31 @@ fn is_deprecated_out_dir(p: &str) -> bool {
     })
 }
 
-fn conf_dir() -> Result<PathBuf, String> {
-    let home = std::env::var("USERPROFILE")
-        .or_else(|_| std::env::var("HOME"))
-        .map_err(|_| "找不到用户目录".to_string())?;
-    let p = PathBuf::from(home).join(".jingshuge");
+/// 配置目录规则（与 CLI / 原型服务同一口径，审计 L11）：
+/// JINGSHUGE_HOME 优先（测试与多环境隔离），否则 用户目录\.jingshuge。
+fn conf_dir_from(
+    jsh_home: Option<String>,
+    userprofile: Option<String>,
+    home: Option<String>,
+) -> Result<PathBuf, String> {
+    let p = if let Some(d) = jsh_home.filter(|d| !d.trim().is_empty()) {
+        PathBuf::from(d)
+    } else {
+        let h = userprofile
+            .or(home)
+            .ok_or_else(|| "找不到用户目录".to_string())?;
+        PathBuf::from(h).join(".jingshuge")
+    };
     fs::create_dir_all(&p).map_err(|e| format!("创建配置目录失败：{}", e))?;
     Ok(p)
+}
+
+fn conf_dir() -> Result<PathBuf, String> {
+    conf_dir_from(
+        std::env::var("JINGSHUGE_HOME").ok(),
+        std::env::var("USERPROFILE").ok(),
+        std::env::var("HOME").ok(),
+    )
 }
 
 fn read_config(app: &tauri::AppHandle) -> Config {
@@ -398,15 +441,32 @@ fn verify_summary(v: &serde_json::Value, id: &str) -> VerifySum {
     }
 }
 
-/// 文件名安全化：去掉 Windows 非法字符
+/// 文件名安全化。与 CLI `safeName` 共用同一张规则表（审计 L5）：
+/// 非法字符 → `_`；控制字符删掉；截 80 字（Windows 单段路径上限）；
+/// 去掉结尾的点/空格；命中 Windows 保留名（CON / PRN / AUX / NUL / COM1-9 / LPT1-9）加下划线。
 fn safe_name(s: &str) -> String {
     let bad = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
     let t: String = s
         .chars()
         .map(|c| if bad.contains(&c) { '_' } else { c })
+        .filter(|c| !c.is_control())
         .collect();
-    let t = t.trim().to_string();
-    if t.is_empty() { "未命名".into() } else { t }
+    // 截断按 UTF-16 单元来（与 JS 的 slice(0, 80) 同口径）
+    let mut units: Vec<u16> = t.trim().encode_utf16().collect();
+    units.truncate(80);
+    let t = String::from_utf16_lossy(&units);
+    let t = t.trim_end_matches(['.', ' ']).trim();
+    if t.is_empty() {
+        return "未命名".into();
+    }
+    let base = t.split('.').next().unwrap_or("").to_uppercase();
+    let reserved = matches!(
+        base.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL"
+            | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6" | "COM7" | "COM8" | "COM9"
+            | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6" | "LPT7" | "LPT8" | "LPT9"
+    );
+    if reserved { format!("{}_", t) } else { t.to_string() }
 }
 
 /// 占名结果：路径 + **这个空占位是不是我建的**。
@@ -524,32 +584,6 @@ fn ensure_dir(p: &str) -> Result<(), String> {
     fs::create_dir_all(p).map_err(|e| format!("创建目录失败 {}：{}", p, e))
 }
 
-/// 简单 base64 解码（避免引入额外依赖）
-fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
-    let mut out = Vec::with_capacity(s.len() / 4 * 3);
-    let mut buf: u32 = 0;
-    let mut bits = 0;
-    for c in s.bytes() {
-        let v = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            b'=' | b'\n' | b'\r' | b' ' | b'\t' => continue,
-            _ => return Err("base64 含非法字符".into()),
-        };
-        buf = (buf << 6) | v as u32;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((buf >> bits) as u8);
-            buf &= (1 << bits) - 1;
-        }
-    }
-    Ok(out)
-}
-
 // ------------------------------------------------------------ 命令
 
 #[tauri::command]
@@ -569,14 +603,26 @@ fn env_info(app: tauri::AppHandle) -> EnvInfo {
 }
 
 #[tauri::command]
-fn read_text_file(path: String) -> Result<String, String> {
-    fs::read_to_string(&path).map_err(|e| format!("读取失败：{}", e))
-}
+fn export_book(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<HistRec, String> {
+    // 二进制请求体（审计 M7-2）：不再把整本 base64 塞进 JSON，内存峰值从数倍降到约两倍。
+    let body = match request.body() {
+        tauri::ipc::InvokeBody::Raw(b) => b.as_slice(),
+        tauri::ipc::InvokeBody::Json(_) => {
+            return Err("导出请求格式不对（需要二进制请求体）".into())
+        }
+    };
+    let (req, bytes) = parse_export_payload(body)?;
 
-#[tauri::command]
-fn export_book(app: tauri::AppHandle, req: ExportReq) -> Result<HistRec, String> {
     let cfg = read_config(&app);
-    let out_dir = req.out_dir.unwrap_or(cfg.out_dir);
+    let out_dir = req.out_dir.clone().unwrap_or_else(|| cfg.out_dir.clone());
+    // 目录白名单（审计 M1）：默认目录 / 用户在设置里存过的目录。
+    // 界面导出前会先把选定目录写进配置；直接 invoke 传一个别的目录会被拦下。
+    if !out_dir_allowed(&out_dir, &cfg.out_dir, &default_out_dir(&app)) {
+        return Err(format!(
+            "输出目录不在允许范围内：{}（请先在设置里把输出位置设成这个目录）",
+            out_dir
+        ));
+    }
     ensure_dir(&out_dir)?;
 
     let fmt = req.fmt.to_lowercase();
@@ -586,7 +632,6 @@ fn export_book(app: tauri::AppHandle, req: ExportReq) -> Result<HistRec, String>
 
     // 1) 前端给的 EPUB 先落到输出目录里的临时名。
     //    落在输出目录（而不是系统临时目录）是关键：同卷才能 rename，跨卷 rename 会失败。
-    let bytes = b64_decode(&req.epub)?;
     let tmp_epub = temp_sibling(&out_dir, &title, "epub");
     fs::write(&tmp_epub, &bytes).map_err(|e| format!("写临时文件失败：{}", e))?;
 
@@ -709,7 +754,26 @@ fn delete_history(id: String) -> Result<(), String> {
     write_history(&h)
 }
 
-/// 核对历史记录：原路径不存在的，去输出目录里找同名文件。
+/// 在输出目录里找「同名且大小一致」的成品（审计 L13）。
+/// 只按文件名找会把两本同名不同书认成同一本；大小对不上就不认领。
+fn recheck_candidate(dirs: &[String], fname: &str, size: u64) -> Option<PathBuf> {
+    if fname.is_empty() {
+        return None;
+    }
+    for dir in dirs {
+        let cand = PathBuf::from(dir).join(fname);
+        if cand.exists()
+            && fs::metadata(&cand)
+                .map(|m| m.len() == size)
+                .unwrap_or(false)
+        {
+            return Some(cand);
+        }
+    }
+    None
+}
+
+/// 核对历史记录：原路径不存在的，去输出目录里找同名且大小一致的文件。
 /// 找到就修正记录的路径（文件可能被移动或改名），找不到才算失效。
 /// 返回 (修正条数, 仍失效条数)。
 #[tauri::command]
@@ -718,25 +782,16 @@ fn recheck_history(app: tauri::AppHandle) -> Result<(usize, usize), String> {
     let mut h = read_history();
     let mut fixed = 0usize;
     let mut gone = 0usize;
+    let dirs = vec![cfg.out_dir.clone(), default_out_dir(&app)];
     for rec in h.iter_mut() {
         if Path::new(&rec.path).exists() {
             continue;
         }
-        // 原路径没了：在输出目录里按文件名找
         let fname = Path::new(&rec.path)
             .file_name()
             .map(|f| f.to_string_lossy().to_string())
             .unwrap_or_default();
-        let mut found: Option<PathBuf> = None;
-        let default_dir = default_out_dir(&app);
-        for dir in [cfg.out_dir.as_str(), default_dir.as_str()] {
-            let cand = PathBuf::from(dir).join(&fname);
-            if cand.exists() {
-                found = Some(cand);
-                break;
-            }
-        }
-        match found {
+        match recheck_candidate(&dirs, &fname, rec.size) {
             Some(p) => {
                 rec.path = p.to_string_lossy().to_string();
                 rec.size = fs::metadata(&p).map(|m| m.len()).unwrap_or(rec.size);
@@ -751,10 +806,39 @@ fn recheck_history(app: tauri::AppHandle) -> Result<(usize, usize), String> {
     Ok((fixed, gone))
 }
 
+/// 路径比较用：统一分隔符、去掉尾部斜杠、Windows 大小写不敏感。
+fn norm_path(p: &str) -> String {
+    p.trim_end_matches(['\\', '/']).replace('/', "\\").to_lowercase()
+}
+
+/// 打开位置只接受历史里出现过的成品路径（或它所在的目录）—— 审计 L14。
+fn reveal_allowed(path: &str, hist_paths: &[String]) -> bool {
+    let p = norm_path(path);
+    if p.is_empty() {
+        return false;
+    }
+    hist_paths.iter().any(|h| {
+        let n = norm_path(h);
+        if n.is_empty() {
+            return false;
+        }
+        let parent = match n.rfind('\\') {
+            Some(i) => n[..i].to_string(),
+            None => n.clone(),
+        };
+        p == n || p == parent
+    })
+}
+
 /// 打开位置：文件在就选中它；被删/移走就退化为打开原目录。
 /// 传入的是目录时直接打开该目录。
 #[tauri::command]
 fn reveal(path: String) -> Result<String, String> {
+    // 审计 L14：只允许打开历史记录里出现过的成品路径（或它所在的目录）。
+    let hist: Vec<String> = read_history().into_iter().map(|r| r.path).collect();
+    if !reveal_allowed(&path, &hist) {
+        return Err("只能打开历史记录里的成品位置".into());
+    }
     let p = Path::new(&path);
     if p.is_dir() {
         std::process::Command::new("explorer.exe")
@@ -783,14 +867,37 @@ fn reveal(path: String) -> Result<String, String> {
     Err("文件与所在目录都已不存在".into())
 }
 
+/// 链接白名单（审计 L14）：只放行更新用到的域名。
+/// 链接来自远端 JSON，光看 http/https 前缀等于允许打开任意网页 / 被利用做钓鱼跳板。
+fn url_allowed(u: &str) -> bool {
+    let lower = u.trim().to_lowercase();
+    let (scheme, rest) = if let Some(r) = lower.strip_prefix("https://") {
+        ("https", r)
+    } else if let Some(r) = lower.strip_prefix("http://") {
+        ("http", r)
+    } else {
+        return false;
+    };
+    if rest.is_empty() {
+        return false;
+    }
+    let host_port = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = host_port.split(':').next().unwrap_or("");
+    match host {
+        "github.com" | "raw.githubusercontent.com" | "cdn.jsdelivr.net" => scheme == "https",
+        "127.0.0.1" | "localhost" => true, // 本机试跑（update_local_server）
+        _ => false,
+    }
+}
+
 /// 打开外部链接（检查更新 → 去下载，T15）。
-/// 只放行 http / https：链接来自远端 JSON，不能让它变成「打开任意本地文件/命令」。
+/// 只放行更新用到的域名，不能让它变成「打开任意网址 / 本地文件 / 命令」。
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
-    let u = url.trim();
-    if !(u.starts_with("http://") || u.starts_with("https://")) {
-        return Err("只支持 http / https 链接".into());
+    if !url_allowed(&url) {
+        return Err("这个地址不在允许范围内（只放行软件更新用的下载页）".into());
     }
+    let u = url.trim();
     // 用 rundll32 交给系统默认浏览器；参数单独传，不经过 cmd 解析。
     std::process::Command::new("rundll32.exe")
         .arg("url.dll,FileProtocolHandler")
@@ -985,7 +1092,6 @@ fn launch_gui() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             env_info,
-            read_text_file,
             export_book,
             get_history,
             delete_history,
@@ -1288,5 +1394,115 @@ mod tests {
         assert!(fresh.exists(), "刚生成的临时文件不能被误删（可能有进程正在写）");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ---- 审计 L5：文件名规则与 CLI 对齐 ----
+
+    #[test]
+    fn safe_name_matches_cli_rules() {
+        // 100 个「测」截到 80 字（与 JS slice(0,80) 同口径）
+        let long: String = std::iter::repeat('测').take(100).collect();
+        assert_eq!(safe_name(&long).chars().count(), 80);
+        // Windows 保留名加下划线
+        assert_eq!(safe_name("CON"), "CON_");
+        assert_eq!(safe_name("con.txt"), "con.txt_");
+        assert_eq!(safe_name("COM1"), "COM1_");
+        assert_eq!(safe_name("COM10"), "COM10", "COM10 不是保留名");
+        // 非法字符 → _，控制字符删掉，结尾点/空格去掉
+        assert_eq!(safe_name("a/b:c*?\"<>|"), "a_b_c______");
+        assert_eq!(safe_name("x\u{0007}y"), "xy");
+        assert_eq!(safe_name("书名...  "), "书名");
+        assert_eq!(safe_name("   "), "未命名");
+    }
+
+    // ---- 审计 L11：JINGSHUGE_HOME 优先 ----
+
+    #[test]
+    fn conf_dir_prefers_jingshuge_home() {
+        let d = tmp_dir("confenv");
+        let p = conf_dir_from(
+            Some(d.to_string_lossy().to_string()),
+            Some("C:\\Users\\nobody".into()),
+            None,
+        )
+        .unwrap();
+        assert_eq!(p, d, "JINGSHUGE_HOME 应当优先于 USERPROFILE");
+        let p2 = conf_dir_from(None, Some(d.to_string_lossy().to_string()), None).unwrap();
+        assert_eq!(p2, d.join(".jingshuge"), "没设环境变量时仍是 用户目录\\.jingshuge");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    // ---- 审计 M1：导出目录白名单 ----
+
+    #[test]
+    fn export_dir_whitelist_blocks_outside_paths() {
+        let def = "C:\\Users\\tester\\Desktop\\电子书";
+        let cfg = "D:\\我的书库";
+        assert!(out_dir_allowed("C:\\Users\\tester\\Desktop\\电子书", cfg, def));
+        assert!(out_dir_allowed("C:\\Users\\tester\\Desktop\\电子书\\子目录", cfg, def));
+        assert!(out_dir_allowed("d:\\我的书库", cfg, def), "大小写不敏感");
+        assert!(out_dir_allowed("D:\\我的书库\\小说\\", cfg, def), "结尾斜杠不影响");
+        assert!(!out_dir_allowed("C:\\Windows\\System32", cfg, def), "系统目录必须拒绝");
+        assert!(!out_dir_allowed("C:\\Users\\tester\\Desktop\\电子书2", cfg, def), "前缀相同但不同目录不算");
+    }
+
+    // ---- 审计 M7-2：二进制导出请求体 ----
+
+    #[test]
+    fn export_payload_parses_meta_prefix_and_bytes() {
+        let meta = r#"{"title":"书","fmt":"epub","chapters":3,"volumes":1}"#;
+        let mut body = Vec::new();
+        body.extend_from_slice(&(meta.len() as u32).to_le_bytes());
+        body.extend_from_slice(meta.as_bytes());
+        body.extend_from_slice(b"PK\x03\x04epubbytes");
+        let (req, epub) = parse_export_payload(&body).unwrap();
+        assert_eq!(req.title, "书");
+        assert_eq!(req.chapters, 3);
+        assert_eq!(epub, b"PK\x03\x04epubbytes");
+        // 长度前缀不对 / JSON 坏 / 太短：都是明确中文错误
+        assert!(parse_export_payload(b"ab").is_err());
+        assert!(parse_export_payload(&[255, 255, 255, 255]).is_err());
+        let mut bad = Vec::new();
+        bad.extend_from_slice(&2u32.to_le_bytes());
+        bad.extend_from_slice(b"{x");
+        assert!(parse_export_payload(&bad).is_err());
+    }
+
+    // ---- 审计 L14：链接与 reveal 白名单 ----
+
+    #[test]
+    fn url_allowlist_rejects_unrelated_hosts() {
+        assert!(url_allowed("https://github.com/moxingyuan88/jingshuge/releases/tag/v1.1.0"));
+        assert!(url_allowed("https://raw.githubusercontent.com/moxingyuan88/jingshuge/main/version.json"));
+        assert!(url_allowed("https://cdn.jsdelivr.net/gh/moxingyuan88/jingshuge@main/version.json"));
+        assert!(url_allowed("http://127.0.0.1:8777/version.json"));
+        assert!(!url_allowed("http://evil.example/x"), "陌生域名必须拒绝");
+        assert!(!url_allowed("http://github.com/x"), "更新域名只走 https");
+        assert!(!url_allowed("file:///C:/Windows/notepad.exe"));
+        assert!(!url_allowed("javascript:alert(1)"));
+    }
+
+    #[test]
+    fn reveal_only_accepts_history_paths() {
+        let hist = vec!["C:\\Users\\tester\\Desktop\\电子书\\书.epub".to_string()];
+        assert!(reveal_allowed("C:\\Users\\tester\\Desktop\\电子书\\书.epub", &hist));
+        assert!(reveal_allowed("c:\\users\\tester\\desktop\\电子书\\书.epub", &hist), "大小写不敏感");
+        assert!(reveal_allowed("C:\\Users\\tester\\Desktop\\电子书", &hist), "历史成品的所在目录可以打开");
+        assert!(!reveal_allowed("C:\\Windows\\System32", &hist));
+        assert!(!reveal_allowed("C:\\Users\\tester\\Desktop\\电子书\\别的书.epub", &hist));
+    }
+
+    // ---- 审计 L13：重新关联必须大小一致 ----
+
+    #[test]
+    fn recheck_requires_same_name_and_size() {
+        let d = tmp_dir("recheck");
+        let f = d.join("书.epub");
+        fs::write(&f, b"12345").unwrap();
+        let dirs = vec![d.to_string_lossy().to_string()];
+        assert!(recheck_candidate(&dirs, "书.epub", 5).is_some(), "同名同大小认领");
+        assert!(recheck_candidate(&dirs, "书.epub", 9).is_none(), "同名不同大小不认领（两本不同的书）");
+        assert!(recheck_candidate(&dirs, "别的.epub", 5).is_none());
+        let _ = fs::remove_dir_all(&d);
     }
 }

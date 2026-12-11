@@ -16,26 +16,18 @@ const KIND_NAME = {
   skip: '像标题没收录', typo: '编号不连续',
 };
 
+// 第 3 步只有「对照」（三栏）这一种看法；列表视图的 DOM 与渲染已删除（审计 L4）。
+// split=false 只给 EPUB 用：没有可清理的行时把三栏整块收起来。
 function syncIssueChrome(split) {
-  // 第 3 步现在恒为并排，列表那套 DOM 一直藏着
-  if ($('issueTabs')) $('issueTabs').classList.toggle('hide', split);
-  // 并排时那句「上面选一项…」是重复的，收起来给三栏多留 30px
   if ($('issueLead')) $('issueLead').classList.toggle('hide', split);
-  if ($('issuePanel')) $('issuePanel').classList.toggle('hide', split);
   if ($('issueSplit')) $('issueSplit').classList.toggle('hide', !split);
   if ($('splitBar')) $('splitBar').classList.toggle('hide', !split);
   if (!split) {
-    // 只清动态内容，别动三栏的外壳 —— 表头里的上下按钮是在载入时一次性绑好事件的，
-    // 连壳一起清掉，切回来按钮就没反应了（第一次验证就栽在这）。
     for (const id of ['splitNav', 'splitSrc', 'splitOut', 'splitBar']) {
       if ($(id)) $(id).innerHTML = '';
     }
   }
 }
-
-// 按设计要求删掉「列表」，第 3 步只剩「对照」（三栏）。
-// setIssueView / 视图开关一并删掉；S.issueView 恒为 'split'，
-// 列表那套渲染代码还在（renderIssuePanel / issueTabs），只是永远不显示。
 
 function firstHitAt(rows) {
   let min = Infinity;
@@ -205,20 +197,9 @@ function toggleLine(line) {
   const want = !rowClean(row);
   if (want === !!S.opts[row.key]) S.rowState.delete(line);
   else S.rowState.set(line, want);
-  if (S.issueView === 'split' && $('splitSrc')) S.splitScroll = $('splitSrc').scrollTop;
+  if ($('splitSrc')) S.splitScroll = $('splitSrc').scrollTop;
   refreshAfterClean();
 }
-
-// 点标签切换
-on('issueTabs', 'click',  (e) => {
-  const t = e.target.closest('.itab');
-  if (!t) return;
-  S.issueTouched = true;
-  curIssue = Number(t.dataset.i);
-  document.querySelectorAll('#issueTabs .itab').forEach((x) =>
-    x.classList.toggle('on', Number(x.dataset.i) === curIssue));
-  renderIssuePanel();
-});
 
 // 改整项的清理选项 → 重新解析
 function onOptChange(e) {
@@ -232,15 +213,7 @@ function onOptChange(e) {
   }
   refreshAfterClean();
 }
-on('issuePanel', 'change',  onOptChange);
-on('splitBar',   'change',  onOptChange);   // 并排视图顶部那组单选是同一份
-
-// 逐行按钮：点一下换一种处理方式，再点一下换回来
-on('issuePanel', 'click',  (e) => {
-  const b = e.target.closest('button[data-row]');
-  if (!b) return;
-  toggleLine(Number(b.dataset.row));
-});
+on('splitBar',   'change',  onOptChange);   // 并排视图顶部那组单选
 
 // ---------- 并排视图的交互（T10）----------
 // 删掉「列表 / 对照」开关：第 3 步只有并排这一种看法，这里不再有切换处理器。

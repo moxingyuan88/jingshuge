@@ -146,4 +146,5 @@ try {
 }
 
 console.log(`\n${pass}/${pass + fail} 通过`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

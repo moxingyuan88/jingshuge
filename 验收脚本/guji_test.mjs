@@ -117,4 +117,5 @@ console.log('\n【4】正常目录的书不能被兜底抢走');
 
 console.log('\n' + '='.repeat(60));
 console.log(`古籍体例验收　通过 ${pass} / 失败 ${fail}`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

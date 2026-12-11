@@ -236,4 +236,5 @@ for (const [name, lines, ec, ev, eloose] of SYN) {
 
 console.log('─'.repeat(78));
 console.log(`通过 ${pass} / 失败 ${fail}（共 ${BASE.length} 本真书 + ${SYN.length} 条合成用例）`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

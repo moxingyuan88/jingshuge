@@ -175,4 +175,5 @@ console.log('\n【6】命令行 --toc-page / --chapter-nav');
 
 console.log('\n' + '='.repeat(60));
 console.log(`目录页/章顶导航验收　通过 ${pass} / 失败 ${fail}`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

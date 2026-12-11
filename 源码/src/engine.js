@@ -2167,7 +2167,6 @@
   // 诗句的中间行以逗号类收尾，整首的最后一句以句号类收尾
   function verseText(s) { return /[，、；]$/.test(String(s)) && verseIndent('　　', s); }
   function verseTail(s) { return /[。！？…]$/.test(String(s)) && verseIndent('　　', s); }
-  function verseLine(raw, s) { return verseIndent(raw, s) && /[，、；]$/.test(String(s)); }
 
   /** 把连续诗句标成 c.verse（paras 的下标数组）。字一个都不改，只给排版层一个凭据。 */
   // 诗行形状：缩进、<=24 字、无引号/冒号/括注、以标点收尾、去标点 4~14 字

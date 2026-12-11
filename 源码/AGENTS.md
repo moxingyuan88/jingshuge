@@ -25,10 +25,16 @@ MCP 服务已整体移除，不要再加回来。
 `src/engine.js` 同时被界面（`app-*.js`）和命令行（`tools/lib.mjs`）加载。
 改解析规则只改这一份，改完两边都要回归，别在 `lib.mjs` 里复制逻辑。
 
+## 图片格式只有一份
+
+`src/imgfmt.js` 是魔数 → MIME → 扩展名的唯一口径：`epub.js` 写出、`epub-in.js` 读入、
+`epub-check.js` 自检都调它。加格式只改这一张表；别在任何一端再写一份映射（AVIF 冒充 JPEG
+就是三份口径打架的结果）。
+
 ## 验收与打包
 
 ```bat
-node 验收脚本/check_tools.mjs         命令行自检（27 项）
+node 验收脚本/check_tools.mjs         命令行自检（29 项）
 node 验收脚本/regress_engine.mjs      引擎回归（48 项）
 node 验收脚本/batch_test.mjs          命令行批量（60 项；JSH_EXE 可切成品 exe）
 node 验收脚本/font_test.mjs           字体 / 内置字库（32 项）
@@ -40,7 +46,7 @@ cd 源码 && cargo tauri build --bundles nsis   出安装包（MSI 会因中文�
 依赖真书的套件从 `JSH_BOOK` / `JSH_BOOK2` / `JSH_BOOKS_DIR` 或 `验收脚本/corpus.local.json`
 取语料，缺了会打印「缺素材」并退出（见上一级 `AGENTS.md`）。
 
-`src-tauri/binaries/` 里的 sidecar（约 88 MB）是编译前提，不要删。
+`src-tauri/binaries/` 里的 sidecar（约 96 MB）是编译前提，不要删。
 
 ## 内置字体
 

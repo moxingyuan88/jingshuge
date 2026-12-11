@@ -172,4 +172,5 @@ console.log('\n【D】7 条「第X部总结兼请假」只当分卷边界，不�
 
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(`\n═══ 诡秘之主 · 卷名专项 通过 ${pass} / 失败 ${fail} ═══`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

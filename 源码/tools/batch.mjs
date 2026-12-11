@@ -34,7 +34,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { isSea } from 'node:sea';
-import { readConfig, appendHistory, safeName, claimPath } from './lib.mjs';
+import { readConfig, appendHistory, safeName, claimPath, genHistId } from './lib.mjs';
 
 /** 子进程怎么启动自己：SEA exe 直接跑 execPath；源码模式跑 node cli.mjs */
 function selfArgv0() {
@@ -344,7 +344,7 @@ export async function runBatch(a) {
         // 删记录时才能连带删掉 reports\<id>.json（与界面版同一口径）
         const repId = rep.验收 && rep.验收.明细 ? path.basename(rep.验收.明细, '.json') : '';
         const rec = {
-          id: repId || (Date.now().toString(16) + Math.floor(Math.random() * 0xffff).toString(16)),
+          id: repId || genHistId(),
           title, author: rep.作者 || '', fmt, path: dest, size, time: Date.now(),
           chapters: rep.章数, volumes: rep.卷数,
           srcName: path.basename(b.file), hasCover: !!rep.有封面, renamed,

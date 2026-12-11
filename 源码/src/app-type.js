@@ -287,7 +287,8 @@ $('fontFile').addEventListener('change', async () => {
     } catch (e) { /* 存不下也能用，只是下次要重选 */ }
     SET.font = 'custom'; saveSettings();
     if ($('setFont')) $('setFont').value = 'custom';
-    note('fontNote', '已用上「' + f.name + '」：左边预览和上面那块样张都按它显示。', 'ok');
+    // 文件名是用户输入的，note() 走 innerHTML —— 必须转义（审计 L9）
+    note('fontNote', '已用上「' + esc(f.name) + '」：左边预览和上面那块样张都按它显示。', 'ok');
   } catch (e) {
     note('fontNote', '字体文件不能用：' + e.message, 'err');
     $('fontFile').value = '';
@@ -316,6 +317,22 @@ async function restoreFontSelection() {
   }
 }
 
+// 导出进度：一条来回走的墨条 + 阶段文案（原来是 35% → 70% → 100% 三段假跳）
+function progStage(text) {
+  const p = $('prog'), t = $('progText');
+  if (!p) return;
+  p.classList.remove('hide');
+  p.classList.add('indet');
+  if (t) { t.textContent = text; t.classList.remove('hide'); }
+}
+function progDone() {
+  const p = $('prog'), t = $('progText');
+  if (!p) return;
+  p.classList.remove('indet');
+  p.querySelector('i').style.width = '100%';
+  if (t) t.textContent = '完成';
+}
+
 async function doExport() {
   if (S.busy) return;
   if (!S.vols.length) { note('loadNote', '请先拖入一个 TXT 或 EPUB 文件。', 'err'); return; }
@@ -327,8 +344,7 @@ async function doExport() {
   $('btnNext').disabled = true;
   const origText = $('btnNext').textContent;
   $('btnNext').textContent = '导出中…';
-  $('prog').classList.remove('hide');
-  $('prog').querySelector('i').style.width = '35%';
+  progStage('正在排版…');
   $('exportResult').innerHTML = '';
 
   try {
@@ -367,18 +383,10 @@ async function doExport() {
       font: embedFont ? { name: embedFont.name, bytes: embedFont.bytes, mime: embedFont.mime } : null,
       css: $('customCSS').value.trim() || undefined,
     });
-    $('prog').querySelector('i').style.width = '70%';
+    progStage('正在写盘…');
 
     // buildEpub 返回 { bytes: Uint8Array, report, entries }
     const u8 = built.bytes;
-    // 分块 btoa（审计 M7）：以前先把整本转成一个等长的二进制字符串再 btoa，
-    // 内存里同时躺着「字节 + 二进制字符串 + base64」三份；现在每块单独编码再拼，
-    // 少掉那一整份字符串。块长必须是 3 的倍数，否则每块尾巴会多出 '=' 拼成非法 base64。
-    const CH = 32766;   // 32766 = 3 × 10922
-    let b64 = '';
-    for (let i = 0; i < u8.length; i += CH) {
-      b64 += btoa(String.fromCharCode.apply(null, u8.subarray(i, i + CH)));
-    }
 
     let chs = 0;
     for (const v of S.vols) chs += v.chapters.length;
@@ -392,30 +400,37 @@ async function doExport() {
       catch (e) { vr = null; }
     }
 
-    const r = await api('/api/export', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title, author, fmt: S.fmt, outDir, epub: b64,
-        chapters: chs, volumes: S.vols.length,
-        srcName: S.fileName, hasCover: !!S.cover,
-        verify: vr,
-        meta: {
-          translator: $('translator').value.trim(),
-          publisher: $('publisher').value.trim(),
-          isbn: $('isbn').value.trim(),
-          subjects: $('subjects').value.split(/[,，;；]/).map((x) => x.trim()).filter(Boolean),
-          language: $('language').value.trim() || 'zh-CN',
-          description: $('description').value.trim(),
-        },
-      }),
-    });
+    // 先把输出目录/格式存成默认：后端的导出白名单只认「配置里的目录」或默认目录（审计 M1）。
+    // 用户换过目录后第一次导出，也能顺利通过。
+    await api('/api/conf', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ outDir, fmt: S.fmt }) }).catch(() => {});
 
-    $('prog').querySelector('i').style.width = '100%';
+    // 导出请求体（审计 M7-2）：4 字节小端 meta 长度 + meta JSON + EPUB 原始字节。
+    // 全程不做 base64、不把整本拼成字符串，内存峰值从数倍降到约两倍。
+    const meta = {
+      title, author, fmt: S.fmt, outDir,
+      chapters: chs, volumes: S.vols.length,
+      srcName: S.fileName, hasCover: !!S.cover,
+      verify: vr,
+      meta: {
+        translator: $('translator').value.trim(),
+        publisher: $('publisher').value.trim(),
+        isbn: $('isbn').value.trim(),
+        subjects: $('subjects').value.split(/[,，;；]/).map((x) => x.trim()).filter(Boolean),
+        language: $('language').value.trim() || 'zh-CN',
+        description: $('description').value.trim(),
+      },
+    };
+    const metaU8 = new TextEncoder().encode(JSON.stringify(meta));
+    const payload = new Uint8Array(4 + metaU8.length + u8.length);
+    new DataView(payload.buffer).setUint32(0, metaU8.length, true);
+    payload.set(metaU8, 4);
+    payload.set(u8, 4 + metaU8.length);
+    const r = await api('/api/export', { method: 'POST', bodyRaw: payload });
+
+    progDone();
     // 第 5 步里改的目录/格式也存成新的默认（设置抽屉打开时读的是 S.outDir / S.fmt）
     S.outDir = outDir;
-    api('/api/conf', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ outDir, fmt: S.fmt }) }).catch(() => {});
 
     // 导出成功：记下结果，回到第 1 步并把结果带过去（设计要求导出完成即回第一步）
     const done = {
@@ -437,7 +452,11 @@ async function doExport() {
     // 只有还停在第 6 步（失败 / 中途退出）才恢复成「导出」。
     // 这里以前无条件写 origText，结果导出完按钮还挂着「导出」（修）。
     $('btnNext').textContent = curStep === TOTAL_STEPS ? origText : '下一步';
-    setTimeout(() => { $('prog').classList.add('hide'); $('prog').querySelector('i').style.width = '0'; }, 700);
+    setTimeout(() => {
+      const p = $('prog'), t = $('progText');
+      if (p) { p.classList.add('hide'); p.classList.remove('indet'); p.querySelector('i').style.width = '0'; }
+      if (t) t.classList.add('hide');
+    }, 700);
   }
 }
 

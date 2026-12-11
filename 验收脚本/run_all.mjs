@@ -1,19 +1,15 @@
 /* ============================================================================
- * run_all.mjs —— 一条命令跑完源码级验收，并且**不许污染真实配置目录**（新增）
+ * run_all.mjs —— 一条命令跑完源码级验收，并且**不许污染真实配置目录**
  *
- *   node 验收脚本/run_all.mjs              # 21 套（不含界面 e2e），期望 866 项
+ *   node 验收脚本/run_all.mjs              # 25 套（不含界面 e2e），期望 926 项
  *   node 验收脚本/run_all.mjs --with-e2e   # 连 e2e 一起（会自己起原型服务）
  *
- * 为什么要有这个文件：2026-12-08 手工 `for f in …; do node $f; done`
- * 把当时那批套件挨个跑了一遍，结果真实 `%USERPROFILE%\.jingshuge\reports\` 里多出 3 个孤儿明细
- * ——  有些套件只在**子进程**上带 `JINGSHUGE_HOME`，本进程里调 `convert()` 时
- * 用的还是真实配置目录；而 `--no-history` 只跳过历史，明细照样落盘，于是历史里看不到、
- * 文件却躺在用户目录里（之前踩过一次，多出 3 个孤儿明细）。
- *
- * 所以这里做两件事：
+ * 做三件事：
  *   1. **本进程与子进程都**把 `JINGSHUGE_HOME` 指到临时目录（子进程继承环境变量）；
- *   2. 跑前跑后各拍一张真实配置目录的快照，**多出来就红**并列出文件名 —— 这是硬门禁，
- *      以后谁再写一个「忘了隔离」的测试，一跑就露馅。
+ *   2. 跑前跑后各拍一张真实配置目录的快照，**多出来就红**并列出文件名 —— 这是硬门禁；
+ *   3. **校验实际条数**（审计 M8）：每套脚本收尾会打印 `__JSH_COUNT__=通过/总数`，
+ *      实际与期望不一致就红；套件文件缺失直接红；只有套件自己以退出码 2
+ *      明确声明「缺素材」（_corpus.mjs 的 SKIP 约定）才跳过，并在末尾汇总。
  * ========================================================================== */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -40,7 +36,7 @@ function snapshot() {
 
 const SUITES = [
   ['version_test.mjs', 55],
-  ['check_tools.mjs', 27],
+  ['check_tools.mjs', 29],
   ['regress_engine.mjs', 48],
   ['ad_test.mjs', 107],
   ['notes_test.mjs', 55],
@@ -48,20 +44,22 @@ const SUITES = [
   ['verse_test.mjs', 72],
   ['epub_in_test.mjs', 42],
   ['docx_test.mjs', 34],
-  ['img_test.mjs', 40],
+  ['img_test.mjs', 45],
   ['font_test.mjs', 32],
   ['epub_check_test.mjs', 29],
   ['epub_toc_test.mjs', 30],
-  ['rules_test.mjs', 28],
+  ['rules_test.mjs', 30],
   ['metadata_test.mjs', 22],
   ['zh_test.mjs', 28],
   ['sections_test.mjs', 29],
   ['guji_test.mjs', 11],
-  ['atomic_test.mjs', 32],
+  ['atomic_test.mjs', 33],
   ['unzip_guard_test.mjs', 13],
   ['proc_guard_test.mjs', 12],
+  ['zip_guard_test.mjs', 4],
   ['batch_test.mjs', 60],
   ['update_test.mjs', 72],
+  ['proto_auth_test.mjs', 8],
 ];
 
 const before = snapshot();
@@ -70,26 +68,47 @@ console.log('临时配置目录：' + TMP_HOME);
 console.log('真实配置目录：' + REAL_HOME + `（跑前：历史 ${before.n} 条、明细 ${before.files.length} 个）`);
 console.log('');
 
-const env = Object.assign({}, process.env, { JINGSHUGE_HOME: TMP_HOME });
+const env = Object.assign({}, process.env, { JINGSHUGE_HOME: TMP_HOME, JSH_DEV: '1' });
 const failed = [];
+const skipped = [];
 let expectTotal = 0;
 
 for (const [file, expect] of SUITES) {
   const fp = path.join(HERE, file);
-  if (!fs.existsSync(fp)) { console.log(`… ${file} 不存在，跳过`); continue; }
-  expectTotal += expect;
+  if (!fs.existsSync(fp)) {
+    // 审计 M8：缺套件是失败，不是「跳过」—— 否则删掉一个套件反而全绿
+    failed.push({ file, out: '套件文件不存在' });
+    console.log(`✗ ${file.padEnd(22)} 套件文件不存在（按失败处理）`);
+    continue;
+  }
   const t0 = Date.now();
   const r = spawnSync(process.execPath, [fp], { env, encoding: 'utf8', maxBuffer: 64 << 20 });
   const out = (r.stdout || '') + (r.stderr || '');
   const last = out.trim().split('\n').filter(Boolean).pop() || '';
   const ms = Date.now() - t0;
-  if (r.status === 0) {
-    console.log(`✓ ${file.padEnd(22)} ${String(expect).padStart(3)} 项　${ms} ms　${last.slice(0, 60)}`);
+  if (r.status === 2) {
+    // 套件自己声明缺素材（_corpus.mjs 的约定）：显式 SKIP，不算期望条数
+    skipped.push(file);
+    console.log(`⏭ ${file.padEnd(22)} 缺素材，显式跳过（SKIP）`);
+    continue;
+  }
+  expectTotal += expect;
+  const m = out.match(/__JSH_COUNT__=(\d+)\/(\d+)/);
+  const actualPass = m ? Number(m[1]) : -1;
+  const actualTotal = m ? Number(m[2]) : -1;
+  if (r.status === 0 && m && actualPass === expect && actualTotal === expect) {
+    console.log(`✓ ${file.padEnd(22)} ${String(actualPass).padStart(3)} 项　${ms} ms　${last.replace(/__JSH_COUNT__=.*/, '').slice(0, 50)}`);
   } else {
     failed.push({ file, out });
-    console.log(`✗ ${file.padEnd(22)} 失败（退出码 ${r.status}）　${ms} ms`);
-    const bad = out.split('\n').filter((l) => /✗|❌|失败|Error|throw/.test(l)).slice(0, 8);
-    for (const b of bad) console.log('    ' + b.trim());
+    if (r.status !== 0) {
+      console.log(`✗ ${file.padEnd(22)} 失败（退出码 ${r.status}）　${ms} ms`);
+      const bad = out.split('\n').filter((l) => /✗|❌|失败|Error|throw/.test(l)).slice(0, 8);
+      for (const b of bad) console.log('    ' + b.trim());
+    } else if (!m) {
+      console.log(`✗ ${file.padEnd(22)} 没有报告实际条数（缺 __JSH_COUNT__ 标记）`);
+    } else {
+      console.log(`✗ ${file.padEnd(22)} 条数对不上：实际 ${actualPass}/${actualTotal}，期望 ${expect}`);
+    }
   }
 }
 
@@ -99,11 +118,12 @@ if (WITH_E2E) {
   const srv = spawn(process.execPath, [path.join(HERE, '..', '原型服务', 'server.js')], { env, stdio: 'ignore' });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let up = false;
+  // 探活用页面本身（静态文件不需要 token），别只探一个 API 接口 —— 页面 404 时接口照样能通
   for (let i = 0; i < 40; i++) {
-    try { await fetch('http://127.0.0.1:8777/api/env'); up = true; break; } catch (e) { await sleep(300); }
+    try { const r = await fetch('http://127.0.0.1:8777/'); if (r.ok) { up = true; break; } } catch (e) { await sleep(300); }
   }
   if (!up) {
-    console.log('✗ e2e_suite.mjs　原型服务起不来，跳过');
+    console.log('✗ e2e_suite.mjs　原型服务起不来');
     failed.push({ file: 'e2e_suite.mjs', out: '原型服务起不来' });
   } else {
     const r = spawnSync(process.execPath, [path.join(HERE, 'e2e_suite.mjs')],
@@ -134,6 +154,7 @@ if (after.n !== before.n || newFiles.length) {
 
 fs.rmSync(TMP_HOME, { recursive: true, force: true });
 
+if (skipped.length) console.log('⏭ 缺素材显式跳过：' + skipped.join('、'));
 console.log('');
 if (failed.length) {
   console.log('✗ 有 ' + failed.length + ' 套没过：' + failed.map((x) => x.file).join('、'));

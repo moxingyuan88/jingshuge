@@ -51,8 +51,8 @@ jingshuge-CLI.exe --help                                  全部选项
 ### 改完必须跑
 
 ```bat
-node 验收脚本/run_all.mjs              :: 20 套源码级，866 项；自动用临时配置目录，跑完核对真实配置没被写脏
-node 验收脚本/run_all.mjs --with-e2e   :: 再加界面 e2e，共 1363 项
+node 验收脚本/run_all.mjs              :: 25 套源码级，926 项；自动用临时配置目录，逐套校验实际条数，跑完核对真实配置没被写脏
+node 验收脚本/run_all.mjs --with-e2e   :: 再加界面 e2e，共 1423 项
 ```
 
 它会自己把 `JINGSHUGE_HOME` 指到临时目录，并在跑前跑后给真实 `%USERPROFILE%\.jingshuge\` 拍快照 ——
@@ -63,15 +63,16 @@ node 验收脚本/run_all.mjs --with-e2e   :: 再加界面 e2e，共 1363 项
 | 改了什么 | 跑哪套 |
 |---|---|
 | `engine.js`（切章 / 切卷 / 清理判定） | `regress_engine.mjs` **48** + 抽几十本真书 `--inspect` 比章数 |
-| `epub.js` / `epub-in.js`（读写、正文插图） | `img_test.mjs` **40**、`epub_in_test.mjs` **42** |
+| `epub.js` / `epub-in.js`（读写、正文插图、图片格式） | `img_test.mjs` **45**、`epub_in_test.mjs` **42**、`zip_guard_test.mjs` **4** |
 | `docin.js` / `formats.js` | `docx_test.mjs` **34** |
 | `cover-art.js`（自绘封面） | `e2e_suite.mjs` 里的「自绘封面」组 |
-| 写盘（落盘 / 临时文件 / 历史 / 明细） | `atomic_test.mjs` **19** |
+| 写盘（落盘 / 临时文件 / 历史 / 明细） | `atomic_test.mjs` **33** |
 | 诗词 / 排版（`verseShape`、`markVerse`） | `verse_test.mjs` **72** |
 | 字体 / 内置字库 | `font_test.mjs` **32** |
 | 界面 / 排版 / 历史页 | `e2e_suite.mjs` **497**（需先起原型服务） |
 | 代码结构（挪文件 / 合并函数） | `refactor_guard.mjs`（6 本成品逐条目哈希；改之前先 `--save` 存基线） |
-| 命令行参数 / 成品契约 | `check_tools.mjs` **27**、`batch_test.mjs` **60** |
+| 命令行参数 / 成品契约 | `check_tools.mjs` **29**、`batch_test.mjs` **60** |
+| 原型服务（开发用） | `proto_auth_test.mjs` **8**（token / Origin / 目录白名单） |
 
 **跑 e2e 别和 cargo 编译之类的重活并行** —— 里面全是固定 `sleep` 和 `waitFor`，机器一忙就假红。
 
@@ -89,10 +90,12 @@ node 验收脚本/run_all.mjs --with-e2e   :: 再加界面 e2e，共 1363 项
 不依赖语料、任何机器都能跑的：`version_test` `update_test` `ad_test` `notes_test` `dup_test`
 `verse_test` `docx_test` `img_test` `epub_in_test` `guji_test` `sections_test` `batch_test`。
 
-界面 e2e 需要先起原型服务（它直接读 `源码/src`，没有副本）：
+界面 e2e 需要先起原型服务（它直接读 `源码/src`，没有副本）。原型服务只给开发和验收用，
+必须显式带 `JSH_DEV=1` 启动；启动时生成一次性 token 写进配置目录并注入页面，所有 `/api/*` 都要带它：
 
 ```bat
 set JINGSHUGE_HOME=%TEMP%\jsh-e2e
+set JSH_DEV=1
 node 原型服务/server.js
 ```
 

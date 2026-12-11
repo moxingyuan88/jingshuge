@@ -41,6 +41,21 @@ function note(id, html, cls) {
 // 能让整个界面直接 OOM 崩掉。超过这个数就明确拒绝，并告诉用户怎么办。
 const MAX_LOAD = 200 * 1024 * 1024;
 
+// 载入过程反馈：落书区进入「读取中」状态，下面一条来回走的墨条 + 阶段文案。
+// 以前只有一句「正在读取与体检…」，29 万行的书要等一两秒，界面一点变化都没有。
+function loadBusy(text) {
+  const row = $('loadRow'), txt = $('loadText'), drop = $('drop');
+  if (!row || !txt || !drop) return;
+  if (!text) {
+    row.classList.add('hide');
+    drop.classList.remove('busy');
+    return;
+  }
+  txt.textContent = text;
+  row.classList.remove('hide');
+  drop.classList.add('busy');
+}
+
 async function loadFile(file) {
   try {
     if (file && file.size > MAX_LOAD) {
@@ -48,18 +63,22 @@ async function loadFile(file) {
         + '可以先切成几本，或用命令行版分批处理（命令行没有这个限制）。', 'err');
       return;
     }
-    note('loadNote', '正在读取与体检…');
+    note('loadNote', '');
+    loadBusy('正在读取文件…');
     const buf = await file.arrayBuffer();
     const u8 = new Uint8Array(buf);
+    loadBusy('正在认格式、切分卷章…');
 
     // 认格式只问 formats.js（与命令行同一份判据）。
     // 加一种输入格式 = 在 formats.js 注册一个适配器、读出同一种「书模型」，这里一行不用改。
     // 加 DOCX 就是这么加的：本文件只多传了一个 DOC（docin.js）。
     const src = FM.detect(file.name, u8, BF, DOC);
     const book = await src.read(u8, { engine: E, reader: window.EpubReader, flow: BF, doc: DOC });
+    loadBusy('');
     if (book.kind === 'epub') { await applyEpubBook(file, book, u8); return; }
     applyTxtBook(file, book, u8);
   } catch (err) {
+    loadBusy('');
     note('loadNote', '读取失败：' + esc(err.message), 'err');
   }
 }
@@ -76,6 +95,7 @@ function applyTxtBook(file, book, u8) {
   S.encoding = book.encoding;
   S.text = book.text;
   S.lines = book.lines;
+  S._hash = null;              // 换书：内容指纹作废（审计 L13）
   // DOCX：Word 标题样式给的行号，解析时直接当章标题；TXT 没有这两个字段
   S.srcType = book.srcType || 'txt';
   S.headHints = book.hints || null;
@@ -133,6 +153,7 @@ async function applyEpubBook(file, book, u8) {
   S.loadWarn = [];
   S.text = '';
   S.lines = [];
+  S._hash = null;              // 换书：内容指纹作废（审计 L13）
   S.bounds = [];
   S.manualLines.clear();
   S.rowState.clear();
@@ -231,15 +252,15 @@ function renderCheck() {
       ['来源', 'EPUB', 'good'],
       ['目录来源', srcName, meta.tocSource === 'none' ? 'bad' : 'good'],
       ['正文文件', (meta.docs || 0).toLocaleString(), ''],
-      ['卷数', S.vols.length, S.vols.length > 1 ? 'good' : ''],
-      ['章节数', chs.toLocaleString(), chs < 30 ? 'bad' : 'good'],
-      ['总字数', chars.toLocaleString(), ''],
+      ['卷数', S.vols.length, S.vols.length > 1 ? 'good' : '', 1],
+      ['章节数', chs.toLocaleString(), chs < 30 ? 'bad' : 'good', 1],
+      ['总字数', chars.toLocaleString(), '', 1],
       ['平均字/章', avg.toLocaleString(), avg > 25000 ? 'bad' : ''],
       // 正文插图（T7）：只有原书真带图才多这一格，没图的书界面与旧版一致
       ...((S.epubImages || []).length ? [['正文插图', S.epubImages.length + ' 张', 'good']] : []),
     ];
-    $('stats').innerHTML = cells.map(([k, v, c]) =>
-      `<div class="stat ${c}"><div class="k">${esc(k)}</div>` +
+    $('stats').innerHTML = cells.map(([k, v, c, big]) =>
+      `<div class="stat ${c}${big ? ' big' : ''}"><div class="k">${esc(k)}</div>` +
       `<div class="v${String(v).length > 9 ? ' sm' : ''}" title="${esc(v)}">${esc(v)}</div></div>`).join('');
 
     const notes = [['ok',
@@ -255,17 +276,17 @@ function renderCheck() {
   const cells = [
     ['编码', S.encoding, ''],
     ['行数', S.lines.length.toLocaleString(), ''],
-    ['卷数', S.vols.length, S.vols.length > 1 ? 'good' : ''],
-    ['章节数', chs.toLocaleString(), chs < 30 ? 'bad' : 'good'],
-    ['平均字数', avg.toLocaleString(), avg > 25000 ? 'bad' : ''],
+    ['卷数', S.vols.length, S.vols.length > 1 ? 'good' : '', 1],
+    ['章节数', chs.toLocaleString(), chs < 30 ? 'bad' : 'good', 1],
+    ['平均字数', avg.toLocaleString(), avg > 25000 ? 'bad' : '', 1],
     ...(st.sections ? [['小节', st.sections.toLocaleString(), '']] : []),
     ['清除广告', st.ads, ''],
     ['清除分隔线', st.seps, ''],
     ['修页眉', st.headers, ''],
     ['像标题', st.skip.length, st.skip.length > 20 ? 'bad' : ''],
   ];
-  $('stats').innerHTML = cells.map(([k, v, c]) =>
-    `<div class="stat ${c}"><div class="k">${esc(k)}</div>` +
+  $('stats').innerHTML = cells.map(([k, v, c, big]) =>
+    `<div class="stat ${c}${big ? ' big' : ''}"><div class="k">${esc(k)}</div>` +
     `<div class="v${String(v).length > 9 ? ' sm' : ''}" title="${esc(v)}">${esc(v)}</div></div>`).join('');
 
   const notes = [];

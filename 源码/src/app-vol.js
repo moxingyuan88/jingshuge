@@ -178,6 +178,9 @@ function renderVolTable() {
         `${esc(label(cold))} · ${coldL.toLocaleString()} 字</b></div>`
       : '';
   }
+  // 只有一卷时右栏空着大半屏：给一句「怎么分卷」的引导
+  const vh = $('volHint');
+  if (vh) vh.classList.toggle('hide', S.bounds.length > 1);
 }
 
 // 查找区：只在有搜索词时显示，列出匹配的章节供「设为卷首」

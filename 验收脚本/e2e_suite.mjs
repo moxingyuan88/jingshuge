@@ -570,7 +570,7 @@ async function groupRows() {
     ok(reached3, '进到第 3 步');
     ok(await evalJS(`!document.getElementById('issueViewSeg')`), '「列表 / 对照」开关已删掉');
     ok(await evalJS(`!document.getElementById('issueSplit').classList.contains('hide')`), '三栏对照可见');
-    ok(await evalJS(`document.getElementById('issueTabs').classList.contains('hide')`), '旧列表的标签条已收起');
+    ok(await evalJS(`!document.getElementById('issueTabs') && !document.getElementById('issuePanel')`), '旧列表的标签条与面板已删除（审计 L4）');
     const c0 = await cats();
     ok(c0.length >= 4, `左栏分类 ${c0.length} 个：${c0.map((x) => x.nm).join(' / ')}`);
     ok((await hitLines()) > 0, `中栏有可点的行（本屏 ${await hitLines()} 行）`);
@@ -699,7 +699,7 @@ async function groupTypo() {
     ok(await evalJS(`document.querySelector('input[name=typoPreset]:checked')?.value === '标准' && document.getElementById('tFontSize').value === '100'`), '导出后排版重置为标准');
     ok(await evalJS(`document.getElementById('btnNext').textContent.trim() === '下一步' && document.getElementById('stepHint').textContent.includes('第 1 步')`), '导出完成后底部按钮回到「下一步」、步骤回第 1 步');
     // 导出会 POST /api/conf 持久化 outDir；还原回原目录，免得把临时目录写进真实配置
-    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
+    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json','X-JSH-Token':window.__JSH_TOKEN__},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
     await evalJS(`document.getElementById('outDir').value=${JSON.stringify(origOut)}`);
     fs.rmSync(tmpOut, { recursive: true, force: true });
   } catch (e) {
@@ -759,7 +759,7 @@ async function groupFontCss() {
     const css = ef ? epubCss(path.join(tmpOut, ef)) : null;
     ok(css && css.includes('@font-face') && css.includes('p { color: #333; }'), '成品 CSS 有 @font-face + 自定义规则');
     ok(await evalJS(`getComputedStyle(document.getElementById('fontBar')).display === 'none' && document.getElementById('customCSS').value===''`), '导出后字体/CSS 复位');
-    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
+    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json','X-JSH-Token':window.__JSH_TOKEN__},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
     await evalJS(`document.getElementById('outDir').value=${JSON.stringify(origOut)}`);
     fs.rmSync(tmpOut, { recursive: true, force: true });
   } catch (e) {
@@ -801,7 +801,7 @@ async function groupEpubIn() {
     console.log('\n【2】第 3 步：清理项不适用，换成一句说明');
     await evalJS(`document.getElementById('btnNext').click()`);
     await waitFor(evalJS, `document.querySelector('.stp.on')?.dataset.step === '3'`);
-    ok(await evalJS(`document.getElementById('issueTabs').innerHTML === ''`), '问题标签栏已清空');
+    ok(await evalJS(`!document.getElementById('issueTabs') && !document.getElementById('issuePanel')`), '问题标签栏与面板已删除（审计 L4）');
     ok(await evalJS(`!document.getElementById('epubIssueNote').classList.contains('hide')`), '显示 EPUB 专用说明');
     ok(await evalJS(`document.getElementById('epubIssueNote').innerText.includes('EPUB')`), '说明里点明是 EPUB 输入');
     await shot('12-EPUB-第3步.png');
@@ -866,7 +866,7 @@ async function groupEpubIn() {
     await sleep(400);
 
     // 导出会 POST /api/conf 持久化 outDir；还原，别把临时目录写进真实配置
-    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
+    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json','X-JSH-Token':window.__JSH_TOKEN__},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
     await evalJS(`document.getElementById('outDir').value=${JSON.stringify(origOut)}`);
     fs.rmSync(tmpOut, { recursive: true, force: true });
   } catch (e) {
@@ -932,7 +932,7 @@ async function groupDocxIn() {
     ok((ch2.match(/文本框里的字/g) || []).length === 1, '文本框内容只出现一次（Fallback 已去重）');
     await shot('91-DOCX-导出完成.png');
 
-    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
+    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json','X-JSH-Token':window.__JSH_TOKEN__},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
     await evalJS(`document.getElementById('outDir').value=${JSON.stringify(origOut)}`);
     fs.rmSync(tmpOut, { recursive: true, force: true });
   } catch (e) {
@@ -983,7 +983,7 @@ async function groupTocNav() {
     console.log('\n【3】导出后开关复位');
     ok(await evalJS(`!document.getElementById('optTocPage').checked && !document.getElementById('optChapterNav').checked`), '两个勾选都已复位');
     await shot('13-第5步-目录页导航.png');
-    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
+    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json','X-JSH-Token':window.__JSH_TOKEN__},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
     await evalJS(`document.getElementById('outDir').value=${JSON.stringify(origOut)}`);
     fs.rmSync(tmpOut, { recursive: true, force: true });
   } catch (e) {
@@ -1068,7 +1068,7 @@ async function groupRules() {
     ok(await evalJS(`document.getElementById('ruleCount').textContent.includes('共 1 条')`), '删除后剩 1 条');
     ok(await evalJS(`JSON.parse(localStorage.getItem('jingshuge.rules.v1')).rules.length === 1`), '删除也写回了 localStorage');
 
-    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
+    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json','X-JSH-Token':window.__JSH_TOKEN__},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
     await evalJS(`document.getElementById('outDir').value=${JSON.stringify(origOut)}`);
     fs.rmSync(tmpOut, { recursive: true, force: true });
   } catch (e) {
@@ -1152,7 +1152,7 @@ async function groupMetaZh() {
     console.log('\n【4】导出后表单复位');
     ok(await evalJS(`document.getElementById('language').value === 'zh-CN' && document.getElementById('translator').value === ''`), '元数据清空、语言回 zh-CN');
     await shot('15-第4步-元数据.png');
-    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
+    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json','X-JSH-Token':window.__JSH_TOKEN__},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
     await evalJS(`document.getElementById('outDir').value=${JSON.stringify(origOut)}`);
     fs.rmSync(tmpOut, { recursive: true, force: true });
   } catch (e) {
@@ -1506,7 +1506,7 @@ function groupEpubImg() {
       await shot('42-带图EPUB-成品.png');
 
       // 还原输出目录，别把临时目录写进真实配置
-      await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
+      await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json','X-JSH-Token':window.__JSH_TOKEN__},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
       await evalJS(`document.getElementById('outDir').value=${JSON.stringify(origOut)}`);
       fs.rmSync(tmpOut, { recursive: true, force: true });
     } catch (e) {
@@ -1568,7 +1568,7 @@ async function groupFontPreset() {
     const css = ef ? epubCss(path.join(tmpOut, ef)) : '';
     ok(css && css.includes('@font-face'), '成品 CSS 有 @font-face');
     ok(await evalJS(`getComputedStyle(document.getElementById('fontBar')).display === 'none'`), '导出后字体复位');
-    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
+    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json','X-JSH-Token':window.__JSH_TOKEN__},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
     await evalJS(`document.getElementById('outDir').value=${JSON.stringify(origOut)}`);
     fs.rmSync(tmpOut, { recursive: true, force: true });
 
@@ -1745,7 +1745,7 @@ async function groupCoverArt() {
     ok(names.includes('OEBPS/text/cover.xhtml'), '成品 epub 含封面页');
     const cov = ef ? epubEntry(path.join(tmpOut, ef), 'OEBPS/images/cover.jpg') : null;
     ok(cov && cov.length > 20000, `封面图有实际内容（${cov ? cov.length : 0} 字节）`);
-    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
+    await evalJS(`fetch('/api/conf',{method:'POST',headers:{'Content-Type':'application/json','X-JSH-Token':window.__JSH_TOKEN__},body:JSON.stringify({outDir:${JSON.stringify(origOut)}})})`);
     await evalJS(`document.getElementById('outDir').value=${JSON.stringify(origOut)}`);
     fs.rmSync(tmpOut, { recursive: true, force: true });
 
@@ -1822,13 +1822,13 @@ async function groupSplit() {
     ok(ok3, '进到第 3 步');
     ok(await evalJS(`!document.getElementById('issueViewSeg')`), '「列表 / 对照」开关已删掉');
     ok(await evalJS(`!document.getElementById('issueSplit').classList.contains('hide')`), '三栏默认就是展开的');
-    ok(await evalJS(`document.getElementById('issueTabs').classList.contains('hide')`), '旧列表的标签条收着');
+    ok(await evalJS(`!document.getElementById('issueTabs') && !document.getElementById('issuePanel')`), '旧列表的标签条与面板已删除（审计 L4）');
 
     console.log('\n【2】三栏都出来：左分类 / 中原文 / 右处理后');
     const nav = await navText();
     ok(nav.length >= 4, `左栏 ${nav.length} 类：${nav.slice(0, 5).join(' / ')}`);
     ok(nav.some((x) => x.includes('段落合并')), '左栏有「段落合并」这一类');
-    ok(await evalJS(`document.querySelectorAll('#issueTabs .itab').length === 0`), '列表标签已收起（不重复渲染）');
+    ok(await evalJS(`!document.querySelector('.itabs') && !document.querySelector('.ipanel')`), '列表标签已删除（不重复渲染）');
     ok(await evalJS(`document.querySelectorAll('#splitSrc .sline').length > 0`), `中栏原文 ${await evalJS(`document.querySelectorAll('#splitSrc .sline').length`)} 行`);
     ok(await evalJS(`document.querySelectorAll('#splitOut .ochap').length > 0`), `右栏处理后 ${await evalJS(`document.querySelectorAll('#splitOut .ochap').length`)} 章`);
     ok(await evalJS(`!!document.querySelector('#splitOut .ochap .oht')?.textContent.trim()`), '右栏有章标题');
@@ -1960,13 +1960,13 @@ async function groupSettings() {
     await sleep(500);
     ok((await evalJS(`S.fmt`)) === 'azw3', 'S.fmt 跟着变 azw3');
     ok((await evalJS(`document.querySelector('input[name=fmt]:checked').value`)) === 'azw3', '第 5 步格式同步');
-    const envFmt = await evalJS(`fetch('/api/env').then(r=>r.json()).then(x=>x.fmt)`);
+    const envFmt = await evalJS(`fetch('/api/env',{headers:{'X-JSH-Token':window.__JSH_TOKEN__}}).then(r=>r.json()).then(x=>x.fmt)`);
     ok(envFmt === 'azw3', `config.json 已保存（env.fmt=${envFmt}）`);
     const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh-e2e-set-'));
     await evalJS(`(()=>{const i=document.getElementById('setOutDir'); i.value=${JSON.stringify(tmpOut)}; i.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     await sleep(600);
     ok((await evalJS(`document.getElementById('outDir').value`)) === tmpOut, '第 5 步输出目录同步');
-    const envOut = await evalJS(`fetch('/api/env').then(r=>r.json()).then(x=>x.outDir)`);
+    const envOut = await evalJS(`fetch('/api/env',{headers:{'X-JSH-Token':window.__JSH_TOKEN__}}).then(r=>r.json()).then(x=>x.outDir)`);
     ok(envOut === tmpOut, '输出目录写进 config.json');
     await evalJS(`document.getElementById('setOutReset').click()`);
     await sleep(600);
@@ -2166,7 +2166,7 @@ async function groupUpdate() {
 
     console.log('\n【3】远端更高：新版号 + 说明 + 去下载');
     await evalJS(`window.fetch = () => Promise.resolve(new Response(JSON.stringify({
-      version: '9.9.9', url: 'https://example.com/dl', notes: '示例更新说明', date: '2026-12-11'
+      version: '9.9.9', url: 'https://github.com/moxingyuan88/jingshuge/releases', notes: '示例更新说明', date: '2026-12-11'
     }), { status: 200 }))`);
     const state = await evalJS(`(async () => { const r = await Update.check({ url: 'https://example.com/v.json' }); Update.render(r); return r.state; })()`);
     ok(state === 'newer', '判断为有新版本');

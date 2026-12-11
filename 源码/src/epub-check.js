@@ -19,6 +19,10 @@
 (function (root) {
   'use strict';
 
+  // 图片格式的唯一口径（审计 M6）：与写出 / 读入共用 imgfmt.js
+  const IF = (typeof require === 'function' && typeof module !== 'undefined')
+    ? require('./imgfmt.js') : root.JshImgFmt;
+
   const TD = new TextDecoder('utf-8', { fatal: false });
   const dec = (u8) => TD.decode(u8);
   const XML_BAD = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/;
@@ -77,12 +81,8 @@
   }
 
   function imgMime(b) {
-    if (!b || b.length < 4) return '';
-    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
-    if (b[0] === 0xff && b[1] === 0xd8) return 'image/jpeg';
-    if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif';
-    if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46) return 'image/webp';
-    return '';
+    // 审计 M6：与写出 / 读入共用同一张「魔数 → MIME」表，SVG / AVIF 不再被误判
+    return IF.sniff(b);
   }
   function fontMagic(b) {
     if (!b || b.length < 4) return '';

@@ -223,4 +223,5 @@ group('E 成品排版（epub.js）');
 
 console.log('\n' + '─'.repeat(60));
 console.log(`通过 ${pass} / 失败 ${fail}（共 ${pass + fail} 项）`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

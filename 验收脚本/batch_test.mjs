@@ -325,4 +325,5 @@ console.log('【12】暂存目录：上次被强杀留下的 .jsh-batch-* 会被
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('');
 console.log(`批量验收　${pass} 通过 / ${fail} 失败`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

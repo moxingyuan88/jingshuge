@@ -24,6 +24,55 @@
     return 'r' + Date.now().toString(36) + seq.toString(36);
   }
 
+  /**
+   * 粗查「灾难性回溯」骨架（审计 L12）：分组体本身带量词、分组外又套了一个量词，
+   * 如 `(a+)+` / `(\w*)*`。JS 正则没法中断执行，只能写之前把它拦下来。
+   * 保守起见只认这一种（最典型）结构，`(个|介|分)+` 这类正常写法不受影响。
+   */
+  function regexRisk(src) {
+    const s = String(src);
+    const stack = [];
+    const bodyOf = (a, b) => {
+      let out = '';
+      for (let k = a + 1; k < b; k++) {
+        const d = s[k];
+        if (d === '\\') { k++; continue; }
+        if (d === '[') {                       // 字符类整段跳过（里面的 + * 不算量词）
+          let m = k + 1;
+          while (m < b && s[m] !== ']') { if (s[m] === '\\') m++; m++; }
+          k = m;
+          continue;
+        }
+        out += d;
+      }
+      return out;
+    };
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === '\\') { i++; continue; }
+      if (c === '[') {                         // 顶层字符类整段跳过
+        let m = i + 1;
+        while (m < s.length && s[m] !== ']') { if (s[m] === '\\') m++; m++; }
+        i = m;
+        continue;
+      }
+      if (c === '(') { stack.push(i); continue; }
+      if (c !== ')') continue;
+      const start = stack.pop();
+      if (start == null) continue;
+      let j = i + 1;
+      while (j < s.length && /\s/.test(s[j])) j++;
+      let quant = s[j] === '*' || s[j] === '+';
+      if (!quant && s[j] === '{') {
+        const m = /^\{\s*\d+\s*,/.exec(s.slice(j));   // {n,} 或 {n,m} 都算量词
+        quant = !!m;
+      }
+      if (!quant) continue;
+      if (/[*+]|\{\s*\d+\s*,/.test(bodyOf(start, i))) return true;
+    }
+    return false;
+  }
+
   /** 把外部来的规则整理成可执行的形式；返回 { rules, errors } */
   function normalizeRules(list) {
     const rules = [];
@@ -38,6 +87,10 @@
       const type = raw.type === 'regex' ? 'regex' : 'plain';
       let re = null;
       if (type === 'regex') {
+        if (regexRisk(find)) {
+          errors.push(`${at}：这个正则可能卡死界面（分组里套了 + 或 *，外面又重复），已拒绝 —— 改成分开写两条规则试试`);
+          return;
+        }
         let flags = String(raw.flags == null ? 'g' : raw.flags).replace(/[^gimsuy]/g, '');
         if (flags.indexOf('g') < 0) flags += 'g';
         try { re = new RegExp(find, flags); }
@@ -161,7 +214,7 @@
     return n;
   }
 
-  const api = { normalizeRules, applyToParas, applyToVols, serializeRules, parseRules, uid, MAX_FIND };
+  const api = { normalizeRules, applyToParas, applyToVols, serializeRules, parseRules, uid, regexRisk, MAX_FIND };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.JshRules = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

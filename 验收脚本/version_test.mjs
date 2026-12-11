@@ -174,4 +174,5 @@ console.log('\n【8】表格与代码别打架');
 
 fs.rmSync(sandbox, { recursive: true, force: true });
 console.log(`\n═══ 版本号归一 通过 ${pass} / 失败 ${fail} ═══`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

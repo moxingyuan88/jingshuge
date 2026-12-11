@@ -109,6 +109,9 @@ function vTagOf(x) {
 }
 function renderReport(d) {
   d = d || {};
+  // 图标一律用线性 SVG（原来是 ✓ / ! 两个字符，字重和基线跟着字体跑）
+  const ICON_OK = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const ICON_BAD = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v6M12 16.6v.4"/></svg>';
   const items = Array.isArray(d.检查) ? d.检查 : [];
   const probs = Array.isArray(d.问题) ? d.问题 : [];
   const pass = items.filter((x) => x.结果 === 'pass');
@@ -131,11 +134,11 @@ function renderReport(d) {
     : [...warn, ...fail].map((c) => `<div class="ritem ${c.结果 === 'fail' ? 'bad' : 'warn'}">` +
         `<span class="rk">${esc(vName(c.项))}</span>` +
         `<span class="rv">${esc(vPlain(c.项, c.说明))}</span></div>`).join('');
-  const passList = pass.map((c) => `<span class="rp"><i>✓</i>${esc(vName(c.项))}</span>`).join('');
+  const passList = pass.map((c) => `<span class="rp">${ICON_OK}${esc(vName(c.项))}</span>`).join('');
   const raw = EC ? EC.reportText(d, {}) : JSON.stringify(d, null, 2);
   return `<div class="rep">
     <div class="rephead ${ok ? 'ok' : 'err'}">
-      <div class="ic">${ok ? '✓' : '!'}</div>
+      <div class="ic">${ok ? ICON_OK : ICON_BAD}</div>
       <div><div class="tt">${ok ? '成品检查通过' : '成品检查没通过'}</div><div class="ss">${sub}</div></div>
       <div class="st">${pass.length} 项通过${warn.length ? ` · ${warn.length} 项提醒` : ''}${fail.length ? ` · ${fail.length} 项问题` : ''}</div>
     </div>

@@ -117,10 +117,7 @@ function exportRules() {
 function renderIssues() {
   if (!S.stats) return;
   if (S.kind === 'epub') {
-    // EPUB 没有 TXT 那套「广告 / 分隔线 / 页眉」问题项：标签和面板都收起来，换一句说明。
-    // 面板清空是必须的 —— 留着上一本书的行，点按钮会按本不存在的行号去删。
-    $('issueTabs').innerHTML = '';
-    $('issuePanel').innerHTML = '';
+    // EPUB 没有 TXT 那套「广告 / 分隔线 / 页眉」问题项：整块收起来，换一句说明。
     $('issueCount').textContent = '';
     $('issueEmpty').classList.add('hide');
     // 并排视图（T10）：EPUB 没有可清理的行，整块（开关 / 三栏 / 底部）都收起来
@@ -236,64 +233,10 @@ function renderIssueList(chs, avg) {
   }
 
   $('issueCount').textContent = `共 ${items.length} 项`;
-  const split = S.issueView === 'split';
   if ($('issueViewBar')) $('issueViewBar').classList.remove('hide');
-  syncIssueChrome(split);
-  if (split) {
-    // 并排视图自己带分类栏，不再渲染顶部标签与单列面板（DOM 少一半，也不会出现两组同名单选）
-    $('issueTabs').innerHTML = '';
-    $('issuePanel').innerHTML = '';
-    renderSplit();
-  } else {
-    const TAG = { err: '严重', warn: '注意', ok: '已处理', info: '说明' };
-    $('issueTabs').innerHTML = items.map((it, i) =>
-      `<div class="itab${i === curIssue ? ' on' : ''}" data-i="${i}" title="${esc(it.title)}">`
-      + `<span class="dot ${it.lv}"></span>`
-      + `<span class="nm">${esc(it.short)}</span>`
-      + (it.count !== '' ? `<span class="ct">${esc(String(it.count))}</span>` : '')
-      + `</div>`).join('');
-    renderIssuePanel();
-  }
+  syncIssueChrome(true);
+  renderSplit();
   $('issueEmpty').classList.toggle('hide', items.length > 0);
-}
-
-// 详情面板：说明 + 全部问题行（每行一个可回退的按钮）+ 整项选择
-function renderIssuePanel() {
-  const items = S.issueItems || [];
-  const it = items[curIssue];
-  if (!it) { $('issuePanel').innerHTML = ''; return; }
-  const TAG = { err: '严重', warn: '注意', ok: '已处理', info: '说明' };
-
-  let html = `<div class="ptitle"><span class="tag ${it.lv}">${TAG[it.lv]}</span>`
-    + `<span>${esc(it.title)}</span></div>`
-    + `<p class="pdesc">${esc(it.desc)}</p>`;
-
-  const rows = it.rows || [];
-  if (rows.length) {
-    let changed = 0;
-    html += `<div class="prows">`
-      + rows.map((r) => {
-        const clean = rowClean(r);
-        if (S.rowState.has(r.line)) changed++;
-        return `<div class="prow${clean ? ' is-clean' : ''}">`
-          + `<span class="ln">${esc(r.ln)}</span>`
-          + `<span class="tx">${esc(r.tx)}</span>`
-          + `<span class="act"><button class="rbtn${clean ? ' clean' : ''}" data-row="${r.line}" `
-          + `title="${clean ? '这一行会清掉。点一下改成保留' : '这一行会留着。点一下改成清除'}">`
-          + `${clean ? '清除' : '保留'}</button></span></div>`;
-      }).join('')
-      + `</div><div class="pmore">共 ${rows.length.toLocaleString()} 条，全部列出`
-      + (changed ? `　·　你手动改过 ${changed} 行` : '')
-      + `</div>`
-      + `<div class="phint">点一下切换：红色清除，灰色保留。</div>`;
-  } else if (it.count !== '') {
-    html += `<div class="pnone">这一项没有需要逐条列出的内容。</div>`;
-  }
-
-  if (it.key) {
-    html += choiceHtml(it.key, !!S.opts[it.key]);
-  }
-  $('issuePanel').innerHTML = html;
 }
 
 // ── 以下是原 app.js 第 2284–2353 行 ──

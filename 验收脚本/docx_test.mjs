@@ -124,5 +124,6 @@ const cnt = (r) => r.vols.reduce((a, v) => a + v.chapters.length, 0);
 
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log('\n' + (fail ? '✗ 失败 ' + fail + ' 项' : '✓ 全部通过') + `（共 ${pass + fail} 项，通过 ${pass}）`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
   process.exit(fail ? 1 : 0);
 })();

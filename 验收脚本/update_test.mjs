@@ -214,4 +214,5 @@ console.log('\n【8】界面渲染（无 DOM 时不动）');
 
 globalThis.AbortController = realAC;
 console.log(`\n═══ 更新检查 通过 ${pass} / 失败 ${fail} ═══`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

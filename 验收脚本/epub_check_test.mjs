@@ -264,4 +264,5 @@ console.log('\n【7】报告文本与命令行');
 
 console.log('\n' + '='.repeat(60));
 console.log(`成品验收的验收　通过 ${pass} / 失败 ${fail}`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

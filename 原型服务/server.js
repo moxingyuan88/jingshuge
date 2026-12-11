@@ -7,6 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
 const { execFile } = require('child_process');
 
 const ROOT = __dirname;
@@ -141,18 +142,109 @@ function sendJSON(res, obj, code) {
   });
   res.end(body);
 }
-function readBody(req) {
-  return new Promise((resolve) => {
+function readBody(req, limit) {
+  const max = limit || 64 * 1024 * 1024;
+  return new Promise((resolve, reject) => {
     const chunks = [];
-    req.on('data', (c) => chunks.push(c));
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > max) { reject(new Error('请求体太大')); req.destroy(); return; }
+      chunks.push(c);
+    });
     req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
   });
 }
+// 与 Rust / CLI 同一张规则表（审计 L5）：截 80 字、去控制字符与结尾点空格、保留名加后缀
+const WIN_RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
 function safeName(s) {
-  return String(s || '').replace(/[\\/:*?"<>|]/g, '_').trim() || '未命名';
+  let t = String(s || '')
+    .replace(/[\\/:*?"<>|]/g, '_')
+    .replace(/[\x00-\x1f]/g, '')
+    .trim()
+    .slice(0, 80)
+    .replace(/[. ]+$/, '')
+    .trim();
+  if (!t) return '未命名';
+  if (WIN_RESERVED.test(t.split('.')[0])) t += '_';
+  return t;
 }
 
 const PORT = Number(process.env.PORT) || 8777;
+
+// ---------------------------------------------------------------- 访问控制（审计 H1）
+// 这个服务只给开发和验收用：不随安装包发布，但一旦在跑，它就是本机上的读写面。
+// 三道闸：
+//   ① 显式开发模式：没有 JSH_DEV=1 直接拒绝启动，避免「随手 node server.js」留在后台；
+//   ② Host / Origin 白名单：只认 127.0.0.1:PORT / localhost:PORT（挡 DNS rebinding）；
+//   ③ 一次性 token：启动时生成，写进配置目录 proto-token，并在发给浏览器的 index.html
+//      里注入 window.__JSH_TOKEN__；所有 /api/* 请求必须带 X-JSH-Token，否则 403。
+// 读接口不再提供「按任意路径读文件」：/api/read 已删除（界面走 File API）。
+if (process.env.JSH_DEV !== '1') {
+  console.log('原型服务只给开发和验收用，已拒绝启动。');
+  console.log('启动方式：JSH_DEV=1 JINGSHUGE_HOME=<临时目录> node 原型服务/server.js');
+  process.exit(1);
+}
+const TOKEN = crypto.randomBytes(16).toString('hex');
+try { fs.writeFileSync(path.join(CONF_DIR, 'proto-token'), TOKEN, 'utf8'); } catch (e) { /* 写不进去只影响外部读取 */ }
+
+function hostOk(req) {
+  const h = String(req.headers.host || '');
+  return h === `127.0.0.1:${PORT}` || h === `localhost:${PORT}`;
+}
+function originOk(req) {
+  const o = String(req.headers.origin || '');
+  if (!o) return true;   // 同源 GET / 非浏览器调用可能不带 Origin
+  return o === `http://127.0.0.1:${PORT}` || o === `http://localhost:${PORT}`;
+}
+function tokenOk(req) {
+  const t = String(req.headers['x-jsh-token'] || '');
+  return t.length === TOKEN.length && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(TOKEN));
+}
+
+// 写接口的目录白名单：当前输出目录、默认输出目录、系统临时目录（e2e 用）。
+// 「当前输出目录」也可以由 /api/conf 设置，但那边同样要过这张表。
+const TMP_ROOT = os.tmpdir();
+function normLower(p) {
+  const r = path.resolve(String(p || ''));
+  return r.toLowerCase().replace(/\//g, '\\').replace(/\\+$/, '');
+}
+function underRoot(p, root) {
+  const rp = normLower(p);
+  const rr = normLower(root);
+  return !!rr && (rp === rr || rp.startsWith(rr + '\\'));
+}
+function outDirAllowed(d) {
+  return [conf.outDir, OUT_DIR, TMP_ROOT].some((r) => underRoot(d, r));
+}
+/** 原子占名：书名.ext → 书名(2).ext …，先建 0 字节占位，再 rename 覆盖（审计 H1 / M2）。 */
+function claimName(dir, stem, ext) {
+  for (let n = 1; n <= 9999; n++) {
+    const name = n === 1 ? `${stem}.${ext}` : `${stem}(${n}).${ext}`;
+    const p = path.join(dir, name);
+    try {
+      fs.closeSync(fs.openSync(p, 'wx'));
+      return p;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+  }
+  throw new Error('同名文件太多了，没法起名字');
+}
+
+/** 链接白名单：与 Rust 端 open_url 一致（审计 L14） */
+function urlAllowed(u) {
+  const s = String(u || '').trim().toLowerCase();
+  let scheme = '', rest = '';
+  if (s.startsWith('https://')) { scheme = 'https'; rest = s.slice(8); }
+  else if (s.startsWith('http://')) { scheme = 'http'; rest = s.slice(7); }
+  else return false;
+  const host = (rest.split(/[/?#]/)[0] || '').split(':')[0];
+  if (['github.com', 'raw.githubusercontent.com', 'cdn.jsdelivr.net'].includes(host)) return scheme === 'https';
+  if (host === '127.0.0.1' || host === 'localhost') return true;
+  return false;
+}
 
 // ---- 路由 ----
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -165,6 +257,12 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
 
   try {
+    // 访问控制（审计 H1）：Host / Origin 白名单 → /api/* 一律要 token
+    if (!hostOk(req) || !originOk(req)) return sendJSON(res, { error: '拒绝访问' }, 403);
+    if (p.startsWith('/api/') && !tokenOk(req)) {
+      return sendJSON(res, { error: '缺少或错误的访问令牌（原型服务只给本机验收用）' }, 403);
+    }
+
     // 内置字体（T8）：与安装版共用 源码/fonts 这一份（五款，沿用原字体名）
     if (req.method === 'GET' && p.startsWith('/fonts/')) {
       const name = path.basename(p);
@@ -185,19 +283,19 @@ const server = http.createServer(async (req, res) => {
         || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) {
         res.writeHead(404); return res.end('not found');
       }
-      const buf = fs.readFileSync(fp);
+      let buf = fs.readFileSync(fp);
+      // 给页面注入一次性 token（审计 H1）：前端所有 /api/* 请求带 X-JSH-Token。
+      if (rel === 'index.html') {
+        const html = buf.toString('utf8')
+          .replace(/<head>/i, '<head>\n<script>window.__JSH_TOKEN__=' + JSON.stringify(TOKEN) + ';</script>');
+        buf = Buffer.from(html, 'utf8');
+      }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(fp)] || 'application/octet-stream',
         'Content-Length': buf.length });
       return res.end(buf);
     }
 
-    // 读源文件（按路径，供浏览器端解析）
-    if (p === '/api/read' && req.method === 'GET') {
-      const fp = url.searchParams.get('path');
-      if (!fp || !fs.existsSync(fp)) return sendJSON(res, { error: '文件不存在' }, 404);
-      const buf = fs.readFileSync(fp);
-      return sendJSON(res, { name: path.basename(fp), size: buf.length, b64: buf.toString('base64') });
-    }
+    // 原 /api/read（按任意路径读文件）已删除（审计 H1）：界面用 File API，不需要这个口子。
 
     // 环境信息
     if (p === '/api/env') {
@@ -210,9 +308,10 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // 列出目录里的 txt（给文件选择器用）
+    // 列出目录里的 txt（给文件选择器用）。只允许白名单目录，避免变成任意目录枚举。
     if (p === '/api/list' && req.method === 'GET') {
       const dir = url.searchParams.get('dir') || conf.outDir;
+      if (!outDirAllowed(dir)) return sendJSON(res, { error: '这个目录不允许枚举' }, 400);
       if (!fs.existsSync(dir)) return sendJSON(res, { dir, items: [] });
       const items = fs.readdirSync(dir, { withFileTypes: true })
         .filter((e) => e.isFile() && /\.(txt|epub|azw3|kfx)$/i.test(e.name))
@@ -224,35 +323,64 @@ const server = http.createServer(async (req, res) => {
       return sendJSON(res, { dir, items });
     }
 
-    // 导出：浏览器端已生成 EPUB，这里落盘并按需调 boko 转格式
+    // 导出：浏览器端已生成 EPUB，这里落盘并按需调 boko 转格式。
+    // 请求体（审计 M7-2）：Content-Type: application/octet-stream 时是
+    // 「4 字节小端 meta 长度 + meta JSON + EPUB 原始字节」，全程 base64 只留给旧 JSON 调试路径。
     if (p === '/api/export' && req.method === 'POST') {
-      const body = JSON.parse((await readBody(req)).toString('utf8'));
+      const raw = await readBody(req, 1024 * 1024 * 1024);
+      let body = {};
+      let epubBuf = null;
+      if (String(req.headers['content-type'] || '').includes('application/octet-stream')) {
+        if (raw.length < 4) return sendJSON(res, { error: '导出请求格式不对' }, 400);
+        const n = raw.readUInt32LE(0);
+        if (!n || n > 16 * 1024 * 1024 || 4 + n > raw.length) {
+          return sendJSON(res, { error: '导出请求格式不对（参数长度不合法）' }, 400);
+        }
+        try { body = JSON.parse(raw.subarray(4, 4 + n).toString('utf8')); }
+        catch (e) { return sendJSON(res, { error: '导出参数读不出来' }, 400); }
+        epubBuf = raw.subarray(4 + n);
+      } else {
+        try { body = JSON.parse(raw.toString('utf8')); }
+        catch (e) { return sendJSON(res, { error: '请求体不是合法 JSON' }, 400); }
+        if (!body.epub) return sendJSON(res, { error: '缺少 EPUB 数据' }, 400);
+        epubBuf = Buffer.from(String(body.epub), 'base64');
+      }
       const title = safeName(body.title);
       const fmt = (body.fmt || 'epub').toLowerCase();
-      const epubB64 = body.epub;
-      if (!epubB64) return sendJSON(res, { error: '缺少 EPUB 数据' }, 400);
+      const outDir = path.resolve(body.outDir || conf.outDir);
+      // 写目录白名单（审计 H1）：默认输出目录 / 当前输出目录 / 系统临时目录
+      if (!outDirAllowed(outDir)) {
+        return sendJSON(res, { error: '输出目录不在允许范围内（只允许默认输出目录或临时目录）' }, 400);
+      }
+      ensureDir(outDir);
 
-      const outDir = ensureDir(body.outDir || conf.outDir);
-      const tmpEpub = path.join(os.tmpdir(), `jingshuge_${Date.now()}_${Math.random().toString(36).slice(2)}.epub`);
-      fs.writeFileSync(tmpEpub, Buffer.from(epubB64, 'base64'));
-
-      // 写盘（T6）：先写同目录临时名，写完 rename 提交。正式名字上不会出现半截文件。
-      const finalPath = path.join(outDir, `${title}.${fmt}`);
+      // 写盘（T6 + M2）：内容先写同目录临时名；正式名字用 create_new 原子占名，
+      // 同名自动顺延 (2)，不再直接覆盖；最后 rename 提交。
       const tmpOut = path.join(outDir, `.${title}.${fmt}.jsh-tmp-${process.pid}-${Date.now().toString(36)}`);
+      let finalPath = '';
       try {
         if (fmt === 'epub') {
-          fs.copyFileSync(tmpEpub, tmpOut);
+          fs.writeFileSync(tmpOut, epubBuf);
         } else {
-          const r = await boko(['convert', tmpEpub, tmpOut]);
-          if (!r.ok) return sendJSON(res, { error: '内核转换失败：' + r.msg }, 500);
+          const tmpEpub = path.join(os.tmpdir(), `jingshuge_${Date.now()}_${Math.random().toString(36).slice(2)}.epub`);
+          fs.writeFileSync(tmpEpub, epubBuf);
+          try {
+            const r = await boko(['convert', tmpEpub, tmpOut]);
+            if (!r.ok) return sendJSON(res, { error: '内核转换失败：' + r.msg }, 500);
+          } finally {
+            try { fs.unlinkSync(tmpEpub); } catch (_) { /* 忽略 */ }
+          }
         }
-        // Windows 上 Node 的 rename 就是「覆盖式移动」，目标已存在也能成功
-        fs.renameSync(tmpOut, finalPath);
+        finalPath = claimName(outDir, title, fmt);
+        try {
+          fs.renameSync(tmpOut, finalPath);
+        } catch (e) {
+          try { fs.unlinkSync(finalPath); } catch (_) { /* 删自己建的占位 */ }
+          throw e;
+        }
       } catch (e) {
         try { fs.unlinkSync(tmpOut); } catch (_) { /* 清不掉不影响报错 */ }
         return sendJSON(res, { error: '写出成品失败：' + e.message }, 500);
-      } finally {
-        try { fs.unlinkSync(tmpEpub); } catch {}
       }
 
       // 成品结构验收：结论进历史（0.6.7 起不再写「书名.验收.txt」侧车）
@@ -293,11 +421,17 @@ const server = http.createServer(async (req, res) => {
       return sendJSON(res, { ok: true });
     }
 
-    // 打开所在文件夹并选中文件
+    // 打开所在文件夹并选中文件。只接受历史记录里出现过的成品路径（审计 H1 / L14）。
     if (p === '/api/reveal' && req.method === 'POST') {
       const body = JSON.parse((await readBody(req)).toString('utf8'));
-      const fp = body.path;
+      const fp = String(body.path || '');
       if (!fp) return sendJSON(res, { error: '无路径' }, 400);
+      const target = normLower(fp);
+      const okPath = readHist().some((r) => {
+        const hp = normLower(r.path || '');
+        return hp && (target === hp || target === path.dirname(hp));
+      });
+      if (!okPath) return sendJSON(res, { error: '只能打开历史记录里的成品位置' }, 403);
       if (fs.existsSync(fp)) {
         execFile('explorer.exe', ['/select,', fp], () => {});
         return sendJSON(res, { ok: true, mode: 'file' });
@@ -316,14 +450,20 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/openurl' && req.method === 'POST') {
       const body = JSON.parse((await readBody(req)).toString('utf8'));
       const u = String(body.url || '');
-      if (!/^https?:\/\//i.test(u)) return sendJSON(res, { error: '只支持 http / https 链接' }, 400);
+      if (!urlAllowed(u)) return sendJSON(res, { error: '这个地址不在允许范围内' }, 400);
       return sendJSON(res, { ok: true, mode: 'noop' });
     }
 
-    // 保存设置
+    // 保存设置。输出目录同样过白名单（审计 H1）：不能借设置把服务变成任意目录写入口。
     if (p === '/api/conf' && req.method === 'POST') {
       const body = JSON.parse((await readBody(req)).toString('utf8'));
-      if (body.outDir) conf.outDir = body.outDir;
+      if (body.outDir) {
+        const d = path.resolve(body.outDir);
+        if (!outDirAllowed(d) && d !== path.resolve(conf.outDir)) {
+          return sendJSON(res, { error: '输出目录不在允许范围内（只允许默认输出目录或临时目录）' }, 400);
+        }
+        conf.outDir = d;
+      }
       if (body.fmt) conf.fmt = body.fmt;
       writeConf(conf);
       ensureDir(conf.outDir);

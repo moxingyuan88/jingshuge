@@ -4,7 +4,7 @@
 
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-a8322a.svg)](#开源与授权)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-4a6fa5.svg)](#已知限制)
-[![Version](https://img.shields.io/badge/version-1.0.2-6b7a58.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.1.0-6b7a58.svg)](#)
 
 从网上下载的 TXT 小说，最常见的情况是**每一卷重新从 001 开始编号**。绝大多数工具遇到这种书会
 整本切不开、或者切出几百个只有一章的「卷」。净书阁按「**位置 + 编号 + 上下文**」三条一起判定：
@@ -34,7 +34,7 @@
 |---|---|
 | 真书调校 | **91 本**（起点），规则逐条对着原文改；每条判据在代码里都注明了「哪本书、什么现象」 |
 | 全量回归 | **7,714 本**中文小说语料：**0 崩溃、0 章数下降**，11 本章数上升逐本核验为「真章回收」 |
-| 自动化验收 | **1,478 项** = 源码级 **904**（引擎/清理/排版/输入/输出/原子写盘等 23 套）+ 界面 e2e **497** + 接口用例 **77**；另有 `cargo test` 13 项 |
+| 自动化验收 | **1,500 项** = 源码级 **926**（引擎/清理/排版/输入/输出/解包与进程上限/访问控制等 25 套）+ 界面 e2e **497** + 接口用例 **77**；另有 `cargo test` 20 项 |
 | 安装包 | **35.2 MB**（装完约 115 MB，含五款内置字体；无数字签名，见「已知限制」） |
 | 代码规模 | 约 **1.2 万行**：界面 + 引擎 + 打包器 JS ≈ 1.04 万行（`源码/src`）、命令行 ≈ 2.3 千行（`源码/tools`）、Rust 壳 ≈ 1.1 千行；**零前端框架** |
 
@@ -58,7 +58,7 @@
 
 ### 图形界面
 
-1. 下载 [最新 Release](https://github.com/moxingyuan88/jingshuge/releases/latest) 里的 `JingShuGe_1.0.2_x64-setup.exe`（35.2 MB）
+1. 下载 [最新 Release](https://github.com/moxingyuan88/jingshuge/releases/latest) 里的 `JingShuGe_1.1.0_x64-setup.exe`（35 MB 左右）
 2. 首次运行会被 SmartScreen / 杀软拦一下（无签名），选「更多信息 → 仍要运行」
 3. 拖入 TXT / EPUB / DOCX → 看章节分卷 → 处理问题项 → 填书名作者封面 → 排版 → 导出
 4. 默认输出到 `桌面\电子书`（旧位置 `D:\电子书` 已弃用，配置里遇到会自动改用桌面）
@@ -116,20 +116,20 @@ cd 源码/tools && node build.mjs
 cd 源码 && CARGO_BUILD_JOBS=6 cargo tauri build --bundles nsis
 ```
 
-版本号只有一个真值：`源码/version.json`。改版本跑 `node 源码/tools/version.mjs --set 1.0.1`，
+版本号只有一个真值：`源码/version.json`。改版本跑 `node 源码/tools/version.mjs --set 1.1.0`，
 它会把 9 处字面量一次改完；`node 源码/tools/version.mjs` 反过来核对全部 16 处（9 字面量 + 7 派生）。
 
 ## 测试
 
 ```bash
-node 验收脚本/run_all.mjs              # 23 套源码级，904 项
-node 验收脚本/run_all.mjs --with-e2e   # 再加界面 e2e，合计 1,352 项
+node 验收脚本/run_all.mjs              # 25 套源码级，926 项（每套校验实际条数）
+node 验收脚本/run_all.mjs --with-e2e   # 再加界面 e2e，合计 1,423 项
 ```
 
 单跑某套：
 
 ```bash
-node 验收脚本/check_tools.mjs      # 27 项：成品 exe 契约 / 三格式文件头 / sidecar 一致 / 版本号 16 处
+node 验收脚本/check_tools.mjs      # 29 项：成品 exe 契约 / 三格式文件头 / sidecar 一致 / 版本号 16 处 / CSP 与命令面
 node 验收脚本/regress_engine.mjs   # 48 项：20 本真书基线 + 27 条合成用例
 node 验收脚本/ad_test.mjs          # 107 项：广告清理判据
 node 验收脚本/notes_test.mjs       # 55 项：圈码批注 → 章末注
@@ -137,30 +137,36 @@ node 验收脚本/dup_test.mjs         # 26 项：内容级重复章合并
 node 验收脚本/verse_test.mjs       # 72 项：诗词韵文
 node 验收脚本/epub_in_test.mjs     # 42 项：EPUB 输入（含往返零字差）
 node 验收脚本/docx_test.mjs        # 34 项：DOCX 输入
-node 验收脚本/img_test.mjs         # 40 项：正文插图
+node 验收脚本/img_test.mjs         # 45 项：正文插图 + 图片格式口径（SVG/AVIF）
 node 验收脚本/font_test.mjs        # 32 项：内置字体嵌入
 node 验收脚本/epub_check_test.mjs  # 29 项：成品验收（好成品 + 坏成品）
 node 验收脚本/epub_toc_test.mjs    # 30 项：目录页 / 章顶导航
-node 验收脚本/rules_test.mjs       # 28 项：自定义清理规则
+node 验收脚本/rules_test.mjs       # 30 项：自定义清理规则（含灾难性回溯拒绝）
 node 验收脚本/metadata_test.mjs    # 22 项：元数据扩展
 node 验收脚本/zh_test.mjs          # 28 项：简繁转换
 node 验收脚本/sections_test.mjs    # 29 项：三级目录 + 自适应
 node 验收脚本/guji_test.mjs        # 11 项：古籍体例 + 兜底切章
-node 验收脚本/atomic_test.mjs      # 32 项：写盘原子性（中途强杀不留半截 / 占名失败不误删 / 历史坏文件备份）
+node 验收脚本/atomic_test.mjs      # 33 项：写盘原子性（中途强杀不留半截 / 占名失败不误删 / 历史坏文件备份）
+node 验收脚本/unzip_guard_test.mjs # 13 项：解包上限（ZIP 炸弹四道闸）
+node 验收脚本/proc_guard_test.mjs  # 12 项：外部进程超时与输出截断
+node 验收脚本/zip_guard_test.mjs   # 4 项：ZIP 写出上限（65,535 条目）
+node 验收脚本/proto_auth_test.mjs  # 8 项：原型服务访问控制（token / Origin / 目录白名单）
 node 验收脚本/batch_test.mjs       # 60 项：并发 / 原子占名 / 排版 / 字体
-node 验收脚本/update_test.mjs      # 64 项：检查更新（版本比较 / 一周节流 / 安静失败）
+node 验收脚本/update_test.mjs      # 72 项：检查更新（版本比较 / 双镜像 / 一周节流 / 安静失败）
 node 验收脚本/version_test.mjs     # 55 项：版本号归一（含沙盒试跑 --set）
 ```
 
 `run_all.mjs` 会把 `JINGSHUGE_HOME` 指到临时目录，并在跑前跑后给真实配置目录拍快照 ——
 多出一条历史或明细就判红。**单跑任何一套也请先设 `JINGSHUGE_HOME`**，否则孤儿明细会落在你的真实目录里。
 
-测试语料（7,714 本 / 3.3 GB）**不随仓库分发**。`regress_engine.mjs`、`check_tools.mjs`、`e2e_suite.mjs`
-顶部的 `DIR` / `BOOK` 常量按你自己的语料位置改一下即可；没有语料时脚本会报「缺素材」并退出，不会甩堆栈。
-界面 e2e 需要先起原型服务（它直接读 `源码/src`，没有副本）：
+测试语料（7,714 本 / 3.3 GB）**不随仓库分发**。真书路径通过环境变量 `JSH_BOOK` / `JSH_BOOK2` /
+`JSH_BOOKS_DIR` 或 `验收脚本/corpus.local.json` 提供；没有语料时脚本会报「缺素材」并以退出码 2 跳过，
+不会甩堆栈（`run_all` 会把这种跳过显式列出来）。
+界面 e2e 需要先起原型服务（它直接读 `源码/src`，没有副本）。原型服务只给开发和验收用，
+必须显式带 `JSH_DEV=1` 启动，启动后把一次性 token 写进配置目录并注入页面：
 
 ```bash
-cd 原型服务 && node server.js     # 另开一个终端跑 e2e
+JSH_DEV=1 JINGSHUGE_HOME=/tmp/jsh-dev node 原型服务/server.js   # 另开一个终端跑 e2e
 ```
 
 ## 开源与授权
@@ -207,6 +213,8 @@ cd 原型服务 && node server.js     # 另开一个终端跑 e2e
 - [x] 检查更新（查版本 → 给说明 → 打开下载页；一周最多一次，可关）
 - [x] 1.0.0：六步流程收口、版本号归一为单一真值
 - [x] 1.0.1：审计批一（占名失败不误删 / 历史与配置原子写 + 坏文件备份 + 跨进程锁）
+- [x] 1.0.2：审计批二（解包上限 / 外部进程超时 / 大书性能）
+- [x] 1.1.0：审计 24 项清零（导出二进制、原型服务鉴权、图片格式口径…）+ 界面美术与动效
 - [ ] PDF 输入（需要坐标聚类 + 跨页重复行剔页眉）
 - [ ] 自动更新（签名密钥 + 覆盖安装；私钥不能进仓库）
 

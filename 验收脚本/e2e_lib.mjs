@@ -8,13 +8,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-export const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+// 换机器 / CI 用 JSH_CHROME=<chrome.exe 路径> 覆盖（审计 L10：本机路径不许写死进验收）
+export const CHROME = process.env.JSH_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 export const APP = 'http://127.0.0.1:8777';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 启动一个独立 Chrome 实例并连上 CDP。返回 { evalJS, shot, close }。
 // outDir 给了才能截图；不给则 shot 为空操作。
 export async function createHarness(port, outDir) {
+  if (!fs.existsSync(CHROME)) {
+    throw new Error('缺素材：找不到 Chrome（' + CHROME + '）。装一个 Chrome，或设 JSH_CHROME=<chrome.exe 路径>。');
+  }
   const PROFILE = path.join(os.tmpdir(), 'jingshuge-e2e-' + port + '-' + Date.now());
   if (outDir) fs.mkdirSync(outDir, { recursive: true });
   const chrome = spawn(CHROME, [

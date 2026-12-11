@@ -15,6 +15,10 @@
 (function (root) {
   'use strict';
 
+  // 图片格式的唯一口径（审计 M6）：与写出 / 自检共用 imgfmt.js
+  const IF = (typeof require === 'function' && typeof module !== 'undefined')
+    ? require('./imgfmt.js') : root.JshImgFmt;
+
   const TD_UTF8 = new TextDecoder('utf-8', { fatal: false });
   const dec = (u8) => TD_UTF8.decode(u8);
 
@@ -598,17 +602,10 @@
   }
 
   function imgMime(b, declared) {
-    if (!b || b.length < 4) return '';
-    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
-    if (b[0] === 0xff && b[1] === 0xd8) return 'image/jpeg';
-    if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif';
-    // webp：RIFF....WEBP。只有魔数对得上才认 —— 光信 OPF 声明会把「改名的文本」也当图搬过去
-    if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
-      b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
-    // 认不出的（svg / avif / 老式 tiff）：只信白名单里的 OPF 声明，别把任意 image/* 都放行
-    const d = String(declared || '').toLowerCase();
-    if (/^image\/(svg\+xml|avif)$/.test(d)) return d;
-    return '';
+    // 审计 M6：SVG / AVIF 也按内容认（以前只信 OPF 声明，等于给「改名的文本」留了口子）。
+    // 魔数认不出的一律拒绝；declared 只用来给调用方补充说明，不参与判定。
+    void declared;
+    return IF.sniff(b);
   }
 
   /**

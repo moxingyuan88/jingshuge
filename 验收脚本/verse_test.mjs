@@ -268,4 +268,5 @@ group('E 内嵌诗句（做歌曰：“…” 拆段）');
 
 console.log('\n' + '─'.repeat(60));
 console.log(`通过 ${pass} / 失败 ${fail}（共 ${pass + fail} 项）`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

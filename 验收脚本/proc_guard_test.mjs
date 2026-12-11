@@ -77,4 +77,5 @@ console.log('\n【4】批量子进程：正常退出照常拿到输出与退出�
 console.log('\n' + '='.repeat(60));
 console.log(`外部进程上限验收　通过 ${pass} / 失败 ${fail}`);
 console.log('='.repeat(60));
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

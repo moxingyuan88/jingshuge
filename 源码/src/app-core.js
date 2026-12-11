@@ -56,9 +56,6 @@ const S = {
   // 载入时冻结的问题行清单。之后不管怎么清理，列表里的行都不变，
   // 每一行都能随时改回去 —— 否则清掉一行它就消失了，没法回退。
   snap: null,
-  // 第 3 步的看法：按设计要求**删掉列表，只留对照**（并排三栏）。
-  // 字段留着是为了不动导出与方案记忆的代码路径；现在恒为 'split'。
-  issueView: 'split',
   issueTouched: false,   // 用户自己点过分类没有（没点过时默认落在第一个有逐行内容的项上）
   splitCat: '',       // 并排视图当前分类（'i<下标>' 或 'merge'）
   splitAt: 1,         // 并排视图左栏原文的起始行（1 基）
@@ -232,9 +229,11 @@ async function api(path, opt) {
     // 路由表：/api/xxx → Tauri 命令名 + 参数
     if (u.pathname === '/api/env') return inv('env_info');
     if (u.pathname === '/api/export') {
+      // 审计 M7-2：请求体是二进制的「4 字节 meta 长度 + meta JSON + EPUB 字节」，
+      // Tauri 收到 Uint8Array 会按 raw body 交给 Rust，不再走 base64 + JSON。
       // Tauri 的 export_book 直接返回记录对象；Node 原型返回 {ok, rec}。
       // 这里统一包成 {ok:true, rec}，前端只认这一种结构。
-      const rec = await inv('export_book', { req: body });
+      const rec = await inv('export_book', opt.bodyRaw);
       return { ok: true, rec };
     }
     if (u.pathname === '/api/history') {
@@ -263,14 +262,21 @@ async function api(path, opt) {
       const conf = await inv('save_config', { outDir: body.outDir, fmt: body.fmt });
       return { ok: true, conf };
     }
-    if (u.pathname === '/api/read') {
-      const r = await inv('read_text_file', { path: q.path });
-      return { text: r };
-    }
     throw new Error('未知接口 ' + u.pathname);
   }
 
-  const r = await fetch(path, opt);
+  // 原型服务（开发用）：每个 /api 请求都带一次性 token（审计 H1）。
+  // token 由 server.js 启动时生成，并在它发回来的 index.html 里注入 window.__JSH_TOKEN__。
+  const headers = Object.assign({}, opt.headers || {});
+  if (typeof window.__JSH_TOKEN__ === 'string' && window.__JSH_TOKEN__) {
+    headers['X-JSH-Token'] = window.__JSH_TOKEN__;
+  }
+  // 二进制导出体（审计 M7-2）：fetch 不会替我们写 Content-Type，服务端靠它区分新旧请求
+  if (opt.bodyRaw) headers['Content-Type'] = 'application/octet-stream';
+  const r = await fetch(path, Object.assign({}, opt, {
+    headers,
+    body: opt.bodyRaw || opt.body,   // bodyRaw 是 Uint8Array；普通请求仍是 JSON 字符串
+  }));
   const j = await r.json().catch(() => ({ error: '响应解析失败' }));
   if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
   return j;
@@ -285,7 +291,14 @@ document.querySelectorAll('nav button').forEach((b) => {
     document.querySelectorAll('.view').forEach((x) => x.classList.remove('on'));
     b.classList.add('on');
     curView = b.dataset.view;
-    $('v-' + curView).classList.add('on');
+    const v = $('v-' + curView);
+    v.classList.add('on');
+    // 切页也走同一条转场（原来是一帧硬切）
+    v.classList.remove('enter');
+    void v.offsetWidth;
+    v.classList.add('enter');
+    clearTimeout(v._enterT);
+    v._enterT = setTimeout(() => v.classList.remove('enter'), 420);
     // 步骤条和底部导航只在「转换」视图出现
     $('stepper').classList.toggle('hide', curView !== 'home');
     $('stepnav').classList.toggle('hide', curView !== 'home');
@@ -311,9 +324,20 @@ function gotoStep(n) {
     note('loadNote', '请先拖入或选择一个 TXT / EPUB 文件。', 'err');
     return;
   }
+  // 转场方向：往前进从右边滑进来，往后退从左边；停在原地不动就不做动画
+  const dir = n > curStep ? 1 : (n < curStep ? -1 : 0);
   curStep = n;
   document.querySelectorAll('.step').forEach((el) => {
-    el.classList.toggle('hide', Number(el.dataset.step) !== n);
+    const on = Number(el.dataset.step) === n;
+    el.classList.toggle('hide', !on);
+    el.classList.remove('enter', 'enter-back');
+    if (on && dir !== 0) {
+      void el.offsetWidth;                        // 先落一帧，动画才会重新触发
+      el.classList.add(dir > 0 ? 'enter' : 'enter-back');
+      clearTimeout(el._enterT);
+      // 入场类只留一小会儿：之后这一步里再重绘内容，不会又闪一次
+      el._enterT = setTimeout(() => el.classList.remove('enter', 'enter-back'), 420);
+    }
   });
   // 步骤条状态
   document.querySelectorAll('.stp').forEach((el) => {

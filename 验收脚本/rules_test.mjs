@@ -166,6 +166,20 @@ console.log('\n【6】命令行 --rules');
   }
 }
 
+console.log('\n【L12】灾难性回溯的正则先拦下来');
+{
+  // (a+)+$ 这类嵌套量词在 JS 里没法中断，只能在写规则时拒绝
+  const bad = build([{ name: '危险', type: 'regex', find: '(a+)+$', replace: '' }]);
+  ok(bad.rules.length === 0 && bad.errors.some((e) => /灾难性回溯|卡死/.test(e)), '嵌套量词 (a+)+$ 被拒绝', bad.errors.join(''));
+  const good = build([
+    { name: '正常', type: 'regex', find: '(\\d+)章', replace: '' },
+    { name: '正常二', type: 'regex', find: '(个|介|分)', replace: '' },
+    { name: '字符类', type: 'regex', find: '([*+]+)', replace: '' },
+  ]);
+  ok(good.errors.length === 0 && good.rules.length === 3, '正常分组 / 字符类里的符号不受影响', good.errors.join(''));
+}
+
 console.log('\n' + '='.repeat(60));
 console.log(`自定义规则验收　通过 ${pass} / 失败 ${fail}`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

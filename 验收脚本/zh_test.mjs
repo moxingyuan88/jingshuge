@@ -116,4 +116,5 @@ console.log('\n【5】命令行 --zh');
 
 console.log('\n' + '='.repeat(60));
 console.log(`简繁转换验收　通过 ${pass} / 失败 ${fail}`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

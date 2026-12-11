@@ -54,7 +54,8 @@ const HELP = `净书阁 · 命令行版 ${VERSION}
 验收（转换后自动跑，也可以单独验一个成品）
   --no-verify           转完不做结构验收（默认会做）
   --verify              只验收这个 .epub，不转换；退出码 0 通过 / 2 有问题 · 查什么：mimetype / OPF / manifest 坏链 / spine / nav+NCX / 正文 XHTML /
-    图片与字体文件头 / 封面。报告写成「书名.验收.txt」，与成品并排。
+    图片与字体文件头 / 封面。结论写进历史记录（成品旁边不再放报告文件）；
+                        打开 --json 会带上「验收」字段，明细在配置目录 reports\ 下。
 
 规则（自定义清理，JSON 文件；界面里也能编辑 / 导入导出）
   {"rules":[{"name":"去网址","type":"plain","find":"www.","replace":""},

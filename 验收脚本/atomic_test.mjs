@@ -12,8 +12,8 @@
  *   ⑧ 占名撞上同名目录：报错且不许删别人的东西（审计 M2）
  *   ⑨ 历史/配置：原子写 + 坏文件备份 + 锁不残留（审计 M4）
  *
- * 依赖真书：D:/重排工具开发/测试用例/未校对/我的仙妻是反派（完结）(1).txt
- * 找不到就地跳过（和 epub_check_test 一个规矩），换机器也不会红。
+ * 依赖真书：由 _corpus.mjs 提供（JSH_BOOK / corpus.local.json 的 book）。
+ * 找不到就地跳过（和其他套件一个规矩），换机器也不会红。
  * ========================================================================== */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,7 +27,7 @@ const ROOT = path.resolve(HERE, '..');
 const CLI = path.join(ROOT, '源码', 'tools', 'cli.mjs');
 const BOOK = need(CORPUS_BOOK, '一本中文小说 TXT（JSH_BOOK / corpus.local.json 的 book）');
 const C = (await import('../源码/src/epub-check.js')).default;
-const { commitTemp } = await import('../源码/tools/lib.mjs');
+const { commitTemp, genHistId } = await import('../源码/tools/lib.mjs');
 
 let pass = 0, fail = 0;
 const ok = (cond, msg, extra) => {
@@ -259,8 +259,17 @@ console.log('\n【7】临时文件名字不会撞上正式名字');
   fs.rmSync(dz, { recursive: true, force: true });
 }
 
+// ---- 审计 L6：历史 id 用 UUID，并发生成不再撞 ----
+console.log('\n【10】历史 id：并发生成 200 个不重复（审计 L6）');
+{
+  const seen = new Set();
+  for (let i = 0; i < 200; i++) seen.add(genHistId());
+  ok(seen.size === 200, '200 个 id 全部不重复（毫秒+16 位随机会撞）', seen.size + '/200');
+}
+
 for (const d of [OUT, HOME]) fs.rmSync(d, { recursive: true, force: true });
 
 console.log('\n' + '='.repeat(60));
 console.log(`写盘原子性验收　通过 ${pass} / 失败 ${fail}`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

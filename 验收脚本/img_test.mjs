@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const R = require('../源码/src/epub-in.js');
 const B = require('../源码/src/epub.js');
+const C = require('../源码/src/epub-check.js');
 
 let pass = 0, fail = 0;
 const ok = (cond, msg, extra) => {
@@ -273,6 +274,43 @@ const countImgParas = (chs) => chs.reduce((a, c) =>
   ok(!dec(new Map(badBuilt.entries.map((e) => [e.name, e.data]))
     .get('OEBPS/text/c0001.xhtml')).includes('nope.png'), '缺文件的引用不会在成品里留下坏链');
 
+  /* ---------------------------------------------------------------- F 格式口径（审计 M6） */
+  group('F. 图片格式口径：SVG / AVIF 全链路一致，未知格式明确拒绝');
+  // 1×1 的合法 SVG（文本，能被 imgfmt 按内容认出来）
+  const SVG_1PX = U8('<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1"/></svg>');
+  // 最小 AVIF 头：ftyp + main brand avif（字节流到这里只验魔数与声明）
+  const AVIF_FAKE = Buffer.from('00000018667479706176696600000000617669666d696631', 'hex');
+  {
+    const vols = [{ name: '', chapters: [{ num: 1, text: '第一章', paras: ['正文一', '\uE1000\uE101', '正文二', '\uE1001\uE101', '正文三'] }] }];
+    const built = await B.buildEpub({
+      title: '格式测试', author: '', cover: null,
+      images: [
+        { src: 'Images/s1.svg', mime: 'image/svg+xml', bytes: new Uint8Array(SVG_1PX) },
+        { src: 'Images/a1.avif', mime: 'image/avif', bytes: new Uint8Array(AVIF_FAKE) },
+      ],
+      volumes: vols,
+    }, { withCoverPage: false, withTitlePage: false });
+    const files = new Map(built.entries.map((e) => [e.name, e.data]));
+    const opf = dec(files.get('OEBPS/content.opf'));
+    ok(files.has('OEBPS/images/i0001.svg') && /media-type="image\/svg\+xml"/.test(opf), 'SVG 写成 .svg + image/svg+xml');
+    ok(files.has('OEBPS/images/i0002.avif') && /media-type="image\/avif"/.test(opf), 'AVIF 写成 .avif + image/avif（不再冒充 JPEG）');
+    const vr = await C.verifyEpub(built.bytes, { chapters: 1 });
+    ok(vr.ok, 'SVG / AVIF 成品能通过自检', (vr.问题 || []).map((p) => p.说明).join('；'));
+    const back = await R.readEpub(built.bytes);
+    ok(back.images.map((im) => im.mime).join(',') === 'image/svg+xml,image/avif', '读回来按内容认格式', back.images.map((im) => im.mime).join(','));
+
+    let err = null;
+    try {
+      await B.buildEpub({
+        title: '坏格式', author: '', cover: null,
+        images: [{ src: 'x.bin', mime: 'image/png', bytes: U8('这不是图片') }],
+        volumes: vols,
+      }, { withCoverPage: false, withTitlePage: false });
+    } catch (e) { err = e; }
+    ok(err && /图片格式不支持/.test(err.message), '未知格式明确拒绝（中文报错，不冒充 JPEG）', err && err.message);
+  }
+
   console.log('\n' + (fail ? '✗ 失败 ' + fail + ' 项' : '✓ 全部通过') + `（共 ${pass + fail} 项，通过 ${pass}）`);
+console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
   process.exit(fail ? 1 : 0);
 })();
