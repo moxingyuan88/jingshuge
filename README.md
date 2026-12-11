@@ -4,7 +4,7 @@
 
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-a8322a.svg)](#开源与授权)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-4a6fa5.svg)](#已知限制)
-[![Version](https://img.shields.io/badge/version-1.0.1-6b7a58.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.0.2-6b7a58.svg)](#)
 
 从网上下载的 TXT 小说，最常见的情况是**每一卷重新从 001 开始编号**。绝大多数工具遇到这种书会
 整本切不开、或者切出几百个只有一章的「卷」。净书阁按「**位置 + 编号 + 上下文**」三条一起判定：
@@ -34,7 +34,7 @@
 |---|---|
 | 真书调校 | **91 本**（起点），规则逐条对着原文改；每条判据在代码里都注明了「哪本书、什么现象」 |
 | 全量回归 | **7,714 本**中文小说语料：**0 崩溃、0 章数下降**，11 本章数上升逐本核验为「真章回收」 |
-| 自动化验收 | **1,453 项** = 源码级 **879**（引擎/清理/排版/输入/输出/原子写盘等 21 套）+ 界面 e2e **497** + 接口用例 **77**；另有 `cargo test` 13 项 |
+| 自动化验收 | **1,478 项** = 源码级 **904**（引擎/清理/排版/输入/输出/原子写盘等 23 套）+ 界面 e2e **497** + 接口用例 **77**；另有 `cargo test` 13 项 |
 | 安装包 | **35.2 MB**（装完约 115 MB，含五款内置字体；无数字签名，见「已知限制」） |
 | 代码规模 | 约 **1.2 万行**：界面 + 引擎 + 打包器 JS ≈ 1.04 万行（`源码/src`）、命令行 ≈ 2.3 千行（`源码/tools`）、Rust 壳 ≈ 1.1 千行；**零前端框架** |
 
@@ -58,7 +58,7 @@
 
 ### 图形界面
 
-1. 下载 [最新 Release](https://github.com/moxingyuan88/jingshuge/releases/latest) 里的 `JingShuGe_1.0.1_x64-setup.exe`（35.2 MB）
+1. 下载 [最新 Release](https://github.com/moxingyuan88/jingshuge/releases/latest) 里的 `JingShuGe_1.0.2_x64-setup.exe`（35.2 MB）
 2. 首次运行会被 SmartScreen / 杀软拦一下（无签名），选「更多信息 → 仍要运行」
 3. 拖入 TXT / EPUB / DOCX → 看章节分卷 → 处理问题项 → 填书名作者封面 → 排版 → 导出
 4. 默认输出到 `桌面\电子书`（旧位置 `D:\电子书` 已弃用，配置里遇到会自动改用桌面）
@@ -122,7 +122,7 @@ cd 源码 && CARGO_BUILD_JOBS=6 cargo tauri build --bundles nsis
 ## 测试
 
 ```bash
-node 验收脚本/run_all.mjs              # 21 套源码级，879 项
+node 验收脚本/run_all.mjs              # 23 套源码级，904 项
 node 验收脚本/run_all.mjs --with-e2e   # 再加界面 e2e，合计 1,352 项
 ```
 

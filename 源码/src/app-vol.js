@@ -48,13 +48,22 @@ function collectSamples() {
   S.headerSamples = heads;
 }
 
-function reparse() {
+/**
+ * 重解析。opt.samples=false 表示「行没变、只想看清理后的结果」，跳过 collectSamples。
+ *
+ * 为什么要这个开关（审计 M7）：collectSamples 是**全书扫描**（先建广告频次再逐行判定），
+ * 29 万行的书单次就要几百毫秒；而清理页每勾一行都会走到这里。S.lines 在勾选时并不变，
+ * 所以只有「宽松模式变了」或「明确要求」时才重扫 —— 面板仍然和引擎删得一模一样。
+ */
+function reparse(opt) {
+  const wantSamples = !(opt && opt.samples === false);
+  const prevLoose = !!S.loose;
   const r = E.parse(S.lines, S.bounds, null, parseOpts());
   S.vols = r.vols;
   S.stats = r.stats;
   S.loose = !!r.loose;
   E.splitSpecial(S.vols);
-  collectSamples();
+  if (wantSamples || !!r.loose !== prevLoose || !S.adSamples) collectSamples();
 }
 
 // 载入时把问题行冻结成清单。之后不管怎么清理，面板里列出的行都不变，

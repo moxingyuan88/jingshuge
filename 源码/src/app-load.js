@@ -37,8 +37,17 @@ function note(id, html, cls) {
   el.innerHTML = html;
 }
 
+// 载入上限（审计 M7 / L8）：一次性 arrayBuffer 进内存没有上限，一个 2 GB 的 TXT
+// 能让整个界面直接 OOM 崩掉。超过这个数就明确拒绝，并告诉用户怎么办。
+const MAX_LOAD = 200 * 1024 * 1024;
+
 async function loadFile(file) {
   try {
+    if (file && file.size > MAX_LOAD) {
+      note('loadNote', `这个文件 ${fmtBytes(file.size)}，超过 ${fmtBytes(MAX_LOAD)} 上限读不了。`
+        + '可以先切成几本，或用命令行版分批处理（命令行没有这个限制）。', 'err');
+      return;
+    }
     note('loadNote', '正在读取与体检…');
     const buf = await file.arrayBuffer();
     const u8 = new Uint8Array(buf);

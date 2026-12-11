@@ -42,24 +42,64 @@ function selfArgv0() {
   return [process.execPath, process.argv[1]];
 }
 
-function runChild(args) {
+// 子进程也要有硬上限（审计 M5）：卡住的子进程会让整批永远挂着，喷日志的会吃光内存。
+const CHILD_TIMEOUT_MS = Number(process.env.JSH_BATCH_TIMEOUT_MS) || 15 * 60 * 1000;  // 单本 15 分钟
+const CHILD_TAIL = 64 * 1024;   // 每个子进程只留尾部 64 KB 输出（报错信息都在尾部）
+
+function tailAppend(prev, d) {
+  const s = prev + d;
+  return s.length > CHILD_TAIL * 2 ? s.slice(-CHILD_TAIL) : s;
+}
+
+/** 跑一条完整命令（argv[0] 是程序名）。导出是为了验收能直接喂一条会卡住的命令。 */
+export function runChildRaw(argv, timeoutMs) {
+  const limit = timeoutMs || CHILD_TIMEOUT_MS;
   return new Promise((resolve) => {
-    const [cmd, ...pre] = selfArgv0();
+    const [cmd, ...pre] = argv;
     let p;
     try {
-      p = spawn(cmd, [...pre, ...args], { windowsHide: true });
+      p = spawn(cmd, pre, { windowsHide: true });
     } catch (e) {
       resolve({ code: -1, out: '', err: String(e && e.message || e) });
       return;
     }
     let out = '', err = '';
+    let done = false;
+    let timedOut = false;
+    const finish = (r) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(r);
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { p.kill(); } catch (_) { /* 已经退出 */ }
+      // Windows 上 kill 有时打不穿（孙进程还在），3 秒后再补一刀
+      setTimeout(() => { try { p.kill('SIGKILL'); } catch (_) { /* ignore */ } }, 3000);
+    }, limit);
+    timer.unref && timer.unref();
     p.stdout.setEncoding('utf8');
     p.stderr.setEncoding('utf8');
-    p.stdout.on('data', (d) => { out += d; });
-    p.stderr.on('data', (d) => { err += d; });
-    p.on('error', (e) => resolve({ code: -1, out, err: String(e && e.message || e) }));
-    p.on('close', (code) => resolve({ code: code == null ? -1 : code, out, err }));
+    p.stdout.on('data', (d) => { out = tailAppend(out, d); });
+    p.stderr.on('data', (d) => { err = tailAppend(err, d); });
+    p.on('error', (e) => finish({ code: -1, out, err: String(e && e.message || e) }));
+    p.on('close', (code) => {
+      if (timedOut) {
+        finish({
+          code: -1,
+          out,
+          err: err + `\n（这一本超过 ${limit >= 60000 ? Math.round(limit / 60000) + ' 分钟' : Math.max(1, Math.round(limit / 1000)) + ' 秒'}，已中止）`,
+        });
+        return;
+      }
+      finish({ code: code == null ? -1 : code, out, err });
+    });
   });
+}
+
+function runChild(args) {
+  return runChildRaw([...selfArgv0(), ...args]);
 }
 
 /**

@@ -58,6 +58,8 @@ const SUITES = [
   ['sections_test.mjs', 29],
   ['guji_test.mjs', 11],
   ['atomic_test.mjs', 32],
+  ['unzip_guard_test.mjs', 13],
+  ['proc_guard_test.mjs', 12],
   ['batch_test.mjs', 60],
   ['update_test.mjs', 72],
 ];

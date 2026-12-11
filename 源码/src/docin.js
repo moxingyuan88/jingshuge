@@ -106,7 +106,10 @@
    */
   async function readDocx(u8, unzip) {
     if (!unzip) throw new Error('缺少解压器（epub-in.js），读不了 DOCX');
-    const files = await unzip(u8);
+    // DOCX 和解压器共用同一套上限（审计 M3）：超大 / 可疑条目跳过，但要告诉用户跳了什么
+    const skipped = [];
+    const files = await unzip(u8, (m) => skipped.push(m));
+    if (skipped.length) warnings.push(`解包时跳过 ${skipped.length} 个条目：` + skipped.slice(0, 3).join('；'));
     const main = files.get(MAIN);
     if (!main) throw new Error('这个 .docx 里没有 word/document.xml（可能不是 Word 文档）');
 

@@ -783,9 +783,29 @@ export function findConverter(explicit) {
   return null;
 }
 
+// 转换器可能挂住（boko 在畸形输入上死循环过），也可能喷出海量日志：
+// 给一个硬上限，别让 CLI 挂着不动（审计 M5）。
+const CONVERT_TIMEOUT_MS = Number(process.env.JSH_CONVERT_TIMEOUT_MS) || 10 * 60 * 1000;  // 10 分钟
+const CONVERT_MAX_OUT = 4 * 1024 * 1024;                                                   // 输出最多留 4 MB
+
 function runConverter(exe, inp, out, fmt) {
-  const r = spawnSync(exe, ['--in', inp, '--out', out, '--fmt', fmt], { encoding: 'utf8' });
-  if (r.error) throw new Error(`调用格式转换程序失败：${r.error.message}`);
+  const r = spawnSync(exe, ['--in', inp, '--out', out, '--fmt', fmt], {
+    encoding: 'utf8',
+    timeout: CONVERT_TIMEOUT_MS,
+    maxBuffer: CONVERT_MAX_OUT,
+    windowsHide: true,
+  });
+  if (r.error) {
+    const timedOut = r.error.code === 'ETIMEDOUT' || /timed? ?out/i.test(r.error.message);
+    if (timedOut) {
+      throw new Error(`格式转换超时（超过 ${Math.round(CONVERT_TIMEOUT_MS / 1000)} 秒），已中止；`
+        + '这本书可能在转换器里卡住了，换 EPUB 输出或先检查源文件');
+    }
+    throw new Error(`调用格式转换程序失败：${r.error.message}`);
+  }
+  if (r.signal) {
+    throw new Error(`格式转换被中止（${r.signal}）`);
+  }
   if (r.status !== 0) {
     const msg = (r.stderr || r.stdout || '').trim() || `退出码 ${r.status}`;
     throw new Error('格式转换失败：' + msg);

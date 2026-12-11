@@ -72,6 +72,16 @@
 
   // ---------------------------------------------------------------- ZIP 解压
 
+  // 解压上限（审计 M3）：来源不明的 EPUB / DOCX 可以是构造出来的「压缩炸弹」——
+  // 几百 KB 的包解出来几 GB，直接把 WebView 撑爆（页面卡死 / 崩溃）。
+  // 正常书远到不了这些数：单条最大的是正文 XHTML 或插图，几十 MB 已经离谱。
+  const LIMIT = {
+    entry: 64 * 1024 * 1024,    // 单条解压后 ≤ 64 MB
+    total: 256 * 1024 * 1024,   // 全书解压总量 ≤ 256 MB
+    count: 4000,                // 条目数 ≤ 4000
+    ratio: 1000,                // 压缩比 > 1000:1 当异常
+  };
+
   async function inflateRaw(bytes) {
     if (typeof DecompressionStream === 'undefined') {
       throw new Error('当前环境不支持解压（缺 DecompressionStream），没法读 EPUB');
@@ -84,6 +94,7 @@
   function u32(buf, at) {
     return (buf[at] | (buf[at + 1] << 8) | (buf[at + 2] << 16) | (buf[at + 3] << 24)) >>> 0;
   }
+  function mb(n) { return (n / 1048576).toFixed(1) + ' MB'; }
 
   function decodeName(bytes, utf8Flag) {
     if (utf8Flag) return dec(bytes);
@@ -95,8 +106,12 @@
     }
   }
 
-  /** 解压整个包 → Map(路径 → Uint8Array)。只读中央目录，不依赖命令行工具。 */
-  async function unzip(bytes) {
+  /**
+   * 解压整个包 → Map(路径 → Uint8Array)。只读中央目录，不依赖命令行工具。
+   * @param {Uint8Array} bytes
+   * @param {(msg:string)=>void} [warn] 收集「跳过 / 超限」的说明（会进导入告警）
+   */
+  async function unzip(bytes, warn) {
     const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     if (buf.length < 22 || buf[0] !== 0x50 || buf[1] !== 0x4b) throw new Error('这不是 ZIP/EPUB 文件（文件头不是 PK）');
 
@@ -113,13 +128,19 @@
     if (count === 0xffff || off === 0xffffffff) {
       throw new Error('这个 EPUB 用了 ZIP64 结构，暂时读不了（可以先解压再重新打包）');
     }
+    if (count > LIMIT.count) {
+      throw new Error(`压缩包里有 ${count} 个条目，超过上限 ${LIMIT.count} —— 正常书不会有这么多，这个包不读`);
+    }
 
+    const say = (m) => { if (warn) warn(m); };
     const files = new Map();
+    let total = 0;
     for (let k = 0; k < count; k++) {
       if (u32(buf, off) !== 0x02014b50) throw new Error('ZIP 中央目录损坏');
       const flag = u16(buf, off + 8);
       const method = u16(buf, off + 10);
       const csize = u32(buf, off + 20);
+      const usize = u32(buf, off + 24);
       const nlen = u16(buf, off + 28);
       const elen = u16(buf, off + 30);
       const clen = u16(buf, off + 32);
@@ -127,15 +148,40 @@
       const name = decodeName(buf.subarray(off + 46, off + 46 + nlen), !!(flag & 0x0800));
       off += 46 + nlen + elen + clen;
 
+      // ZIP64 的单条声明（0xffffffff）：我们本来就不支持，跳过并说明
+      if (usize === 0xffffffff || csize === 0xffffffff) {
+        say(`${name}：用了 ZIP64 的单条结构，跳过`);
+        continue;
+      }
+      if (usize > LIMIT.entry) {
+        say(`${name}：解压后 ${mb(usize)}，超过单条上限 64 MB，跳过`);
+        continue;
+      }
+      if (csize > 0 && usize / csize > LIMIT.ratio) {
+        say(`${name}：压缩比 ${Math.round(usize / csize)}:1（${mb(csize)} → ${mb(usize)}），当异常跳过`);
+        continue;
+      }
+      if (total + usize > LIMIT.total) {
+        say(`解压总量超过 256 MB，后面的条目不再解（已解 ${mb(total)}）`);
+        break;
+      }
+
       if (u32(buf, lho) !== 0x04034b50) throw new Error('ZIP 本地文件头损坏：' + name);
       const lnlen = u16(buf, lho + 26);
       const lelen = u16(buf, lho + 28);
       const start = lho + 30 + lnlen + lelen;
       const raw = buf.subarray(start, start + csize);
 
-      if (method === 0) files.set(name, raw);
-      else if (method === 8) files.set(name, await inflateRaw(raw));
-      // 其它压缩方法（bzip2 等）在 EPUB 里不合法，直接跳过
+      try {
+        if (method === 0) files.set(name, raw);
+        else if (method === 8) files.set(name, await inflateRaw(raw));
+        // 其它压缩方法（bzip2 等）在 EPUB 里不合法，直接跳过
+        else { say(`${name}：用了不认识的压缩方式（method=${method}），跳过`); continue; }
+        total += usize;
+      } catch (e) {
+        // 单条坏掉只跳过这一条：整本读失败太狠了，用户至少还能拿到其余章节
+        say(`${name}：解压失败，跳过（${e && e.message ? e.message : '数据损坏'}）`);
+      }
     }
     return files;
   }
@@ -365,7 +411,8 @@
   async function readEpub(bytes, opt) {
     opt = opt || {};
     const warnings = [];
-    const files = await unzip(bytes);
+    // 解压阶段被跳过 / 超限的条目也要让用户看见（审计 M3）
+    const files = await unzip(bytes, (m) => warnings.push(m));
     const byLower = new Map();
     for (const k of files.keys()) byLower.set(k.toLowerCase(), k);
     const get = (p) => {

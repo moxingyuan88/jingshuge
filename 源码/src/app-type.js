@@ -371,12 +371,14 @@ async function doExport() {
 
     // buildEpub 返回 { bytes: Uint8Array, report, entries }
     const u8 = built.bytes;
+    // 分块 btoa（审计 M7）：以前先把整本转成一个等长的二进制字符串再 btoa，
+    // 内存里同时躺着「字节 + 二进制字符串 + base64」三份；现在每块单独编码再拼，
+    // 少掉那一整份字符串。块长必须是 3 的倍数，否则每块尾巴会多出 '=' 拼成非法 base64。
+    const CH = 32766;   // 32766 = 3 × 10922
     let b64 = '';
-    const CH = 0x8000;
     for (let i = 0; i < u8.length; i += CH) {
-      b64 += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+      b64 += btoa(String.fromCharCode.apply(null, u8.subarray(i, i + CH)));
     }
-    b64 = btoa(b64);
 
     let chs = 0;
     for (const v of S.vols) chs += v.chapters.length;

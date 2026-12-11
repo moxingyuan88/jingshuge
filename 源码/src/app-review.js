@@ -311,8 +311,17 @@ on('splitBar', 'keydown',  (e) => {
   }
 });
 
+// 清理页的刷新走防抖（审计 M7）：连续勾十几行时只在停手后算一次，
+// 不然每点一下都是一次全量 parse + 五张表重画。80ms 内连点会被合并。
+let refreshTimer = 0;
 function refreshAfterClean() {
-  reparse();
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(refreshNow, 80);
+}
+
+function refreshNow() {
+  // 勾选不改 S.lines，所以样本不必重扫（见 reparse 的注释）
+  reparse({ samples: false });
   const { chs, avg } = chapterStats();
   renderIssueList(chs, avg);
   renderCheck();

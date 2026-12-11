@@ -20,13 +20,17 @@
    * （原 app.js / lib.mjs 各一份，判据完全一样，只是取字符串的方式不同。）
    */
   function isEpubBytes(name, u8) {
-    if (/\.epub$/i.test(name || '')) return true;
+    // 扩展名只是提示，**不能拿来免检**（审计 L8）：改名成 .epub 的 TXT 会一路走到解包阶段才炸，
+    // 报出来的错还看不懂。现在必须先过 ZIP 魔数；`epub+zip` 在头 4 KB 里找不到时，
+    // 才退回「是 ZIP + 名字叫 .epub」—— 这种包交给读入器去报「找不到 container.xml」，
+    // 比在解包器里抛一个 ENOENT 清楚得多。
     if (!u8 || u8.length < 8) return false;
     if (!(u8[0] === 0x50 && u8[1] === 0x4b)) return false;
     let head = '';
-    const n = Math.min(400, u8.length);
+    const n = Math.min(4096, u8.length);
     for (let i = 0; i < n; i++) head += String.fromCharCode(u8[i]);
-    return head.indexOf('epub+zip') >= 0;
+    if (head.indexOf('epub+zip') >= 0) return true;
+    return /\.epub$/i.test(name || '');
   }
 
   /**
