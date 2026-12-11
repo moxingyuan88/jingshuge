@@ -143,16 +143,27 @@ if (!MAIN) {
 }
 
 // ---------------------------------------------------------------- 4. 三种格式落盘
-const MAGIC = { epub: [0x50, 0x4b], azw3: [0x31, 0x00], kfx: [0x43, 0x4f] };
+// 文件头按**真实容器结构**判：EPUB 是 ZIP（PK），KFX 是 "CONT"，
+// AZW3 是 PalmDB 容器 —— "BOOKMOBI" 固定在 0x3C，文件最前面是 32 字节库名 + 时间戳，
+// 不是 "1\0"。以前这里按 "1\0" 判，成品明明是合法 AZW3 也会被判「文件头不对」。
+function headOk(fmt, buf) {
+  if (fmt === 'epub') return buf[0] === 0x50 && buf[1] === 0x4b;
+  if (fmt === 'kfx') return buf[0] === 0x43 && buf[1] === 0x4f;             // "CO"
+  if (fmt === 'azw3') {
+    if (buf[0] === 0x31 && buf[1] === 0x00) return true;                    // 少数工具写 "1\0"
+    return buf.subarray(0x3c, 0x3c + 8).toString('latin1') === 'BOOKMOBI';
+  }
+  return false;
+}
 for (const fmt of ['epub', 'azw3', 'kfx']) {
   const r = run([SMALL, '--fmt', fmt, '--out', TMP_OUT, '--quiet', '--no-history']);
   const out = r.status === 0 ? (r.stdout.match(/位置　(.+)/) || [])[1] : null;
   if (!out || !fs.existsSync(out.trim())) { bad(`输出 ${fmt}`, r.stderr || '没找到输出文件'); continue; }
-  const head = fs.readFileSync(out.trim()).subarray(0, 4);
-  const want = MAGIC[fmt];
-  const good = want.every((b, i) => head[i] === b);
-  good ? ok(`输出 ${fmt}`, (fs.statSync(out.trim()).size / 1048576).toFixed(2) + ' MB，文件头正常')
-       : bad(`输出 ${fmt}`, '文件头不对：' + head.toString('hex'));
+  const buf = fs.readFileSync(out.trim());
+  headOk(fmt, buf)
+    ? ok(`输出 ${fmt}`, (buf.length / 1048576).toFixed(2) + ' MB，文件头正常')
+    : bad(`输出 ${fmt}`, '文件头不对：' + buf.subarray(0, 4).toString('hex') +
+      ' / 0x3C=' + buf.subarray(0x3c, 0x44).toString('latin1'));
 }
 
 // ---------------------------------------------------------------- 5. 重名保护
