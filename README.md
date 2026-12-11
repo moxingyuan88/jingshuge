@@ -4,7 +4,7 @@
 
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-a8322a.svg)](#开源与授权)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-4a6fa5.svg)](#已知限制)
-[![Version](https://img.shields.io/badge/version-1.0.0-6b7a58.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.0.1-6b7a58.svg)](#)
 
 从网上下载的 TXT 小说，最常见的情况是**每一卷重新从 001 开始编号**。绝大多数工具遇到这种书会
 整本切不开、或者切出几百个只有一章的「卷」。净书阁按「**位置 + 编号 + 上下文**」三条一起判定：
@@ -58,7 +58,7 @@
 
 ### 图形界面
 
-1. 下载 [Release v1.0.0](https://github.com/moxingyuan88/jingshuge/releases/tag/v1.0.0) 里的 `JingShuGe_1.0.0_x64-setup.exe`（35.2 MB）
+1. 下载 [最新 Release](https://github.com/moxingyuan88/jingshuge/releases/latest) 里的 `JingShuGe_1.0.1_x64-setup.exe`（35.2 MB）
 2. 首次运行会被 SmartScreen / 杀软拦一下（无签名），选「更多信息 → 仍要运行」
 3. 拖入 TXT / EPUB / DOCX → 看章节分卷 → 处理问题项 → 填书名作者封面 → 排版 → 导出
 4. 默认输出到 `桌面\电子书`（旧位置 `D:\电子书` 已弃用，配置里遇到会自动改用桌面）
