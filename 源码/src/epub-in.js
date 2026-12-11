@@ -79,26 +79,62 @@
   // 解压上限：来源不明的 EPUB / DOCX 可以是构造出来的「压缩炸弹」——
   // 几百 KB 的包解出来几 GB，直接把 WebView 撑爆（页面卡死 / 崩溃）。
   // 正常书远到不了这些数：单条最大的是正文 XHTML 或插图，几十 MB 已经离谱。
+  // 条目数上限按「分章文件」算：一章一个 xhtml 的长篇（几千章）+ 插图 + 样式，
+  // 7135 条是真实见过的合法包，4000 会误伤；上限放到 2 万，真正的炸弹靠字节数拦。
   const LIMIT = {
     entry: 64 * 1024 * 1024,    // 单条解压后 ≤ 64 MB
     total: 256 * 1024 * 1024,   // 全书解压总量 ≤ 256 MB
-    count: 4000,                // 条目数 ≤ 4000
+    count: 20000,               // 条目数 ≤ 20000（ZIP 上限 65535，正常书用不到一半）
     ratio: 1000,                // 压缩比 > 1000:1 当异常
   };
 
-  async function inflateRaw(bytes) {
+  /**
+   * 解压一条，**按实际输出字节数**限流。
+   *
+   * 为什么不能只看中央目录的 usize：那个数是包自己写的，可以谎报成 100 字节，
+   * 实际 DEFLATE 流解出几百 MB —— 旧实现只在解压前比声明值，等于没有闸。
+   * 这里边解边累计，一超上限立刻停流并抛错，调用方跳过这一条。
+   */
+  async function inflateRaw(bytes, cap) {
     if (typeof DecompressionStream === 'undefined') {
       throw new Error('当前环境不支持解压（缺 DecompressionStream），没法读 EPUB');
     }
+    const limit = cap > 0 ? cap : LIMIT.entry;
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    const reader = stream.getReader();
+    const parts = [];
+    let n = 0;
+    try {
+      for (;;) {
+        const r = await reader.read();
+        if (r.done) break;
+        const chunk = r.value;
+        n += chunk.length;
+        if (n > limit) {
+          try { await reader.cancel(); } catch (e) { /* 已经断了 */ }
+          throw new Error(`实际解压超过 ${mb(limit)}（声明值不可信）`);
+        }
+        parts.push(chunk);
+      }
+    } finally {
+      try { reader.releaseLock(); } catch (e) { /* 忽略 */ }
+    }
+    if (parts.length === 1) return parts[0];
+    const out = new Uint8Array(n);
+    let at = 0;
+    for (const p of parts) { out.set(p, at); at += p.length; }
+    return out;
   }
 
   function u16(buf, at) { return buf[at] | (buf[at + 1] << 8); }
   function u32(buf, at) {
     return (buf[at] | (buf[at + 1] << 8) | (buf[at + 2] << 16) | (buf[at + 3] << 24)) >>> 0;
   }
-  function mb(n) { return (n / 1048576).toFixed(1) + ' MB'; }
+  function mb(n) {
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+    if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
+    return n + ' 字节';
+  }
 
   function decodeName(bytes, utf8Flag) {
     if (utf8Flag) return dec(bytes);
@@ -133,7 +169,7 @@
       throw new Error('这个 EPUB 用了 ZIP64 结构，暂时读不了（可以先解压再重新打包）');
     }
     if (count > LIMIT.count) {
-      throw new Error(`压缩包里有 ${count} 个条目，超过上限 ${LIMIT.count} —— 正常书不会有这么多，这个包不读`);
+      throw new Error(`压缩包里有 ${count} 个条目，超过上限 ${LIMIT.count} —— 这个包不读（可能是构造出来的压缩炸弹）`);
     }
 
     const say = (m) => { if (warn) warn(m); };
@@ -157,18 +193,26 @@
         say(`${name}：用了 ZIP64 的单条结构，跳过`);
         continue;
       }
+      // 下面这些只看「声明值」的判断都只是粗筛：真正的闸在解压时按实际字节数拦。
       if (usize > LIMIT.entry) {
-        say(`${name}：解压后 ${mb(usize)}，超过单条上限 64 MB，跳过`);
+        say(`${name}：声明解压后 ${mb(usize)}，超过单条上限 64 MB，跳过`);
+        continue;
+      }
+      // 压缩包本身就不能比单条上限还大（csize 是实际存在的字节数，不能撒谎）
+      if (csize > LIMIT.entry) {
+        say(`${name}：压缩数据本身有 ${mb(csize)}，超过单条上限 64 MB，跳过`);
         continue;
       }
       if (csize > 0 && usize / csize > LIMIT.ratio) {
         say(`${name}：压缩比 ${Math.round(usize / csize)}:1（${mb(csize)} → ${mb(usize)}），当异常跳过`);
         continue;
       }
-      if (total + usize > LIMIT.total) {
-        say(`解压总量超过 256 MB，后面的条目不再解（已解 ${mb(total)}）`);
+      if (total >= LIMIT.total || (usize > 0 && total + usize > LIMIT.total)) {
+        say(`解压总量超过 ${mb(LIMIT.total)}，后面的条目不再解（已解 ${mb(total)}）`);
         break;
       }
+      // 这一条最多还能占多少：单条上限与剩余总额度取小，边解边计数
+      const cap = Math.min(LIMIT.entry, LIMIT.total - total);
 
       if (u32(buf, lho) !== 0x04034b50) throw new Error('ZIP 本地文件头损坏：' + name);
       const lnlen = u16(buf, lho + 26);
@@ -177,11 +221,20 @@
       const raw = buf.subarray(start, start + csize);
 
       try {
-        if (method === 0) files.set(name, raw);
-        else if (method === 8) files.set(name, await inflateRaw(raw));
-        // 其它压缩方法（bzip2 等）在 EPUB 里不合法，直接跳过
-        else { say(`${name}：用了不认识的压缩方式（method=${method}），跳过`); continue; }
-        total += usize;
+        let data;
+        if (method === 0) {
+          // stored：实际长度就是 csize，与声明的 usize 无关
+          if (raw.length > cap) throw new Error(`实际 ${mb(raw.length)}，超过上限 ${mb(cap)}`);
+          data = raw;
+        } else if (method === 8) {
+          data = await inflateRaw(raw, cap);
+        } else {
+          // 其它压缩方法（bzip2 等）在 EPUB 里不合法，直接跳过
+          say(`${name}：用了不认识的压缩方式（method=${method}），跳过`);
+          continue;
+        }
+        files.set(name, data);
+        total += data.length;             // 按实际输出计总量，不信声明值
       } catch (e) {
         // 单条坏掉只跳过这一条：整本读失败太狠了，用户至少还能拿到其余章节
         say(`${name}：解压失败，跳过（${e && e.message ? e.message : '数据损坏'}）`);
@@ -979,7 +1032,7 @@
     return vols.filter((v) => v.chapters.length);
   }
 
-  const api = { readEpub, unzip, htmlBlocks, parseNavHtml, parseNcx, joinPath, isImagePara, imgMime };
+  const api = { readEpub, unzip, htmlBlocks, parseNavHtml, parseNcx, joinPath, isImagePara, imgMime, LIMIT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EpubReader = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -4,13 +4,16 @@
  *   node 验收脚本/unzip_guard_test.mjs
  *
  * 来源不明的 EPUB / DOCX 可以是构造出来的压缩炸弹：几百 KB 解出几 GB，把 WebView 撑爆。
- * 这里用**手工拼出来的 ZIP** 验六件事：
+ * 这里用**手工拼出来的 ZIP** 验九件事：
  *   ① 正常包照常读
  *   ② 单条声明解压后 > 64 MB → 跳过（不是崩）
  *   ③ 压缩比 > 1000:1 → 跳过
  *   ④ 解压总量 > 256 MB → 后面的不再解
- *   ⑤ 条目数 > 4000 → 明确报错（中文，不是 OOM）
- *   ⑥ 单条数据损坏 → 只跳过这一条，其余条目照样能读
+ *   ⑤ 条目数超过 LIMIT.count → 明确报错（中文，不是 OOM）
+ *   ⑥ 7000+ 条目的合法长篇（一章一个 xhtml）照常读，不许误伤
+ *   ⑦ 伪造 `usize`（声明 100、实际 20 MB）→ 按实际字节拦下
+ *   ⑧ stored 条目按实际长度计总量
+ *   ⑨ 单条数据损坏 → 只跳过这一条，其余条目照样能读
  *
  * 不依赖任何真书，纯内存构造。
  * ========================================================================== */
@@ -110,22 +113,27 @@ console.log('\n【3】压缩比 100000:1 → 跳过');
   ok(warns.some((m) => m.includes('压缩比')), '告警说清是压缩比', warns.join(' | '));
 }
 
-console.log('\n【4】总量超 256 MB → 后面的不再解');
+console.log('\n【4】总量超上限 → 后面的不再解');
 {
   const warns = [];
-  // 每条 60 MB（不撞单条 64 MB 上限），第 5 条会让总量超过 256 MB
-  // csize 一起写成 60 MB：否则会先被「压缩比」那条规则拦下，测不到总量闸
-  const SIXTY = 60 * 1024 * 1024;
-  const mk = (n) => ({ name: `OEBPS/p${n}.bin`, data: 'y'.repeat(8), csize: SIXTY, usize: SIXTY });
-  const files = await E.unzip(zip([mk(1), mk(2), mk(3), mk(4), mk(5)]), (m) => warns.push(m));
-  ok(files.size === 4, '前四条放行，第五条起不再解', `${files.size} 条`);
+  // 临时把总量闸调小，用真实字节数验证「按实际输出累计」：30 字节 × 3 = 90 ≤ 100，
+  // 第 4 条会到 120 > 100 → 从第 4 条起不再解。旧实现看声明值，这条断言测不出来。
+  const saved = E.LIMIT.total;
+  E.LIMIT.total = 100;
+  let files;
+  try {
+    const mk = (n) => ({ name: `OEBPS/p${n}.bin`, data: 'y'.repeat(30) });
+    files = await E.unzip(zip([mk(1), mk(2), mk(3), mk(4), mk(5)]), (m) => warns.push(m));
+  } finally { E.LIMIT.total = saved; }
+  ok(files.size === 3, '前三条放行，第四条起不再解', `${files.size} 条`);
   ok(warns.some((m) => m.includes('解压总量超过')), '告警说清是总量超限', warns.join(' | '));
 }
 
-console.log('\n【5】条目数 4001 → 明确报错');
+console.log('\n【5】条目数上限（按 LIMIT.count 动态取，不再写死 4000）');
 {
   const many = [];
-  for (let i = 0; i < 4001; i++) many.push({ name: `f${i}`, data: '' });
+  const N = E.LIMIT.count + 1;          // 22 万个条目连 ZIP 都编不出来，这里只多一条
+  for (let i = 0; i < N; i++) many.push({ name: `f${i}`, data: '' });
   let msg = '';
   let threw = false;
   try { await E.unzip(zip(many)); } catch (e) { threw = true; msg = e.message; }
@@ -133,7 +141,49 @@ console.log('\n【5】条目数 4001 → 明确报错');
   ok(msg.includes('超过上限'), '错误是中文且说清上限', msg.slice(0, 60));
 }
 
-console.log('\n【6】单条数据损坏 → 只跳过这一条');
+console.log('\n【6】7000+ 条目的合法书不能被误伤（一章一个 xhtml 的长篇）');
+{
+  // 真实反馈：7135 个条目的 EPUB 被 4000 上限挡掉。分章文件多不是炸弹特征，
+  // 真正的闸是解压后的字节数 —— 这里每章 1 KB 左右，应当照常读出。
+  const many = [];
+  for (let i = 0; i < 7135; i++) {
+    many.push({ name: `OEBPS/text/c${i}.xhtml`, data: `<html><body><p>第${i}章 正文</p></body></html>` });
+  }
+  const warns = [];
+  const files = await E.unzip(zip(many), (m) => warns.push(m));
+  ok(files.size === 7135, '7135 个条目全部读出', `${files.size} 条`);
+  ok(warns.length === 0, '没有超限告警', warns.slice(0, 2).join(' | '));
+}
+
+console.log('\n【7】伪造 usize：声明 100 字节、实际解出 70 MB → 按实际字节拦下');
+{
+  // 旧实现只比中央目录的声明值：声明 100 就能把 70 MB 放进内存，几百条叠加即 OOM。
+  const zlib = await import('node:zlib');
+  const big = Buffer.alloc(70 * 1024 * 1024, 0x7a);        // 70 MB 原文（超过单条 64 MB 闸）
+  const deflated = zlib.deflateRawSync(big, { level: 9 });
+  const warns = [];
+  const bytes = zip([
+    { name: 'mimetype', data: 'application/epub+zip' },
+    { name: 'OEBPS/liar.bin', data: deflated, method: 8, csize: deflated.length, usize: 100 },
+  ]);
+  const files = await E.unzip(bytes, (m) => warns.push(m));
+  ok(!files.has('OEBPS/liar.bin'), '谎报尺寸的条目被拒，没进结果');
+  ok(warns.some((m) => m.includes('实际解压超过')), '告警说清是实际字节超限', warns.join(' | ').slice(0, 80));
+}
+
+console.log('\n【8】stored 条目同样按实际长度算总量');
+{
+  // method=0 时 raw.length 就是真实长度，声明 usize 写小也没用
+  const warns = [];
+  const files = await E.unzip(zip([
+    { name: 'mimetype', data: 'application/epub+zip' },
+    { name: 'OEBPS/s.bin', data: 'q'.repeat(1024), usize: 10 },
+  ]), (m) => warns.push(m));
+  ok(files.get('OEBPS/s.bin').length === 1024, '按真实长度读入（1024 字节）');
+  ok(warns.length === 0, '正常小文件不告警');
+}
+
+console.log('\n【9】单条数据损坏 → 只跳过这一条');
 {
   const warns = [];
   const files = await E.unzip(zip([
