@@ -9,7 +9,7 @@
  * ========================================================================== */
 import path from 'node:path';
 import { analyze, convert, loadAny, readConfig, readHistory, homeDir, TYPO_PRESETS, usageError } from './lib.mjs';
-import { VERSION } from './ver.mjs';   // 版本号唯一来源：源码/version.json（T13 ·）
+import { VERSION } from './ver.mjs';   // 版本号唯一来源：源码/version.json
 import C from '../src/epub-check.js';
 import { runBatch } from './batch.mjs';
 

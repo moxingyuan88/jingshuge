@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { checkAll } from '../源码/tools/version.mjs';   // 版本号唯一口径（T13 ·）
+import { checkAll } from '../源码/tools/version.mjs';   // 版本号唯一口径
 import { BOOK as CORPUS_BOOK, BOOK2 as CORPUS_BOOK2, BOOKS_DIR as CORPUS_BOOKS_DIR, GUIMI_BOOK as CORPUS_GUIMI, need, needDir } from './_corpus.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));

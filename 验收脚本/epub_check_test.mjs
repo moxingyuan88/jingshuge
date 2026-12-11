@@ -214,7 +214,7 @@ console.log('\n【7】报告文本与命令行');
   ok(txt.includes('成品结构验收') && txt.includes('检查项') && txt.includes('结论'), '报告含标题/检查项/结论');
   ok(txt.includes('测试.epub'), '报告带文件名');
 
-  // CLI：先转一本，验收结论应进历史（T5 起不再写 .验收.txt 侧车）；再单独 --verify
+  // CLI：先转一本，验收结论应进历史（不再写 .验收.txt 侧车）；再单独 --verify
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_chk_'));
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_chk_home_'));
   const cli = path.join(ROOT, '源码', 'tools', 'cli.mjs');

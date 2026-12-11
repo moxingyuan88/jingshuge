@@ -1,5 +1,5 @@
 /* ============================================================================
- * formats.js —— 输入 / 输出格式登记表（T16 ·）
+ * formats.js —— 输入 / 输出格式登记表
  *
  * 以后加一种格式，只动这里 + 新写一个适配器，主干（app.js / cli.mjs / lib.mjs）不用改：
  *
@@ -58,11 +58,11 @@
       },
     },
     {
-      // PDF：还没做（L15-b）。先拦住并说清楚，别当乱码 TXT 读进去
+      // PDF：还没做。先拦住并说清楚，别当乱码 TXT 读进去
       id: 'pdf', label: 'PDF', exts: ['.pdf'],
       sniff: (name, u8, flow, doc) => !!(doc && doc.looksPdf(u8)),
       read() {
-        throw new Error('PDF 输入还没做（计划在 L15-b）。可以先用别的工具转成 TXT 或 EPUB。');
+        throw new Error('PDF 输入还没做。可以先用别的工具转成 TXT 或 EPUB。');
       },
     },
     {

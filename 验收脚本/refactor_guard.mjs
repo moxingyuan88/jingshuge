@@ -1,5 +1,5 @@
 /* ============================================================================
- * refactor_guard.mjs —— 重构安全网（T16 ·）
+ * refactor_guard.mjs —— 重构安全网
  *
  *   先存基线：node 验收脚本/refactor_guard.mjs --save
  *   改完再比：node 验收脚本/refactor_guard.mjs
@@ -10,7 +10,7 @@
  * 为什么不是直接比文件哈希：EPUB 里有两个每次都会变的字段 ——
  *   · OPF 的 `urn:uuid:…`（随机生成）
  *   · `dcterms:modified`（生成时间）
- * 所以比对前把这两处抹平，其余**一个字节都不许差**。这就是 T16 的硬指标。
+ * 所以比对前把这两处抹平，其余**一个字节都不许差**。这就是重构的硬指标。
  *
  * 基线存在 `验收脚本/refactor-baseline.json`。测试全程隔离：
  * JINGSHUGE_HOME 指临时目录、成品写临时目录，不碰用户的书库与历史。
@@ -35,7 +35,7 @@ const CASES = [
   { id: 'txt-basic', book: `${U8}/我的仙妻是反派（完结）(1).txt`, args: [] },
   // 广告与分隔线多的一本
   { id: 'txt-ads', book: `${U8}/道诡异仙.txt`, args: [] },
-  // 诗词命中过的书（T4 的 verse-block 会进 CSS）
+  // 诗词命中过的书（诗词段落会进 CSS）
   { id: 'txt-verse', book: `${U8}/蜀山镇世地仙.txt`, args: [] },
   // 内置字体嵌入（OPF manifest + @font-face + 字体字节）
   { id: 'txt-font', book: `${U8}/深海余烬.txt`, args: ['--font-preset', 'kai'] },
