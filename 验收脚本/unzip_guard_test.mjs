@@ -1,5 +1,5 @@
 /* ============================================================================
- * unzip_guard_test.mjs —— 解包上限（审计 M3）
+ * unzip_guard_test.mjs —— 解包上限
  *
  *   node 验收脚本/unzip_guard_test.mjs
  *

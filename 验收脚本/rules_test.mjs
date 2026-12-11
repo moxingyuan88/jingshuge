@@ -166,7 +166,7 @@ console.log('\n【6】命令行 --rules');
   }
 }
 
-console.log('\n【L12】灾难性回溯的正则先拦下来');
+console.log('\n【7】灾难性回溯的正则先拦下来');
 {
   // (a+)+$ 这类嵌套量词在 JS 里没法中断，只能在写规则时拒绝
   const bad = build([{ name: '危险', type: 'regex', find: '(a+)+$', replace: '' }]);

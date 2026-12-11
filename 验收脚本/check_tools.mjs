@@ -55,13 +55,13 @@ for (const [name, p] of [['jingshuge-CLI.exe', EXE], ['jingshuge-convert.exe', C
   m && /blob:/.test(m[1])
     ? ok('CSP 放行 blob 字体', m[0].trim())
     : bad('CSP 放行 blob 字体', csp ? 'font-src 缺 blob：' + (m ? m[0] : '整条没写') : '没有 CSP');
-  // 审计 M1：connect-src 不能再放行任意 https（只留更新用的两个镜像 + 本机 8777）
+  // connect-src 不能再放行任意 https（只留更新用的两个镜像 + 本机 8777）
   const cm = csp.match(/connect-src([^;]*)/);
   const conn = cm ? cm[1] : '';
   (!/(^|\s)https:(\s|$)/.test(conn) && /raw\.githubusercontent\.com/.test(conn) && /cdn\.jsdelivr\.net/.test(conn))
     ? ok('CSP 外联只放更新镜像', conn.trim())
     : bad('CSP 外联只放更新镜像', conn.trim() || '没有 connect-src');
-  // 审计 M1：无路径限制的 read_text_file 命令必须删干净（含注册处）
+  // 无路径限制的 read_text_file 命令必须删干净（含注册处）
   const rs = fs.readFileSync(path.join(ROOT, '源码', 'src-tauri', 'src', 'main.rs'), 'utf8');
   (!/fn read_text_file/.test(rs) && !/read_text_file[,\s]/.test(rs))
     ? ok('遗留读文件命令已删除', 'read_text_file')

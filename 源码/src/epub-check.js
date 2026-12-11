@@ -19,7 +19,7 @@
 (function (root) {
   'use strict';
 
-  // 图片格式的唯一口径（审计 M6）：与写出 / 读入共用 imgfmt.js
+  // 图片格式的唯一口径：与写出 / 读入共用 imgfmt.js
   const IF = (typeof require === 'function' && typeof module !== 'undefined')
     ? require('./imgfmt.js') : root.JshImgFmt;
 
@@ -81,7 +81,7 @@
   }
 
   function imgMime(b) {
-    // 审计 M6：与写出 / 读入共用同一张「魔数 → MIME」表，SVG / AVIF 不再被误判
+    // 与写出 / 读入共用同一张「魔数 → MIME」表，SVG / AVIF 不再被误判
     return IF.sniff(b);
   }
   function fontMagic(b) {

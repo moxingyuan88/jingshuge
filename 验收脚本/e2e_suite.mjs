@@ -570,7 +570,7 @@ async function groupRows() {
     ok(reached3, '进到第 3 步');
     ok(await evalJS(`!document.getElementById('issueViewSeg')`), '「列表 / 对照」开关已删掉');
     ok(await evalJS(`!document.getElementById('issueSplit').classList.contains('hide')`), '三栏对照可见');
-    ok(await evalJS(`!document.getElementById('issueTabs') && !document.getElementById('issuePanel')`), '旧列表的标签条与面板已删除（审计 L4）');
+    ok(await evalJS(`!document.getElementById('issueTabs') && !document.getElementById('issuePanel')`), '旧列表的标签条与面板已删除');
     const c0 = await cats();
     ok(c0.length >= 4, `左栏分类 ${c0.length} 个：${c0.map((x) => x.nm).join(' / ')}`);
     ok((await hitLines()) > 0, `中栏有可点的行（本屏 ${await hitLines()} 行）`);
@@ -801,7 +801,7 @@ async function groupEpubIn() {
     console.log('\n【2】第 3 步：清理项不适用，换成一句说明');
     await evalJS(`document.getElementById('btnNext').click()`);
     await waitFor(evalJS, `document.querySelector('.stp.on')?.dataset.step === '3'`);
-    ok(await evalJS(`!document.getElementById('issueTabs') && !document.getElementById('issuePanel')`), '问题标签栏与面板已删除（审计 L4）');
+    ok(await evalJS(`!document.getElementById('issueTabs') && !document.getElementById('issuePanel')`), '问题标签栏与面板已删除');
     ok(await evalJS(`!document.getElementById('epubIssueNote').classList.contains('hide')`), '显示 EPUB 专用说明');
     ok(await evalJS(`document.getElementById('epubIssueNote').innerText.includes('EPUB')`), '说明里点明是 EPUB 输入');
     await shot('12-EPUB-第3步.png');
@@ -1822,7 +1822,7 @@ async function groupSplit() {
     ok(ok3, '进到第 3 步');
     ok(await evalJS(`!document.getElementById('issueViewSeg')`), '「列表 / 对照」开关已删掉');
     ok(await evalJS(`!document.getElementById('issueSplit').classList.contains('hide')`), '三栏默认就是展开的');
-    ok(await evalJS(`!document.getElementById('issueTabs') && !document.getElementById('issuePanel')`), '旧列表的标签条与面板已删除（审计 L4）');
+    ok(await evalJS(`!document.getElementById('issueTabs') && !document.getElementById('issuePanel')`), '旧列表的标签条与面板已删除');
 
     console.log('\n【2】三栏都出来：左分类 / 中原文 / 右处理后');
     const nav = await navText();

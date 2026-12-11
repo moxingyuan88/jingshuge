@@ -9,8 +9,8 @@
  *   ③ **写盘中途强杀进程**：正式名字上要么没有文件、要么是完整的一份（不能有半截）
  *   ④ 强杀留下的临时成品：一小时以前的会被下次导出顺手清掉，刚生成的不能误删
  *   ⑤ 提交失败（临时文件不见了）不留 0 字节空壳
- *   ⑧ 占名撞上同名目录：报错且不许删别人的东西（审计 M2）
- *   ⑨ 历史/配置：原子写 + 坏文件备份 + 锁不残留（审计 M4）
+ *   ⑧ 占名撞上同名目录：报错且不许删别人的东西
+ *   ⑨ 历史/配置：原子写 + 坏文件备份 + 锁不残留
  *
  * 依赖真书：由 _corpus.mjs 提供（JSH_BOOK / corpus.local.json 的 book）。
  * 找不到就地跳过（和其他套件一个规矩），换机器也不会红。
@@ -186,7 +186,7 @@ console.log('\n【6】提交失败不留 0 字节空壳');
   fs.rmSync(dz, { recursive: true, force: true });
 }
 
-console.log('\n【8】占名失败的分支：不许动别人的东西（审计 M2）');
+console.log('\n【8】占名失败的分支：不许动别人的东西');
 {
   const { claimPath } = await import('../源码/tools/lib.mjs');
 
@@ -219,7 +219,7 @@ console.log('\n【8】占名失败的分支：不许动别人的东西（审计 
   fs.rmSync(dz, { recursive: true, force: true });
 }
 
-console.log('\n【9】历史与配置：原子写 + 坏文件备份（审计 M4）');
+console.log('\n【9】历史与配置：原子写 + 坏文件备份');
 {
   const { appendHistory, atomicWrite } = await import('../源码/tools/lib.mjs');
   const hd = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh_atomic_hist_'));
@@ -259,8 +259,8 @@ console.log('\n【7】临时文件名字不会撞上正式名字');
   fs.rmSync(dz, { recursive: true, force: true });
 }
 
-// ---- 审计 L6：历史 id 用 UUID，并发生成不再撞 ----
-console.log('\n【10】历史 id：并发生成 200 个不重复（审计 L6）');
+// ---- 历史 id 用 UUID，并发生成不再撞 ----
+console.log('\n【10】历史 id：并发生成 200 个不重复');
 {
   const seen = new Set();
   for (let i = 0; i < 200; i++) seen.add(genHistId());

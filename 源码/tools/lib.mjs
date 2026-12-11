@@ -122,7 +122,7 @@ export function readHistory() {
 /**
  * 原子写：先写同目录临时文件，再 rename 覆盖。
  * Windows 上 `renameSync` 走 MoveFileEx(REPLACE_EXISTING)，是原子的 —— 写一半被杀 / 断电
- * 不会留下截断的 JSON（审计 M4：以前直接 writeFileSync，截断后下次读就是「解析失败」）。
+ * 不会留下截断的 JSON（以前直接 writeFileSync，截断后下次读就是「解析失败」）。
  */
 export function atomicWrite(file, body) {
   const dir = path.dirname(file);
@@ -144,7 +144,7 @@ function sleepSync(ms) {
 
 /**
  * 跨进程锁：`history.lock` 用 'wx' 抢。
- * 为什么需要（审计 M4）：界面（Rust）和命令行写的是同一个 `~/.jingshuge/history.json`，
+ * 为什么需要：界面（Rust）和命令行写的是同一个 `~/.jingshuge/history.json`，
  * 「读-改-写」不加锁，同时导出就会互相覆盖，丢一条记录。
  * 抢不到等 20ms 重试，最多 3 秒；锁文件 10 秒没动静当残留（进程被杀）删掉重抢。
  * 3 秒还抢不到就照常写 —— 宁可少一层保护，也不让导出卡住。
@@ -177,7 +177,7 @@ function withConfLock(fn) {
 /**
  * 写一条历史（结构与 Rust 端 HistRec 的序列化字段一致，界面读得懂）。
  * 读不出来：**先把坏文件改名备份**（history.json.bad-<毫秒>），再当空历史重建 ——
- * 与 Rust 端 read_history 同一口径（审计 M4）。原实现是「读不出就返回 false 什么也不写」，
+ * 与 Rust 端 read_history 同一口径。原实现是「读不出就返回 false 什么也不写」，
  * 界面那边却是「当空数组写回」，两端行为不一致；现在都留备份。
  */
 export function appendHistory(rec) {
@@ -268,7 +268,7 @@ export function usageError(msg) {
 const WIN_RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/;
 
 export function safeName(s) {
-  // 与 Rust 端 safe_name 共用同一张规则表（审计 L5），两边导出的文件名必须一致：
+  // 与 Rust 端 safe_name 共用同一张规则表，两边导出的文件名必须一致：
   // 非法字符 → _；控制字符删掉；截 80 字（Windows 单段路径上限）；去掉结尾的点/空格；
   // 命中 CON / PRN / AUX / NUL / COM1-9 / LPT1-9 的加一个下划线后缀。
   let t = String(s == null ? '' : s)
@@ -283,12 +283,12 @@ export function safeName(s) {
   return t;
 }
 
-/** 历史记录 id：UUID（审计 L6）。毫秒 + 16 位随机在并发下会撞，撞了 reports 互相覆盖。 */
+/** 历史记录 id：UUID。毫秒 + 16 位随机在并发下会撞，撞了 reports 互相覆盖。 */
 export function genHistId() {
   return randomUUID();
 }
 
-// 原 uniquePath（existsSync 看一眼就选名字）已删除：它挡不住跨进程撞名，已被 claimPath 取代（审计 L2）。
+// 原 uniquePath（existsSync 看一眼就选名字）已删除：它挡不住跨进程撞名，已被 claimPath 取代。
 /**
  * 原子占名：书名.ext → 书名(2).ext → 书名(3).ext …，用 `open(..., 'wx')` 真正创建一个空占位文件。
  * 'wx' 在文件已存在时抛 EEXIST —— 这是操作系统级的原子操作，多个进程同时抢同一个名字，
@@ -333,7 +333,7 @@ export function tempSibling(dir, stem, ext) {
  */
 export function commitTemp(tmp, dir, stem, ext) {
   // claimPath 现在只有「真的建出了空占位」才返回（其余错误直接抛），
-  // 所以下面删 finalPath 一定是删自己建的那个 —— 与 Rust 端 Claim.owned 同一语义（审计 M2）。
+  // 所以下面删 finalPath 一定是删自己建的那个 —— 与 Rust 端 Claim.owned 同一语义。
   const finalPath = claimPath(dir, stem, ext);
   try {
     fs.renameSync(tmp, finalPath);
@@ -786,7 +786,7 @@ export function findConverter(explicit) {
 }
 
 // 转换器可能挂住（boko 在畸形输入上死循环过），也可能喷出海量日志：
-// 给一个硬上限，别让 CLI 挂着不动（审计 M5）。
+// 给一个硬上限，别让 CLI 挂着不动。
 const CONVERT_TIMEOUT_MS = Number(process.env.JSH_CONVERT_TIMEOUT_MS) || 10 * 60 * 1000;  // 10 分钟
 const CONVERT_MAX_OUT = 4 * 1024 * 1024;                                                   // 输出最多留 4 MB
 

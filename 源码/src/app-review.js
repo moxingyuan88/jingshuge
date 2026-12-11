@@ -16,7 +16,7 @@ const KIND_NAME = {
   skip: '像标题没收录', typo: '编号不连续',
 };
 
-// 第 3 步只有「对照」（三栏）这一种看法；列表视图的 DOM 与渲染已删除（审计 L4）。
+// 第 3 步只有「对照」（三栏）这一种看法；列表视图的 DOM 与渲染已删除。
 // split=false 只给 EPUB 用：没有可清理的行时把三栏整块收起来。
 function syncIssueChrome(split) {
   if ($('issueLead')) $('issueLead').classList.toggle('hide', split);
@@ -284,7 +284,7 @@ on('splitBar', 'keydown',  (e) => {
   }
 });
 
-// 清理页的刷新走防抖（审计 M7）：连续勾十几行时只在停手后算一次，
+// 清理页的刷新走防抖：连续勾十几行时只在停手后算一次，
 // 不然每点一下都是一次全量 parse + 五张表重画。80ms 内连点会被合并。
 let refreshTimer = 0;
 function refreshAfterClean() {

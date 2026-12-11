@@ -229,7 +229,7 @@ async function api(path, opt) {
     // 路由表：/api/xxx → Tauri 命令名 + 参数
     if (u.pathname === '/api/env') return inv('env_info');
     if (u.pathname === '/api/export') {
-      // 审计 M7-2：请求体是二进制的「4 字节 meta 长度 + meta JSON + EPUB 字节」，
+      // 请求体是二进制的「4 字节 meta 长度 + meta JSON + EPUB 字节」，
       // Tauri 收到 Uint8Array 会按 raw body 交给 Rust，不再走 base64 + JSON。
       // Tauri 的 export_book 直接返回记录对象；Node 原型返回 {ok, rec}。
       // 这里统一包成 {ok:true, rec}，前端只认这一种结构。
@@ -265,13 +265,13 @@ async function api(path, opt) {
     throw new Error('未知接口 ' + u.pathname);
   }
 
-  // 原型服务（开发用）：每个 /api 请求都带一次性 token（审计 H1）。
+  // 原型服务（开发用）：每个 /api 请求都带一次性 token。
   // token 由 server.js 启动时生成，并在它发回来的 index.html 里注入 window.__JSH_TOKEN__。
   const headers = Object.assign({}, opt.headers || {});
   if (typeof window.__JSH_TOKEN__ === 'string' && window.__JSH_TOKEN__) {
     headers['X-JSH-Token'] = window.__JSH_TOKEN__;
   }
-  // 二进制导出体（审计 M7-2）：fetch 不会替我们写 Content-Type，服务端靠它区分新旧请求
+  // 二进制导出体：fetch 不会替我们写 Content-Type，服务端靠它区分新旧请求
   if (opt.bodyRaw) headers['Content-Type'] = 'application/octet-stream';
   const r = await fetch(path, Object.assign({}, opt, {
     headers,

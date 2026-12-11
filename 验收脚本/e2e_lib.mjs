@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-// 换机器 / CI 用 JSH_CHROME=<chrome.exe 路径> 覆盖（审计 L10：本机路径不许写死进验收）
+// 换机器 / CI 用 JSH_CHROME=<chrome.exe 路径> 覆盖（本机路径不许写死进验收）
 export const CHROME = process.env.JSH_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 export const APP = 'http://127.0.0.1:8777';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

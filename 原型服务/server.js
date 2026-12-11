@@ -156,7 +156,7 @@ function readBody(req, limit) {
     req.on('error', reject);
   });
 }
-// 与 Rust / CLI 同一张规则表（审计 L5）：截 80 字、去控制字符与结尾点空格、保留名加后缀
+// 与 Rust / CLI 同一张规则表：截 80 字、去控制字符与结尾点空格、保留名加后缀
 const WIN_RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
 function safeName(s) {
   let t = String(s || '')
@@ -173,7 +173,7 @@ function safeName(s) {
 
 const PORT = Number(process.env.PORT) || 8777;
 
-// ---------------------------------------------------------------- 访问控制（审计 H1）
+// ---------------------------------------------------------------- 访问控制
 // 这个服务只给开发和验收用：不随安装包发布，但一旦在跑，它就是本机上的读写面。
 // 三道闸：
 //   ① 显式开发模式：没有 JSH_DEV=1 直接拒绝启动，避免「随手 node server.js」留在后台；
@@ -218,7 +218,7 @@ function underRoot(p, root) {
 function outDirAllowed(d) {
   return [conf.outDir, OUT_DIR, TMP_ROOT].some((r) => underRoot(d, r));
 }
-/** 原子占名：书名.ext → 书名(2).ext …，先建 0 字节占位，再 rename 覆盖（审计 H1 / M2）。 */
+/** 原子占名：书名.ext → 书名(2).ext …，先建 0 字节占位，再 rename 覆盖。 */
 function claimName(dir, stem, ext) {
   for (let n = 1; n <= 9999; n++) {
     const name = n === 1 ? `${stem}.${ext}` : `${stem}(${n}).${ext}`;
@@ -233,7 +233,7 @@ function claimName(dir, stem, ext) {
   throw new Error('同名文件太多了，没法起名字');
 }
 
-/** 链接白名单：与 Rust 端 open_url 一致（审计 L14） */
+/** 链接白名单：与 Rust 端 open_url 一致 */
 function urlAllowed(u) {
   const s = String(u || '').trim().toLowerCase();
   let scheme = '', rest = '';
@@ -257,7 +257,7 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
 
   try {
-    // 访问控制（审计 H1）：Host / Origin 白名单 → /api/* 一律要 token
+    // 访问控制：Host / Origin 白名单 → /api/* 一律要 token
     if (!hostOk(req) || !originOk(req)) return sendJSON(res, { error: '拒绝访问' }, 403);
     if (p.startsWith('/api/') && !tokenOk(req)) {
       return sendJSON(res, { error: '缺少或错误的访问令牌（原型服务只给本机验收用）' }, 403);
@@ -284,7 +284,7 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(404); return res.end('not found');
       }
       let buf = fs.readFileSync(fp);
-      // 给页面注入一次性 token（审计 H1）：前端所有 /api/* 请求带 X-JSH-Token。
+      // 给页面注入一次性 token：前端所有 /api/* 请求带 X-JSH-Token。
       if (rel === 'index.html') {
         const html = buf.toString('utf8')
           .replace(/<head>/i, '<head>\n<script>window.__JSH_TOKEN__=' + JSON.stringify(TOKEN) + ';</script>');
@@ -295,7 +295,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(buf);
     }
 
-    // 原 /api/read（按任意路径读文件）已删除（审计 H1）：界面用 File API，不需要这个口子。
+    // 原 /api/read（按任意路径读文件）已删除：界面用 File API，不需要这个口子。
 
     // 环境信息
     if (p === '/api/env') {
@@ -324,7 +324,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 导出：浏览器端已生成 EPUB，这里落盘并按需调 boko 转格式。
-    // 请求体（审计 M7-2）：Content-Type: application/octet-stream 时是
+    // 请求体：Content-Type: application/octet-stream 时是
     // 「4 字节小端 meta 长度 + meta JSON + EPUB 原始字节」，全程 base64 只留给旧 JSON 调试路径。
     if (p === '/api/export' && req.method === 'POST') {
       const raw = await readBody(req, 1024 * 1024 * 1024);
@@ -348,7 +348,7 @@ const server = http.createServer(async (req, res) => {
       const title = safeName(body.title);
       const fmt = (body.fmt || 'epub').toLowerCase();
       const outDir = path.resolve(body.outDir || conf.outDir);
-      // 写目录白名单（审计 H1）：默认输出目录 / 当前输出目录 / 系统临时目录
+      // 写目录白名单：默认输出目录 / 当前输出目录 / 系统临时目录
       if (!outDirAllowed(outDir)) {
         return sendJSON(res, { error: '输出目录不在允许范围内（只允许默认输出目录或临时目录）' }, 400);
       }
@@ -421,7 +421,7 @@ const server = http.createServer(async (req, res) => {
       return sendJSON(res, { ok: true });
     }
 
-    // 打开所在文件夹并选中文件。只接受历史记录里出现过的成品路径（审计 H1 / L14）。
+    // 打开所在文件夹并选中文件。只接受历史记录里出现过的成品路径。
     if (p === '/api/reveal' && req.method === 'POST') {
       const body = JSON.parse((await readBody(req)).toString('utf8'));
       const fp = String(body.path || '');
@@ -454,7 +454,7 @@ const server = http.createServer(async (req, res) => {
       return sendJSON(res, { ok: true, mode: 'noop' });
     }
 
-    // 保存设置。输出目录同样过白名单（审计 H1）：不能借设置把服务变成任意目录写入口。
+    // 保存设置。输出目录同样过白名单：不能借设置把服务变成任意目录写入口。
     if (p === '/api/conf' && req.method === 'POST') {
       const body = JSON.parse((await readBody(req)).toString('utf8'));
       if (body.outDir) {

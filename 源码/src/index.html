@@ -54,7 +54,7 @@
   --on-accent:#fff8ee;    /* 朱砂 / 青玉底上的字 */
   --card-hi:rgba(255,255,255,.7);   /* 卡片顶上一道高光 */
   --fiber:rgba(43,38,32,.022);      /* 纸纹 */
-  /* —— 档位（第五十五棒）——
+  /* —— 档位 ——
      原来 20 种字号、5 种圆角、6 种时长、4 条缓动散在各处；现在收成几档，
      新写样式只引用变量，不再写 px / 秒。装饰用的大字（印章、卷、書）仍写字面量。 */
   --fs-xs:11px;      /* 标签、脚注、徽标 */
@@ -787,7 +787,7 @@ table.ch td.act{white-space:nowrap}
 @media (max-width:1040px){.typo-layout{grid-template-columns:minmax(0,1fr) 360px}}
 
 /* 第 6 步：左边一张封面卡，右边书目 / 格式 / 保存位置三张卡。
-   第二版按用户「有点丑、要和前几页一个风格」重排 —— 上一版封面是悬在页面上的
+   第二版重排过 —— 上一版封面是悬在页面上的
    一块带边框的图，和别页的卡片不是一个语言；现在封面也有卡和「封面」标题条，
    和「预览 / 正文」「封面 / 生成封面」是同一套。 */
 .step6{display:flex;flex-direction:column}
@@ -883,7 +883,7 @@ table.ch td.act{white-space:nowrap}
 .themebtn[data-dark="0"] .ti-sun{display:block}
 .themebtn[data-dark="1"] .ti-moon{display:block}
 /* 手动：一个图标（浅色太阳 / 深色月亮）。
-   自动：同款图标缩到 14px，右边紧贴一个 A —— 用户给的参考图就是这个做法（太阳+A 连成一枚）。 */
+   自动：同款图标缩到 14px，右边紧贴一个 A，两半连成一枚。 */
 .themebtn .ti-row{display:flex;align-items:center;justify-content:center;gap:0}
 .themebtn .ti{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;
   stroke-linecap:round;stroke-linejoin:round;display:none}
@@ -996,7 +996,7 @@ table.ch td.act{white-space:nowrap}
 }
 
 /* ==========================================================================
-   第五十五棒 · 美术与动效
+   美术与动效
    链接 / 焦点 / 图标 / 滚动条 / 控件 / 转场 / 载入导出反馈 / 首屏与预览
    ========================================================================== */
 

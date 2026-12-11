@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
 
-  // 图片格式的唯一口径（审计 M6）：与写出 / 自检共用 imgfmt.js
+  // 图片格式的唯一口径：与写出 / 自检共用 imgfmt.js
   const IF = (typeof require === 'function' && typeof module !== 'undefined')
     ? require('./imgfmt.js') : root.JshImgFmt;
 
@@ -76,7 +76,7 @@
 
   // ---------------------------------------------------------------- ZIP 解压
 
-  // 解压上限（审计 M3）：来源不明的 EPUB / DOCX 可以是构造出来的「压缩炸弹」——
+  // 解压上限：来源不明的 EPUB / DOCX 可以是构造出来的「压缩炸弹」——
   // 几百 KB 的包解出来几 GB，直接把 WebView 撑爆（页面卡死 / 崩溃）。
   // 正常书远到不了这些数：单条最大的是正文 XHTML 或插图，几十 MB 已经离谱。
   const LIMIT = {
@@ -415,7 +415,7 @@
   async function readEpub(bytes, opt) {
     opt = opt || {};
     const warnings = [];
-    // 解压阶段被跳过 / 超限的条目也要让用户看见（审计 M3）
+    // 解压阶段被跳过 / 超限的条目也要让用户看见
     const files = await unzip(bytes, (m) => warnings.push(m));
     const byLower = new Map();
     for (const k of files.keys()) byLower.set(k.toLowerCase(), k);
@@ -602,7 +602,7 @@
   }
 
   function imgMime(b, declared) {
-    // 审计 M6：SVG / AVIF 也按内容认（以前只信 OPF 声明，等于给「改名的文本」留了口子）。
+    // SVG / AVIF 也按内容认（以前只信 OPF 声明，等于给「改名的文本」留了口子）。
     // 魔数认不出的一律拒绝；declared 只用来给调用方补充说明，不参与判定。
     void declared;
     return IF.sniff(b);

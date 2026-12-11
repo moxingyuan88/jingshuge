@@ -287,7 +287,7 @@ $('fontFile').addEventListener('change', async () => {
     } catch (e) { /* 存不下也能用，只是下次要重选 */ }
     SET.font = 'custom'; saveSettings();
     if ($('setFont')) $('setFont').value = 'custom';
-    // 文件名是用户输入的，note() 走 innerHTML —— 必须转义（审计 L9）
+    // 文件名是用户输入的，note() 走 innerHTML —— 必须转义
     note('fontNote', '已用上「' + esc(f.name) + '」：左边预览和上面那块样张都按它显示。', 'ok');
   } catch (e) {
     note('fontNote', '字体文件不能用：' + e.message, 'err');
@@ -400,12 +400,12 @@ async function doExport() {
       catch (e) { vr = null; }
     }
 
-    // 先把输出目录/格式存成默认：后端的导出白名单只认「配置里的目录」或默认目录（审计 M1）。
+    // 先把输出目录/格式存成默认：后端的导出白名单只认「配置里的目录」或默认目录。
     // 用户换过目录后第一次导出，也能顺利通过。
     await api('/api/conf', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ outDir, fmt: S.fmt }) }).catch(() => {});
 
-    // 导出请求体（审计 M7-2）：4 字节小端 meta 长度 + meta JSON + EPUB 原始字节。
+    // 导出请求体：4 字节小端 meta 长度 + meta JSON + EPUB 原始字节。
     // 全程不做 base64、不把整本拼成字符串，内存峰值从数倍降到约两倍。
     const meta = {
       title, author, fmt: S.fmt, outDir,

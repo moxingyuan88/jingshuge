@@ -37,7 +37,7 @@ function note(id, html, cls) {
   el.innerHTML = html;
 }
 
-// 载入上限（审计 M7 / L8）：一次性 arrayBuffer 进内存没有上限，一个 2 GB 的 TXT
+// 载入上限：一次性 arrayBuffer 进内存没有上限，一个 2 GB 的 TXT
 // 能让整个界面直接 OOM 崩掉。超过这个数就明确拒绝，并告诉用户怎么办。
 const MAX_LOAD = 200 * 1024 * 1024;
 
@@ -95,7 +95,7 @@ function applyTxtBook(file, book, u8) {
   S.encoding = book.encoding;
   S.text = book.text;
   S.lines = book.lines;
-  S._hash = null;              // 换书：内容指纹作废（审计 L13）
+  S._hash = null;              // 换书：内容指纹作废
   // DOCX：Word 标题样式给的行号，解析时直接当章标题；TXT 没有这两个字段
   S.srcType = book.srcType || 'txt';
   S.headHints = book.hints || null;
@@ -153,7 +153,7 @@ async function applyEpubBook(file, book, u8) {
   S.loadWarn = [];
   S.text = '';
   S.lines = [];
-  S._hash = null;              // 换书：内容指纹作废（审计 L13）
+  S._hash = null;              // 换书：内容指纹作废
   S.bounds = [];
   S.manualLines.clear();
   S.rowState.clear();

@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
 
-  // 图片格式的唯一口径（审计 M6）：写出 / 读入 / 自检共用 imgfmt.js
+  // 图片格式的唯一口径：写出 / 读入 / 自检共用 imgfmt.js
   const IF = (typeof require === 'function' && typeof module !== 'undefined')
     ? require('./imgfmt.js') : root.JshImgFmt;
 
@@ -50,7 +50,7 @@
   }
 
   async function makeZip(entries) {
-    // 手写 ZIP 没有 ZIP64 分支：EOCD 的条目数是 16 位、大小/偏移是 32 位（审计 L7）。
+    // 手写 ZIP 没有 ZIP64 分支：EOCD 的条目数是 16 位、大小/偏移是 32 位。
     // 超限时宁可明确报错，也不能生成一个「能写出、打不开」的坏 EPUB。
     if (!entries || !entries.length) throw new Error('没有要写入的内容');
     if (entries.length > 0xffff) {
@@ -348,7 +348,7 @@ nav#toc a { text-decoration: none; color: inherit; }
       .filter((im) => im && im.bytes && im.bytes.length);
     const imgHref = [];            // 下标 → 包内路径（相对 OEBPS）
     imgs.forEach((im, i) => {
-      // 扩展名与 media-type 都从共享表来（审计 M6）：不再把 AVIF 冒充成 JPEG。
+      // 扩展名与 media-type 都从共享表来：不再把 AVIF 冒充成 JPEG。
       // 只信魔数，不信调用方声明 —— 否则「改名的文本 + 假 media-type」也会被写进成品。
       const mime = IF.sniff(im.bytes);
       const ext = IF.extOf(mime);

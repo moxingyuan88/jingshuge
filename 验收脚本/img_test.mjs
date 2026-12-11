@@ -274,7 +274,7 @@ const countImgParas = (chs) => chs.reduce((a, c) =>
   ok(!dec(new Map(badBuilt.entries.map((e) => [e.name, e.data]))
     .get('OEBPS/text/c0001.xhtml')).includes('nope.png'), '缺文件的引用不会在成品里留下坏链');
 
-  /* ---------------------------------------------------------------- F 格式口径（审计 M6） */
+  /* ---------------------------------------------------------------- F 格式口径 */
   group('F. 图片格式口径：SVG / AVIF 全链路一致，未知格式明确拒绝');
   // 1×1 的合法 SVG（文本，能被 imgfmt 按内容认出来）
   const SVG_1PX = U8('<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1"/></svg>');

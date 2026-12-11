@@ -4,12 +4,13 @@
  *   node 验收脚本/epub_in_test.mjs
  *
  * 三层验证，全部不依赖浏览器：
- *   ① 真书：参考资料\参考成品-重塑千禧年代…epub（净书阁自己的成品，4 卷 1464 章）
+ *   ① 真实成品：一本由净书阁转出的 EPUB（4 卷 1464 章）
  *   ② 往返：读 → 重新打包 → 再读，章数/字数必须一字不差
  *   ③ 合成：扁平目录 / 只有 ncx / 完全没目录 / 一篇文件多章（锚点） / 标题自带编号
  * 另外跑几条命令行契约（--inspect --json 字段、--volume 被忽略、退出码）。
  *
- * 素材路径：参考成品在交接文件夹的 参考资料\ 下，找不到就跳过 ①②（不算失败）。
+ * 素材路径：`JSH_REF_EPUB` 环境变量，或把参考成品放到仓库根 `参考资料\` 下（不进仓库）；
+ * 找不到就跳过 ①②（不算失败）。
  * ========================================================================== */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -79,10 +80,11 @@ function navXhtml(inner) {
 
 // ================================================================ ① 真书
 console.log('\n【1】真书：参考成品（净书阁自己的成品）');
-const REF = path.join(ROOT, '参考资料', '参考成品-重塑千禧年代_封面重编号版.epub');
+const REF = process.env.JSH_REF_EPUB
+  || path.join(ROOT, '参考资料', '参考成品-重塑千禧年代_封面重编号版.epub');
 let ref = null;
 if (!fs.existsSync(REF)) {
-  console.log(' · 跳过（没找到 参考资料\\参考成品…epub）');
+  console.log(' · 跳过（没找到参考成品；设 JSH_REF_EPUB 或放到 参考资料\\ 下）');
 } else {
   const t0 = Date.now();
   ref = await R.readEpub(new Uint8Array(fs.readFileSync(REF)));

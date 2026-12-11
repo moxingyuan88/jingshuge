@@ -135,7 +135,7 @@ struct EnvInfo {
     platform: String,
 }
 
-/// 导出参数（EPUB 字节不再放这里：审计 M7-2 起走二进制请求体，
+/// 导出参数（EPUB 字节不再放这里：改走二进制请求体，
 /// 4 字节小端 meta 长度 + meta JSON + 原始 EPUB 字节，全程不做 base64）。
 #[derive(Deserialize)]
 struct ExportReq {
@@ -184,7 +184,7 @@ fn path_under(dir: &str, root: &str) -> bool {
     !r.is_empty() && (d == r || d.starts_with(&(r + "\\")))
 }
 
-/// 导出目录白名单（审计 M1）：默认输出目录，或用户在设置里存过的那一个。
+/// 导出目录白名单：默认输出目录，或用户在设置里存过的那一个。
 /// 界面在导出前会先把用户选定的目录写进配置，所以「用户选过的」= config.outDir。
 fn out_dir_allowed(dir: &str, cfg_out: &str, default_out: &str) -> bool {
     path_under(dir, cfg_out) || path_under(dir, default_out)
@@ -229,7 +229,7 @@ fn is_deprecated_out_dir(p: &str) -> bool {
     })
 }
 
-/// 配置目录规则（与 CLI / 原型服务同一口径，审计 L11）：
+/// 配置目录规则（与 CLI / 原型服务同一口径）：
 /// JINGSHUGE_HOME 优先（测试与多环境隔离），否则 用户目录\.jingshuge。
 fn conf_dir_from(
     jsh_home: Option<String>,
@@ -280,7 +280,7 @@ fn read_config(app: &tauri::AppHandle) -> Config {
 /// 原子写：先写同目录的临时文件，再 rename 覆盖（Windows 上 `fs::rename` 走
 /// `MoveFileEx(MOVEFILE_REPLACE_EXISTING)`，是原子的）。
 ///
-/// 为什么不能直接 `fs::write`（审计 M4）：写一半被杀 / 断电会留下截断的 JSON，
+/// 为什么不能直接 `fs::write`：写一半被杀 / 断电会留下截断的 JSON，
 /// 下次读就是「解析失败」—— 历史整份丢、配置回落默认值。
 fn atomic_write(path: &Path, body: &str) -> Result<(), String> {
     let dir = path
@@ -306,7 +306,7 @@ fn atomic_write(path: &Path, body: &str) -> Result<(), String> {
 
 /// 历史 / 配置的跨进程锁：`history.lock` 用 `create_new` 抢。
 ///
-/// 为什么需要（审计 M4）：界面和命令行默认写同一个 `~/.jingshuge/history.json`，
+/// 为什么需要：界面和命令行默认写同一个 `~/.jingshuge/history.json`，
 /// 「读-改-写」不加锁，两边同时导出就会互相覆盖（丢一条记录）。
 /// 抢不到就等 20ms 重试，最多等 3 秒；超过 3 秒当没锁也能写 —— 宁可少一层保护，也不让导出卡死。
 /// 锁文件 10 秒没动静视为残留（进程被杀），删掉重抢。
@@ -346,7 +346,7 @@ fn write_config(c: &Config) -> Result<(), String> {
     atomic_write(&p, &s)
 }
 
-/// 读历史。**解析失败先备份再当空**（审计 M4）：
+/// 读历史。**解析失败先备份再当空**：
 /// 老代码 `unwrap_or_default()` 会把损坏的 history.json 当空数组，紧接着导出又把它写回去 ——
 /// 用户几百条记录就这么没了，而且原文件还没了。现在把坏文件改名成
 /// `history.json.bad-<毫秒>` 留在原地，用户至少还能手动捞。
@@ -441,7 +441,7 @@ fn verify_summary(v: &serde_json::Value, id: &str) -> VerifySum {
     }
 }
 
-/// 文件名安全化。与 CLI `safeName` 共用同一张规则表（审计 L5）：
+/// 文件名安全化。与 CLI `safeName` 共用同一张规则表：
 /// 非法字符 → `_`；控制字符删掉；截 80 字（Windows 单段路径上限）；
 /// 去掉结尾的点/空格；命中 Windows 保留名（CON / PRN / AUX / NUL / COM1-9 / LPT1-9）加下划线。
 fn safe_name(s: &str) -> String {
@@ -473,7 +473,7 @@ fn safe_name(s: &str) -> String {
 ///
 /// 为什么要带 owned：`create_new` 失败时如果只是「权限不够 / 目录不可写」，
 /// 返回的路径上**没有**我的占位文件 —— 之后 rename 一失败就去删它，
-/// 删掉的是别人的文件（审计 M2）。现在只有 owned=true 才允许清理。
+/// 删掉的是别人的文件。现在只有 owned=true 才允许清理。
 #[derive(Debug)]
 struct Claim {
     path: PathBuf,
@@ -487,7 +487,7 @@ struct Claim {
 /// 占名会创建一个 0 字节占位文件 —— 0.6.8 起不再往里直接写内容（那会留半截），
 /// 而是内容先写到 temp_sibling，最后由 commit_temp 用 rename 一次性覆盖这个占位。
 ///
-/// 2026-12-11（审计 M2）：**非「已存在」的错误一律报错**，不再「先把名字返回去、让后面那步去报」。
+/// 2026-12-11：**非「已存在」的错误一律报错**，不再「先把名字返回去、让后面那步去报」。
 /// 那种写法在 Windows 共享冲突 / 权限错误下会拿到一个自己没占住的名字，后面 rename 失败时
 /// 清理逻辑就会删掉别人放在那儿的文件。CLI 的 claimPath 一直是直接抛错的，这次两端对齐。
 fn claim_path(dir: &str, stem: &str, ext: &str) -> Result<Claim, String> {
@@ -543,7 +543,7 @@ fn commit_temp(tmp: &Path, dir: &str, stem: &str, ext: &str) -> Result<PathBuf, 
     match fs::rename(tmp, &claim.path) {
         Ok(()) => Ok(claim.path),
         Err(e) => {
-            // 只清**自己建的**那个 0 字节空壳；不是自己建的一律不碰（审计 M2）
+            // 只清**自己建的**那个 0 字节空壳；不是自己建的一律不碰
             if claim.owned {
                 let _ = fs::remove_file(&claim.path);
             }
@@ -604,7 +604,7 @@ fn env_info(app: tauri::AppHandle) -> EnvInfo {
 
 #[tauri::command]
 fn export_book(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<HistRec, String> {
-    // 二进制请求体（审计 M7-2）：不再把整本 base64 塞进 JSON，内存峰值从数倍降到约两倍。
+    // 二进制请求体：不再把整本 base64 塞进 JSON，内存峰值从数倍降到约两倍。
     let body = match request.body() {
         tauri::ipc::InvokeBody::Raw(b) => b.as_slice(),
         tauri::ipc::InvokeBody::Json(_) => {
@@ -615,7 +615,7 @@ fn export_book(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Resul
 
     let cfg = read_config(&app);
     let out_dir = req.out_dir.clone().unwrap_or_else(|| cfg.out_dir.clone());
-    // 目录白名单（审计 M1）：默认目录 / 用户在设置里存过的目录。
+    // 目录白名单：默认目录 / 用户在设置里存过的目录。
     // 界面导出前会先把选定目录写进配置；直接 invoke 传一个别的目录会被拦下。
     if !out_dir_allowed(&out_dir, &cfg.out_dir, &default_out_dir(&app)) {
         return Err(format!(
@@ -698,7 +698,7 @@ fn export_book(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Resul
         meta,
     };
 
-    // 读-改-写要跨进程加锁：界面和命令行写的是同一个 history.json（审计 M4）
+    // 读-改-写要跨进程加锁：界面和命令行写的是同一个 history.json
     let dir = conf_dir()?;
     let rec_out = with_conf_lock(&dir, || -> Result<HistRec, String> {
         let mut h = read_history_at(&dir);
@@ -754,7 +754,7 @@ fn delete_history(id: String) -> Result<(), String> {
     write_history(&h)
 }
 
-/// 在输出目录里找「同名且大小一致」的成品（审计 L13）。
+/// 在输出目录里找「同名且大小一致」的成品。
 /// 只按文件名找会把两本同名不同书认成同一本；大小对不上就不认领。
 fn recheck_candidate(dirs: &[String], fname: &str, size: u64) -> Option<PathBuf> {
     if fname.is_empty() {
@@ -811,7 +811,7 @@ fn norm_path(p: &str) -> String {
     p.trim_end_matches(['\\', '/']).replace('/', "\\").to_lowercase()
 }
 
-/// 打开位置只接受历史里出现过的成品路径（或它所在的目录）—— 审计 L14。
+/// 打开位置只接受历史里出现过的成品路径（或它所在的目录）。
 fn reveal_allowed(path: &str, hist_paths: &[String]) -> bool {
     let p = norm_path(path);
     if p.is_empty() {
@@ -834,7 +834,7 @@ fn reveal_allowed(path: &str, hist_paths: &[String]) -> bool {
 /// 传入的是目录时直接打开该目录。
 #[tauri::command]
 fn reveal(path: String) -> Result<String, String> {
-    // 审计 L14：只允许打开历史记录里出现过的成品路径（或它所在的目录）。
+    // 只允许打开历史记录里出现过的成品路径（或它所在的目录）。
     let hist: Vec<String> = read_history().into_iter().map(|r| r.path).collect();
     if !reveal_allowed(&path, &hist) {
         return Err("只能打开历史记录里的成品位置".into());
@@ -867,7 +867,7 @@ fn reveal(path: String) -> Result<String, String> {
     Err("文件与所在目录都已不存在".into())
 }
 
-/// 链接白名单（审计 L14）：只放行更新用到的域名。
+/// 链接白名单：只放行更新用到的域名。
 /// 链接来自远端 JSON，光看 http/https 前缀等于允许打开任意网页 / 被利用做钓鱼跳板。
 fn url_allowed(u: &str) -> bool {
     let lower = u.trim().to_lowercase();
@@ -1191,7 +1191,7 @@ mod tests {
         assert!(!out.contains("meta"), "空字段不该写出来：{}", out);
     }
 
-    // ---- 审计 M2：占名失败不许误删别人的文件 ----
+    // ---- 占名失败不许误删别人的文件 ----
 
     fn tmp_dir(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("jsh_test_{}_{}", tag, now_ms()));
@@ -1241,7 +1241,7 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 
-    // ---- 审计 M4：历史 / 配置原子写 + 坏文件备份 ----
+    // ---- 历史 / 配置原子写 + 坏文件备份 ----
 
     /// 坏 JSON：留一份 .bad-<时间>，不要静默当空又原样写回（老实现就是这么丢记录的）。
     #[test]
@@ -1396,7 +1396,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    // ---- 审计 L5：文件名规则与 CLI 对齐 ----
+    // ---- 文件名规则与 CLI 对齐 ----
 
     #[test]
     fn safe_name_matches_cli_rules() {
@@ -1415,7 +1415,7 @@ mod tests {
         assert_eq!(safe_name("   "), "未命名");
     }
 
-    // ---- 审计 L11：JINGSHUGE_HOME 优先 ----
+    // ---- JINGSHUGE_HOME 优先 ----
 
     #[test]
     fn conf_dir_prefers_jingshuge_home() {
@@ -1432,7 +1432,7 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 
-    // ---- 审计 M1：导出目录白名单 ----
+    // ---- 导出目录白名单 ----
 
     #[test]
     fn export_dir_whitelist_blocks_outside_paths() {
@@ -1446,7 +1446,7 @@ mod tests {
         assert!(!out_dir_allowed("C:\\Users\\tester\\Desktop\\电子书2", cfg, def), "前缀相同但不同目录不算");
     }
 
-    // ---- 审计 M7-2：二进制导出请求体 ----
+    // ---- 二进制导出请求体 ----
 
     #[test]
     fn export_payload_parses_meta_prefix_and_bytes() {
@@ -1468,7 +1468,7 @@ mod tests {
         assert!(parse_export_payload(&bad).is_err());
     }
 
-    // ---- 审计 L14：链接与 reveal 白名单 ----
+    // ---- 链接与 reveal 白名单 ----
 
     #[test]
     fn url_allowlist_rejects_unrelated_hosts() {
@@ -1492,7 +1492,7 @@ mod tests {
         assert!(!reveal_allowed("C:\\Users\\tester\\Desktop\\电子书\\别的书.epub", &hist));
     }
 
-    // ---- 审计 L13：重新关联必须大小一致 ----
+    // ---- 重新关联必须大小一致 ----
 
     #[test]
     fn recheck_requires_same_name_and_size() {

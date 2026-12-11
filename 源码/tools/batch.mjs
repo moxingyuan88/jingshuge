@@ -42,7 +42,7 @@ function selfArgv0() {
   return [process.execPath, process.argv[1]];
 }
 
-// 子进程也要有硬上限（审计 M5）：卡住的子进程会让整批永远挂着，喷日志的会吃光内存。
+// 子进程也要有硬上限：卡住的子进程会让整批永远挂着，喷日志的会吃光内存。
 const CHILD_TIMEOUT_MS = Number(process.env.JSH_BATCH_TIMEOUT_MS) || 15 * 60 * 1000;  // 单本 15 分钟
 const CHILD_TAIL = 64 * 1024;   // 每个子进程只留尾部 64 KB 输出（报错信息都在尾部）
 
