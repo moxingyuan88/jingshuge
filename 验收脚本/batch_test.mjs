@@ -192,6 +192,16 @@ ok(arr.code === 0 && arr.json && arr.json.成功 === 2, '裸数组清单两本�
 
 console.log('【6】批量三格式：EPUB / AZW3 / KFX 经暂存搬移都落盘');
 const fmtOut = path.join(tmp, 'fmtout');
+// AZW3 / KFX 要靠 Rust 转换器（构建产物 jingshuge-convert.exe）。
+// 干净克隆里没有它：这 3 条按「缺构建产物」跳过，别把缺工具算成功能坏了。
+const HAS_CONV = !!EXE || fs.existsSync(CONV);
+let convSkip = 0;
+const okOrSkip = (cond, msg) => {
+  if (cond) ok(true, msg);
+  else if (!HAS_CONV) { convSkip++; console.log('  ⏭ ' + msg + '（缺 jingshuge-convert）'); }
+  else ok(false, msg);
+};
+if (!HAS_CONV) console.log(' · 缺 jingshuge-convert.exe（node 源码/tools/convert-rs 构建），AZW3/KFX 3 条跳过');
 const fm = runBatch({
   jobs: 3, out: fmtOut,
   books: [
@@ -200,12 +210,12 @@ const fm = runBatch({
     { file: C, title: '格式丙', fmt: 'kfx' },
   ],
 }, ['--json']);
-ok(fm.code === 0 && fm.json && fm.json.成功 === 3, '三格式批量全成功（实际 ' + (fm.json && fm.json.成功) + '）');
+okOrSkip(fm.code === 0 && fm.json && fm.json.成功 === 3, '三格式批量全成功（实际 ' + (fm.json && fm.json.成功) + '）');
 const fBy = {};
 for (const x of (fm.json?.书 || [])) fBy[x.书名] = x;
 for (const [name, ext] of [['格式甲', 'epub'], ['格式乙', 'azw3'], ['格式丙', 'kfx']]) {
   const x = fBy[name];
-  ok(x && x.ok && x.格式 === ext && fs.existsSync(x.输出) && fs.statSync(x.输出).size > 0,
+  okOrSkip(x && x.ok && x.格式 === ext && fs.existsSync(x.输出) && fs.statSync(x.输出).size > 0,
     name + ' → ' + ext + ' 成品存在且非空');
 }
 const leftovers = fs.readdirSync(fmtOut).filter((n) => n.startsWith('.jsh-batch-'));
@@ -324,6 +334,7 @@ console.log('【12】暂存目录：上次被强杀留下的 .jsh-batch-* 会被
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('');
+if (convSkip) console.log(`（另 ${convSkip} 条因缺 jingshuge-convert 跳过，不计入条数）`);
 console.log(`批量验收　${pass} 通过 / ${fail} 失败`);
 console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
 process.exit(fail ? 1 : 0);

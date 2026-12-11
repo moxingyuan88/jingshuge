@@ -47,3 +47,11 @@ desktop.ini
 # 原型服务的 src/ 是 e2e 前用 cp 从 src/ 同步过来的副本，不入库（避免两份引擎漂移）
 原型服务/src/*
 !原型服务/src/.gitkeep
+
+# ---------- 构建产物的真实位置（源码/src-tauri/）----------
+# 上面的裸路径 `src-tauri/target/` 只匹配仓库根下那份；实际目录在 源码/src-tauri/，
+# 不补这几条的话，一旦跑过 cargo / build.mjs，target 里几万个中间文件会全变成未跟踪文件。
+**/src-tauri/target/
+**/src-tauri/gen/
+**/src-tauri/binaries/
+**/src-tauri/fonts/

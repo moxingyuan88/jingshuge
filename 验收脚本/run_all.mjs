@@ -1,15 +1,19 @@
 /* ============================================================================
  * run_all.mjs —— 一条命令跑完源码级验收，并且**不许污染真实配置目录**
  *
- *   node 验收脚本/run_all.mjs              # 25 套（不含界面 e2e），期望 926 项
+ *   node 验收脚本/run_all.mjs              # 25 套（不含界面 e2e）
  *   node 验收脚本/run_all.mjs --with-e2e   # 连 e2e 一起（会自己起原型服务）
  *
  * 做三件事：
  *   1. **本进程与子进程都**把 `JINGSHUGE_HOME` 指到临时目录（子进程继承环境变量）；
  *   2. 跑前跑后各拍一张真实配置目录的快照，**多出来就红**并列出文件名 —— 这是硬门禁；
- *   3. **校验实际条数**：每套脚本收尾会打印 `__JSH_COUNT__=通过/总数`，
- *      实际与期望不一致就红；套件文件缺失直接红；只有套件自己以退出码 2
- *      明确声明「缺素材」（_corpus.mjs 的 SKIP 约定）才跳过，并在末尾汇总。
+ *   3. **校验实际条数**：每套脚本收尾会打印 `__JSH_COUNT__=通过/总数`。
+ *      · 套件文件缺失 → 红
+ *      · 套件以退出码 2 声明「缺素材」→ 显式 SKIP，不计入总数
+ *      · **部分依赖素材/构建产物**的套件（epub_in 缺参考成品、batch 缺转换器）在清单里
+ *        写了「缺料时的最低条数」：跑到最低条数算**部分通过**，跑不到才算红。
+ *        这样「干净克隆」不会因为缺素材假红，也不会因为少跑一半用例而假绿。
+ *   汇总行里的总数是**实际跑过的条数**，不再写死一个对不上的数字。
  * ========================================================================== */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,6 +38,7 @@ function snapshot() {
   return { n, files };
 }
 
+// [套件, 全素材条数, 缺素材/构建产物时的最低条数（不写=必须全过）]
 const SUITES = [
   ['version_test.mjs', 55],
   ['check_tools.mjs', 29],
@@ -42,7 +47,8 @@ const SUITES = [
   ['notes_test.mjs', 55],
   ['dup_test.mjs', 26],
   ['verse_test.mjs', 72],
-  ['epub_in_test.mjs', 42],
+  // 缺参考成品时只跑合成用例（18 条）；有参考成品是全 42 条
+  ['epub_in_test.mjs', 42, 18],
   ['docx_test.mjs', 34],
   ['img_test.mjs', 45],
   ['font_test.mjs', 32],
@@ -51,13 +57,14 @@ const SUITES = [
   ['rules_test.mjs', 30],
   ['metadata_test.mjs', 22],
   ['zh_test.mjs', 28],
-  ['sections_test.mjs', 29],
+  ['sections_test.mjs', 32],
   ['guji_test.mjs', 11],
   ['atomic_test.mjs', 33],
-  ['unzip_guard_test.mjs', 13],
+  ['unzip_guard_test.mjs', 19],
   ['proc_guard_test.mjs', 12],
   ['zip_guard_test.mjs', 4],
-  ['batch_test.mjs', 60],
+  // 缺 jingshuge-convert（构建产物）时 AZW3/KFX 3 条过不了，其余 57 条照跑
+  ['batch_test.mjs', 60, 57],
   ['update_test.mjs', 72],
   ['proto_auth_test.mjs', 8],
 ];
@@ -71,9 +78,10 @@ console.log('');
 const env = Object.assign({}, process.env, { JINGSHUGE_HOME: TMP_HOME, JSH_DEV: '1' });
 const failed = [];
 const skipped = [];
+const partial = [];   // 缺素材/构建产物、只跑到最低条数的套件
 let expectTotal = 0;
 
-for (const [file, expect] of SUITES) {
+for (const [file, expect, expectMin] of SUITES) {
   const fp = path.join(HERE, file);
   if (!fs.existsSync(fp)) {
     // 缺套件是失败，不是「跳过」—— 否则删掉一个套件反而全绿
@@ -92,12 +100,18 @@ for (const [file, expect] of SUITES) {
     console.log(`⏭ ${file.padEnd(22)} 缺素材，显式跳过（SKIP）`);
     continue;
   }
-  expectTotal += expect;
   const m = out.match(/__JSH_COUNT__=(\d+)\/(\d+)/);
   const actualPass = m ? Number(m[1]) : -1;
   const actualTotal = m ? Number(m[2]) : -1;
-  if (r.status === 0 && m && actualPass === expect && actualTotal === expect) {
+  const min = expectMin == null ? expect : expectMin;
+  if (r.status === 0 && m && actualPass === actualTotal && actualPass === expect) {
+    expectTotal += actualPass;
     console.log(`✓ ${file.padEnd(22)} ${String(actualPass).padStart(3)} 项　${ms} ms　${last.replace(/__JSH_COUNT__=.*/, '').slice(0, 50)}`);
+  } else if (r.status === 0 && m && actualPass === actualTotal && actualPass === min) {
+    // 缺素材 / 缺构建产物：按最低条数算部分通过，并在汇总里注明，别当成全绿
+    expectTotal += actualPass;
+    partial.push(`${file}（${actualPass}/${expect}）`);
+    console.log(`✓ ${file.padEnd(22)} ${String(actualPass).padStart(3)}/${expect} 项　${ms} ms　缺素材，部分通过`);
   } else {
     failed.push({ file, out });
     if (r.status !== 0) {
@@ -106,8 +120,11 @@ for (const [file, expect] of SUITES) {
       for (const b of bad) console.log('    ' + b.trim());
     } else if (!m) {
       console.log(`✗ ${file.padEnd(22)} 没有报告实际条数（缺 __JSH_COUNT__ 标记）`);
+    } else if (actualPass !== actualTotal) {
+      console.log(`✗ ${file.padEnd(22)} 有失败项：${actualPass}/${actualTotal}，期望 ${expect}`);
     } else {
-      console.log(`✗ ${file.padEnd(22)} 条数对不上：实际 ${actualPass}/${actualTotal}，期望 ${expect}`);
+      console.log(`✗ ${file.padEnd(22)} 条数对不上：实际 ${actualPass}/${actualTotal}，期望 ${expect}` +
+        (expectMin == null ? '' : `（缺素材时最低 ${expectMin}）`));
     }
   }
 }
@@ -155,9 +172,12 @@ if (after.n !== before.n || newFiles.length) {
 fs.rmSync(TMP_HOME, { recursive: true, force: true });
 
 if (skipped.length) console.log('⏭ 缺素材显式跳过：' + skipped.join('、'));
+if (partial.length) console.log('◐ 部分通过（缺素材/构建产物，跑满最低条数）：' + partial.join('、'));
 console.log('');
 if (failed.length) {
   console.log('✗ 有 ' + failed.length + ' 套没过：' + failed.map((x) => x.file).join('、'));
   process.exit(1);
 }
-console.log('✓ 全部通过（源码级 ' + expectTotal + ' 项' + (WITH_E2E ? ' + e2e ' + e2eCount + ' 项' : '；e2e 加 --with-e2e') + '）');
+console.log('✓ 全部通过（源码级 ' + expectTotal + ' 项' +
+  (WITH_E2E ? ' + e2e ' + e2eCount + ' 项' : '；e2e 加 --with-e2e') +
+  (skipped.length ? '；另有 ' + skipped.length + ' 套缺素材跳过' : '') + '）');

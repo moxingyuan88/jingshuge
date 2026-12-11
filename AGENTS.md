@@ -51,9 +51,14 @@ jingshuge-CLI.exe --help                                  全部选项
 ### 改完必须跑
 
 ```bat
-node 验收脚本/run_all.mjs              :: 25 套源码级，926 项；自动用临时配置目录，逐套校验实际条数，跑完核对真实配置没被写脏
-node 验收脚本/run_all.mjs --with-e2e   :: 再加界面 e2e，共 1423 项
+node 验收脚本/run_all.mjs              :: 25 套源码级，全素材 935 项；自动用临时配置目录，逐套校验实际条数，跑完核对真实配置没被写脏
+node 验收脚本/run_all.mjs --with-e2e   :: 再加界面 e2e，共 1432 项
 ```
+
+缺真书 / 缺构建产物时，`run_all` 的预期是「**627 项 + 9 套显式 SKIP**」：
+套件自己以退出码 2 声明缺素材就跳过；只有 `epub_in_test`（缺参考成品 42→18）
+和 `batch_test`（缺 `jingshuge-convert` 60→57）会按清单里的「缺料最低条数」部分通过，
+末尾用 `◐` 单独列出来。跑到最低条数以下、或某套有失败项，才判红。
 
 它会自己把 `JINGSHUGE_HOME` 指到临时目录，并在跑前跑后给真实 `%USERPROFILE%\.jingshuge\` 拍快照 ——
 多出一条历史或明细就判红。**单跑某一套时也请先设 `JINGSHUGE_HOME`**。
