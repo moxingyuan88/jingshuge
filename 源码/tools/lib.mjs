@@ -142,17 +142,31 @@ export function atomicWrite(file, body) {
  * 成品内容指纹：FNV-1a 64 位，十六进制 16 位（读不出来返回空串）。
  * 与 Rust `main.rs::file_hash` 同一算法 —— 界面「重新关联历史」靠它确认
  * 「同名同大小」的确实是同一本书；以前只比名字和大小，换了版本的同名书会认错。
+ *
+ * 分块读（1 MB 一块）：成品可能几十 MB，整份 readFileSync 会在导出本来就高的内存峰值上
+ * 再叠一份全文件内存。指纹只依赖字节序列，分块读不影响结果。
  */
 export function fileHash(file) {
-  let b;
-  try { b = fs.readFileSync(file); } catch (e) { return ''; }
-  let h = 0xcbf29ce484222325n;
-  const P = 0x100000001b3n;
-  const M = (1n << 64n) - 1n;
-  for (let i = 0; i < b.length; i++) {
-    h = ((h ^ BigInt(b[i])) * P) & M;
+  let fd;
+  try { fd = fs.openSync(file, 'r'); } catch (e) { return ''; }
+  try {
+    let h = 0xcbf29ce484222325n;
+    const P = 0x100000001b3n;
+    const M = (1n << 64n) - 1n;
+    const buf = Buffer.allocUnsafe(1 << 20);
+    for (;;) {
+      const n = fs.readSync(fd, buf, 0, buf.length, null);
+      if (n <= 0) break;
+      for (let i = 0; i < n; i++) {
+        h = ((h ^ BigInt(buf[i])) * P) & M;
+      }
+    }
+    return h.toString(16).padStart(16, '0');
+  } catch (e) {
+    return '';
+  } finally {
+    try { fs.closeSync(fd); } catch (_) { /* 关不掉就算了 */ }
   }
-  return h.toString(16).padStart(16, '0');
 }
 
 /** 同步睡一会儿（用于抢锁；Node 没有同步 sleep） */

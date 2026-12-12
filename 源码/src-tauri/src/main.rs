@@ -11,7 +11,7 @@ use boko::{Book, Format};
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -180,12 +180,138 @@ fn parse_export_payload(body: &[u8]) -> Result<(ExportReq, Vec<u8>), String> {
     Ok((meta, body[4 + n..].to_vec()))
 }
 
-/// 路径是否等于 root 或位于 root 之下（Windows 大小写不敏感；分隔符统一成 `\`）。
+/// 规范化后的路径：前缀（盘符 `c:` 或 UNC `\\server\share`，已小写）+ 去掉 `.` / `..` 的各段。
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct NormPath {
+    prefix: String,
+    parts: Vec<String>,
+}
+
+impl NormPath {
+    /// 盘符根 / UNC 根（下面没有任何一段）
+    fn is_root(&self) -> bool {
+        self.parts.is_empty()
+    }
+
+    /// 自己是否等于 root 或位于 root 之下。逐段比较，所以 `D:\我的书` 不会把 `D:\我的书稿` 算进来。
+    fn under(&self, root: &NormPath) -> bool {
+        self.prefix == root.prefix
+            && self.parts.len() >= root.parts.len()
+            && self.parts[..root.parts.len()] == root.parts[..]
+    }
+
+    /// 还原成 `c:\a\b` 形状（交给文件系统用）
+    fn joined(&self) -> String {
+        if self.parts.is_empty() {
+            self.prefix.clone()
+        } else {
+            format!("{}\\{}", self.prefix, self.parts.join("\\"))
+        }
+    }
+}
+
+/// 路径规范化（纯字符串，不碰磁盘）。返回 None = 这不是一个能当目录用的绝对路径：
+/// 相对路径、设备命名空间（`\\.\PhysicalDrive0`、`\\?\GLOBALROOT\…`）都算。
+///
+/// 为什么不能只做字符串前缀比较：
+///   · `D:\我的书\..\Windows` 字面上以 `D:\我的书` 开头，实际落在 `D:\Windows`；
+///   · `\\?\C:\Windows` 这种逐字路径绕过系统规范化，尾部点与空格也不会被吃掉；
+///   · `D:\我的书\子目录 `（尾部空格）与 `D:\我的书\子目录` 在 Windows 上是同一个目录。
+fn normalize_path(p: &str) -> Option<NormPath> {
+    let mut s = p.trim().replace('/', "\\");
+    if s.is_empty() {
+        return None;
+    }
+    // 逐字 / 设备前缀：`\\?\C:\…`、`\\?\UNC\server\share`、`\\.\PhysicalDrive0`
+    let lower = s.to_lowercase();
+    if lower.starts_with("\\\\?\\") || lower.starts_with("\\\\.\\") {
+        let rest = s[4..].to_string();
+        let rest_lower = rest.to_lowercase();
+        if rest_lower.starts_with("unc\\") {
+            s = format!("\\\\{}", &rest[4..]);
+        } else if rest.len() >= 2 && rest.as_bytes()[1] == b':' && rest.as_bytes()[0].is_ascii_alphabetic() {
+            s = rest;
+        } else {
+            return None; // 设备命名空间：不给它当输出目录的机会
+        }
+    }
+
+    let (prefix, body) = if s.starts_with("\\\\") {
+        // UNC：\\server\share\...
+        let mut it = s[2..].split('\\').filter(|c| !c.is_empty());
+        let server = it.next()?;
+        let share = it.next()?;
+        let rest: Vec<&str> = it.collect();
+        (format!("\\\\{}\\{}", server, share), rest.join("\\"))
+    } else {
+        let b = s.as_bytes();
+        if b.len() >= 2 && b[1] == b':' && b[0].is_ascii_alphabetic() {
+            (s[..2].to_string(), s[2..].to_string())
+        } else {
+            return None; // 相对路径 / 认不出的形状
+        }
+    };
+
+    let mut parts: Vec<String> = Vec::new();
+    for c in body.split('\\') {
+        if c.is_empty() || c == "." {
+            continue;
+        }
+        if c == ".." {
+            let _ = parts.pop(); // 到了根就停在根上，与 Windows 实际行为一致
+            continue;
+        }
+        let t = c.trim_end_matches(['.', ' ']);
+        if t.is_empty() {
+            continue; // 整段都是点 / 空格：Windows 当成当前目录
+        }
+        parts.push(t.to_lowercase());
+    }
+    Some(NormPath { prefix: prefix.to_lowercase(), parts })
+}
+
+/// 把规范化后的路径落到真实位置：存在的部分交给 `canonicalize`
+/// （解析符号链接 / 目录联接 / 8.3 短名 / 逐字前缀），还不存在的尾部原样接上。
+/// 整条路径都不存在时返回 None。
+fn resolve_real(n: &NormPath) -> Option<NormPath> {
+    let joined = n.joined();
+    let path = Path::new(&joined);
+    if let Ok(c) = fs::canonicalize(path) {
+        return normalize_path(&c.to_string_lossy());
+    }
+    let mut cur = path.to_path_buf();
+    let mut tail: Vec<String> = Vec::new();
+    while let Some(name) = cur.file_name().map(|s| s.to_string_lossy().to_string()) {
+        cur = cur.parent()?.to_path_buf();
+        tail.push(name);
+        if let Ok(c) = fs::canonicalize(&cur) {
+            let mut base = normalize_path(&c.to_string_lossy())?;
+            for seg in tail.iter().rev() {
+                base.parts.push(seg.to_lowercase());
+            }
+            return Some(base);
+        }
+    }
+    None
+}
+
+/// 路径是否等于 root 或位于 root 之下。
+///
+/// 两道比较：先比规范化后的字面（解析 `..`、剥掉 `\\?\`、去掉尾部点空格、统一小写），
+/// 再比真实位置（`canonicalize` 解析符号链接与 8.3 短名）。两边都解析得出来时必须都成立 ——
+/// 只比字面的话，`D:\我的书\..\Windows`、`\\?\C:\Windows`、指向别处的目录联接都能混过去。
 fn path_under(dir: &str, root: &str) -> bool {
-    let norm = |p: &str| p.trim_end_matches(['\\', '/']).replace('/', "\\").to_lowercase();
-    let d = norm(dir);
-    let r = norm(root);
-    !r.is_empty() && (d == r || d.starts_with(&(r + "\\")))
+    let (d, r) = match (normalize_path(dir), normalize_path(root)) {
+        (Some(d), Some(r)) => (d, r),
+        _ => return false,
+    };
+    if !d.under(&r) {
+        return false;
+    }
+    match (resolve_real(&d), resolve_real(&r)) {
+        (Some(dr), Some(rr)) => dr.under(&rr),
+        _ => true, // 有一边解析不出来（目录还没建）：退回字面比较
+    }
 }
 
 /// 导出目录白名单：默认输出目录，或用户在设置里存过的那一个。
@@ -409,15 +535,28 @@ fn now_ms() -> u64 {
 
 /// 文件内容指纹：FNV-1a 64 位，十六进制小写 16 位（读不出来返回空串）。
 /// 与 CLI `tools/lib.mjs::fileHash` 同一算法 —— 两端写的是同一份 history.json。
+///
+/// 流式读（1 MB 一块）：成品可能有几十 MB，整份 `fs::read` 会在导出本来就高的内存峰值上
+/// 再叠一份全文件内存。指纹只依赖字节序列，分块读不影响结果。
 fn file_hash(path: &Path) -> String {
-    let data = match fs::read(path) {
-        Ok(d) => d,
+    let mut f = match fs::File::open(path) {
+        Ok(f) => f,
         Err(_) => return String::new(),
     };
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in data {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = match f.read(&mut buf) {
+            Ok(n) => n,
+            Err(_) => return String::new(),
+        };
+        if n == 0 {
+            break;
+        }
+        for b in &buf[..n] {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
     }
     format!("{:016x}", h)
 }
@@ -619,22 +758,20 @@ fn ensure_dir(p: &str) -> Result<(), String> {
 /// 于是「先 save_config 把目录改成 C:\Windows，再 export_book」就绕过了目录白名单。
 /// 这里把明显不该当输出目录的位置挡掉：盘符根、系统目录、程序目录、程序数据目录。
 /// 用户自己挑的普通目录（D:\我的书、桌面\电子书）不受影响。
+///
+/// 判定走 `path_under`（规范化 + 真实位置），所以 `..\..\Windows`、`\\?\C:\Windows`、
+/// 8.3 短名这类「字面不像系统目录、实际落在里面」的写法同样被挡。
 fn out_dir_sane(p: &str) -> bool {
-    let t = p.trim();
-    if t.is_empty() {
-        return false;
-    }
-    let path = Path::new(t);
-    if !path.is_absolute() || path.parent().is_none() {
-        return false;
-    }
-    let tail = t.trim_end_matches(['\\', '/']);
-    if tail.len() <= 2 && tail.ends_with(':') {
-        return false; // C:\ / D:\ 这种盘符根
+    let n = match normalize_path(p) {
+        Some(n) => n,
+        None => return false, // 空 / 相对路径 / 设备命名空间
+    };
+    if n.is_root() {
+        return false; // C:\ / D:\ / \\server\share 这种根
     }
     for key in ["WINDIR", "SYSTEMROOT", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"] {
         if let Ok(root) = std::env::var(key) {
-            if !root.trim().is_empty() && path_under(t, &root) {
+            if !root.trim().is_empty() && path_under(p, &root) {
                 return false;
             }
         }
@@ -1576,6 +1713,45 @@ mod tests {
         assert!(!out_dir_allowed("C:\\Users\\tester\\Desktop\\电子书2", cfg, def), "前缀相同但不同目录不算");
     }
 
+    /// 白名单不能只看字符串前缀：`..` 逃逸、逐字前缀、设备命名空间、尾部点空格都要拦住。
+    #[test]
+    fn export_dir_whitelist_blocks_traversal_and_verbatim() {
+        let def = "C:\\Users\\tester\\Desktop\\电子书";
+        let cfg = "D:\\我的书库";
+        // `..` 逃出根
+        assert!(!out_dir_allowed("D:\\我的书库\\..\\Windows", cfg, def), "`..` 逃出根要拒绝");
+        assert!(!out_dir_allowed("D:\\我的书库\\..\\..\\Windows\\System32", cfg, def));
+        assert!(!out_dir_allowed("C:\\Users\\tester\\Desktop\\电子书\\..\\..\\..\\Windows", cfg, def));
+        assert!(!out_dir_allowed("D:\\我的书库\\子目录\\..\\..\\我的书稿", cfg, def), "绕一圈落到别的目录也要拒绝");
+        // 逐字前缀 / 设备命名空间
+        assert!(!out_dir_allowed("\\\\?\\C:\\Windows", cfg, def), "逐字前缀不能绕过");
+        assert!(!out_dir_allowed("\\\\?\\D:\\我的书库\\..\\Windows", cfg, def));
+        assert!(!out_dir_allowed("\\\\.\\PhysicalDrive0", cfg, def), "设备命名空间直接拒绝");
+        // 相对路径 / 空串
+        assert!(!out_dir_allowed("我的书库\\子目录", cfg, def), "相对路径要拒绝");
+        assert!(!out_dir_allowed("", cfg, def), "空串要拒绝");
+        // 绕一圈仍回到根下：照旧放行
+        assert!(out_dir_allowed("D:\\我的书库\\.\\子目录\\..\\小说", cfg, def));
+        assert!(out_dir_allowed("D:\\我的书库\\子目录 ", cfg, def), "尾部空格是同一个目录");
+        assert!(out_dir_allowed("D:/我的书库/小说", cfg, def), "正斜杠等价");
+    }
+
+    /// 真实目录：字面在根下还不够，落点（canonicalize 之后）也必须在根下。
+    #[cfg(windows)]
+    #[test]
+    fn path_under_compares_real_locations() {
+        let d = tmp_dir("real_under");
+        let sub = d.join("子目录");
+        fs::create_dir_all(&sub).unwrap();
+        let root = d.to_string_lossy().to_string();
+        let dir = sub.to_string_lossy().to_string();
+        assert!(path_under(&dir, &root), "真实存在的子目录要在根下");
+        assert!(path_under(&format!("{}\\子目录\\..\\子目录", root), &root), "绕一圈仍在根下要放行");
+        assert!(!path_under(&format!("{}\\..\\{}", root, "子目录"), &root), "逃出根要拒绝");
+        assert!(!path_under(&format!("{}\\子目录\\..\\..", root), &root), "逃出根要拒绝");
+        let _ = fs::remove_dir_all(&d);
+    }
+
     // ---- 二进制导出请求体 ----
 
     #[test]
@@ -1621,12 +1797,24 @@ mod tests {
     fn out_dir_sane_rejects_roots_and_system_dirs() {
         assert!(out_dir_sane("D:\\我的书"));
         assert!(out_dir_sane(concat!("C:\\Users\\tester\\Desktop\\电子书")));
+        assert!(out_dir_sane("D:\\我的书\\..\\我的书稿"), "普通目录之间的 .. 不该被误伤");
         assert!(!out_dir_sane("C:\\"), "盘符根不行");
         assert!(!out_dir_sane("D:/"), "盘符根不行（正斜杠）");
         assert!(!out_dir_sane("relative\\dir"), "相对路径不行");
         assert!(!out_dir_sane(""), "空路径不行");
+        assert!(!out_dir_sane("\\\\.\\PhysicalDrive0"), "设备命名空间不行");
         if let Ok(w) = std::env::var("WINDIR") {
-            assert!(!out_dir_sane(&format!("{}\\System32", w)), "系统目录不行");
+            if !w.trim().is_empty() {
+                assert!(!out_dir_sane(&format!("{}\\System32", w)), "系统目录不行");
+                assert!(!out_dir_sane(&format!("\\\\?\\{}\\System32", w)), "逐字前缀不能绕过");
+                // 用 `..` 绕回系统目录：字面不在 WINDIR 下，规范化后在里面
+                let parent = Path::new(&w)
+                    .parent()
+                    .map(|p| p.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                let escaped = format!("{}\\电子书\\..\\..\\Windows", parent);
+                assert!(!out_dir_sane(&escaped), "绕回系统目录要拒绝：{}", escaped);
+            }
         }
         if let Ok(p) = std::env::var("ProgramFiles") {
             assert!(!out_dir_sane(&format!("{}\\SomeApp", p)), "程序目录不行");
