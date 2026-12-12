@@ -1,7 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "主窗口权限",
+  "description": "主窗口权限：只放行 10 条自研命令（清单在 build.rs），Tauri 核心与插件命令一概不给",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "allow-env-info",
+    "allow-export-book",
+    "allow-read-report",
+    "allow-get-history",
+    "allow-delete-history",
+    "allow-recheck-history",
+    "allow-reveal",
+    "allow-open-url",
+    "allow-save-config",
+    "allow-read-font"
+  ]
 }

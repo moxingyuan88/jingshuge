@@ -246,7 +246,7 @@ on('btnClearGone', 'click',  async () => {
   btn.textContent = '核对中…';
   try {
     let fixed = 0, gone = 0;
-    if (TAURI) {
+    if (await inTauri()) {
       const r = await api('/api/recheck');
       fixed = r.fixed; gone = r.gone;
     }

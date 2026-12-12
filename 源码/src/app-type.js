@@ -185,8 +185,9 @@ async function useFontBytes(bytes, name, mime, preset) {
 async function fontBytesOf(id) {
   const meta = FONT_PRESETS[id];
   if (!meta) throw new Error('未知字体');
-  return TAURI
-    ? new Uint8Array(await window.__TAURI__.core.invoke('read_font', { preset: id }))
+  await tauriReady;
+  return tauriCore
+    ? new Uint8Array(await tauriCore.invoke('read_font', { preset: id }))
     : new Uint8Array(await (await fetch('fonts/' + meta.file)).arrayBuffer());
 }
 async function loadPresetFont(id) {

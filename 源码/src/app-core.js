@@ -215,12 +215,21 @@ function fmtTime(ms) {
 }
 // 后端适配层：Tauri 走 invoke，原型（Node 服务）走 fetch。
 // 调用点统一用 api('/api/xxx', {method, body})，这里翻译成对应的后端命令。
-const TAURI = !!(window.__TAURI__ && window.__TAURI__.core);
+// invoke 显式从 @tauri-apps/api 导入（模块原样随包放在 vendor/tauri-api/），
+// 不再依赖 window.__TAURI__ —— withGlobalTauri 已关，页面里没有那个全局对象。
+// 原型服务下这个模块照样能加载，只是 isTauri() 为 false，照旧走 fetch。
+let tauriCore = null;
+const tauriReady = import('./vendor/tauri-api/core.js')
+  .then((m) => { tauriCore = m.isTauri() ? m : null; })
+  .catch(() => { tauriCore = null; });
+// 是不是装在 Tauri 壳里（原型服务 / 浏览器里为 false）
+async function inTauri() { await tauriReady; return !!tauriCore; }
 
 async function api(path, opt) {
   opt = opt || {};
-  if (TAURI) {
-    const inv = window.__TAURI__.core.invoke;
+  await tauriReady;
+  if (tauriCore) {
+    const inv = tauriCore.invoke;
     const u = new URL(path, 'http://x');
     const q = Object.fromEntries(u.searchParams);
     const body = opt.body ? JSON.parse(opt.body) : {};
