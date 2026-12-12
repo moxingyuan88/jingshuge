@@ -27,11 +27,13 @@
   /**
    * 粗查「灾难性回溯」骨架。JS 正则没法中断执行，只能写之前把它拦下来。
    *
-   * 认三种结构：
-   *   ① 分组体自带量词、分组外又套量词 —— `(a+)+` / `(\w*)*`
-   *   ② 分组里是**前缀重叠**的交替、外面又套量词 —— `(a|aa)+` / `(第|第一)+`
+   * 认四种结构（外层分组都带量词时才看它的分组体）：
+   *   ① 分组体自带量词 —— `(a+)+` / `(\w*)*`
+   *   ② 分组里是**前缀重叠**的交替 —— `(a|aa)+` / `(第|第一)+`
    *      （`(个|介|分)+` 这种互不为前缀的正常写法不受影响）
-   *   ③ 分组里是 `{n,}` 形式的量词、外面再套量词（同 ①）
+   *   ③ 分组里是 `{n,}` 形式的量词（同 ①）
+   *   ④ 分组体里**任意一层嵌套分组**是前缀重叠的交替 —— `((a|aa))+` / `(?:(a|aa))+`
+   *      只看外层会漏掉：外层体里没有量词字符，外层自己的分支也不互为前缀。
    */
   function regexRisk(src) {
     const s = String(src);
@@ -71,6 +73,37 @@
       out.push(cur);
       return out;
     };
+    /** [a, b] 分组体里（含任意层嵌套）所有分组的起止下标 */
+    const groupsIn = (a, b) => {
+      const out = [];
+      for (let k = a + 1; k < b; k++) {
+        const d = s[k];
+        if (d === '\\') { k++; continue; }
+        if (d === '[') {
+          let m = k + 1;
+          while (m < b && s[m] !== ']') { if (s[m] === '\\') m++; m++; }
+          k = m;
+          continue;
+        }
+        if (d !== '(') continue;
+        let depth = 0;
+        let m = k;
+        for (; m < b; m++) {
+          const e = s[m];
+          if (e === '\\') { m++; continue; }
+          if (e === '[') {
+            let n = m + 1;
+            while (n < b && s[n] !== ']') { if (s[n] === '\\') n++; n++; }
+            m = n;
+            continue;
+          }
+          if (e === '(') depth++;
+          else if (e === ')') { depth--; if (depth === 0) break; }
+        }
+        if (m < b) out.push([k, m]);
+      }
+      return out;
+    };
     /** 有没有「一个是另一个的前缀」的分支对 —— 这类交替再套 + 就会指数回溯 */
     const prefixPair = (alts) => {
       // 去掉分组修饰符（?: / ?= / ?! / ?<name>），否则 `(?:x|xy)+` 会被当成两个不相干分支
@@ -107,6 +140,10 @@
       if (!quant) continue;
       if (/[*+]|\{\s*\d+\s*,/.test(bodyOf(start, i))) return true;
       if (prefixPair(altsOf(start, i))) return true;
+      // 嵌套分组里的前缀重叠交替：外层带量词时同样会指数回溯
+      for (const [gs, ge] of groupsIn(start, i)) {
+        if (prefixPair(altsOf(gs, ge))) return true;
+      }
     }
     return false;
   }

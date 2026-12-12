@@ -34,7 +34,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { isSea } from 'node:sea';
-import { readConfig, appendHistory, safeName, claimPath, genHistId } from './lib.mjs';
+import { readConfig, appendHistory, safeName, claimPath, genHistId, fileHash } from './lib.mjs';
 
 /** 子进程怎么启动自己：SEA exe 直接跑 execPath；源码模式跑 node cli.mjs */
 function selfArgv0() {
@@ -348,6 +348,9 @@ export async function runBatch(a) {
           title, author: rep.作者 || '', fmt, path: dest, size, time: Date.now(),
           chapters: rep.章数, volumes: rep.卷数,
           srcName: path.basename(b.file), hasCover: !!rep.有封面, renamed,
+          // 内容指纹（与单本导出、Rust 端同一算法）：没有它，批量产生的历史只能按
+          // 「同名 + 大小」重新关联，换过版本但同名同大小的书会被认错。
+          hash: fileHash(dest),
         };
         // 验收摘要与元数据（子进程已算好，这里原样搬进历史）
         if (rep.验收) {
