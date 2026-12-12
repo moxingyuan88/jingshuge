@@ -11,7 +11,7 @@
 // 自动分卷就切不出来。这里允许用户手动指定任意一章作为卷首。
 // 手动边界存在 S.manualBounds（源行号数组），重新 parse 时传给 volSpec。
 
-// 自动分卷与卷名猜测的规则都在 bookflow.js（界面与命令行共用，T16）。
+// 自动分卷与卷名猜测的规则都在 bookflow.js（界面与命令行共用）。
 function autoBounds() { return BF.autoBounds(S.lines, E); }
 
 // 收集三类可清理项的原始行，供问题面板逐条列出。
@@ -125,7 +125,7 @@ function parseOpts() {
 }
 
 // 从卷首行往前找独立的卷名行。找不到返回 ''。
-// 判据在 bookflow.js —— 界面与命令行共用，改一处两边都变（T16）。
+// 判据在 bookflow.js —— 界面与命令行共用，改一处两边都变。
 function guessVolName(line) { return BF.guessVolName(S.lines, line, E); }
 
 // 只列当前卷首：序 / 卷名(可改) / 卷首章节 / 章数 / 操作

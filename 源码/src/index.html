@@ -649,7 +649,7 @@ table.ch td.act{white-space:nowrap}
 }
 .note.err{border-color:var(--cinnabar);background:var(--cinn-2)}
 .note.ok{border-color:var(--ok);background:var(--jade-1)}
-/* 检查更新（T15）：挤在「本软件」卡片里，只占一行 —— 不再加一张卡，
+/* 检查更新：挤在「本软件」卡片里，只占一行 —— 不再加一张卡，
    关于页的致谢仍在首屏（e2e 有这条断言）。 */
 .updline{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;
   border-top:1px dashed var(--line);flex-wrap:wrap}
@@ -884,7 +884,7 @@ table.ch td.act{white-space:nowrap}
 .drow .dk{flex:none;width:84px;color:var(--ink-3)}
 .drow .dv{flex:1;min-width:0;color:var(--ink-2);word-break:break-all}
 
-/* 设置抽屉（T12）：低频操作放右侧抽屉，不新增一步、不打断 5 步流程。
+/* 设置抽屉：低频操作放右侧抽屉，不新增一步、不打断 5 步流程。
    里面只放「全局默认」，每一本的临时调整仍在第 3 / 5 步。 */
 .drawer-mask{
   position:fixed;inset:0;z-index:80;background:rgba(20,16,12,.36);
@@ -1596,7 +1596,7 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
         <div class="row"><span>名称：净书阁</span></div>
         <div class="row"><span>版本：<b>1.1.2</b></span></div>
         <div class="row"><span>授权：GNU GPL-3.0-or-later</span></div>
-        <!-- 检查更新（T15）：只查版本、引导去下载；覆盖安装不丢记录 -->
+        <!-- 检查更新：只查版本、引导去下载；覆盖安装不丢记录 -->
         <div class="updline">
           <button class="btn sm" id="updCheck" type="button">检查更新</button>
           <span class="updtxt" id="updNote">看看有没有新版本。</span>
@@ -1665,7 +1665,7 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
   <button class="btn primary" id="btnNext" disabled>下一步</button>
 </div>
 
-<!-- ============ 设置抽屉（T12）============
+<!-- ============ 设置抽屉 ============
      低频操作放进抽屉，不占一步、不打断 5 步流程；这里只放「全局默认」，
      每一本的临时调整仍在第 3 / 5 步里做。 -->
 <div class="drawer-mask" id="setMask"></div>

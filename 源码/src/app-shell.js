@@ -1,12 +1,12 @@
 /* ============================================================================
- * 设置抽屉（T12）+ 初始化（必须最后加载）
+ * 设置抽屉 + 初始化（必须最后加载）
  *
  * 由 app.js（3,055 行）按分区整段拆开，正文一个字符都没改。
  * 来源：app.js 第 2766–3055 行（原文件已移到 _拆分前备份\拆app前\）
  * 加载顺序见 index.html：core → load → clean → review → book → export → type → vol → shell
  * ========================================================================== */
 'use strict';
-// ---------- 设置抽屉（T12）----------
+// ---------- 设置抽屉 ----------
 // 入口：顶栏 ⚙ / 关于页「打开设置」。只放全局默认，具体到某一本的调整仍在第 3 / 5 步。
 function setNote(html, cls) {
   const el = $('setNote');
@@ -310,7 +310,7 @@ const CREDITS = [
   applyExportDefaults();          // 第 5 步的目录选项先按设置里的默认值摆好
   restoreFontSelection();
   initCoverArt();
-  if (window.Update) window.Update.initUI();   // 检查更新（T15）：只绑按钮，不发请求
+  if (window.Update) window.Update.initUI();   // 检查更新：只绑按钮，不发请求
   // ：启动时也能查（首次启动先问一次；开了以后一周最多一次）。
   // 地址没填时 boot() 直接返回 false，什么都不做 —— 装机版现在就是这状态。
   if (window.Update && window.Update.boot) window.Update.boot();

@@ -415,7 +415,7 @@ export function loadBook(file) {
   const st = fs.statSync(file);
   if (st.isDirectory()) throw new Error(`传进来的是文件夹：${file}`);
   const u8 = new Uint8Array(fs.readFileSync(file));
-  // 解码 → 去隐形字符 → 切行：与界面共用同一份（bookflow.js，T16）
+  // 解码 → 去隐形字符 → 切行：与界面共用同一份（bookflow.js）
   const t = BF.readTxt(u8, E);
   return {
     file,
@@ -430,7 +430,7 @@ export function loadBook(file) {
 /**
  * 认 EPUB：先看扩展名，再看文件头（PK + 开头写了 application/epub+zip）。
  * 有些书的扩展名被改成 .txt / 没有扩展名，只看名字会把一本 EPUB 当乱码 TXT 读。
- * 判据在 bookflow.js，界面与命令行共用（T16）。
+ * 判据在 bookflow.js，界面与命令行共用。
  */
 export function isEpubBytes(file, u8) {
   return BF.isEpubBytes(file, u8);
@@ -442,7 +442,7 @@ export function loadAny(file) {
   const st = fs.statSync(file);
   if (st.isDirectory()) throw new Error(`传进来的是文件夹：${file}`);
   const u8 = new Uint8Array(fs.readFileSync(file));
-  // 认格式只问 formats.js：加一种格式 = 在那边注册一个适配器，这里主干不用改（T16）
+  // 认格式只问 formats.js：加一种格式 = 在那边注册一个适配器，这里主干不用改
   const fmt = F.detect(file, u8, BF, DocIn);
   if (fmt.id === 'epub') {
     return { kind: 'epub', srcType: 'epub', file, bytes: u8, size: u8.length, mtime: st.mtimeMs };
@@ -510,7 +510,7 @@ export function buildBounds(lines, volumeAt, opt = {}) {
 }
 
 function autoBounds(lines) {
-  // 规则在 bookflow.js（界面与命令行共用，T16）；数组上也挂了 loose，
+  // 规则在 bookflow.js（界面与命令行共用）；数组上也挂了 loose，
   // 手动卷首找关键词时要用同一套判定，否则宽松书一本也设不上。
   return BF.autoBounds(lines, E);
 }
@@ -589,7 +589,7 @@ function resolveVolume(v, lines, loose) {
 }
 
 // 从卷首行往前找独立卷名行（与 app.js 的 guessVolName 同一套判据）
-// 从卷首行往前找独立的卷名行。判据在 bookflow.js（界面与命令行共用，T16）。
+// 从卷首行往前找独立的卷名行。判据在 bookflow.js（界面与命令行共用）。
 function guessVolName(lines, line) {
   return BF.guessVolName(lines, line, E);
 }
@@ -779,7 +779,7 @@ function collectSamples(lines) {
 
 // ------------------------------------------------------------ 选项
 
-// 解析开关的归一化在 bookflow.js（界面与命令行共用，T16）。
+// 解析开关的归一化在 bookflow.js（界面与命令行共用）。
 export function parseOpts(opt = {}) {
   return BF.parseOpts(opt);
 }
@@ -877,7 +877,7 @@ export async function convert(opt) {
   const t0 = Date.now();
   const file = opt.file;
   const fmt = String(opt.fmt || 'epub').toLowerCase();
-  // 输出格式表在 formats.js（界面与命令行共用，T16）；这里不再写死一份。
+  // 输出格式表在 formats.js（界面与命令行共用）；这里不再写死一份。
   // 加新格式：formats.js 的 OUTPUTS 加一项 + Rust 侧支持同名格式即可。
   if (!F.isOutput(fmt)) throw new Error(`不支持的格式：${fmt}（可选 ${F.outputHint()}）`);
 

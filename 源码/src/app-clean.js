@@ -120,7 +120,7 @@ function renderIssues() {
     // EPUB 没有 TXT 那套「广告 / 分隔线 / 页眉」问题项：整块收起来，换一句说明。
     $('issueCount').textContent = '';
     $('issueEmpty').classList.add('hide');
-    // 并排视图（T10）：EPUB 没有可清理的行，整块（三栏 / 底部）都收起来
+    // 并排视图：EPUB 没有可清理的行，整块（三栏 / 底部）都收起来
     syncIssueChrome(false);
     note('epubIssueNote',
       '这本是 <b>EPUB</b> 输入，卷章和正文都按原书还原，没有需要清理的广告行。' +

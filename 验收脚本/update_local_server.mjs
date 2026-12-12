@@ -1,5 +1,5 @@
 /* ============================================================================
- * update_local_server.mjs —— 本机试「检查更新」用的小服务（T15）
+ * update_local_server.mjs —— 本机试「检查更新」用的小服务
  *
  *   node 验收脚本/update_local_server.mjs            # 默认挂 version.json.example
  *   node 验收脚本/update_local_server.mjs 我的.json   # 指定文件

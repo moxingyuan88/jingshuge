@@ -1805,7 +1805,7 @@ async function groupCoverArt() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 逐行并排复核（T10，）
+// ════════════════════════════════════════════════════════════════ 逐行并排复核
 async function groupSplit() {
   const h = await createHarness(9360, OUT);
   const { evalJS, shot } = h;
@@ -1934,7 +1934,7 @@ async function groupSplit() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 设置抽屉（T12，）
+// ════════════════════════════════════════════════════════════════ 设置抽屉
 async function groupSettings() {
   const h = await createHarness(9361, OUT);
   const { evalJS, shot } = h;
@@ -2140,7 +2140,7 @@ async function groupStep4Layout() {
   } finally { await h.close(); }
 }
 
-// ════════════════════════════════════════════════════════════════ 检查更新（T15，）
+// ════════════════════════════════════════════════════════════════ 检查更新
 // 只测「查版本 → 摆结果 → 去下载」这一层：真联网不测，fetch 在页面里换成假响应。
 async function groupUpdate() {
   const h = await createHarness(9365, OUT);
@@ -2282,7 +2282,7 @@ const GROUPS = [
   ['标签页/导出重名/历史核对', groupV3],
   ['分卷调整', groupVol],
   ['逐条按钮', groupRows],
-  ['逐行并排复核（T10）', groupSplit],
+  ['逐行并排复核', groupSplit],
   ['排版可调（字号/行高/边距/缩进+预设）', groupTypo],
   ['嵌入字体/自定义CSS', groupFontCss],
   ['内置字体（五款 + 自定义）', groupFontPreset],
@@ -2297,8 +2297,8 @@ const GROUPS = [
   ['封面诊断', groupCoverDiag],
   ['自绘封面（T9）', groupCoverArt],
   ['第4步布局（书目合并/封面并排）', groupStep4Layout],
-  ['设置抽屉（T12）', groupSettings],
-  ['检查更新（T15）', groupUpdate],
+  ['设置抽屉', groupSettings],
+  ['检查更新', groupUpdate],
 ];
 console.log('界面验收合并套件　→　' + 'http://127.0.0.1:8777');
 // 可选：只跑名字里带某个词的组（例：node 验收脚本/e2e_suite.mjs 并排）

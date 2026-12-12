@@ -17,7 +17,7 @@ function on(id, evt, fn) {
 const E = window.TxtEngine;
 const B = window.EpubBuilder || window.TxtEpub;
 const EC = window.EpubChecker || null;
-// T16：载入胶水与格式登记表。界面和命令行共用同一份（以前两边各抄一遍）。
+// 载入胶水与格式登记表。界面和命令行共用同一份（以前两边各抄一遍）。
 const BF = window.BookFlow;
 const FM = window.BookFormats;
 const DOC = window.DocInput || null;   // DOCX / .doc / PDF 的文件头判据与读入（新增）
@@ -62,7 +62,7 @@ const S = {
   splitScroll: 0,     // 逐行勾选要重渲染，滚回原来的位置
 };
 
-// ---------- 全局设置（T12）----------
+// ---------- 全局设置 ----------
 // 只放「全局默认」：输出目录/格式、主题、封面默认、新书的字体与目录选项、清理默认。
 // 每一本的临时调整仍在第 3 / 5 步里做 —— 两处职责分开，流程不用变长。
 // 存 localStorage（jsh.settings），换机器要重设；输出目录/格式仍在 config.json（后端管）。
@@ -254,7 +254,7 @@ async function api(path, opt) {
       return { ok: true, mode };
     }
     if (u.pathname === '/api/openurl') {
-      // 检查更新 → 去下载（T15）：打开系统浏览器，Rust 侧只放行 http / https
+      // 检查更新 → 去下载：打开系统浏览器，Rust 侧只放行 http / https
       await inv('open_url', { url: body.url });
       return { ok: true };
     }

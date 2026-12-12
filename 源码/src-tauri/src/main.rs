@@ -1108,7 +1108,7 @@ fn url_allowed(u: &str) -> bool {
     }
 }
 
-/// 打开外部链接（检查更新 → 去下载，T15）。
+/// 打开外部链接（检查更新 → 去下载）。
 /// 只放行更新用到的域名，不能让它变成「打开任意网址 / 本地文件 / 命令」。
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
