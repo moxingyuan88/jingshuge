@@ -721,16 +721,24 @@ async function groupFontCss() {
     ok(await evalJS(`document.getElementById('customCSS').value === ''`), '默认自定义 CSS 为空');
 
     console.log('\n【2】选字体 + 填 CSS，预览联动');
-    const b64 = fs.readFileSync('C:/Windows/Fonts/marlett.ttf').toString('base64');
+    // 字体来源：JSH_FONT > Windows 自带 marlett.ttf > 仓库自带的一款 .ttf（Linux / 无 Windows 字体时也能跑）
+    const fontPath = (() => {
+      const bundled = path.join(process.cwd(), '源码', 'fonts');
+      const cands = [process.env.JSH_FONT, 'C:/Windows/Fonts/marlett.ttf'];
+      for (const n of ['lxgw-wenkai.ttf', 'zhuque-fangsong.ttf', '975maru-sc.ttf']) cands.push(path.join(bundled, n));
+      return cands.find((p) => p && fs.existsSync(p)) || cands[1];
+    })();
+    const fontName = path.basename(fontPath);
+    const b64 = fs.readFileSync(fontPath).toString('base64');
     await evalJS(`(()=>{
       const bin=atob(${JSON.stringify(b64)}); const u8=new Uint8Array(bin.length);
       for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
-      const dt=new DataTransfer(); dt.items.add(new File([u8],'marlett.ttf',{type:'font/ttf'}));
+      const dt=new DataTransfer(); dt.items.add(new File([u8],${JSON.stringify(fontName)},{type:'font/ttf'}));
       const inp=document.getElementById('fontFile'); inp.files=dt.files;
       inp.dispatchEvent(new Event('change'));
     })()`);
     await sleep(600);
-    ok(await evalJS(`document.getElementById('fontName').textContent.includes('marlett.ttf')`), '字体名显示已选文件');
+    ok(await evalJS(`document.getElementById('fontName').textContent.includes(${JSON.stringify(fontName)})`), '字体名显示已选文件');
     ok(await evalJS(`getComputedStyle(document.getElementById('typoPrev')).fontFamily.includes('Book Font')`), '预览用上嵌入字体');
     await evalJS(`(()=>{const t=document.getElementById('customCSS');t.value='p { color: #333; }';t.dispatchEvent(new Event('input'));})()`);
     ok(await evalJS(`document.documentElement.scrollHeight <= window.innerHeight + 2`), '加字体/CSS 卡片后页面仍不整体下滑');

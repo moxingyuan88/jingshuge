@@ -177,6 +177,18 @@ console.log('\n【7】灾难性回溯的正则先拦下来');
     { name: '字符类', type: 'regex', find: '([*+]+)', replace: '' },
   ]);
   ok(good.errors.length === 0 && good.rules.length === 3, '正常分组 / 字符类里的符号不受影响', good.errors.join(''));
+
+  // 嵌套分组里的前缀重叠交替：外层带量词时同样指数回溯，32 个字符就能卡 1.4 秒。
+  // 只看外层会漏 —— 外层体里没有量词字符，外层自己的分支也不互为前缀。
+  for (const find of ['((a|aa))+', '(?:(a|aa))+', '(((a|aa)))+', '((a+))+']) {
+    const r = build([{ name: '嵌套', type: 'regex', find, replace: '' }]);
+    ok(r.rules.length === 0 && r.errors.length === 1, `嵌套风险 ${find} 被拒绝`, r.errors.join(''));
+  }
+  const nestedOk = build([
+    { name: '嵌套正常', type: 'regex', find: '((a|b))+', replace: '' },
+    { name: '嵌套正常二', type: 'regex', find: '((个|介|分))+', replace: '' },
+  ]);
+  ok(nestedOk.errors.length === 0 && nestedOk.rules.length === 2, '嵌套但分支不互为前缀的照常放行', nestedOk.errors.join(''));
 }
 
 console.log('\n' + '='.repeat(60));

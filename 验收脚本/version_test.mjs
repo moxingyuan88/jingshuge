@@ -4,8 +4,8 @@
  *   node 验收脚本/version_test.mjs
  *
  * 守三件事：
- *   1. 真值只有 源码/version.json 一份，9 处字面量 + 7 处派生全部跟它一致；
- *   2. `--set` 能一次改完 9 处（写在临时沙盒里试，绝不碰真实源码）；
+ *   1. 真值只有 源码/version.json 一份，11 处字面量 + 7 处派生全部跟它一致；
+ *   2. `--set` 能一次改完 11 处（写在临时沙盒里试，绝不碰真实源码）；
  *   3. 有一处没改到，核对必须红 —— 闸门得真会拦，不是摆设。
  *
  * 沙盒 = 把 9 个文件拷到临时目录再跑，真实源码一个字节都不动。
@@ -40,8 +40,8 @@ console.log('\n【1】唯一来源');
   ok(!/\d+\.\d+\.\d+/.test(verMjs.replace(/\/\*[\s\S]*?\*\//g, '')), 'ver.mjs 正文里没有版本号字面量');
 }
 
-// ---------------------------------------------------------------- 2. 9 处字面量
-console.log('\n【2】9 处字面量（静态 HTML / 构建元数据 / 命令转换工具）');
+// ---------------------------------------------------------------- 2. 11 处字面量
+console.log('\n【2】11 处字面量（静态 HTML / 构建元数据 / 命令转换工具 / 更新源清单）');
 {
   const r = checkAll();
   const v = r.version;
@@ -59,25 +59,26 @@ console.log('\n【3】7 处派生（代码里不该再有字面量）');
   const r = checkAll();
   eq(r.derived.length, 4, '派生文件 4 个（main.rs ×3 / build.mjs / cli.mjs ×2 / server.js）');
   for (const d of r.derived) ok(d.ok, `${d.label}`, d.ok ? '' : d.why);
-  eq(r.spots.length + 0, 9, '字面量 9 处');
+  eq(r.spots.length + 0, 11, '字面量 11 处');
 }
 
 // ---------------------------------------------------------------- 4. 整体口径
 console.log('\n【4】整体口径与命令行输出');
 {
   const r = checkAll();
-  ok(r.ok, '16 处此刻全绿');
+  ok(r.ok, '18 处此刻全绿');
   const run = spawnSync(process.execPath, [path.join(ROOT, '源码', 'tools', 'version.mjs')], { encoding: 'utf8' });
   eq(run.status, 0, 'version.mjs 核对退出码 0');
-  ok(/16 处一致（9 处字面量 \+ 7 处派生）/.test(run.stdout), '命令行写明「16 处一致」', (run.stdout || '').trim().split('\n').pop());
+  ok(/18 处一致（11 处字面量 \+ 7 处派生）/.test(run.stdout), '命令行写明「18 处一致」', (run.stdout || '').trim().split('\n').pop());
   const js = spawnSync(process.execPath, [path.join(ROOT, '源码', 'tools', 'version.mjs'), '--json'], { encoding: 'utf8' });
   let j = null;
   try { j = JSON.parse(js.stdout); } catch (e) { /* 下面报 */ }
-  ok(j && j.version === r.version && j.spots.length === 9 && j.derived.length === 4, '--json 输出机器可读结果');
+  ok(j && j.version === r.version && j.spots.length === 11 && j.derived.length === 4, '--json 输出机器可读结果');
 }
 
 // ---------------------------------------------------------------- 5. 沙盒：--set
 const SANDBOX_FILES = [
+  'version.json',              // 仓库根的更新源清单（version + url 两处）
   '源码/version.json',
   '源码/package.json',
   '源码/src/index.html',
@@ -103,7 +104,7 @@ function makeSandbox() {
 const sandbox = makeSandbox();
 const sxVer = path.join(sandbox, '源码', 'tools', 'version.mjs');
 
-console.log('\n【5】沙盒：--set 一次改完 9 处（真实源码不动）');
+console.log('\n【5】沙盒：--set 一次改完 11 处（真实源码不动）');
 {
   const before = fs.readFileSync(path.join(ROOT, '源码', 'version.json'), 'utf8');
   const r = spawnSync(process.execPath, [sxVer, '--set', '1.2.3'], { encoding: 'utf8' });
@@ -113,7 +114,7 @@ console.log('\n【5】沙盒：--set 一次改完 9 处（真实源码不动）'
 
   const c = JSON.parse(spawnSync(process.execPath, [sxVer, '--json'], { encoding: 'utf8' }).stdout);
   eq(c.version, '1.2.3', '沙盒 version.json → 1.2.3');
-  eq(c.spots.filter((s) => s.ok).length, 9, '9 处字面量全部改成 1.2.3');
+  eq(c.spots.filter((s) => s.ok).length, 11, '11 处字面量全部改成 1.2.3');
   ok(c.spots.every((s) => s.value === '1.2.3'), '逐处都是 1.2.3', c.spots.filter((s) => s.value !== '1.2.3').map((s) => s.label).join('、') || '');
   ok(c.ok, '改完自检全绿');
 
@@ -162,7 +163,7 @@ console.log('\n【7】沙盒：非法版本号不落盘');
 // ---------------------------------------------------------------- 8. 口径本身别写错
 console.log('\n【8】表格与代码别打架');
 {
-  eq(LITERAL.length, 9, 'LITERAL 表 9 条');
+  eq(LITERAL.length, 11, 'LITERAL 表 11 条');
   eq(DERIVED.length, 4, 'DERIVED 表 4 条（覆盖 7 处）');
   // index.html 那 4 条正则必须各命中一次，且互不重叠 —— 顺序搞错会「改了一处、另一处没动」
   const html = fs.readFileSync(path.join(ROOT, '源码', 'src', 'index.html'), 'utf8');

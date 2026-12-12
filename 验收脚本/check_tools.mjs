@@ -32,7 +32,10 @@ const ok = (name, extra = '') => { pass++; console.log(`✓ ${name}${extra ? '�
 const bad = (name, extra = '') => { fail++; console.log(`✗ ${name}${extra ? '　' + extra : ''}`); };
 
 function run(args, timeout = 180000) {
-  return spawnSync(EXE, args, { encoding: 'utf8', env: ENV, timeout });
+  const r = spawnSync(EXE, args, { encoding: 'utf8', env: ENV, timeout });
+  // exe 不存在 / 启动失败时 spawnSync 给的是 error + undefined 的 stdout/stderr；
+  // 不兜住的话后面 r.stdout.match 会甩一屏堆栈，看不出是「没构建」。
+  return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '', error: r.error };
 }
 
 // ---------------------------------------------------------------- 0. 文件齐不齐
@@ -66,6 +69,17 @@ for (const [name, p] of [['jingshuge-CLI.exe', EXE], ['jingshuge-convert.exe', C
   (!/fn read_text_file/.test(rs) && !/read_text_file[,\s]/.test(rs))
     ? ok('遗留读文件命令已删除', 'read_text_file')
     : bad('遗留读文件命令已删除', 'main.rs 里仍有 read_text_file');
+}
+
+// ---------------------------------------------------------------- 0.5 没构建命令行 exe 就别往下跑
+// 有语料、但没跑过 源码/tools/build.mjs 时，spawnSync 直接 ENOENT：以前会先吐一串 ✗，
+// 然后在 `a.stdout.match` 上抛 TypeError 收场。这里先说清原因再退出。
+// 退出码用 1（失败）：2 在 run_all 里是「缺素材，显式跳过」，不能拿来掩盖没构建。
+if (!fs.existsSync(EXE)) {
+  bad('命令行 exe 可用', `找不到 ${EXE}，先跑 node 源码/tools/build.mjs`);
+  console.log(`\n${pass}/${pass + fail} 通过`);
+  console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));
+  process.exit(1);
 }
 
 // ---------------------------------------------------------------- 1. 基本命令
@@ -271,11 +285,11 @@ if (process.argv.includes('--full')) {
   }
 }
 
-// ---------------------------------------------------------------- 10. 版本号 16 处一致
+// ---------------------------------------------------------------- 10. 版本号 18 处一致
 // 0.6.4 栽过一次：main.rs 的 const VERSION 还停在 0.6.3，装好的包顶栏显示旧号，
 // 而 --version 与文件属性都是新的 —— 光看那两处永远发现不了。
 // 把这个口径收到一处：核对逻辑在 源码/tools/version.mjs，
-// 覆盖 9 处字面量（package.json / index.html×4 / Cargo.toml / Cargo.lock / tauri.conf.json×2）
+// 覆盖 11 处字面量（package.json / index.html×4 / Cargo.toml / Cargo.lock / tauri.conf.json×2 / 根 version.json×2）
 // + 7 处派生（main.rs×3 走 env!，build.mjs / cli.mjs×2 / 原型服务 走 version.json）。
 // 那边加一处，这里自动跟着管 —— 不要再在脚本里单独 grep 版本号。
 {
@@ -283,9 +297,9 @@ if (process.argv.includes('--full')) {
   const exeVer = (run(['--version']).stdout.match(/命令行版\s*([\d.]+)/) || [])[1] || null;
   const wrong = [...r.spots.filter((s) => !s.ok), ...r.derived.filter((d) => !d.ok)];
   if (r.ok && exeVer === r.version) {
-    ok('版本号 16 处一致', `v${r.version}（9 处字面量 + 7 处派生；exe 也报 ${exeVer}）`);
+    ok('版本号 18 处一致', `v${r.version}（11 处字面量 + 7 处派生；exe 也报 ${exeVer}）`);
   } else {
-    bad('版本号 16 处一致',
+    bad('版本号 18 处一致',
       (wrong.length ? wrong.map((w) => `${w.rel}：${w.why}`).join('　')
                     : `源码全是 ${r.version}，但 exe 报 ${exeVer} —— 该重跑 源码/tools/build.mjs`));
   }

@@ -40,7 +40,7 @@ function snapshot() {
 
 // [套件, 全素材条数, 缺素材/构建产物时的最低条数（不写=必须全过）]
 const SUITES = [
-  ['version_test.mjs', 55],
+  ['version_test.mjs', 57],
   ['check_tools.mjs', 29],
   ['regress_engine.mjs', 48],
   ['ad_test.mjs', 107],
@@ -54,7 +54,7 @@ const SUITES = [
   ['font_test.mjs', 32],
   ['epub_check_test.mjs', 29],
   ['epub_toc_test.mjs', 30],
-  ['rules_test.mjs', 30],
+  ['rules_test.mjs', 35],
   ['metadata_test.mjs', 22],
   ['zh_test.mjs', 28],
   ['sections_test.mjs', 32],
@@ -63,8 +63,8 @@ const SUITES = [
   ['unzip_guard_test.mjs', 19],
   ['proc_guard_test.mjs', 12],
   ['zip_guard_test.mjs', 4],
-  // 缺 jingshuge-convert（构建产物）时 AZW3/KFX 3 条过不了，其余 57 条照跑
-  ['batch_test.mjs', 60, 57],
+  // 缺 jingshuge-convert（构建产物）时 AZW3/KFX 3 条过不了，其余 59 条照跑
+  ['batch_test.mjs', 62, 59],
   ['update_test.mjs', 72],
   ['proto_auth_test.mjs', 8],
 ];

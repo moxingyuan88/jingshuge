@@ -13,6 +13,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { fileHash } from '../源码/tools/lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(here, '..', '源码', 'tools', 'cli.mjs');
@@ -152,6 +153,10 @@ ok(Array.isArray(hist), 'history.json 是合法数组');
 ok(hist.length === 4, '历史 4 条（4 本转换，体检不写；实际 ' + hist.length + '）');
 ok(hist.every((h) => h.title && h.path && typeof h.chapters === 'number'), '每条历史字段完整');
 ok(good.json.写入历史 === 4, '汇总报告 写入历史=4');
+// 内容指纹：批量历史必须和单本导出、Rust 端一样带 hash，
+// 否则「重新关联」只能按同名 + 大小认领，换过版本但同名同大小的书会认错。
+ok(hist.every((h) => typeof h.hash === 'string' && /^[0-9a-f]{16}$/.test(h.hash)), '批量历史每条都带 16 位内容指纹');
+ok(hist.every((h) => fs.existsSync(h.path) && fileHash(h.path) === h.hash), '指纹与成品实际内容一致');
 
 console.log('【3】错误隔离：一本找不到，其余照常成功，退出码 2');
 const bad = runBatch({
@@ -246,7 +251,13 @@ const cssG = tg.json && tg.json.书[0] && epubCss(tg.json.书[0].输出);
 ok(cssG && cssG.includes('font-size: 105%;'), '清单全局 preset 生效');
 
 console.log('【8】嵌入字体 / 自定义 CSS：进 zip + manifest + @font-face，默认不嵌');
-const FB_FONT = 'C:/Windows/Fonts/marlett.ttf';
+// 字体来源：JSH_FONT > Windows 自带 marlett.ttf > 仓库自带的一款 .ttf（Linux / 无 Windows 字体时也能跑）
+const FB_FONT = (() => {
+  const bundled = path.resolve(here, '..', '源码', 'fonts');
+  const cands = [process.env.JSH_FONT, 'C:/Windows/Fonts/marlett.ttf'];
+  for (const n of ['lxgw-wenkai.ttf', 'zhuque-fangsong.ttf', '975maru-sc.ttf']) cands.push(path.join(bundled, n));
+  return cands.find((p) => p && fs.existsSync(p)) || cands[1];
+})();
 const fbCssFile = path.join(tmp, 'custom.css');
 fs.writeFileSync(fbCssFile, 'p { color: #333; }');
 const fbOut = path.join(tmp, 'fontout');
