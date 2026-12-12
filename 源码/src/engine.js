@@ -628,13 +628,43 @@
   const reAlt = (arr) => arr.map(reEsc).join('|');
   const byLenDesc = (a, b) => b.length - a.length;
 
+  // ---------------------------------------------------- 用户自定义词表
+  // extra：额外的强广告话术（每条 2~30 字）。只认两种形态 ——「整行就是它」或
+  //        「贴在行首 + 不像一句话 + 与水印特征同现」，同样受句末标点 / 分句护栏约束，
+  //        不做模糊判定。用户自己填的词，粗筛 AD_MAYBE 认不出来，所以单独判。
+  // allow：整行原文白名单（trim 后精确匹配）。命中就永不当广告，段尾残片也不剥。
+  const USER_CFG = { extra: [], allow: new Set() };
+  let RE_EXTRA = null, RE_EXTRA_FULL = null;
+  function setAdConfig(cfg) {
+    cfg = cfg || {};
+    const extra = (Array.isArray(cfg.extra) ? cfg.extra : [])
+      .map((x) => String(x == null ? '' : x).trim())
+      .filter((x) => x.length >= 2 && x.length <= 30);
+    USER_CFG.extra = Array.from(new Set(extra)).slice(0, 500);
+    const allow = (Array.isArray(cfg.allow) ? cfg.allow : [])
+      .map((x) => String(x == null ? '' : x).trim())
+      .filter((x) => x && x.length <= 200);
+    USER_CFG.allow = new Set(allow.slice(0, 2000));
+    RE_EXTRA = USER_CFG.extra.length ? new RegExp(reAlt(USER_CFG.extra), 'i') : null;
+    RE_EXTRA_FULL = USER_CFG.extra.length ? new RegExp(
+      '^(?:' + reAlt(USER_CFG.extra) + ')[，,、。.！!：:；;]?' +
+      '(?:[【（(][^】）)]{0,12}[】）)])?$') : null;
+    return getAdConfig();
+  }
+  function getAdConfig() {
+    return { extra: USER_CFG.extra.slice(), allow: Array.from(USER_CFG.allow) };
+  }
+
   const RE_SITE_SUFFIX = AD.SUFFIX.slice().sort(byLenDesc).map(reEsc).join('|');
 
   // 整行 = 站名（+ 可选后缀）
   const RE_SITE = new RegExp('^(?:' + reAlt(AD.NAMES) + ')(?:' + RE_SITE_SUFFIX + ')?$');
 
-  // 顶级域白名单：站名 + 域名、整行网址、强水印域名判定共用一份
-  const TLD = 'com|net|cc|la|info|org|cn|me|tv|xyz|co|so|io';
+  // 顶级域白名单：站名 + 域名、整行网址、强水印域名判定共用一份。
+  // 2026-12-12 补了一批常见水印域名（.top / .club / .vip 等）；它们只在「整行网址」「站名 + 域名」
+  // 和带护栏的「话术 + 域名」里生效，不会因为句子里出现个把域名就删。
+  const TLD = 'com|net|cc|la|info|org|cn|me|tv|xyz|co|so|io' +
+    '|top|club|vip|app|site|online|store|book|wang|xin|ren|icu|link|pro|mobi';
 
   // 站名 + 域名：「笔趣阁 www.biquge.co」「顶点小说网：m.dingdian.net」
   const RE_SITE_URL = new RegExp(
@@ -743,6 +773,14 @@
     '|一秒记住|加入书签|本站|本站域名|本站网址|本站地址|请收藏本站|收藏本站|首发域名|' +
     '手机版阅读|手机用户请|更新最快|请记住本书|为您提供大神|网站即将关闭|下载爱阅|转载作品', 'i');
 
+  // 社交账号水印：「QQ：123456789」「微信：abc12345」「关注公众号：读书小站」。
+  // 整行锚定 + 账号形态（4–20 位字母数字，或 2–8 个汉字）+ 不带句读引号 ——
+  // 「微信公众号上有人留言说……」「他关注公众号：读书小站」是正文。
+  const RE_SOCIAL = /^(?:QQ|qq|微信|公众号|微信公众号|关注公众号|书友群|读者群|交流群|客服QQ|客服微信)\s*[：:]\s*(?:[A-Za-z0-9_-]{4,20}|[一-龥]{2,8})\s*$/;
+  // 通用推广句 + 域名：「更多精彩小说尽在www.abc.top」「看最新章节就上www.abc.com」。
+  // 带句末标点的是正文（「更多精彩小说尽在www.abc.com，他记下了。」）。
+  const RE_PROMO = /(?:更多(?:精彩)?小说|最新章节|全文阅读|全本小说|免费小说|无弹窗小说).{0,6}?(?:尽在|请访问|就上|请上|请登录|请搜索|请认准)\s*(?:www\.|https?:\/\/)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+/i;
+
   // 极短行里的水印：≤12 字还带这些字样，不可能是正文。
   // 只收「秒记住」这一族 —— 它前面永远带数字或站名前缀，正文里不会这么写。
   //
@@ -751,13 +789,32 @@
   //   「那一颗…(本章未完！)」「嫉妒，(本章未完！)」「。(本章未完！)」
   // 章末标记有专门锚定的 RE_END_PAREN / RE_END_BARE 管，不用在这条兜。
   const RE_TINY_WM = /[0-9]秒记住|秒记住[顶精笔]/;
+  // 「秒记住」后面必须是水印形态才算：行尾 / 方括号站名 / 已知站名 / 域名 / 「本站·网址·域名」这类水印词。
+  // 「3秒记住这个公式」「10秒记住这段话」「3秒记住！」都是正文，不能删。
+  const RE_TINY_TAIL = /^(?:$|[（(【\[]|(?:www\.|https?:\/\/)?[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9\-]+)+|本站(?:地址|网址|域名)?|网址|域名)/i;
 
   // 无条件强词：这串字出现在一整行里就绝不可能是正文（带标点也删）
-  const RE_AD_STRONG = /下载爱阅|为您提供大神|请退出转码页面/;
+  const RE_AD_STRONG = /请退出转码页面/;
+  // 「下载爱阅」「为您提供大神」只认水印形态：整行就是它，后面最多带 app 名 / 括号 / 网址 /「阅读最新章节」这类尾巴，
+  // 行里不许有句读和引号 ——「“你下载爱阅app了吗？”他问。」「他在应用商店下载爱阅app，准备看小说。」都是正文。
+  const RE_AD_APP = /下载爱阅|为您提供大神/;
+  const RE_APP_READ = /(?:阅读|查看|畅读)(?:最新|全文|精彩)|最新章节|章节内容/;
+  const RE_AD_FAMILY = /下载爱阅|为您提供大神|网站即将关闭|请退出转码页面/g;
+  const countFamily = (t) => { const m = t.match(RE_AD_FAMILY); return m ? new Set(m).size : 0; };
+  const RE_AD_APP_WM = new RegExp(
+    '^(?:下载爱阅|为您提供大神)' +
+    '(?:\\s*(?:app|APP|小说|阅读|客户端|电子书))?' +
+    '(?:\\s*[（(【\\[][^）)】\\]]{0,16}[）)】\\]])?' +
+    '(?:\\s*(?:阅读|查看|畅读)?(?:最新章节|全文|全书))?' +
+    '(?:\\s*(?:https?:\\/\\/|www\\.)?[a-z0-9][a-z0-9\\-]*(?:\\.[a-z0-9\\-]+)+(?:\\/[^\\s]*)?)?' +
+    '\\s*$', 'i');
   // 半强词：本身也可能是正常句子，要求整行不带句末标点才算。
   // 「这个网站即将关闭了。」「他换源 app 之后终于能看了。」都是正文
   //（B 组）；而「我们班的网站即将关闭很热闹」没有标点，是水印。
   const RE_AD_HALF = /网站即将关闭|换源\s*app/;
+  // 半强词后面必须是水印形态：没有尾巴 / 网址 / 站名 / 方括号 /「请记住·本站·网址·域名·最新章节」这类水印词。
+  // 「换源 app 之后」「我们班的网站即将关闭很热闹」是正文；「网站即将关闭，请记住本站网址」是水印。
+  const RE_HALF_TAIL = /^(?:[\s，,：:；;]*$|[\s，,：:；;]*(?:[（(【\[]|(?:https?:\/\/|www\.)?[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9\-]+)+|请记住|本站|网址|域名|最新章节|多个站点|同时查看|阅读))/i;
   // 半强词 + 「同时查看多个站点」这类导航话：带句号也删。
   // 「换源app, 同时查看本书在多个站点的最新章节。】」是真实水印（重塑千禧年代 5 行），
   // 但它带着句号和一个收尾括号，靠「无句末标点」那条走不到。
@@ -769,6 +826,35 @@
     /^(?:本书|本作品|本文|此文|该书|全集|全本)由[^，。！？他她我你您它]{0,10}?(?:整理|制作|上传|提供|收集|扫校)[~～。.\s]*$/;
   // 句末标点（含引号收尾）：出现就说明这是一句话，不是水印
   const SENT_END = /[。！？…”"』」]/;
+  // 括号注释（「【顶点小说】」「（本站）」）：结构化水印特征之一
+  const RE_BRACKET = /[【（(][^）)】]{0,16}[）)】]/;
+  // 叙述句特征：人称代词 + 说/读/看/写这类动词，或「这句话 / 这段话」这类回指。
+  // 「他读到请记住本书首发域名www.abc.com这句话。」是正文，不是水印。
+  const RE_NARRATIVE = /[他她我你它咱][^，。！？]{0,8}(?:读到|看到|听见|听说|说|问|道|写|找|想|知道|发现|记得|忘了)|这句话|这段话|这话|那句话/;
+  // 推广短语分句：「更多精彩小说」「温馨提示」这种只有话术、没有水印字样也没有域名的短分句
+  const RE_GLUE = /^(?:更多|最新|精彩|小说|章节|请|访问|尽在|就上|看|手机|电脑|用户|阅读|浏览|本站|地址|网址|域名|温馨提示|提示|注意|支持|收藏|推荐|订阅|打赏|月票|谢谢|感谢|欢迎|大家|各位|读者|朋友|书友|喜欢|记得|别忘|多多|认准|记住|登录|搜索|打开|输入|浏览器|的|在|上|和|与|或|\s)+$/;
+  const isWmClause = (c) => {
+    const x = c.trim();
+    return !x || RE_WM_WORD.test(x) || RE_PHRASE.test(x) || (RE_WEAK && RE_WEAK.test(x)) ||
+      RE_DOT_DOMAIN.test(x) || RE_SITE.test(x) || (RE_EXTRA && RE_EXTRA.test(x)) ||
+      (x.length <= 14 && RE_GLUE.test(x));
+  };
+  /** 强水印组合：水印字样 + 域名同现，且整行没有叙述句特征、每个分句都是水印或推广短语 */
+  const wmCombo = (t) => t.length <= 90 && RE_WM_WORD.test(t) && RE_DOT_DOMAIN.test(t) &&
+    !RE_NARRATIVE.test(t) && t.split(/[，,；;。！？]/).every(isWmClause);
+  /** 用户自定义广告词：整行形态，或「行首 + 不像一句话 + 后面只跟水印特征」 */
+  const extraHit = (t) => {
+    if (!RE_EXTRA || t.length > 60) return false;
+    if (RE_EXTRA_FULL.test(t)) return true;                 // 整行就是它（可带一个标点或括号注释）
+    const core = t.replace(/^[@＠※★☆。.、,，『』「」【】［］\s]+/, '').replace(/[。！？…\s]+$/, '');
+    if (core.search(RE_EXTRA) !== 0) return false;          // 只认贴在行首的
+    if (SENT_END.test(core)) return false;                  // 带句末标点 = 一句话，是正文
+    if (!t.split(/[，,；;。！？]/).every(isWmClause)) return false;
+    // 去掉这个词之后剩下的字也得是水印 / 推广短语 ——「某某书坊今天很热闹」这种正文不删
+    const rest = core.replace(RE_EXTRA, '').trim();
+    if (rest && !isWmClause(rest)) return false;
+    return RE_DOT_DOMAIN.test(t) || RE_SITE.test(t) || RE_BRACKET.test(t) || !rest;
+  };
 
   // 行首站名 + 紧跟标点：「@精华书阁：。民国奇人：」这种水印残片。
   // 要求后面就是标点，所以「顶点在这本书里」这类正文不会被删。
@@ -815,35 +901,66 @@
   }
 
   /**
-   * 一行是不是广告。
+   * 一行是不是广告、命中的是哪条规则。
+   * 返回规则名（面板「命中规则」一栏显示用），不是广告返回 null。
    * @param {string} s 已 trim 的行
    * @param {Map<string,number>} [freq] 全书行频次（buildAdFreq），用于「重复水印」判据
    */
-  function isAdLine(s, freq) {
-    if (!s) return false;
+  function adRuleOf(s, freq) {
+    if (!s) return null;
     const t = s.trim();
-    if (!t) return false;
-    // 广告行几乎都在 50 字以内（最长那句「请记住本书首发域名…」也就 40 出头）
-    if (t.length > 60) return false;
+    if (!t) return null;
+    // 用户白名单：整行原文精确匹配，永不当广告
+    if (USER_CFG.allow.size && USER_CFG.allow.has(t)) return null;
+    // 广告行几乎都在 50 字以内（最长那句「请记住本书首发域名…」也就 40 出头）。
+    // 61–90 字只认「水印字样 + 域名同现」这一种（真实水印常两句拼一行），其余一律不是广告。
+    if (t.length > 60) return wmCombo(t) ? '水印字样 + 域名' : null;
     // 站点导出带的「更新时间 + 字数」戳：
     //   `更新时间2013-8-16 10:53:21  字数：908`
     // 起点/知轩导出的 TXT 每章顶上一行，纯元信息、正文里不可能成句。
     // 放在 AD_MAYBE 粗筛之前：它不以水印词开头，粗筛认不出来。
-    if (RE_STAMP.test(t)) return true;
-    if (!AD_MAYBE.test(t)) return false;
+    if (RE_STAMP.test(t)) return '更新时间 + 字数戳';
+    // 社交账号：放在粗筛之前 ——「QQ：123456789」既没有站名也没有域名，粗筛认不出来
+    if (t.length <= 30 && RE_SOCIAL.test(t)) return '社交账号';
+    // 用户自定义广告词：粗筛认不出用户自己填的词，所以同样放在它前面
+    if (extraHit(t)) return '自定义广告词';
+    if (!AD_MAYBE.test(t)) return null;
 
     // 「看《书名》最快更新请浏览器输入…查看」：域名常被摘要成 -M..COM-，靠词语认
-    if (t.length <= 60 && /最快更新请浏览器输入/.test(t)) return true;
-    if (t.length <= 60 && RE_AD_STRONG.test(t)) return true;
+    if (t.length <= 60 && /最快更新请浏览器输入/.test(t)) return '浏览器输入网址';
+    if (t.length <= 60 && RE_AD_STRONG.test(t)) return '转码页面提示';
+    if (t.length <= 60 && RE_AD_APP.test(t) && RE_AD_APP_WM.test(t)) return '下载 App 水印';
+    // 「下载爱阅 + 阅读最新内容 / 最新章节」这类整句水印（网页版章节内容慢，请下载爱阅app阅读最新内容）：
+    // 不带引号、没有叙述句特征才算；「他在应用商店下载爱阅app，准备看小说。」是正文。
+    if (t.length <= 60 && RE_AD_APP.test(t) && RE_APP_READ.test(t) &&
+      !RE_NARRATIVE.test(t) && !/[“”"「」『』]/.test(t)) return '下载 App 水印';
+    // 同一行里出现两个以上「下载爱阅 / 为您提供大神 / 网站即将关闭 / 请退出转码页面」——
+    // 单个可能是正文（「他换源 app 之后下载爱阅app，准备看小说」也只有下载爱阅一个），两个以上只可能是水印拼行。
+    if (t.length <= 60 && countFamily(t) >= 2 && !/[“”"「」『』]/.test(t)) return '多条水印拼行';
     // 半强词：带句末标点就是一句话，不删
-    if (t.length <= 60 && !SENT_END.test(t) && RE_AD_HALF.test(t)) return true;
-    if (t.length <= 60 && RE_AD_NAV.test(t)) return true;
-    if (t.length <= 12 && RE_TINY_WM.test(t)) return true;
+    if (t.length <= 60 && !SENT_END.test(t) && RE_AD_HALF.test(t)) {
+      const hm = RE_AD_HALF.exec(t);
+      const tail = t.slice(hm.index + hm[0].length);
+      if (RE_HALF_TAIL.test(tail) || RE_SITE.test(tail) ||
+        (RE_AMBIG_SUFFIX && RE_AMBIG_SUFFIX.test(tail))) return '半强词水印';
+    }
+    if (t.length <= 60 && RE_AD_NAV.test(t)) return '换源导航话术';
+    if (t.length <= 12 && RE_TINY_WM.test(t)) {
+      const tail = t.slice(t.indexOf('秒记住') + 3);
+      const tail2 = tail.replace(/[\s：:。.，,；;！!？?、~～]+$/, '');   // 「1秒记住顶点：。」尾巴上挂着标点
+      if (tail === '' || (tail2 && (RE_TINY_TAIL.test(tail2) || RE_SITE.test(tail2) ||
+        (RE_AMBIG_SUFFIX && RE_AMBIG_SUFFIX.test(tail2)) ||
+        (RE_AMBIG_PLAIN && RE_AMBIG_PLAIN.test(tail2)) ||
+        // 「1秒记住顶点：。」—— 站名表里没有的站名，靠「站名 + 冒号」这个形态认
+        (/[：:]/.test(tail) && /^[一-龥A-Za-z0-9]{2,6}$/.test(tail2))))) return '秒记住水印';
+    }
     // 「本书由某某整理上传」整行句式（由后面不能是人称代词）
-    if (RE_SRC_LINE.test(t)) return true;
+    if (RE_SRC_LINE.test(t)) return '整理上传声明';
 
-    if (RE_URL_LINE.test(t)) return true;
-    if (RE_NEW_URL.test(t)) return true;
+    if (RE_URL_LINE.test(t)) return '整行网址';
+    if (RE_NEW_URL.test(t)) return '最新网址';
+    // 推广句 + 域名（整行不带句末标点、没有叙述句特征）
+    if (t.length <= 60 && RE_PROMO.test(t) && !SENT_END.test(t) && !RE_NARRATIVE.test(t)) return '推广句 + 域名';
 
     // 前导符号先剥掉再判。「@精华书阁」「『』 ，最快更新…」这类水印常挂符号。
     // **不剥书名号《》** —— 「《无弹窗小说网》」是提到书/站，不是水印。
@@ -851,52 +968,73 @@
     const core2 = core.replace(/[】］」』\s]+$/, '');
     const coreNoEnd = core.replace(/[。！？…\s]+$/, '');
 
-    if (RE_END_PAREN.test(t) || (core !== t && RE_END_PAREN.test(core))) return true;
-    if (RE_SITE.test(core2) || RE_SITE_URL.test(core2)) return true;
-    if (core.length <= 30 && RE_SITE_PREFIX.test(core)) return true;
-    if (core !== t && RE_END_BARE.test(core)) return true;
-    if (RE_END_BARE.test(t)) return true;
+    if (RE_END_PAREN.test(t) || (core !== t && RE_END_PAREN.test(core))) return '章末标记';
+    if (RE_SITE.test(core2) || RE_SITE_URL.test(core2)) return '站名';
+    // 整行就是一个方括号块，块里「话术 + 域名」同现：【…老书虫都在用的换源App，huanyuanapp.com】
+    if (/^[【（(][^】）)]{4,58}[】）)]$/.test(t) && RE_DOT_DOMAIN.test(t) &&
+      (RE_PHRASE.test(t) || (RE_WEAK && RE_WEAK.test(t)) || RE_AD_HALF.test(t) || RE_AD_APP.test(t)) &&
+      !RE_NARRATIVE.test(t)) return '方括号水印块';
+    if (core.length <= 30 && RE_SITE_PREFIX.test(core)) return '行首站名';
+    if (core !== t && RE_END_BARE.test(core)) return '章末标记';
+    if (RE_END_BARE.test(t)) return '章末标记';
 
     // 歧义短名：带后缀 / 带域名才算；整行就是它要靠「同书重复 ≥3 次」
-    if (RE_AMBIG_SUFFIX && RE_AMBIG_SUFFIX.test(core2)) return true;
-    if (RE_AMBIG_URL && RE_AMBIG_URL.test(core2)) return true;
-    if (RE_AMBIG_PLAIN && RE_AMBIG_PLAIN.test(core2) && freq && (freq.get(t) || 0) >= 3) return true;
+    if (RE_AMBIG_SUFFIX && RE_AMBIG_SUFFIX.test(core2)) return '歧义短名';
+    if (RE_AMBIG_URL && RE_AMBIG_URL.test(core2)) return '歧义短名';
+    if (RE_AMBIG_PLAIN && RE_AMBIG_PLAIN.test(core2) && freq && (freq.get(t) || 0) >= 3) return '重复短名';
 
     // ---- 话术 ----
     // 旧判据是「短行 + 无句末标点 + 话术贴在行首 index ≤ 2」，太宽：
     // 「本书由他一个人写成」「书友群里很热闹」「关注公众号的人越来越多」
     // 都会整段被删（A 组 14 条）。现在按强度分三档。
-    if (RE_PHRASE_FULL.test(coreNoEnd)) return true;
-    if (RE_WEAK_FULL && RE_WEAK_FULL.test(coreNoEnd)) return true;
+    if (RE_PHRASE_FULL.test(coreNoEnd)) return '整行话术';
+    if (RE_WEAK_FULL && RE_WEAK_FULL.test(coreNoEnd)) return '整行弱话术';
     // 一段里命中两个以上话术：「本作品由整理上传~~」「章节错误，点此举报」
     if ((core.length <= 24 || /\|/.test(core)) && !SENT_END.test(coreNoEnd) &&
-      countPhraseHits(core) >= 2) return true;
+      countPhraseHits(core) >= 2) return '多条话术拼行';
 
     if (core.length <= 60) {
       const hasDomain = RE_DOT_DOMAIN.test(t);
       const hasSite = RE_SITE.test(core2) || RE_SITE_URL.test(core2) ||
         !!(RE_AMBIG_SUFFIX && RE_AMBIG_SUFFIX.test(core2));
       const at = core.search(RE_PHRASE);
-      // 强话术贴在行首（或「天才」这种 2 字前缀）+ 不像一句话
+      // 每个逗号/句号分句都得是水印或推广短语（带叙述分句的是正文）
+      const clausesOk = t.split(/[，,；;。！？]/).every(isWmClause);
+      // 强话术贴在行首（或「天才」这种 2 字前缀）+ 不像一句话 + 与结构化水印特征同现（域名 / 站名 / 括号），
+      // 或者整行基本就是这句話术（后面最多挂 4 个字：「请记住本书首发域名」「手机版阅读网址」）。
+      // 光靠「话术在行首」太宽：「请记住本书首发域名这事很重要」也是这么开头的。
+      const pm = at >= 0 ? core.slice(at).match(RE_PHRASE) : null;
+      const wholePhrase = !!pm && coreNoEnd.length <= at + pm[0].length + 4;
       if (at >= 0 && (at === 0 || (at === 2 && core.startsWith('天才'))) &&
-        !SENT_END.test(coreNoEnd)) return true;
-      // 强话术 + 同现域名 / 站名：「本站域名：www.abc.com」「一秒记住【顶点小说】」
-      if (at >= 0 && (hasDomain || hasSite)) return true;
-      // 弱话术：只认「同现水印特征」，不看位置
-      if (RE_WEAK && RE_WEAK.test(core) && (hasDomain || hasSite)) return true;
+        !SENT_END.test(core) && clausesOk &&
+        (hasDomain || hasSite || RE_BRACKET.test(t) || wholePhrase)) return '话术 + 水印特征';
+      // 强话术 + 同现域名 / 站名：「本站域名：www.abc.com」「一秒记住【顶点小说】」。
+      // 带句末标点、或夹着叙述分句（「本站域名是www.abc.com，别忘了。」）的是正文，不删。
+      if (at >= 0 && (hasDomain || hasSite) && !SENT_END.test(core) && clausesOk) return '话术 + 域名/站名';
+      // 弱话术：只认「同现水印特征」，不看位置（同样不带句末标点、不夹叙述分句）
+      if (RE_WEAK && RE_WEAK.test(core) && (hasDomain || hasSite) && !SENT_END.test(core) && clausesOk) return '弱话术 + 水印特征';
       // 弱话术 + 数字串：「书友群292791o（时光建的群）」
-      if (RE_WEAK && RE_WEAK.test(core) && core.length <= 18 && /\d{4,}/.test(core)) return true;
+      if (RE_WEAK && RE_WEAK.test(core) && core.length <= 18 && /\d{4,}/.test(core)) return '弱话术 + 数字串';
     }
     // 拆字水印：整行锚定（「一 秒 记 住」「最.新.小.说」）
-    if (RE_PHRASE_LOOSE && core.length <= 30 && RE_PHRASE_LOOSE.test(core2)) return true;
+    if (RE_PHRASE_LOOSE && core.length <= 30 && RE_PHRASE_LOOSE.test(core2)) return '拆字水印';
 
-    // 强水印组合：水印字样 + 域名同现（允许句号，因为真实水印常两句拼一行）
-    if (t.length <= 90 && RE_WM_WORD.test(t) && RE_DOT_DOMAIN.test(t)) return true;
+    // 强水印组合：水印字样 + 域名同现（允许句号，因为真实水印常两句拼一行）。
+    // 收紧：整行不能有叙述句特征，且每个逗号/句号分句要么带水印字样或域名，要么是推广短语 ——
+    // 「本站域名是www.abc.com，别忘了。」「他读到请记住本书首发域名www.abc.com这句话。」是正文。
+    if (wmCombo(t)) return '水印字样 + 域名';
 
     // 同书内重复 ≥3 次的水印（「每章开头都印同一句站名」）
-    if (freq && (freq.get(t) || 0) >= 3 && AD_HINT.test(t)) return true;
+    if (freq && (freq.get(t) || 0) >= 3 && AD_HINT.test(t)) return '同书重复水印';
 
-    return false;
+    return null;
+  }
+
+  /**
+   * 一行是不是广告。判定顺序与 adRuleOf 完全一致（isAdLine = adRuleOf 有没有命中规则）。
+   */
+  function isAdLine(s, freq) {
+    return !!adRuleOf(s, freq);
   }
 
   /**
@@ -923,6 +1061,7 @@
       if (m[i - from] || !m[i - from - 1] || !m[i - from + 1]) continue;
       const t = lines[i].trim();
       if (!t || t.length > 16 || isSep(t) || /^第\s*[0-9０-９一二三四五六七八九十]/.test(t)) continue;
+      if (USER_CFG.allow.size && USER_CFG.allow.has(t)) continue;   // 白名单行不收
       if (/[。！？，；：、,.!?;:]/.test(t)) continue;
       if (!AD_HINT.test(t)) continue;      // ★ 没有水印特征就不动（D04）
       m[i - from] = 1;
@@ -1315,8 +1454,11 @@
     return out;
   }
 
-  function cleanText(s) {
+  function cleanText(s, ads) {
     let t = s.trim().replace(/\u3000/g, ' ').trim();
+    if (ads === false) return t;                 // 关掉「清理广告」：只做空白归一，一个字不改
+    // 用户白名单：整行原文命中，段尾残片也不剥
+    if (USER_CFG.allow.size && (USER_CFG.allow.has(s.trim()) || USER_CFG.allow.has(t))) return t;
     // 只为「句中残片」剥：用一个带 offset 的回调，行首命中原样保留
     t = t.replace(MARK, (m, off) => (off === 0 ? m : ''));
     t = stripAdTail(t).trim();
@@ -1551,7 +1693,7 @@
 
   // -------------------------------------------------------------------- 解析
   // volSpec: [{name, kw}] 或 [{name, line}]；不给则单卷，按编号回退自动切。
-  // opts: {removeAds, removeSeps, joinHeaders}
+  // opts: {removeAds, removeSeps, joinHeaders}；wantAdLines:true 时即使关着清理也算出 stats.adLines
   // 扩展模式（实体书宽松回退）的标题质量闸：明显不像篇名的标题算「junk」
   function badExtTitle(t) {
     const s = String(t || '').trim();
@@ -1623,16 +1765,22 @@
       name: st.name,
     }));
 
-    // 全书行频次：判「每章都印同一句水印」（只统计短行，Map 很小）
-    const adFreq = buildAdFreq(lines);
+    // 全书行频次：判「每章都印同一句水印」（只统计短行，Map 很小）。
+    // 关掉「清理广告」时不用扫 —— 广告行原样留在正文里，判不判都不影响结果；
+    // 例外：调用方要 `adLines`（界面面板 / 命令行体检要列「引擎按广告处理的是哪些行」）。
+    const needMarks = opts.removeAds || !!opts.wantAdLines;
+    const adFreq = needMarks ? (opts.adFreq || buildAdFreq(lines)) : null;
 
     // 内容级重复章（T3）：卷内相邻两章同号同题、正文逐段完全相同 → 后一块整块跳过。
     // 判据只认「一模一样」，**不做相似度**（相似度会误合并）。
     const dup = (opts.dedupe === false) ? { skip: null, hits: [] }
-      : findDupBlocks(lines, bounds, loose, lctx, adFreq);
+      : findDupBlocks(lines, bounds, loose, lctx, adFreq, opts.removeAds);
 
     const stats = {
       ads: 0, seps: 0, headers: 0, joins: 0, typo: [], skip: [], titles: 0, bodyChars: 0, folded: 0,
+      // 引擎按广告处理的行号（1 基，升序）。**与「删没删」无关** —— 用户逐条改成保留的行也在里面，
+      // 所以面板能一直列着它、随时改回去。它与 stats.ads 的差就是「被用户留下 / 关了清理」的那些。
+      adLines: needMarks ? [] : null,
       notes: { chapters: 0, items: 0, marks: 0 },   // 章末注（T2）：走到的章数 / 注条数 / 删掉的正文圈码数
       dup: { chapters: 0, lines: 0, chars: 0 },     // 重复章（T3）：合并处数 / 去掉的行数 / 去掉的字数
       verse: { chapters: 0, lines: 0 },             // 诗词（T4）：章数 / 判成诗句的行数
@@ -1680,27 +1828,41 @@
       if (startAt < b.end && volHeadOf(lines[startAt].trim(), loose)) startAt++;   // 卷标题行单独排掉
 
       // 本章范围内的广告行标记：逐行判 + 「夹在两条广告之间的短残片」一并算
-      const adMark = markAdRange(lines, startAt, b.end, adFreq);
+      const adMark = adFreq ? markAdRange(lines, startAt, b.end, adFreq) : null;
+
+      // 这一行按广告处理：删掉，或用户要留 / 关了清理时原样收进正文。返回 true = 已处理完。
+      let curS = '';
+      let curIdx = 0;
+      let curAd = false;
+      const adTake = () => {
+        if (!curAd) return false;
+        if (stats.adLines) stats.adLines.push(curIdx + 1);   // 面板要列的就是这些行（删没删都算）
+        if (opts.removeAds && !keep(curIdx + 1)) { stats.ads++; prevSep = false; return true; }
+        addPara(cleanText(curS, opts.removeAds) || curS); prevSep = false; return true;
+      };
 
       for (let i = startAt; i < b.end; i++) {
         const raw = lines[i];
         const s = raw.trim();
         if (!s) continue;
+        curS = s; curIdx = i; curAd = !!(adMark && adMark[i - startAt]);
         if (dup.skip && dup.skip.has(i)) continue;        // 重复章（T3）：整块跳过，不留半截
-        if (drop(i + 1)) continue;                        // 用户逐条指定：这行删掉
+        if (drop(i + 1)) {                                // 用户逐条指定：这行删掉
+          if (curAd && stats.adLines) stats.adLines.push(i + 1);   // 标成广告又被逐条删的，面板照样列出来
+          continue;
+        }
         if (isSep(s)) {
           if (opts.removeSeps && !keep(i + 1)) { stats.seps++; prevSep = true; continue; }
           addPara(s); prevSep = true; continue;
         }
-        if (adMark[i - startAt]) {
-          if (opts.removeAds && !keep(i + 1)) { stats.ads++; continue; }
-          addPara(cleanText(s) || s); continue;
-        }
-
         // 「卷一 第1回 xxx」：卷名和章名同行。卷边界由 detectSegments 给出，
         // 这里只需要把章名部分当标题判（卷名本身不进正文）。
         const vc = splitVolChap(s, loose, volFreq) || (loose ? splitVolChapLoose(s) : null);
         const cand = headCandidate(vc ? vc.chap : s, loose, vc ? null : lctx, i);
+
+        // 章节标题先认：被标成广告的标题也按标题走 —— 否则这一章的正文没处放，整章就丢了。
+        // 只有「真被收成章节」才走标题这条路；没认成章节的（疑似标题未计入）照旧按广告处理。
+        if (!cand && adTake()) continue;
         if (cand) {
           const n = cand.num;
           const tClean = cand.special ? cand.title : tidyText(cand.title);
@@ -1764,6 +1926,7 @@
               prevSep = false;
               continue;
             }
+            if (adTake()) continue;
             addPara(tClean);                               // 关掉时保留成正文
             prevSep = false;
             continue;
@@ -1800,8 +1963,9 @@
           //   「10月20号，庐州，暴雨。」
           //   「800元报销费+10%换成1500元+5%，嗯，周辛脸上荡漾着满意的笑容。」
           // 界面上「疑似标题未计入」默认就是「保留」，这里跟它对齐。
+          if (adTake()) continue;
           {
-            const t2 = cleanText(s);
+            const t2 = cleanText(s, opts.removeAds);
             if (t2) addPara(t2, verseTag(raw, t2));
           }
           prevSep = false;
@@ -1818,7 +1982,7 @@
           }
         }
 
-        const t = cleanText(s);
+        const t = cleanText(s, opts.removeAds);
         if (t) addPara(t, verseTag(raw, t));
         prevSep = false;
       }
@@ -2327,21 +2491,21 @@
   }
 
   /** 一个章块清理后的正文（空行 / 分隔线 / 广告行都不算内容） */
-  function blockBody(lines, from, to, adFreq) {
+  function blockBody(lines, from, to, adFreq, cleanAds) {
     const out = [];
     for (let i = from; i < to; i++) {
       const s = lines[i].trim();
       if (!s) continue;
       if (isSep(s)) continue;
       if (adFreq && isAdLine(s, adFreq)) continue;
-      const t = cleanText(s);
+      const t = cleanText(s, cleanAds);
       if (t) out.push(t);
     }
     return out;
   }
 
   /** 卷内相邻重复章：返回 { skip: 要整块跳过的行下标, hits: 报告用 } */
-  function findDupBlocks(lines, bounds, loose, lctx, adFreq) {
+  function findDupBlocks(lines, bounds, loose, lctx, adFreq, cleanAds) {
     const skip = new Set();
     const hits = [];
     for (const b of bounds || []) {
@@ -2358,9 +2522,9 @@
         if (A.c.num !== B.c.num) continue;
         if (tidyText(A.c.title) !== tidyText(B.c.title)) continue;
         const endB = k + 1 < heads.length ? heads[k + 1].i : b.end;
-        const bodyA = blockBody(lines, A.i + 1, B.i, adFreq);
+        const bodyA = blockBody(lines, A.i + 1, B.i, adFreq, cleanAds);
         if (bodyA.length < 2) continue;              // 只有一段的「重复」太容易撞，不做
-        const bodyB = blockBody(lines, B.i + 1, endB, adFreq);
+        const bodyB = blockBody(lines, B.i + 1, endB, adFreq, cleanAds);
         if (bodyA.length !== bodyB.length) continue;
         let same = true;
         for (let x = 0; x < bodyA.length; x++) {
@@ -2381,7 +2545,7 @@
   }
 
   // ------------------------------------------------------------ 一身检查 / 体检
-  function inspect(text, lines) {
+  function inspect(text, lines, opts) {
     const sample = lines;
     // 体检也走同一套判定：这本书是严格规则认得出，还是要靠宽松规则
     const loose = !!detectSegments(lines, { minChapters: 3 }).loose;
@@ -2395,12 +2559,13 @@
       chars += s.length;
       if (s.length > maxLen) maxLen = s.length;
       if (isSep(s)) { sep++; continue; }
+      // 章节标题先认（与 parse 同口径）：标题不算广告
+      if (headCandidate(s, loose, lctx, i)) { cand++; continue; }
       if (isAdLine(s, freq)) {
         ad++;
-        if (adSamples.length < 8) adSamples.push({ line: i + 1, text: s.slice(0, 60) });
+        if (adSamples.length < ((opts && opts.sampleLimit) || 8)) adSamples.push({ line: i + 1, text: s.slice(0, 60) });
         continue;
       }
-      if (headCandidate(s, loose, lctx, i)) cand++;
     }
     // 编号回退次数
     let prev = 0, back = 0;
@@ -2439,6 +2604,8 @@
     splitVolChap, volKey, volTail, isMetaVolName, isBogusVolName, volHeadOf,
     // 广告判定：界面用 isAdLine 列被判定为广告的原始行（与引擎删的完全一致）
     isAdLine, buildAdFreq, markAdRange, AD_LINE, SOFT_RE,
+    // 命中的是哪条规则（面板显示用）；用户自定义词表 / 白名单
+    adRule: (s, freq) => adRuleOf(s, freq), setAdConfig, getAdConfig,
     AD_SITES: AD,
     // 章末注（T2）：验收脚本与打包器共用同一份判据
     findNoteBlock, noteItem, stripNoteMarks, attachNotes, CIRCLED,

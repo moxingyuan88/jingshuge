@@ -23,29 +23,47 @@ function collectSamples() {
   // 面板要跟引擎删的一模一样，就必须也带上 freq，否则会少列一截（用户看到
   // 「说清了 0 行广告，成品里却少了 12 行」）。
   const adFreq = E.buildAdFreq ? E.buildAdFreq(S.lines) : null;
+  // 引擎按广告处理的行（parse 的 stats.adLines）：面板列的就是它，不多一条不少一条。
+  // 以前面板自己用 isAdLine 扫一遍，和引擎有两处对不上：
+  //   ① 「像标题、编号接不上」又被标成广告的行，引擎会删（走 adTake），面板却当标题跳过了 ——
+  //      实测《重塑千禧年代》5 行「1秒记住顶点：。」，体检说删 205 行、面板只列 200 行；
+  //   ② 夹在两条广告之间的水印残片，引擎会删，面板用 isAdLine 列不出来。
+  // 有 adLines 就以它为准；没有（调用方没传 wantAdLines）才退回自己扫。
+  const adSet = S.stats && S.stats.adLines ? new Set(S.stats.adLines) : null;
   for (let i = 0; i < S.lines.length; i++) {
     const s = S.lines[i].trim();
     if (!s) continue;
-    if (E.isSep(s)) { if (seps.length < 2000) seps.push({ line: i + 1, raw: s }); continue; }
-    // 广告：复用引擎的整行广告判定（含频次判据）
-    const isAd = E.isAdLine ? E.isAdLine(s, adFreq) : (E.AD_LINE && E.AD_LINE.test(s));
-    if (isAd) {
-      if (ads.length < 2000) ads.push({ line: i + 1, raw: s });
+    if (E.isSep(s)) { seps.push({ line: i + 1, raw: s }); continue; }
+    if (adSet && adSet.has(i + 1)) {
+      // 全部列出，不再截断到 2000（计数与面板要对得上）；rule 给第 3 步显示「命中了哪条规则」
+      const rule = E.adRule ? E.adRule(s, adFreq) : '';
+      ads.push({ line: i + 1, raw: s, rule: rule || '夹在广告之间的水印残片' });
       continue;
     }
+    // 章节标题先认（与引擎同口径）：标题不算广告，否则面板把它列成「疑似广告」而导出却留着
     // 页眉：与上一章标题全等（宽松书同样用宽松判定，否则一个页眉都找不到）
     const c = E.headCandidate(s, S.loose);
     if (c && !c.special) {
       const t = E.tidyText(c.title);
       if (seenTitles.has(t)) {
-        if (heads.length < 2000) heads.push({ line: i + 1, raw: s });
+        heads.push({ line: i + 1, raw: s });
       }
       seenTitles.set(t, i + 1);
+      continue;
+    }
+    if (!adSet) {
+      // 兜底：引擎没给 adLines 时，复用引擎的整行广告判定（含频次判据）
+      const isAd = E.isAdLine ? E.isAdLine(s, adFreq) : (E.AD_LINE && E.AD_LINE.test(s));
+      if (isAd) {
+        ads.push({ line: i + 1, raw: s, rule: E.adRule ? E.adRule(s, adFreq) : '' });
+        continue;
+      }
     }
   }
   S.adSamples = ads;
   S.sepSamples = seps;
   S.headerSamples = heads;
+  S.adFreq = adFreq;      // 留给下一次重解析复用（行没变就不用再扫一遍全书）
 }
 
 /**
@@ -62,7 +80,11 @@ function collectSamples() {
 function reparse(opt) {
   const wantSamples = !(opt && opt.samples === false);
   const prevLoose = !!S.loose;
-  const r = E.parse(S.lines, S.bounds, null, parseOpts());
+  const po = parseOpts();
+  if (S.adFreq) po.adFreq = S.adFreq;      // 频次表与 collectSamples 共用，省一遍全书扫描
+  // 这次要重扫样本：让引擎把「按广告处理的行」记进 stats.adLines，面板照着列
+  if (wantSamples || !S.adSamples) po.wantAdLines = true;
+  const r = E.parse(S.lines, S.bounds, null, po);
   S.vols = r.vols;
   S.stats = r.stats;
   S.loose = !!r.loose;
@@ -77,7 +99,7 @@ function freezeIssues() {
   const all = [];
   const push = (rows, kind, key, fmt) => {
     for (const x of rows || []) {
-      all.push({ line: x.line, kind, key, ln: `第 ${x.line} 行`, tx: fmt ? fmt(x) : x.raw });
+      all.push({ line: x.line, kind, key, ln: `第 ${x.line} 行`, tx: fmt ? fmt(x) : x.raw, rule: x.rule || '' });
     }
   };
   push(S.adSamples, 'ad', 'removeAds');

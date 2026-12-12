@@ -253,6 +253,150 @@ console.log('\n【10】体检（inspect）口径与导出一致');
     ins.adSamples[0] ? ins.adSamples[0].text : '无');
 }
 
+// ---------------------------------------------------------------- 11. 外部评估回归
+console.log('\n【11】外部评估回归：误删 / 漏识别 / 章节标题 / 关清理不改字');
+{
+  // 报告列的 11 句正文：10 句必须留；「网站即将关闭」整行原本就是本套认定的水印（见【5】），保持删除
+  const keep = [
+    ['本站域名备案信息如下。', '强话术 + 句号是叙述句'],
+    ['请记住本书首发域名这事很重要。', '强话术 + 句号是叙述句'],
+    ['3秒记住这个公式', '「秒记住」后面不是水印形态'],
+    ['10秒记住这段话', '「秒记住」后面不是水印形态'],
+    ['3秒记住！', '「秒记住」带感叹号'],
+    ['换源 app 之后', '半强词后面不是水印形态'],
+    ['“你下载爱阅app了吗？”他问。', '带引号问句里的「下载爱阅」'],
+    ['他在应用商店下载爱阅app，准备看小说。', '叙述句里的「下载爱阅」'],
+    ['本站域名是www.abc.com，别忘了。', '水印词 + 域名，但后面跟着叙述分句'],
+    ['他读到请记住本书首发域名www.abc.com这句话。', '水印词 + 域名，但整句是叙述句'],
+  ];
+  for (const [s, why] of keep) ok(!ad(s), '不删：' + why, ad(s) ? '仍被删' : '');
+
+  // 漏识别（外部报告列的那几类）
+  const hit = [
+    ['关注公众号：读书小站', '社交账号'],
+    ['QQ：123456789', '社交账号'],
+    ['微信：abc12345', '社交账号'],
+    ['书友群：123456', '社交账号'],
+    ['abc.top', '新域名整行'],
+    ['abc.club', '新域名整行'],
+    ['abc.vip/123', '新域名带路径'],
+    ['更多精彩小说尽在www.abc.top', '推广句 + 域名'],
+    ['看最新章节就上www.abc.com', '推广句 + 域名'],
+    ['更多精彩小说，尽在 www.example-novel.com，手机用户请浏览 m.example-novel.com 阅读。', '61–90 字：水印词 + 域名'],
+  ];
+  for (const [s, why] of hit) ok(ad(s), '认得出：' + why, ad(s) ? '' : '漏了');
+  ok(!ad('微信公众号上有人留言说……'), '不删：公众号那句是正文');
+  ok(!ad('他关注公众号：读书小站'), '不删：叙述句里的公众号');
+  ok(!ad('他在 club 里'), '不删：没有点号的 club');
+  ok(!ad('更多精彩小说尽在www.abc.com，他记下了。'), '不删：推广句带句末标点是正文');
+  ok(!ad('请记住本书首发域名：www.abc123.com，你记下了吗'), '不删：域名后面跟着叙述分句');
+  ok(ad('网站即将关闭，请记住本站网址'), '认得出：半强词后面跟水印词');
+  ok(ad('3秒记住【顶点小说】'), '认得出：秒记住 + 方括号站名');
+  ok(ad('3秒记住本站地址'), '认得出：秒记住 + 本站类水印词');
+  ok(ad('下载爱阅app'), '认得出：整行下载爱阅 + app');
+  ok(ad('请记住本书首发域名：www.abc.com。手机版阅读网址：m.abc.com'), '认得出：两句拼一行的水印');
+
+  // 收紧之后从 45 本真书里找回来的真水印形态（少删一行都不行）
+  ok(ad('1秒记住顶点：。'), '认得出：秒记住 + 站名 + 冒号（站名表里没有的站名）');
+  ok(ad('实习宠兽饲养员。网站即将关闭，下载爱阅app为您提供大神渔雪的'), '认得出：同一行两个以上强词拼行');
+  ok(ad('【稳定运行多年的小说app，媲美老版追书神器，老书虫都在用的换源App，huanyuanapp.com】'), '认得出：方括号块里话术 + 域名');
+  ok(ad('网页版章节内容慢，请下载爱阅app阅读最新内容'), '认得出：下载爱阅 + 阅读最新内容');
+  ok(!ad('3秒记住这句话。'), '不删：秒记住 + 叙述句');
+  ok(!ad('（他读到请记住本书首发域名www.abc.com这句话。）'), '不删：方括号里的叙述句');
+
+  // 不丢字：上面 10 句反例放进一本书里解析，成品里必须逐句都在（正文或章标题里）
+  const inv = ['第1章 起', '正文起。', ...keep.map(([s]) => s), '第2章 承', '正文承。'];
+  const ri = E.parse(inv, null, null, { removeAds: true, removeSeps: true, joinHeaders: true });
+  const allText = ri.vols.flatMap((v) => v.chapters.flatMap((c) => [c.text, ...c.paras])).join('\n');
+  const lost = keep.filter(([s]) => !allText.includes(s));
+  ok(lost.length === 0, '不丢字：10 句反例在成品里逐句都在', lost.map(([s]) => s).join(' ｜ '));
+
+  // 章节标题先认：标题里带广告词也不能把整章吃掉
+  const book = ['第1章 网站即将关闭', '正文一。', '第2章 3秒记住这个公式', '正文二。', '第3章 正常标题', '正文三。'];
+  const r = E.parse(book, null, null, { removeAds: true, removeSeps: true, joinHeaders: true });
+  const chs = r.vols.reduce((n, v) => n + v.chapters.length, 0);
+  const body = r.vols.flatMap((v) => v.chapters.flatMap((c) => c.paras)).join('|');
+  ok(chs === 3 && body === '正文一。|正文二。|正文三。', '标题含广告词：3 章 3 段正文都在', chs + ' 章 / ' + body);
+  ok(r.stats.ads === 0, '标题不算广告', 'ads=' + r.stats.ads);
+
+  // 关掉「清理广告」：正文与输入逐字一致（只做首尾空白与全角空格归一）
+  const src = ['第1章 开头', '开头正文。请记住本书首发域名 www.abc.com', '中间（本章未完！）还有正文。', '结尾正文。'];
+  const r2 = E.parse(src, null, null, { removeAds: false, removeSeps: true, joinHeaders: true });
+  const out = r2.vols.flatMap((v) => v.chapters.flatMap((c) => c.paras));
+  ok(out.length === 3 && out[0] === src[1] && out[1] === src[2] && out[2] === src[3],
+    '关清理：正文一个字不改', JSON.stringify(out));
+
+  // 面板与引擎对账：引擎按广告处理的每一行都记进 stats.adLines（面板照着列，不多不少）
+  const mk = ['第1章 起', '正文起。', '第2章 承', '正文承。', '1秒记住顶点：。', '第3章 转', '正文转。'];
+  const rm = E.parse(mk, null, null, { removeAds: true, removeSeps: true, joinHeaders: true });
+  ok((rm.stats.adLines || []).includes(5) && rm.stats.ads === 1,
+    'adLines：像标题、编号接不上、又被标成广告的那行也记下来', JSON.stringify(rm.stats.adLines));
+  ok(!(rm.stats.adLines || []).includes(1), 'adLines：被收成章节的标题不算广告');
+  const mf = ['第1章 起', '正文起。', '一秒记住【顶点小说】', '本站', '一秒记住【顶点小说】', '第2章 承', '正文承。'];
+  const rf = E.parse(mf, null, null, { removeAds: true, removeSeps: true, joinHeaders: true });
+  ok(rf.stats.adLines.length === 3 && rf.stats.adLines.includes(4),
+    'adLines：夹在两条广告之间的水印残片也记下来', JSON.stringify(rf.stats.adLines));
+  const rk = E.parse(mk, null, null, { removeAds: false, removeSeps: true, joinHeaders: true, wantAdLines: true });
+  ok(rk.stats.ads === 0 && (rk.stats.adLines || []).includes(5),
+    '关清理 + wantAdLines：照样列出广告行，但一个不删', JSON.stringify(rk.stats.adLines));
+  const rn = E.parse(mk, null, null, { removeAds: false, removeSeps: true, joinHeaders: true });
+  ok(rn.stats.adLines === null, '关清理且没要 adLines：跳过扫描');
+}
+
+// ---------------------------------------------------------------- 12. 用户词表 / 白名单 / 命中规则
+console.log('\n【12】用户自定义广告词 / 白名单 / 命中规则');
+{
+  // 命中规则：每条规则都有名字（面板「命中规则」一栏显示用）
+  const ruleCases = [
+    ['笔趣阁', '站名'],
+    ['www.biquge.co', '整行网址'],
+    ['（本章完）', '章末标记'],
+    ['本站域名：www.abc.com', '话术 + 水印特征'],
+    ['1秒记住顶点：。', '秒记住水印'],
+  ];
+  for (const [s, want] of ruleCases) ok(E.adRule(s) === want, `规则名：${s} → ${want}`, String(E.adRule(s)));
+  ok(E.adRule('正文里的一句话。') === null, '规则名：正文返回 null');
+  ok(E.adRule('') === null && E.adRule(null) === null, '规则名：空行返回 null');
+
+  // 白名单：整行原文精确匹配 → 永不当广告，段尾残片也不剥
+  const tailLine = '他转身就走。请记住本书首发域名 www.abc.com';
+  E.setAdConfig({ allow: ['笔趣阁', tailLine] });
+  ok(!ad('笔趣阁') && E.adRule('笔趣阁') === null, '白名单：整行站名不再当广告');
+  ok(ad('笔趣阁 www.biquge.co'), '白名单：只放行一模一样的整行');
+  ok(ad('笔趣阁小说网'), '白名单：带后缀的另一行不受影响');
+  ok(E.cleanText(tailLine) === tailLine, '白名单：段尾残片也不剥', E.cleanText(tailLine));
+  const rw = E.parse(['第1章 起', '笔趣阁', '正文。'], null, null,
+    { removeAds: true, removeSeps: true, joinHeaders: true });
+  const wBody = rw.vols.flatMap((v) => v.chapters.flatMap((c) => c.paras));
+  ok(rw.stats.ads === 0 && wBody.includes('笔趣阁'), '白名单：解析后这行留在正文里', 'ads=' + rw.stats.ads);
+  E.setAdConfig({});
+  ok(ad('笔趣阁'), '白名单：清空后恢复原样');
+  ok(E.cleanText(tailLine) !== tailLine, '白名单：清空后段尾残片照旧剥掉');
+
+  // 自定义广告词：整行形态 / 行首 + 水印特征；夹着正常句子的一律不删
+  E.setAdConfig({ extra: ['某某书坊'] });
+  ok(ad('某某书坊') && E.adRule('某某书坊') === '自定义广告词', '自定义词：整行就是它');
+  ok(ad('某某书坊。'), '自定义词：整行 + 句号');
+  ok(ad('某某书坊【独家首发】'), '自定义词：整行 + 括号注释');
+  ok(ad('某某书坊 www.abc.com'), '自定义词：行首 + 域名');
+  ok(ad('@某某书坊'), '自定义词：前面挂符号');
+  ok(!ad('某某书坊今天很热闹'), '自定义词：后面跟着正常句子不删');
+  ok(!ad('某某书坊出品'), '自定义词：后面挂着正常字不删');
+  ok(!ad('他去了某某书坊。'), '自定义词：叙述句不删');
+  ok(ad('笔趣阁'), '自定义词：内置规则照旧');
+  E.setAdConfig({});
+  ok(!ad('某某书坊'), '自定义词：清空后不再认');
+
+  // 输入归一：太短 / 太长的词丢掉，空行与 null 丢掉，首尾空白去掉
+  const cfg = E.setAdConfig({ extra: ['a', '书坊', 'x'.repeat(31), '  某某书坊  '], allow: ['  笔趣阁  ', '', null] });
+  ok(cfg.extra.length === 2 && cfg.extra[0] === '书坊' && cfg.extra[1] === '某某书坊',
+    '自定义词：2~30 字才收，其余丢掉', JSON.stringify(cfg.extra));
+  ok(cfg.allow.length === 1 && cfg.allow[0] === '笔趣阁', '白名单：去首尾空白、丢空行', JSON.stringify(cfg.allow));
+  ok(E.getAdConfig().extra.length === 2, 'getAdConfig：读回来的就是设进去的');
+  E.setAdConfig({});
+  ok(E.getAdConfig().extra.length === 0 && E.getAdConfig().allow.length === 0, 'getAdConfig：清空后为空');
+}
+
 console.log('\n' + '='.repeat(60));
 console.log(`广告清理验收　通过 ${pass} / 失败 ${fail}`);
 console.log('__JSH_COUNT__=' + pass + '/' + (pass + fail));

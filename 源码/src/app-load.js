@@ -115,7 +115,8 @@ function applyTxtBook(file, book, u8) {
   if (S.bounds.length > 1) {
     S.bounds.forEach((b) => { if (!b.name) b.name = guessVolName(b.line); });
   }
-  const r = E.parse(S.lines, S.bounds, null, parseOpts());
+  // wantAdLines：紧跟着要 collectSamples，面板要列「引擎按广告处理的行」
+  const r = E.parse(S.lines, S.bounds, null, Object.assign(parseOpts(), { wantAdLines: true }));
   S.vols = r.vols;
   S.stats = r.stats;
   E.splitSpecial(S.vols);

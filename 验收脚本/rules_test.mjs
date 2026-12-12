@@ -189,6 +189,17 @@ console.log('\n【7】灾难性回溯的正则先拦下来');
     { name: '嵌套正常二', type: 'regex', find: '((个|介|分))+', replace: '' },
   ]);
   ok(nestedOk.errors.length === 0 && nestedOk.rules.length === 2, '嵌套但分支不互为前缀的照常放行', nestedOk.errors.join(''));
+
+  // 外部评估：相同分支与「每轮都能匹配空串」的分组同样会指数回溯
+  for (const find of ['(a|a)+$', '(a?)+$', '(?:a?)+$', '(a?){10,}$', '(\\w?\\d?)+$']) {
+    const r = build([{ name: '可空', type: 'regex', find, replace: '' }]);
+    ok(r.rules.length === 0 && r.errors.length === 1, `可空 / 相同分支 ${find} 被拒绝`, r.errors.join(''));
+  }
+  const nullableOk = build([
+    { name: '可空但每轮必须吃到字', type: 'regex', find: '(a?b)+', replace: '' },
+    { name: '可空分组外面没量词', type: 'regex', find: '(a?)b', replace: '' },
+  ]);
+  ok(nullableOk.errors.length === 0 && nullableOk.rules.length === 2, '「可空」判定不误伤：每轮有必吃字符 / 外层没量词', nullableOk.errors.join(''));
 }
 
 console.log('\n' + '='.repeat(60));

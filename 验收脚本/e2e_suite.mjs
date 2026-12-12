@@ -1957,7 +1957,7 @@ async function groupSettings() {
     ok(await evalJS(`document.getElementById('setDrawer').classList.contains('open')`), '抽屉打开');
     ok(await evalJS(`document.getElementById('setMask').classList.contains('on')`), '遮罩出现');
     const secs = await evalJS(`[...document.querySelectorAll('#setDrawer .dsec h4')].map(x=>x.textContent)`);
-    ok(secs.length === 5 && secs.join('|') === '输出|外观|新书的默认值|清理默认|数据', `五组：${secs.join(' / ')}`);
+    ok(secs.length === 6 && secs.join('|') === '输出|外观|新书的默认值|清理默认|广告词表|数据', `六组：${secs.join(' / ')}`);
     ok(await evalJS(`document.querySelector('#setDrawer .dbody').scrollHeight > document.querySelector('#setDrawer .dbody').clientHeight`), '内容超出时抽屉内部滚动');
     await shot('45-设置-浅色.png');
 
@@ -2009,6 +2009,61 @@ async function groupSettings() {
     ok((await evalJS(`S.opts.removeAds`)) === false, '新书按默认：广告不自动清');
     ok((await evalJS(`document.getElementById('optTocPage').checked`)) === true, '新书按默认：正文目录页勾上');
     ok((await evalJS(`document.querySelector('#fontChips .fchip.on')?.dataset.font`)) === 'kai', '新书自动用默认字体');
+
+    console.log('\n【4b】广告词表：自定义广告词 / 白名单 / 命中规则 / 「以后都保留」');
+    const envJson = () => evalJS(`fetch('/api/env',{headers:{'X-JSH-Token':window.__JSH_TOKEN__}}).then(r=>r.json())`);
+    const adsBefore = await evalJS(`(S.snap && S.snap.ads || []).length`);
+    // 找一行「现在是正文、加成广告词后整行会被认成广告」的短句（整行形态，不靠模糊判定）
+    const cand = await evalJS(`(()=>{
+      const saved = E.getAdConfig();
+      let pick = null;
+      for (let i = 0; i < S.lines.length && !pick; i++) {
+        const s = (S.lines[i] || '').trim();
+        if (s.length < 2 || s.length > 12 || !/^[\\u4e00-\\u9fff]+[。]?$/.test(s)) continue;
+        if (E.isSep(s) || E.headCandidate(s, S.loose) || E.isAdLine(s)) continue;
+        E.setAdConfig({ extra: [s], allow: [] });
+        if (E.isAdLine(s)) pick = { line: i + 1, raw: s };
+      }
+      E.setAdConfig(saved);
+      return pick;
+    })()`);
+    ok(!!cand, `找到一行能当测试句的短正文${cand ? '：' + cand.raw : ''}`);
+    await evalJS(`document.getElementById('btnSettings').click()`);
+    await sleep(400);
+    await evalJS(`(()=>{document.getElementById('setAdExtra').value=${JSON.stringify(cand ? cand.raw : '')};})()`);
+    await evalJS(`document.getElementById('setAdSave').click()`);
+    await waitFor(`(S.snap && S.snap.ads || []).some(r=>r.line===${cand ? cand.line : -1})`, 20000);
+    ok(await evalJS(`(S.snap.ads||[]).some(r=>r.line===${cand ? cand.line : -1})`), '自定义广告词：这一行现在被列成广告');
+    ok((await evalJS(`S.adExtra`)).length === 1, '自定义广告词进了 S.adExtra');
+    ok((await envJson()).adExtra.join('|') === cand.raw, '自定义广告词写进 config.json（命令行读同一份）');
+    // 第 3 步：广告行旁边显示命中规则 + 「以后都保留」
+    await evalJS(`document.getElementById('setClose').click()`);
+    await evalJS(`gotoStep(3)`);
+    await waitFor(`document.querySelectorAll('#splitSrc .sline').length > 0`, 20000);
+    const ruleTxt = await evalJS(`document.querySelector('#splitSrc .sline .srule')?.textContent || ''`);
+    ok(ruleTxt.length > 0, `广告行显示命中规则：${ruleTxt}`);
+    const tgt = await evalJS(`(()=>{const b=document.querySelector('#splitSrc .sline .skeep'); if(!b) return null;
+      const row=b.closest('.sline'); const line=Number(row.dataset.line);
+      return { line, raw:(S.lines[line-1]||'').trim() };})()`);
+    ok(!!tgt, '广告行旁边有「以后都保留」按钮');
+    if (tgt) {
+      await evalJS(`document.querySelector('#splitSrc .sline[data-line="${tgt.line}"] .skeep').click()`);
+      await waitFor(`!(S.snap.ads||[]).some(r=>r.line===${tgt.line})`, 20000);
+      ok(!(await evalJS(`(S.snap.ads||[]).some(r=>r.line===${tgt.line})`)), '点了「以后都保留」：这一行不再算广告');
+      ok((await evalJS(`S.adAllow`)).includes(tgt.raw), '整行原文进了白名单');
+      ok((await envJson()).adAllow.includes(tgt.raw), '白名单写进 config.json');
+    }
+    // 清空词表，回到原样
+    await evalJS(`document.getElementById('btnSettings').click()`);
+    await sleep(400);
+    await evalJS(`(()=>{document.getElementById('setAdExtra').value=''; document.getElementById('setAdAllow').value='';})()`);
+    await evalJS(`document.getElementById('setAdSave').click()`);
+    await waitFor(`S.adExtra.length === 0 && S.adAllow.length === 0`, 20000);
+    ok((await evalJS(`S.adExtra.length + S.adAllow.length`)) === 0, '清空词表后两栏都空');
+    ok((await evalJS(`(S.snap && S.snap.ads || []).length`)) === adsBefore, `广告行数回到原样（${adsBefore}）`);
+    await evalJS(`document.getElementById('setClose').click()`);
+    await evalJS(`gotoStep(2)`);
+    await sleep(300);
 
     console.log('\n【5】方案记忆：统计 + 一键清空');
     await evalJS(`(()=>{const i=document.querySelector('#volBody input[data-volname]'); if(i){i.value='设置测试卷'; i.dispatchEvent(new Event('input',{bubbles:true}));}})()`);

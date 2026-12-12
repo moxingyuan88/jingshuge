@@ -125,12 +125,18 @@ function renderSplit() {
     }
     const clean = rowClean(r);
     const hit = onCat.has(i);
+    const isAd = r.kind === 'ad';
     const tip = hit
       ? (clean ? '这一行会清掉，点一下改成保留' : '这一行会留着，点一下改成清除')
       : `也在「${KIND_NAME[r.kind] || '问题项'}」里`;
     parts.push(`<div class="sline ${clean ? 'clean' : 'keep'} ${hit ? 'hit mark' : 'other'}" `
       + `data-line="${i}" title="${esc(tip)}">`
-      + `<span class="ln">${i}</span><span class="tx">${esc(t)}</span></div>`);
+      + `<span class="ln">${i}</span><span class="tx">${esc(t)}</span>`
+      // 广告行多两样东西：命中的是哪条规则；「以后都保留」把整行加进白名单
+      + (isAd && r.rule ? `<span class="srule" title="命中规则：${esc(r.rule)}">${esc(r.rule)}</span>` : '')
+      + (isAd ? `<button type="button" class="skeep" data-allow="${i}" `
+        + `title="这一行以后都当正文，不当广告">以后都保留</button>` : '')
+      + `</div>`);
   }
   src.innerHTML = parts.join('') || '<div class="pnone" style="padding:10px 12px">这一屏没有正文。</div>';
 
@@ -233,6 +239,14 @@ on('splitNav', 'click',  (e) => {
 
 // 点中间的行 = 点列表里的按钮
 on('splitSrc', 'click',  (e) => {
+  // 「以后都保留」：按钮在行里面，必须先于整行点击处理
+  const keep = e.target.closest('button[data-allow]');
+  if (keep) {
+    e.stopPropagation();
+    const raw = (S.lines[Number(keep.dataset.allow) - 1] || '').trim();
+    if (typeof allowAdLine === 'function') allowAdLine(raw);
+    return;
+  }
   const ln = e.target.closest('.sline.hit[data-line]');
   if (!ln) return;
   toggleLine(Number(ln.dataset.line));

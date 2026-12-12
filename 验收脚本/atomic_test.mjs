@@ -47,7 +47,7 @@ function convert(outDir, extra = []) {
   return new Promise((resolve) => {
     const p = spawn(process.execPath, [
       CLI, BOOK, '--out', outDir, '--json', '--quiet', '--no-history', ...extra,
-    ], { windowsHide: true });
+    ], { windowsHide: true, env });
     let out = '';
     p.stdout.setEncoding('utf8');
     p.stdout.on('data', (d) => { out += d; });
@@ -105,7 +105,7 @@ console.log('\n【3】写盘中途强杀：正式名字上不留半截成品');
     const p = spawn(process.execPath, [
       CLI, BOOK, '--out', T, '--fmt', 'azw3', '--converter', CONV,
       '--json', '--quiet', '--no-history',
-    ], { windowsHide: true });
+    ], { windowsHide: true, env });
     p.stdout.on('data', () => {});
     p.stderr.on('data', () => {});
 

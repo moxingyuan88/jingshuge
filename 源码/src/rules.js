@@ -34,6 +34,9 @@
    *   ③ 分组里是 `{n,}` 形式的量词（同 ①）
    *   ④ 分组体里**任意一层嵌套分组**是前缀重叠的交替 —— `((a|aa))+` / `(?:(a|aa))+`
    *      只看外层会漏掉：外层体里没有量词字符，外层自己的分支也不互为前缀。
+   *   ⑤ 分组里有**相同分支** —— `(a|a)+`
+   *   ⑥ 分组体**能匹配空串**（每轮都能空转）—— `(a?)+` / `(a?){10,}` / `(\w?\d?)+`
+   *      （`(a?b)+` 这种每轮必须吃到 b 的不算）
    */
   function regexRisk(src) {
     const s = String(src);
@@ -112,10 +115,84 @@
       for (let i = 0; i < list.length; i++) {
         for (let j = 0; j < list.length; j++) {
           if (i === j) continue;
+          if (list[i] === list[j]) return true;                 // 相同分支：(a|a)+ 同样指数回溯
           if (list[i].length < list[j].length && list[j].indexOf(list[i]) === 0) return true;
         }
       }
       return false;
+    };
+    /** 按顶层 | 切开一段文本（跳过转义、字符类与嵌套分组） */
+    const splitTop = (txt) => {
+      const out = [];
+      let cur = '';
+      let depth = 0;
+      for (let k = 0; k < txt.length; k++) {
+        const d = txt[k];
+        if (d === '\\') { cur += d + (txt[k + 1] || ''); k++; continue; }
+        if (d === '[') {
+          let m = k + 1;
+          while (m < txt.length && txt[m] !== ']') { if (txt[m] === '\\') m++; m++; }
+          cur += txt.slice(k, m + 1);
+          k = m;
+          continue;
+        }
+        if (d === '(') depth++;
+        if (d === ')') depth--;
+        if (d === '|' && depth === 0) { out.push(cur); cur = ''; continue; }
+        cur += d;
+      }
+      out.push(cur);
+      return out;
+    };
+    /** 一段分支（不含顶层 |）能不能匹配空串：每个原子都「可以为空」才算 */
+    const altNullable = (alt) => {
+      let k = 0;
+      while (k < alt.length) {
+        const d = alt[k];
+        let j;            // 原子结束后的下标
+        let opt = false;  // 这个原子能不能为空
+        if (d === '\\') { opt = alt[k + 1] === 'b' || alt[k + 1] === 'B'; j = k + 2; }
+        else if (d === '[') {
+          let m = k + 1;
+          while (m < alt.length && alt[m] !== ']') { if (alt[m] === '\\') m++; m++; }
+          j = m + 1;
+        } else if (d === '^' || d === '$') { opt = true; j = k + 1; }
+        else if (d === '(') {
+          let depth = 0;
+          let m = k;
+          for (; m < alt.length; m++) {
+            const e = alt[m];
+            if (e === '\\') { m++; continue; }
+            if (e === '[') {
+              let n = m + 1;
+              while (n < alt.length && alt[n] !== ']') { if (alt[n] === '\\') n++; n++; }
+              m = n;
+              continue;
+            }
+            if (e === '(') depth++;
+            else if (e === ')') { depth--; if (!depth) break; }
+          }
+          const inner = alt.slice(k + 1, m);
+          opt = /^\?(?:=|!|<=|<!)/.test(inner) ||                       // 零宽断言
+            splitTop(inner.replace(/^\?(?::|<[^>]*>)/, '')).some(altNullable);
+          j = m + 1;
+        } else { j = k + 1; }
+        const q = alt[j];
+        if (q === '*' || q === '?') { opt = true; j++; }
+        else if (q === '+') { j++; }
+        else if (q === '{') {
+          const mm = /^\{\s*(\d+)\s*(?:,\s*\d*\s*)?\}/.exec(alt.slice(j));
+          if (mm) { if (parseInt(mm[1], 10) === 0) opt = true; j += mm[0].length; }
+        }
+        if (!opt) return false;
+        k = j;
+      }
+      return true;
+    };
+    /** 分组体能不能匹配空串 —— 可空分组套在量词里 = 每轮都能空转，指数回溯（(a?)+ / (a?){10,}） */
+    const nullable = (a, b) => {
+      const raw = s.slice(a + 1, b).replace(/^\?(?::|=|!|<=|<!|<[^>]*>)/, '');
+      return splitTop(raw).some(altNullable);
     };
     for (let i = 0; i < s.length; i++) {
       const c = s[i];
@@ -138,6 +215,7 @@
         quant = !!m;
       }
       if (!quant) continue;
+      if (nullable(start, i)) return true;
       if (/[*+]|\{\s*\d+\s*,/.test(bodyOf(start, i))) return true;
       if (prefixPair(altsOf(start, i))) return true;
       // 嵌套分组里的前缀重叠交替：外层带量词时同样会指数回溯
@@ -163,7 +241,7 @@
       let re = null;
       if (type === 'regex') {
         if (regexRisk(find)) {
-          errors.push(`${at}：这个正则可能卡死界面（分组里重复、外面又重复，例如 (a+)+ 或 (a|aa)+），已拒绝 —— 改成分开写两条规则试试`);
+          errors.push(`${at}：这个正则可能卡死界面（分组里重复、外面又重复，例如 (a+)+ 或 (a|aa)+；或每轮都能匹配空串，例如 (a?)+），已拒绝 —— 改成分开写两条规则试试`);
           return;
         }
         let flags = String(raw.flags == null ? 'g' : raw.flags).replace(/[^gimsuy]/g, '');

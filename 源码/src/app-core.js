@@ -44,6 +44,8 @@ const S = {
   cover: null, coverUrl: '',
   coverGen: false,          // 当前封面是不是「生成封面」画出来的（false = 用户自己的图）
   fmt: 'epub', outDir: '', defaultOutDir: '',
+  // 用户自定义广告词 / 白名单：启动时从 /api/env 读，存 config.json
+  adExtra: [], adAllow: [],
   busy: false,
   // 清理选项：由用户决定，默认清理（保持原有行为）
   // skipClean / typoClean 是「疑似标题未计入」「编号不连续」两项的默认，默认不清理。
@@ -268,7 +270,9 @@ async function api(path, opt) {
       return { ok: true };
     }
     if (u.pathname === '/api/conf') {
-      const conf = await inv('save_config', { outDir: body.outDir, fmt: body.fmt });
+      // 自定义广告词 / 白名单：没传就原样保留，传了就整份替换
+      const conf = await inv('save_config', { outDir: body.outDir, fmt: body.fmt,
+        adExtra: body.adExtra, adAllow: body.adAllow });
       return { ok: true, conf };
     }
     throw new Error('未知接口 ' + u.pathname);

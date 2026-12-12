@@ -43,7 +43,7 @@ const SUITES = [
   ['version_test.mjs', 57],
   ['check_tools.mjs', 29],
   ['regress_engine.mjs', 48],
-  ['ad_test.mjs', 107],
+  ['ad_test.mjs', 180],
   ['notes_test.mjs', 55],
   ['dup_test.mjs', 26],
   ['verse_test.mjs', 72],
@@ -52,14 +52,16 @@ const SUITES = [
   ['docx_test.mjs', 34],
   ['img_test.mjs', 45],
   ['font_test.mjs', 32],
-  ['epub_check_test.mjs', 29],
+  // 缺参考成品 / 转换器（构建产物）时只跑合成用例 26 条；有参考成品是全 29 条
+  ['epub_check_test.mjs', 29, 26],
   ['epub_toc_test.mjs', 30],
-  ['rules_test.mjs', 35],
+  ['rules_test.mjs', 41],
   ['metadata_test.mjs', 22],
   ['zh_test.mjs', 28],
   ['sections_test.mjs', 32],
   ['guji_test.mjs', 11],
-  ['atomic_test.mjs', 33],
+  // 缺 jingshuge-convert（构建产物）时强杀用例跑不了 31 条
+  ['atomic_test.mjs', 33, 31],
   ['unzip_guard_test.mjs', 19],
   ['proc_guard_test.mjs', 12],
   ['zip_guard_test.mjs', 4],
@@ -132,28 +134,55 @@ for (const [file, expect, expectMin] of SUITES) {
 // 界面 e2e：自己起原型服务、跑完关掉，同样隔离配置目录
 if (WITH_E2E) {
   const { spawn } = await import('node:child_process');
-  const srv = spawn(process.execPath, [path.join(HERE, '..', '原型服务', 'server.js')], { env, stdio: 'ignore' });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  let up = false;
   // 探活用页面本身（静态文件不需要 token），别只探一个 API 接口 —— 页面 404 时接口照样能通
-  for (let i = 0; i < 40; i++) {
-    try { const r = await fetch('http://127.0.0.1:8777/'); if (r.ok) { up = true; break; } } catch (e) { await sleep(300); }
-  }
-  if (!up) {
-    console.log('✗ e2e_suite.mjs　原型服务起不来');
-    failed.push({ file: 'e2e_suite.mjs', out: '原型服务起不来' });
+  const probe = async () => {
+    try { const r = await fetch('http://127.0.0.1:8777/'); return r.ok; } catch (e) { return false; }
+  };
+  let e2eErr = '';
+  if (await probe()) {
+    // 端口被占时新服务会静默起不来，e2e 就连到旧服务、把明细写进旧服务的目录 —— 必须先拦住
+    e2eErr = '8777 端口已经被别的服务占着（不是本次验收起的），先关掉它再跑';
   } else {
-    const r = spawnSync(process.execPath, [path.join(HERE, 'e2e_suite.mjs')],
-      { env, cwd: path.join(HERE, '..'), encoding: 'utf8', maxBuffer: 128 << 20 });
-    const out = (r.stdout || '') + (r.stderr || '');
-    const last = out.trim().split('\n').filter(Boolean).pop() || '';
-    // 从「═══ 总计 通过 419 / 失败 0 ═══」里取真实条数，别再把数字写死在脚本里
-    const m = out.match(/总计 通过 (\d+)/);
-    if (m) e2eCount = Number(m[1]);
-    if (r.status === 0) console.log(`✓ ${'e2e_suite.mjs'.padEnd(22)} ${e2eCount} 项　${last.slice(0, 50)}`);
-    else { failed.push({ file: 'e2e_suite.mjs', out }); console.log(`✗ e2e_suite.mjs　${last}`); }
+    const srv = spawn(process.execPath, [path.join(HERE, '..', '原型服务', 'server.js')], { env, stdio: 'ignore' });
+    let up = false;
+    for (let i = 0; i < 40; i++) {
+      if (await probe()) { up = true; break; }
+      await sleep(300);
+    }
+    if (!up) {
+      e2eErr = '原型服务起不来';
+    } else {
+      // 认子进程：服务启动时把一次性 token 写进本次的临时配置目录；拿它调一次 /api/env，
+      // 对得上、且子进程还活着，才是「自己人」。对不上说明响应的另有其人，不能往下跑。
+      let mine = false;
+      try {
+        const tok = fs.readFileSync(path.join(TMP_HOME, 'proto-token'), 'utf8').trim();
+        const r = await fetch('http://127.0.0.1:8777/api/env', { headers: { 'X-JSH-Token': tok } });
+        mine = r.ok && srv.exitCode === null;
+      } catch (e) { mine = false; }
+      if (!mine) {
+        e2eErr = '8777 上响应的不是本次起的原型服务（token 对不上或子进程已退出）';
+      } else {
+        const r = spawnSync(process.execPath, [path.join(HERE, 'e2e_suite.mjs')],
+          { env, cwd: path.join(HERE, '..'), encoding: 'utf8', maxBuffer: 128 << 20 });
+        const out = (r.stdout || '') + (r.stderr || '');
+        const last = out.trim().split('\n').filter(Boolean).pop() || '';
+        // 从「═══ 总计 通过 419 / 失败 0 ═══」里取真实条数，别再把数字写死在脚本里
+        const m = out.match(/总计 通过 (\d+)/);
+        if (m) e2eCount = Number(m[1]);
+        if (r.status === 0) console.log(`✓ ${'e2e_suite.mjs'.padEnd(22)} ${e2eCount} 项　${last.slice(0, 50)}`);
+        else { failed.push({ file: 'e2e_suite.mjs', out }); console.log(`✗ e2e_suite.mjs　${last}`); }
+      }
+    }
+    srv.kill();
+    for (let i = 0; i < 20; i++) { if (!(await probe())) break; await sleep(150); }
+    if (await probe()) console.log('✗ 原型服务没关干净：8777 仍在响应（可能有别的服务占着）');
   }
-  srv.kill();
+  if (e2eErr) {
+    console.log('✗ e2e_suite.mjs　' + e2eErr);
+    failed.push({ file: 'e2e_suite.mjs', out: e2eErr });
+  }
 }
 
 // ---- 污染门禁 ----

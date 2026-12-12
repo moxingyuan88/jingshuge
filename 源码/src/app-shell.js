@@ -62,6 +62,8 @@ function syncSettingsUI() {
   if ($('setCleanHeads')) $('setCleanHeads').checked = !!SET.clean.joinHeaders;
   if ($('setCleanSkip')) $('setCleanSkip').checked = !!SET.clean.skipClean;
   if ($('setCleanTypo')) $('setCleanTypo').checked = !!SET.clean.typoClean;
+  if ($('setAdExtra') && document.activeElement !== $('setAdExtra')) $('setAdExtra').value = (S.adExtra || []).join('\n');
+  if ($('setAdAllow') && document.activeElement !== $('setAdAllow')) $('setAdAllow').value = (S.adAllow || []).join('\n');
   fillArtSelects();
   if ($('setProjInfo')) $('setProjInfo').textContent = projStats();
   if ($('setVer') && $('ver')) $('setVer').textContent = $('ver').textContent;
@@ -132,6 +134,60 @@ document.querySelectorAll('input[name=setFmt]').forEach((r) => {
     }
   });
 });
+
+// ---------- 广告词表----------
+// 存 config.json（后端管），界面和命令行读的是同一份；自带规则不动，这里只加用户自己的。
+function adWordsFromBox(id) {
+  const el = $(id);
+  if (!el) return [];
+  return el.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+}
+
+// 词表变了 → 交给引擎 → 当前这本书重新扫问题行、重新解析、整页刷新
+function applyAdWords(extra, allow) {
+  S.adExtra = extra || [];
+  S.adAllow = allow || [];
+  if (E.setAdConfig) E.setAdConfig({ extra: S.adExtra, allow: S.adAllow });
+  if (S.kind && S.kind !== 'epub' && S.lines && S.lines.length && S.bounds) {
+    // 按新词表重新解析并重扫样本，再按新样本重建冻结清单。
+    // 面板的「疑似广告」以引擎记下的 stats.adLines 为准，所以顺序是：先解析 → 再冻结。
+    reparse({ samples: true });
+    freezeIssues();
+    const { chs, avg } = chapterStats();
+    renderIssueList(chs, avg);          // 里面会重画第 3 步的并排视图
+    renderCheck(); renderVolTable(); renderChapters();
+    scheduleSave();
+  }
+}
+
+async function saveAdWords(msg) {
+  const adExtra = adWordsFromBox('setAdExtra'), adAllow = adWordsFromBox('setAdAllow');
+  try {
+    const r = await api('/api/conf', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adExtra, adAllow }) });
+    applyAdWords((r.conf && r.conf.adExtra) || adExtra, (r.conf && r.conf.adAllow) || adAllow);
+    setNote(msg || `词表已保存：${S.adExtra.length} 个广告词、${S.adAllow.length} 条白名单。`, 'ok');
+  } catch (e) {
+    setNote('保存失败：' + esc(e.message), 'err');
+  }
+}
+on('setAdSave', 'click', () => saveAdWords());
+
+// 第 3 步某一行被误删 →「以后都保留」：整行原文进白名单，存配置，这本书重扫
+async function allowAdLine(raw) {
+  const line = String(raw || '').trim();
+  if (!line) return;
+  if ((S.adAllow || []).includes(line)) { note('adNote', '这一行已经在白名单里了。', ''); return; }
+  const adAllow = (S.adAllow || []).concat([line]);
+  try {
+    const r = await api('/api/conf', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adAllow }) });
+    applyAdWords(S.adExtra, (r.conf && r.conf.adAllow) || adAllow);
+    note('adNote', '已把这一行加进白名单，以后都不当广告了。要撤销去「设置 → 广告词表」。', 'ok');
+  } catch (e) {
+    note('adNote', '保存失败：' + esc(e.message), 'err');
+  }
+}
 
 // 主题三态
 document.querySelectorAll('input[name=setTheme]').forEach((r) => {
@@ -311,6 +367,10 @@ on('btnRepo', 'click', async () => {
     const env = await api('/api/env');
     $('ver').textContent = 'v' + env.version;
     S.outDir = env.outDir; S.defaultOutDir = env.defaultOutDir; S.fmt = env.fmt || 'epub';
+    // 自定义广告词 / 白名单：启动时先交给引擎，之后载入的书都按这套判
+    S.adExtra = Array.isArray(env.adExtra) ? env.adExtra : [];
+    S.adAllow = Array.isArray(env.adAllow) ? env.adAllow : [];
+    if (E.setAdConfig) E.setAdConfig({ extra: S.adExtra, allow: S.adAllow });
     $('outDir').value = S.outDir;
     const r = document.querySelector(`input[name=fmt][value="${S.fmt}"]`);
     if (r) r.checked = true;

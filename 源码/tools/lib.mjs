@@ -70,7 +70,7 @@ export function homeDir() {
 }
 
 export function readConfig() {
-  const def = { outDir: defaultOutDir(), fmt: 'epub' };
+  const def = { outDir: defaultOutDir(), fmt: 'epub', adExtra: [], adAllow: [] };
   try {
     const file = path.join(homeDir(), 'config.json');
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -81,10 +81,18 @@ export function readConfig() {
       outDir = def.outDir;
       try { atomicWrite(file, JSON.stringify({ ...raw, outDir }, null, 2)); } catch (e) { /* 写不进去不影响本次 */ }
     }
-    return { outDir, fmt: (raw.fmt || def.fmt).toLowerCase() };
+    // 用户自定义广告词 / 白名单：界面和命令行共用 config.json 里的这一份
+    const list = (v) => (Array.isArray(v) ? v.map((x) => String(x == null ? '' : x).trim()).filter(Boolean) : []);
+    return { outDir, fmt: (raw.fmt || def.fmt).toLowerCase(), adExtra: list(raw.adExtra), adAllow: list(raw.adAllow) };
   } catch (e) {
     return def;
   }
+}
+
+/** 把 config.json 里的自定义广告词 / 白名单交给引擎。解析与体检前都要先调一次。 */
+export function applyAdConfig(cfg) {
+  const c = cfg || readConfig();
+  if (E.setAdConfig) E.setAdConfig({ extra: c.adExtra || [], allow: c.adAllow || [] });
 }
 
 /** 桌面目录：优先 %USERPROFILE%\Desktop；OneDrive 把桌面重定向走时用 OneDrive\Desktop */
@@ -629,7 +637,7 @@ export async function analyze(file, opt = {}) {
   const book = src;
   const lines = book.lines;
   const bounds = buildBounds(lines, opt.volumeAt, { only: opt.onlyVolumes });
-  const r = parseBook(lines, bounds, Object.assign({}, opt, { hints: book.hints }));
+  const r = parseBook(lines, bounds, Object.assign({}, opt, { hints: book.hints, wantAdLines: true }));
 
   let chapters = 0;
   const vols = r.vols.map((v, i) => {
@@ -649,7 +657,7 @@ export async function analyze(file, opt = {}) {
   });
 
   const st = r.stats || {};
-  const samples = collectSamples(lines);
+  const samples = collectSamples(lines, st.adLines);
 
   return {
     文件: path.basename(file),
@@ -754,19 +762,29 @@ function epubReport(file, src, e, t0, opt) {
  * 问题行样例。判据与 app.js 的 collectSamples 一致（广告/分隔线/重复页眉各取前 5 条），
  * 让 AI 能看见具体是哪些行被判成了问题，而不是只看一个数字。
  */
-function collectSamples(lines) {
+function collectSamples(lines, adLines) {
   const ads = [], seps = [], heads = [];
   const seen = new Map();
+  applyAdConfig();      // 与解析同口径：自定义广告词 / 白名单也要体现在样例里
   // 必须带 freq —— 引擎有条「同书重复 ≥3 次的水印」判据，不带 freq 就漏掉这一类，
   // 于是出现「问题.广告 = 177，样例.广告 只有 6 条」，AI 读 JSON 会以为只删了 6 行
   //（D08）。界面侧 app.js 早就带了，这里补齐。
   const adFreq = E.buildAdFreq ? E.buildAdFreq(lines) : null;
+  // 引擎按广告处理的行（stats.adLines）：给了就以它为准，样例与「问题.广告」对得上；
+  // 没给才退回自己用 isAdLine 扫（会漏掉「像标题却被删」和「夹在广告之间的残片」两类）。
+  const adSet = Array.isArray(adLines) ? new Set(adLines) : null;
   for (let i = 0; i < lines.length; i++) {
     const s = (lines[i] || '').trim();
     if (!s) continue;
     if (E.isSep(s)) { if (seps.length < 5) seps.push({ 行: i + 1, 文: s.slice(0, 60) }); continue; }
-    const isAd = E.isAdLine ? E.isAdLine(s, adFreq) : (E.AD_LINE && E.AD_LINE.test(s));
-    if (isAd) { if (ads.length < 5) ads.push({ 行: i + 1, 文: s.slice(0, 60) }); continue; }
+    const isAd = adSet ? adSet.has(i + 1)
+      : (E.isAdLine ? E.isAdLine(s, adFreq) : (E.AD_LINE && E.AD_LINE.test(s)));
+    if (isAd) {
+      if (ads.length < 5) {
+        ads.push({ 行: i + 1, 文: s.slice(0, 60), 规则: (E.adRule && E.adRule(s, adFreq)) || '夹在广告之间的水印残片' });
+      }
+      continue;
+    }
     const c = E.headCandidate(s);
     if (c && !c.special) {
       const t = E.tidyText(c.title);
@@ -792,13 +810,17 @@ export function parseOpts(opt = {}) {
  * 以前 CLI 收了这两个开关却没往下传，等于按了没反应。
  */
 export function parseBook(lines, bounds, opt = {}) {
-  let r = E.parse(lines, bounds, null, parseOpts(opt));
+  applyAdConfig();      // 用户自定义广告词 / 白名单：与界面读同一份配置
+  const po = parseOpts(opt);
+  if (opt.wantAdLines) po.wantAdLines = true;     // 体检报告要列「引擎按广告处理的行」
+  let r = E.parse(lines, bounds, null, po);
   if (opt.skipClean || opt.typoClean) {
     const extra = [];
     if (opt.skipClean) for (const x of r.stats.skip || []) extra.push(x.line);
     if (opt.typoClean) for (const x of r.stats.typo || []) extra.push(x.line);
     if (extra.length) {
       const o2 = parseOpts(opt);
+      if (opt.wantAdLines) o2.wantAdLines = true;
       o2.dropLines = new Set([...(o2.dropLines ? [...o2.dropLines] : []), ...extra]);
       r = E.parse(lines, bounds, null, o2);
     }

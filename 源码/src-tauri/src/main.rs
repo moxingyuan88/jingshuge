@@ -34,6 +34,12 @@ struct Config {
     #[serde(rename = "outDir")]
     out_dir: String,
     fmt: String,
+    /// 用户自定义广告词，每条 2~30 字，最多 500 条；引擎按「整行 / 行首 + 水印特征」认
+    #[serde(rename = "adExtra", default)]
+    ad_extra: Vec<String>,
+    /// 白名单：整行原文（trim 后精确匹配）永不当广告，最多 2000 条、每条 ≤200 字
+    #[serde(rename = "adAllow", default)]
+    ad_allow: Vec<String>,
 }
 
 /// 成品验收的结论摘要（T5）。明细几十项另存 `配置目录\reports\<id>.json`，
@@ -137,6 +143,11 @@ struct EnvInfo {
     drive: String,
     boko: bool,
     platform: String,
+    /// 用户自定义广告词 / 白名单：界面启动时交给引擎
+    #[serde(rename = "adExtra")]
+    ad_extra: Vec<String>,
+    #[serde(rename = "adAllow")]
+    ad_allow: Vec<String>,
 }
 
 /// 导出参数（EPUB 字节不再放这里：改走二进制请求体，
@@ -390,6 +401,8 @@ fn read_config(app: &tauri::AppHandle) -> Config {
     let def = Config {
         out_dir: default_out_dir(app),
         fmt: "epub".into(),
+        ad_extra: Vec::new(),
+        ad_allow: Vec::new(),
     };
     let p = match conf_dir() {
         Ok(d) => d.join("config.json"),
@@ -794,6 +807,8 @@ fn env_info(app: tauri::AppHandle) -> EnvInfo {
         drive: if has_drive("D:") { "D:".into() } else { "C:".into() },
         boko: true, // 内核已编译进本程序
         platform: std::env::consts::OS.into(),
+        ad_extra: c.ad_extra,
+        ad_allow: c.ad_allow,
     }
 }
 
@@ -1125,8 +1140,41 @@ fn open_url(url: String) -> Result<(), String> {
     Ok(())
 }
 
+/// 词表清洗：去首尾空白、丢空串、去重；超长 / 超量直接拒绝，免得 config.json 被撑大。
+fn clean_word_list(
+    list: Vec<String>,
+    max_items: usize,
+    max_chars: usize,
+    what: &str,
+) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::new();
+    for s in list {
+        let t = s.trim().to_string();
+        if t.is_empty() {
+            continue;
+        }
+        let n = t.chars().count();
+        if n > max_chars {
+            return Err(format!("{}里有一条太长（{} 字，上限 {} 字）", what, n, max_chars));
+        }
+        if !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    if out.len() > max_items {
+        return Err(format!("{}太多了（{} 条，上限 {} 条）", what, out.len(), max_items));
+    }
+    Ok(out)
+}
+
 #[tauri::command]
-fn save_config(app: tauri::AppHandle, out_dir: Option<String>, fmt: Option<String>) -> Result<Config, String> {
+fn save_config(
+    app: tauri::AppHandle,
+    out_dir: Option<String>,
+    fmt: Option<String>,
+    ad_extra: Option<Vec<String>>,
+    ad_allow: Option<Vec<String>>,
+) -> Result<Config, String> {
     let mut c = read_config(&app);
     if let Some(d) = out_dir {
         if !out_dir_sane(&d) {
@@ -1135,6 +1183,9 @@ fn save_config(app: tauri::AppHandle, out_dir: Option<String>, fmt: Option<Strin
         c.out_dir = d;
     }
     if let Some(f) = fmt { c.fmt = f; }
+    // 自定义广告词 / 白名单：参数不给就原样保留，给了就整份替换
+    if let Some(v) = ad_extra { c.ad_extra = clean_word_list(v, 500, 30, "自定义广告词")?; }
+    if let Some(v) = ad_allow { c.ad_allow = clean_word_list(v, 2000, 200, "白名单")?; }
     ensure_dir(&c.out_dir)?;
     write_config(&c)?;
     Ok(c)
@@ -1367,6 +1418,36 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 词表清洗 —— 去空白 / 丢空串 / 去重，超长超量要报错。
+    #[test]
+    fn clean_word_list_trims_drops_and_rejects() {
+        let v = clean_word_list(
+            vec!["  某某书坊  ".into(), "".into(), "   ".into(), "某某书坊".into()],
+            500,
+            30,
+            "自定义广告词",
+        )
+        .unwrap();
+        assert_eq!(v, vec!["某某书坊".to_string()], "去重后只剩一条");
+
+        let long = "字".repeat(31);
+        let e = clean_word_list(vec![long], 500, 30, "自定义广告词").unwrap_err();
+        assert!(e.contains("太长"), "超长要报错并说清原因：{}", e);
+
+        let many: Vec<String> = (0..4).map(|i| format!("词{}", i)).collect();
+        let e = clean_word_list(many, 3, 30, "自定义广告词").unwrap_err();
+        assert!(e.contains("太多"), "超量要报错：{}", e);
+    }
+
+    /// 旧 config.json 没有 adExtra / adAllow 也能读（缺字段当空表）。
+    #[test]
+    fn old_config_without_word_lists_still_loads() {
+        let c: Config = serde_json::from_str(r#"{"outDir":"D:\\out","fmt":"epub"}"#).unwrap();
+        assert!(c.ad_extra.is_empty() && c.ad_allow.is_empty());
+        let s = serde_json::to_string(&c).unwrap();
+        assert!(s.contains("adExtra") && s.contains("adAllow"), "写回去要带上新字段：{}", s);
+    }
 
     #[test]
     fn builtin_fonts_exist() {

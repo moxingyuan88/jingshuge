@@ -54,6 +54,16 @@ function writeConf(o) {
   ensureDir(CONF_DIR);
   fs.writeFileSync(CONF, JSON.stringify(o, null, 2), 'utf8');
 }
+// 词表归一：去首尾空白、丢空串、去重，保留原顺序
+function wordList(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const x of v) {
+    const t = String(x == null ? '' : x).trim();
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
 let conf = Object.assign({ outDir: OUT_DIR, fmt: 'epub' }, readConf());
 // 旧输出位置已弃用：读到就换成桌面，不搬文件（与界面版、命令行同一套规则）
 if (isDeprecatedOutDir(conf.outDir)) {
@@ -314,6 +324,8 @@ const server = http.createServer(async (req, res) => {
         outDir: conf.outDir, defaultOutDir: OUT_DIR, fmt: conf.fmt,
         drive: drv, boko: fs.existsSync(BOKO),
         platform: os.platform(),
+        // 用户自定义广告词 / 白名单：界面启动时交给引擎
+        adExtra: wordList(conf.adExtra), adAllow: wordList(conf.adAllow),
       });
     }
 
@@ -474,6 +486,21 @@ const server = http.createServer(async (req, res) => {
         conf.outDir = d;
       }
       if (body.fmt) conf.fmt = body.fmt;
+      // 自定义广告词 / 白名单：没传就原样保留，传了就整份替换；数量 / 长度与 Rust 侧同一套上限
+      if (body.adExtra !== undefined) {
+        const v = wordList(body.adExtra);
+        if (v.length > 500 || v.some((x) => [...x].length > 30)) {
+          return sendJSON(res, { error: '自定义广告词太多或太长（最多 500 条，每条不超过 30 字）' }, 400);
+        }
+        conf.adExtra = v;
+      }
+      if (body.adAllow !== undefined) {
+        const v = wordList(body.adAllow);
+        if (v.length > 2000 || v.some((x) => [...x].length > 200)) {
+          return sendJSON(res, { error: '白名单太多或太长（最多 2000 条，每条不超过 200 字）' }, 400);
+        }
+        conf.adAllow = v;
+      }
       writeConf(conf);
       ensureDir(conf.outDir);
       return sendJSON(res, { ok: true, conf });
