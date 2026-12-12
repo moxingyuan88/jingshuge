@@ -4,7 +4,7 @@
 
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-a8322a.svg)](#开源与授权)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-4a6fa5.svg)](#已知限制)
-[![Version](https://img.shields.io/badge/version-1.1.1-6b7a58.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.1.2-6b7a58.svg)](#)
 
 从网上下载的 TXT 小说，最常见的情况是**每一卷重新从 001 开始编号**。绝大多数工具遇到这种书会
 整本切不开、或者切出几百个只有一章的「卷」。净书阁按「**位置 + 编号 + 上下文**」三条一起判定：
@@ -58,7 +58,7 @@
 
 ### 图形界面
 
-1. 下载 [最新 Release](https://github.com/moxingyuan88/jingshuge/releases/latest) 里的 `JingShuGe_1.1.1_x64-setup.exe`（35 MB 左右）
+1. 下载 [最新 Release](https://github.com/moxingyuan88/jingshuge/releases/latest) 里的 `JingShuGe_1.1.2_x64-setup.exe`（35 MB 左右）
 2. 首次运行会被 SmartScreen / 杀软拦一下（无签名），选「更多信息 → 仍要运行」
 3. 拖入 TXT / EPUB / DOCX → 看章节分卷 → 处理问题项 → 填书名作者封面 → 排版 → 导出
 4. 默认输出到 `桌面\电子书`（旧位置 `D:\电子书` 已弃用，配置里遇到会自动改用桌面）
@@ -116,7 +116,7 @@ cd 源码/tools && node build.mjs
 cd 源码 && CARGO_BUILD_JOBS=6 cargo tauri build --bundles nsis
 ```
 
-版本号只有一个真值：`源码/version.json`。改版本跑 `node 源码/tools/version.mjs --set 1.1.1`，
+版本号只有一个真值：`源码/version.json`。改版本跑 `node 源码/tools/version.mjs --set 1.1.2`，
 它会把 11 处字面量一次改完（含仓库根的更新源清单 `version.json`）；
 `node 源码/tools/version.mjs` 反过来核对全部 18 处（11 字面量 + 7 派生）。
 
@@ -222,6 +222,8 @@ JSH_DEV=1 JINGSHUGE_HOME=/tmp/jsh-dev node 原型服务/server.js   # 另开一�
 - [x] 1.1.0：导出更省内存、图片格式更全（SVG / AVIF）、更新与打开位置更克制 + 界面美术与动效
 - [x] 1.1.1：复审整改 —— 修回被误改的标点判据、解包上限按真实解压字节计（条目上限 4000→20000）、
   封面按真实格式写、历史锁归属与内容指纹、输出目录与外部链接白名单、危险正则识别更全
+- [x] 1.1.2：目录白名单改按规范化 + 真实路径比较（`..` / `\\?\` / 目录联接都拦得住）、嵌套危险正则一并拦截、
+  批量历史补内容指纹、内容指纹改流式、版本核对纳入更新源清单，并从仓库历史里清掉约 355 MB 构建产物
 - [ ] PDF 输入（需要坐标聚类 + 跨页重复行剔页眉）
 - [ ] 自动更新（签名密钥 + 覆盖安装；私钥不能进仓库）
 
