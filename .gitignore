@@ -48,10 +48,16 @@ desktop.ini
 原型服务/src/*
 !原型服务/src/.gitkeep
 
-# ---------- 构建产物的真实位置（源码/src-tauri/）----------
-# 上面的裸路径 `src-tauri/target/` 只匹配仓库根下那份；实际目录在 源码/src-tauri/，
-# 不补这几条的话，一旦跑过 cargo / build.mjs，target 里几万个中间文件会全变成未跟踪文件。
+# ---------- 构建产物的真实位置（源码/src-tauri/、源码/tools/、命令行/fonts/）----------
+# 上面的裸路径 `src-tauri/target/`、`tools/.build/` 只匹配仓库根下那份；实际目录在 源码/ 下，
+# 不补这几条的话，一旦跑过 cargo / build.mjs，几万个中间文件会全变成未跟踪文件
+# （1.1.1 就这样把 ~355 MB 构建产物误入了库）。
 **/src-tauri/target/
 **/src-tauri/gen/
 **/src-tauri/binaries/
 **/src-tauri/fonts/
+**/tools/node_modules/
+**/tools/.build/
+**/tools/convert-rs/target/
+# build.mjs 从 源码/fonts/ 拷给命令行版的那份（与 源码/fonts/ 逐字节相同）
+命令行/fonts/
