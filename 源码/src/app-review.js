@@ -286,6 +286,7 @@ on('splitBar', 'keydown',  (e) => {
 
 // 清理页的刷新走防抖：连续勾十几行时只在停手后算一次，
 // 不然每点一下都是一次全量 parse + 五张表重画。80ms 内连点会被合并。
+// 注意：防抖只合并连点，**不减少单次成本** —— 29 万行的书单次 refreshNow 实测约 5 秒（见 reparse 的注释）。
 let refreshTimer = 0;
 function refreshAfterClean() {
   clearTimeout(refreshTimer);

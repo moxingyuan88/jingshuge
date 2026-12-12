@@ -36,7 +36,7 @@ MCP 服务已整体移除，不要再加回来。
 ```bat
 node 验收脚本/check_tools.mjs         命令行自检（29 项）
 node 验收脚本/regress_engine.mjs      引擎回归（48 项）
-node 验收脚本/batch_test.mjs          命令行批量（60 项；JSH_EXE 可切成品 exe）
+node 验收脚本/batch_test.mjs          命令行批量（62 项；JSH_EXE 可切成品 exe）
 node 验收脚本/font_test.mjs           字体 / 内置字库（32 项）
 node 验收脚本/e2e_suite.mjs           界面 e2e（497 项；需原型服务 127.0.0.1:8777）
 node 源码/tools/build.mjs             打 jingshuge-CLI.exe + 放进 src-tauri/binaries

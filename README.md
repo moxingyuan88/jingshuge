@@ -4,7 +4,7 @@
 
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-a8322a.svg)](#开源与授权)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-4a6fa5.svg)](#已知限制)
-[![Version](https://img.shields.io/badge/version-1.1.0-6b7a58.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.1.1-6b7a58.svg)](#)
 
 从网上下载的 TXT 小说，最常见的情况是**每一卷重新从 001 开始编号**。绝大多数工具遇到这种书会
 整本切不开、或者切出几百个只有一章的「卷」。净书阁按「**位置 + 编号 + 上下文**」三条一起判定：
@@ -34,7 +34,7 @@
 |---|---|
 | 真书调校 | **91 本**（起点），规则逐条对着原文改；每条判据在代码里都注明了「哪本书、什么现象」 |
 | 全量回归 | **7,714 本**中文小说语料：**0 崩溃、0 章数下降**，11 本章数上升逐本核验为「真章回收」 |
-| 自动化验收 | **1,432 项** = 源码级 **935**（引擎/清理/排版/输入/输出/解包与进程上限/访问控制等 25 套）+ 界面 e2e **497**。干净克隆（无真书 / 无构建产物）自动降级为源码级 **627 项 + 9 套显式 SKIP**，不会假绿也不会假红 |
+| 自动化验收 | **1,441 项** = 源码级 **944**（引擎/清理/排版/输入/输出/解包与进程上限/访问控制等 25 套）+ 界面 e2e **497**。干净克隆（无真书 / 无构建产物）自动降级为源码级 **631 项 + 9 套显式 SKIP**，不会假绿也不会假红 |
 | 安装包 | **35.2 MB**（装完约 115 MB，含五款内置字体；无数字签名，见「已知限制」） |
 | 代码规模 | 约 **1.2 万行**：界面 + 引擎 + 打包器 JS ≈ 1.04 万行（`源码/src`）、命令行 ≈ 2.3 千行（`源码/tools`）、Rust 壳 ≈ 1.1 千行；**零前端框架** |
 
@@ -58,7 +58,7 @@
 
 ### 图形界面
 
-1. 下载 [最新 Release](https://github.com/moxingyuan88/jingshuge/releases/latest) 里的 `JingShuGe_1.1.0_x64-setup.exe`（35 MB 左右）
+1. 下载 [最新 Release](https://github.com/moxingyuan88/jingshuge/releases/latest) 里的 `JingShuGe_1.1.1_x64-setup.exe`（35 MB 左右）
 2. 首次运行会被 SmartScreen / 杀软拦一下（无签名），选「更多信息 → 仍要运行」
 3. 拖入 TXT / EPUB / DOCX → 看章节分卷 → 处理问题项 → 填书名作者封面 → 排版 → 导出
 4. 默认输出到 `桌面\电子书`（旧位置 `D:\电子书` 已弃用，配置里遇到会自动改用桌面）
@@ -116,24 +116,25 @@ cd 源码/tools && node build.mjs
 cd 源码 && CARGO_BUILD_JOBS=6 cargo tauri build --bundles nsis
 ```
 
-版本号只有一个真值：`源码/version.json`。改版本跑 `node 源码/tools/version.mjs --set 1.1.0`，
-它会把 9 处字面量一次改完；`node 源码/tools/version.mjs` 反过来核对全部 16 处（9 字面量 + 7 派生）。
+版本号只有一个真值：`源码/version.json`。改版本跑 `node 源码/tools/version.mjs --set 1.1.1`，
+它会把 11 处字面量一次改完（含仓库根的更新源清单 `version.json`）；
+`node 源码/tools/version.mjs` 反过来核对全部 18 处（11 字面量 + 7 派生）。
 
 ## 测试
 
 ```bash
-node 验收脚本/run_all.mjs              # 25 套源码级：全素材 935 项（每套校验实际条数）
-node 验收脚本/run_all.mjs --with-e2e   # 再加界面 e2e 497 项，合计 1,432 项
+node 验收脚本/run_all.mjs              # 25 套源码级：全素材 944 项（每套校验实际条数）
+node 验收脚本/run_all.mjs --with-e2e   # 再加界面 e2e 497 项，合计 1,441 项
 ```
 
 干净克隆没有真书和构建产物时，`run_all` 会让 9 套**显式 SKIP**（缺素材退 2），
 `epub_in_test` / `batch_test` 按「缺料最低条数」部分通过，末尾汇总写明 —— 
-所以同一份代码在干净克隆上会是 **627 项**，这是预期，不是失败。
+所以同一份代码在干净克隆上会是 **631 项**，这是预期，不是失败。
 
 单跑某套：
 
 ```bash
-node 验收脚本/check_tools.mjs      # 29 项：成品 exe 契约 / 三格式文件头 / sidecar 一致 / 版本号 16 处 / CSP 与命令面
+node 验收脚本/check_tools.mjs      # 29 项：成品 exe 契约 / 三格式文件头 / sidecar 一致 / 版本号 18 处 / CSP 与命令面
 node 验收脚本/regress_engine.mjs   # 48 项：20 本真书基线 + 27 条合成用例
 node 验收脚本/ad_test.mjs          # 107 项：广告清理判据
 node 验收脚本/notes_test.mjs       # 55 项：圈码批注 → 章末注
@@ -145,19 +146,19 @@ node 验收脚本/img_test.mjs         # 45 项：正文插图 + 图片格式口
 node 验收脚本/font_test.mjs        # 32 项：内置字体嵌入
 node 验收脚本/epub_check_test.mjs  # 29 项：成品验收（好成品 + 坏成品）
 node 验收脚本/epub_toc_test.mjs    # 30 项：目录页 / 章顶导航
-node 验收脚本/rules_test.mjs       # 30 项：自定义清理规则（含灾难性回溯拒绝）
+node 验收脚本/rules_test.mjs       # 35 项：自定义清理规则（含灾难性回溯拒绝，含嵌套分组）
 node 验收脚本/metadata_test.mjs    # 22 项：元数据扩展
 node 验收脚本/zh_test.mjs          # 28 项：简繁转换
-node 验收脚本/sections_test.mjs    # 29 项：三级目录 + 自适应
+node 验收脚本/sections_test.mjs    # 32 项：三级目录 + 自适应
 node 验收脚本/guji_test.mjs        # 11 项：古籍体例 + 兜底切章
 node 验收脚本/atomic_test.mjs      # 33 项：写盘原子性（中途强杀不留半截 / 占名失败不误删 / 历史坏文件备份）
-node 验收脚本/unzip_guard_test.mjs # 13 项：解包上限（ZIP 炸弹四道闸）
+node 验收脚本/unzip_guard_test.mjs # 19 项：解包上限（ZIP 炸弹四道闸）
 node 验收脚本/proc_guard_test.mjs  # 12 项：外部进程超时与输出截断
 node 验收脚本/zip_guard_test.mjs   # 4 项：ZIP 写出上限（65,535 条目）
 node 验收脚本/proto_auth_test.mjs  # 8 项：原型服务访问控制（token / Origin / 目录白名单）
-node 验收脚本/batch_test.mjs       # 60 项：并发 / 原子占名 / 排版 / 字体
+node 验收脚本/batch_test.mjs       # 62 项：并发 / 原子占名 / 排版 / 字体 / 历史内容指纹
 node 验收脚本/update_test.mjs      # 72 项：检查更新（版本比较 / 双镜像 / 一周节流 / 安静失败）
-node 验收脚本/version_test.mjs     # 55 项：版本号归一（含沙盒试跑 --set）
+node 验收脚本/version_test.mjs     # 57 项：版本号归一（含沙盒试跑 --set）
 ```
 
 `run_all.mjs` 会把 `JINGSHUGE_HOME` 指到临时目录，并在跑前跑后给真实配置目录拍快照 ——
@@ -219,6 +220,8 @@ JSH_DEV=1 JINGSHUGE_HOME=/tmp/jsh-dev node 原型服务/server.js   # 另开一�
 - [x] 1.0.1：更稳的导出写盘与历史记录（重名不误删、坏记录自动备份、界面与命令行同时导出不打架）
 - [x] 1.0.2：打开来源不明的 EPUB / DOCX 更安全（解压有上限、卡住会自动中止）+ 大书操作更跟手
 - [x] 1.1.0：导出更省内存、图片格式更全（SVG / AVIF）、更新与打开位置更克制 + 界面美术与动效
+- [x] 1.1.1：复审整改 —— 修回被误改的标点判据、解包上限按真实解压字节计（条目上限 4000→20000）、
+  封面按真实格式写、历史锁归属与内容指纹、输出目录与外部链接白名单、危险正则识别更全
 - [ ] PDF 输入（需要坐标聚类 + 跨页重复行剔页眉）
 - [ ] 自动更新（签名密钥 + 覆盖安装；私钥不能进仓库）
 

@@ -51,13 +51,13 @@ jingshuge-CLI.exe --help                                  全部选项
 ### 改完必须跑
 
 ```bat
-node 验收脚本/run_all.mjs              :: 25 套源码级，全素材 935 项；自动用临时配置目录，逐套校验实际条数，跑完核对真实配置没被写脏
-node 验收脚本/run_all.mjs --with-e2e   :: 再加界面 e2e，共 1432 项
+node 验收脚本/run_all.mjs              :: 25 套源码级，全素材 944 项；自动用临时配置目录，逐套校验实际条数，跑完核对真实配置没被写脏
+node 验收脚本/run_all.mjs --with-e2e   :: 再加界面 e2e，共 1441 项
 ```
 
-缺真书 / 缺构建产物时，`run_all` 的预期是「**627 项 + 9 套显式 SKIP**」：
+缺真书 / 缺构建产物时，`run_all` 的预期是「**631 项 + 9 套显式 SKIP**」：
 套件自己以退出码 2 声明缺素材就跳过；只有 `epub_in_test`（缺参考成品 42→18）
-和 `batch_test`（缺 `jingshuge-convert` 60→57）会按清单里的「缺料最低条数」部分通过，
+和 `batch_test`（缺 `jingshuge-convert` 62→59）会按清单里的「缺料最低条数」部分通过，
 末尾用 `◐` 单独列出来。跑到最低条数以下、或某套有失败项，才判红。
 
 它会自己把 `JINGSHUGE_HOME` 指到临时目录，并在跑前跑后给真实 `%USERPROFILE%\.jingshuge\` 拍快照 ——
@@ -76,7 +76,7 @@ node 验收脚本/run_all.mjs --with-e2e   :: 再加界面 e2e，共 1432 项
 | 字体 / 内置字库 | `font_test.mjs` **32** |
 | 界面 / 排版 / 历史页 | `e2e_suite.mjs` **497**（需先起原型服务） |
 | 代码结构（挪文件 / 合并函数） | `refactor_guard.mjs`（6 本成品逐条目哈希；改之前先 `--save` 存基线） |
-| 命令行参数 / 成品契约 | `check_tools.mjs` **29**、`batch_test.mjs` **60** |
+| 命令行参数 / 成品契约 | `check_tools.mjs` **29**、`batch_test.mjs` **62** |
 | 原型服务（开发用） | `proto_auth_test.mjs` **8**（token / Origin / 目录白名单） |
 
 **跑 e2e 别和 cargo 编译之类的重活并行** —— 里面全是固定 `sleep` 和 `waitFor`，机器一忙就假红。
@@ -113,7 +113,16 @@ cd 源码 && set CARGO_BUILD_JOBS=6 && cargo tauri build --bundles nsis
 
 只打 NSIS：MSI 会因为中文许可证在英文代码页报 `LGHT0311`。
 版本号只有一个真值 `源码/version.json`；改版本用 `node 源码/tools/version.mjs --set 1.0.1`，
-核对用同一条命令不带参数（会检查全部 16 处）。
+核对用同一条命令不带参数（会检查全部 18 处，含仓库根的更新源清单 `version.json`）。
+
+打 tag 前的发布门禁：确认没有构建产物入库（1.1.1 就是这样把 ~355 MB 带进了 tag）——
+
+```bat
+git ls-files | findstr /R "target/ .build/ 命令行/fonts/"     :: 必须没有输出
+```
+
+真进了库就 `git rm -r --cached 源码/tools/convert-rs/target 源码/tools/.build 命令行/fonts`
+（保留工作区文件），再提交；已经发布过的 tag 不要强推重写。
 
 ### 真硬边界（改之前先想清楚）
 

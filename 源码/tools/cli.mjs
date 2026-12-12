@@ -37,7 +37,7 @@ const HELP = `净书阁 · 命令行版 ${VERSION}
   --fmt <格式>          epub / azw3 / kfx（默认读软件的设置）
   --title <书名>        不填就用文件名
   --author <作者>
-  --cover <图片>        封面图（JPG/PNG 原样嵌入，本工具不做缩放）
+  --cover <图片>        封面图（PNG / JPEG / GIF / WebP / SVG / AVIF 原样嵌入，按文件头认格式，本工具不做缩放）
   --translator <名>     译者（写进 OPF 的 dc:contributor，role=trl）
   --publisher <社>      出版社
   --isbn <号>           ISBN（连字符会被去掉，写成 urn:isbn:）

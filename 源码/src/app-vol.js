@@ -52,8 +52,12 @@ function collectSamples() {
  * 重解析。opt.samples=false 表示「行没变、只想看清理后的结果」，跳过 collectSamples。
  *
  * 为什么要这个开关：collectSamples 是**全书扫描**（先建广告频次再逐行判定），
- * 29 万行的书单次就要几百毫秒；而清理页每勾一行都会走到这里。S.lines 在勾选时并不变，
+ * 而清理页每勾一行都会走到这里。S.lines 在勾选时并不变，
  * 所以只有「宽松模式变了」或「明确要求」时才重扫 —— 面板仍然和引擎删得一模一样。
+ *
+ * 代价要说实话：即使跳过重扫，下面那次全量 E.parse 在 29 万行的书上实测要 **4.9–5.2 秒**
+ * （2026-12-11，291,002 行），不是「几百毫秒」。大书逐行勾选仍然卡，要靠增量解析或
+ * Worker 才能解决（另议）；别再按旧注释估这个数。
  */
 function reparse(opt) {
   const wantSamples = !(opt && opt.samples === false);
