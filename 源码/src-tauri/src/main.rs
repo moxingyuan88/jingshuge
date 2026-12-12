@@ -1108,12 +1108,12 @@ fn url_allowed(u: &str) -> bool {
     }
 }
 
-/// 打开外部链接（检查更新 → 去下载）。
-/// 只放行更新用到的域名，不能让它变成「打开任意网址 / 本地文件 / 命令」。
+/// 打开外部链接（检查更新 → 去下载、关于页 → 仓库地址）。
+/// 只放行白名单里的域名，不能让它变成「打开任意网址 / 本地文件 / 命令」。
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
     if !url_allowed(&url) {
-        return Err("这个地址不在允许范围内（只放行软件更新用的下载页）".into());
+        return Err("这个地址不在允许范围内（只放行本软件的 GitHub 仓库与更新下载页）".into());
     }
     let u = url.trim();
     // 用 rundll32 交给系统默认浏览器；参数单独传，不经过 cmd 解析。
@@ -1779,6 +1779,7 @@ mod tests {
     #[test]
     fn url_allowlist_rejects_unrelated_hosts() {
         assert!(url_allowed("https://github.com/moxingyuan88/jingshuge/releases/tag/v1.1.0"));
+        assert!(url_allowed("https://github.com/moxingyuan88/jingshuge"), "关于页的仓库地址");
         assert!(url_allowed("https://raw.githubusercontent.com/moxingyuan88/jingshuge/main/version.json"));
         assert!(url_allowed("https://cdn.jsdelivr.net/gh/moxingyuan88/jingshuge@main/version.json"));
         assert!(url_allowed("http://127.0.0.1:8777/version.json"));

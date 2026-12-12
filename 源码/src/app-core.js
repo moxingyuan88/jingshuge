@@ -254,7 +254,7 @@ async function api(path, opt) {
       return { ok: true, mode };
     }
     if (u.pathname === '/api/openurl') {
-      // 检查更新 → 去下载：打开系统浏览器，Rust 侧只放行 http / https
+      // 打开系统浏览器（检查更新 → 去下载、关于页 → 仓库地址）；Rust 侧只放行白名单域名
       await inv('open_url', { url: body.url });
       return { ok: true };
     }
@@ -281,6 +281,15 @@ async function api(path, opt) {
   if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
   return j;
 }
+
+// ---------- 右键菜单 ----------
+// 壳里的 WebView2 自带右键菜单（刷新 / 查看源代码 / 检查），不该出现在用户面前。
+// 输入框要放行：第 4 步填书名、设置里填路径都得靠它复制粘贴。
+document.addEventListener('contextmenu', (e) => {
+  const t = e.target;
+  if (t && t.closest && t.closest('input, textarea, [contenteditable]')) return;
+  e.preventDefault();
+});
 
 // ---------- 视图切换 ----------
 let curView = 'home';

@@ -454,7 +454,7 @@ const server = http.createServer(async (req, res) => {
       return sendJSON(res, { ok: false, mode: 'gone', error: '文件与所在目录都已不存在' }, 404);
     }
 
-    // 打开外部链接（检查更新 → 去下载）。原型里只回报、不真开浏览器，
+    // 打开外部链接（检查更新 → 去下载、关于页 → 仓库地址）。原型里只回报、不真开浏览器，
     // 免得 e2e 一跑就弹一堆窗口；真的打开在 Rust 侧 open_url。
     if (p === '/api/openurl' && req.method === 'POST') {
       const body = JSON.parse((await readBody(req)).toString('utf8'));

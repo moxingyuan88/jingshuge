@@ -291,6 +291,21 @@ const CREDITS = [
     'Adobe / Google / LXGW / TrionesType / 975Maru', 'https://openfontlicense.org', 'SIL OFL 1.1'],
 ];
 
+// ---------- 关于页：仓库地址 ----------
+// 走 /api/openurl：后端过域名白名单后用系统默认浏览器打开。
+// 不用 <a href>（WebView 会自己跳走，壳里回不来），也不用 window.open（绕开白名单）。
+const REPO_URL = 'https://github.com/moxingyuan88/jingshuge';
+on('btnRepo', 'click', async () => {
+  const el = $('repoNote');
+  const say = (cls, text) => { if (el) { el.className = 'updtxt ' + cls; el.textContent = text; } };
+  try {
+    await api('/api/openurl', { method: 'POST', body: JSON.stringify({ url: REPO_URL }) });
+    say('ok', '已在浏览器里打开仓库页。');
+  } catch (e) {
+    say('err', '打不开浏览器，地址是 ' + REPO_URL);
+  }
+});
+
 (async function init() {
   try {
     const env = await api('/api/env');

@@ -2162,6 +2162,16 @@ async function groupUpdate() {
     ok(await evalJS(`document.getElementById('updGo').classList.contains('hide')`), '「去下载」默认收起');
     ok(await evalJS(`document.getElementById('credits').getBoundingClientRect().top < window.innerHeight`), '致谢仍在首屏（没被这一行挤下去）');
 
+    // 仓库地址：点它要走 /api/openurl（后端白名单 + 系统浏览器），不能是 <a href> / window.open
+    ok(await evalJS(`(()=>{const b=document.getElementById('btnRepo'); return !!b && b.tagName==='BUTTON' && !b.getAttribute('href') && b.textContent.trim()==='github.com/moxingyuan88/jingshuge';})()`), '关于页有仓库入口（按钮，不是链接）');
+    await evalJS(`(()=>{ window.__openurl=[]; window.__of=window.fetch; window.fetch=async(u,o)=>{ const r=await window.__of(u,o); if(String(u).indexOf('/api/openurl')>=0) window.__openurl.push({url:JSON.parse(o.body).url, status:r.status}); return r; }; return true; })()`);
+    await evalJS(`document.getElementById('btnRepo').click()`);
+    await waitFor(`window.__openurl.length === 1`);
+    const ou = await evalJS(`window.__openurl[0] || null`);
+    ok(!!ou && ou.status === 200 && ou.url === 'https://github.com/moxingyuan88/jingshuge', '点仓库入口 → 请求走到 /api/openurl，服务端放行');
+    ok(await evalJS(`document.getElementById('repoNote').textContent === '已在浏览器里打开仓库页。'`), '点完给一句回执');
+    await evalJS(`window.fetch = window.__of`);
+
     console.log('\n【2】地址已配置（真仓库）：点一下会去查，失败也安静');
     // VERSION_URL 填上了 raw + jsdelivr 两个地址，所以「没地址」这条线改成显式给空串来测
     ok(await evalJS(`(async () => (await Update.check({ url: '' })).state === 'unconfigured')()`), '地址给空串 → 判「没配地址」');
@@ -2275,6 +2285,57 @@ async function groupUpdate() {
   }
 }
 
+// ════════════════════════════════════════════════════════════════ 右键菜单
+// 壳里的 WebView2 自带右键菜单（刷新 / 查看源代码 / 检查）要拦掉；输入框里必须留着，否则没法复制粘贴。
+// 用真实右键（CDP 发鼠标事件）而不是页面里造合成事件：合成事件证明不了浏览器自己那个菜单被拦了。
+async function groupContextMenu() {
+  const h = await createHarness(9366, OUT);
+  const { evalJS, send } = h;
+  // 记下每次右键的默认行为有没有被拦。监听器在页面脚本之后注册，看到的是最终结果。
+  const rightClick = async (x, y) => {
+    await evalJS(`(()=>{ window.__ctx=[]; if(!window.__ctxOn){ window.__ctxOn=true;
+      document.addEventListener('contextmenu',(e)=>{ window.__ctx.push(e.defaultPrevented); }); }
+      return true; })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'right', clickCount: 1 });
+    await sleep(300);
+    return evalJS(`window.__ctx.slice()`);
+  };
+  // 页面空白处：找一个不在输入框里的点
+  const blankPoint = () => evalJS(`(()=>{ for (const [x,y] of [[window.innerWidth-40,300],[40,300],[window.innerWidth-40,620],[640,860]]) {
+    const el=document.elementFromPoint(x,y); if (el && !el.closest('input,textarea,[contenteditable]')) return {x,y,tag:el.tagName}; }
+    return null; })()`);
+  // 输入框正中间（看不见的返回 null）
+  const centerOf = (id) => evalJS(`(()=>{ const el=document.getElementById('${id}'); if(!el) return null;
+    const r=el.getBoundingClientRect(); if(!r.width || !r.height) return null;
+    return {x:r.left+r.width/2, y:r.top+r.height/2}; })()`);
+  try {
+    console.log('\n【1】页面空白处右键：菜单被拦掉');
+    await sleep(400);
+    const p = await blankPoint();
+    const got = p ? await rightClick(p.x, p.y) : [];
+    ok(got.length === 1 && got[0] === true, `空白处（${p ? p.tag : '没找到落点'}）右键：默认菜单被拦掉`);
+
+    console.log('\n【2】输入框里右键：菜单照常放行（复制粘贴还在）');
+    await loadBook(evalJS, BOOK2, '右键菜单测试书.txt', 200);
+    await evalJS(`document.getElementById('btnNext').click()`);
+    await sleep(400);
+    await evalJS(`document.getElementById('btnNext').click()`);
+    await sleep(600);
+    const t = await centerOf('title');
+    const inTitle = t ? await rightClick(t.x, t.y) : [];
+    await evalJS(`document.getElementById('btnSettings').click()`);
+    await sleep(700);
+    const o = await centerOf('setOutDir');
+    const inSet = o ? await rightClick(o.x, o.y) : [];
+    ok(inTitle.length === 1 && inTitle[0] === false && inSet.length === 1 && inSet[0] === false,
+      '第 4 步书名框、设置里的路径框右键：菜单照常放行');
+    await evalJS(`document.getElementById('setClose').click()`);
+  } catch (e) {
+    console.error('\n验收中断:', e.message); fail++;
+  } finally { await h.close(); }
+}
+
 // ════════════════════════════════════════════════════════════════ 主流程
 const GROUPS = [
   ['步骤流程（6 步）', groupSteps],
@@ -2299,6 +2360,7 @@ const GROUPS = [
   ['第4步布局（书目合并/封面并排）', groupStep4Layout],
   ['设置抽屉', groupSettings],
   ['检查更新', groupUpdate],
+  ['右键菜单', groupContextMenu],
 ];
 console.log('界面验收合并套件　→　' + 'http://127.0.0.1:8777');
 // 可选：只跑名字里带某个词的组（例：node 验收脚本/e2e_suite.mjs 并排）
