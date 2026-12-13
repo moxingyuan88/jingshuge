@@ -1,9 +1,9 @@
 /* ============================================================================
- * version.mjs —— 版本号归一 + 18 处核对
+ * version.mjs —— 版本号归一 + 全部字面量核对
  *
  *   node 源码/tools/version.mjs              核对（默认），不一致时退出码 1
  *   node 源码/tools/version.mjs --json       同上，输出机器可读结果
- *   node 源码/tools/version.mjs --set 1.0.0  以 version.json 为准，一次改完全部 18 处
+ *   node 源码/tools/version.mjs --set 1.0.0  以 version.json 为准，一次改完所有字面量
  *
  * 为什么要这个东西：版本号原来散在 9 个文件 16 个串里，只能靠人记。
  * 0.6.4 栽过一次 —— main.rs 的 `const VERSION` 还停在上一版，装好的包顶栏显示旧号，
@@ -19,7 +19,7 @@
  *   · **只能是字面量的**（静态 HTML / 构建元数据 / 命令转换工具，都得逐个写）：
  *       package.json 1、index.html 4、Cargo.toml 1、Cargo.lock 1、tauri.conf.json 2、
  *       根 version.json 2（更新源清单的 version 与 releases/tag/vX.Y.Z）
- *   字面量 11 处 + 派生 7 处 = **18 处**，全部由本文件核对。
+ *   字面量 + 派生版本引用，全部由本文件核对。
  *
  * 根 `version.json` 以前不在表里：1.1.1 是手工改的，下次 `--set` 照样会漏，
  * 旧客户端看到的更新地址就停在上一版。现在它和别的字面量一起改、一起核对
@@ -32,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');          // 项目根（含 源码\ 与 原型服务\）
 
-/** 只能是字面量的 11 处。re 的三个捕获组 = 前缀 / 版本 / 后缀，替换时只动中间那段。 */
+/** 只能是字面量的 12 处。re 的三个捕获组 = 前缀 / 版本 / 后缀，替换时只动中间那段。 */
 export const LITERAL = [
   ['源码/package.json', 'package.json · version',
     /("version"\s*:\s*")([\d.]+)(")/],
@@ -57,6 +57,8 @@ export const LITERAL = [
     /("version"\s*:\s*")([\d.]+)(")/],
   ['version.json', '根 version.json · 更新源清单 url（releases/tag/vX.Y.Z）',
     /("url"\s*:\s*"[^"]*\/releases\/tag\/v)([\d.]+)(")/],
+  ['README.md', 'README · 版本徽章',
+    /(shields\.io\/badge\/version-)([\d.]+)(-6b7a58\.svg)/],
 ];
 
 /** 派生的 7 处：这里**不该**再有字面量；出现了就是漏改，直接红。 */
@@ -92,7 +94,7 @@ export function sourceVersion() {
 }
 
 /**
- * 核对全部 18 处。
+ * 核对全部版本引用。
  * @returns {{version: string|null, spots: Array, derived: Array, ok: boolean}}
  */
 export function checkAll() {
@@ -121,7 +123,7 @@ export function checkAll() {
   };
 }
 
-/** 以 version.json 为准，把 11 处字面量一次改完。返回每个文件的改动条数与新版本。 */
+/** 以 version.json 为准，把全部字面量一次改完。返回每个文件的改动条数与新版本。 */
 export function writeAll(next) {
   if (!/^\d+\.\d+\.\d+$/.test(next || '')) {
     throw new Error(`版本号要写成 x.y.z（收到「${next || ''}」）`);
@@ -170,7 +172,7 @@ if (isMain()) {
       console.log('别忘了：根 version.json 的 notes / date 是发行说明，脚本不改，得自己写。');
       console.log('');
       console.log('接着要做（顺序别反）：');
-      console.log('  1) node 验收脚本/version_test.mjs          核对 18 处');
+      console.log('  1) node 验收脚本/version_test.mjs          核对全部版本引用');
       console.log('  2) node 源码/tools/build.mjs               重打命令行 exe（版本号会带进去）');
       console.log('  3) CARGO_BUILD_JOBS=6 cargo tauri build --bundles nsis   （在 源码/ 下）');
       console.log('  4) node 验收脚本/check_tools.mjs           装机前最后一遍');
@@ -198,6 +200,6 @@ if (isMain()) {
   }
   const bad = r.spots.filter((s) => !s.ok).length + r.derived.filter((d) => !d.ok).length;
   console.log('');
-  console.log(bad ? `${bad} 处不对，先改完再打包。` : `18 处一致（11 处字面量 + 7 处派生）。`);
+  console.log(bad ? `${bad} 处不对，先改完再打包。` : `${r.spots.length + 7} 处一致（${r.spots.length} 处字面量 + 7 处派生）。`);
   process.exit(r.ok ? 0 : 1);
 }

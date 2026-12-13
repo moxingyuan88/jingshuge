@@ -1144,6 +1144,7 @@ fn open_url(url: String) -> Result<(), String> {
 fn clean_word_list(
     list: Vec<String>,
     max_items: usize,
+    min_chars: usize,
     max_chars: usize,
     what: &str,
 ) -> Result<Vec<String>, String> {
@@ -1154,6 +1155,9 @@ fn clean_word_list(
             continue;
         }
         let n = t.chars().count();
+        if n < min_chars {
+            return Err(format!("{}里有一条太短（{} 字，下限 {} 字）", what, n, min_chars));
+        }
         if n > max_chars {
             return Err(format!("{}里有一条太长（{} 字，上限 {} 字）", what, n, max_chars));
         }
@@ -1184,8 +1188,8 @@ fn save_config(
     }
     if let Some(f) = fmt { c.fmt = f; }
     // 自定义广告词 / 白名单：参数不给就原样保留，给了就整份替换
-    if let Some(v) = ad_extra { c.ad_extra = clean_word_list(v, 500, 30, "自定义广告词")?; }
-    if let Some(v) = ad_allow { c.ad_allow = clean_word_list(v, 2000, 200, "白名单")?; }
+    if let Some(v) = ad_extra { c.ad_extra = clean_word_list(v, 500, 2, 30, "自定义广告词")?; }
+    if let Some(v) = ad_allow { c.ad_allow = clean_word_list(v, 2000, 1, 200, "白名单")?; }
     ensure_dir(&c.out_dir)?;
     write_config(&c)?;
     Ok(c)
@@ -1425,6 +1429,7 @@ mod tests {
         let v = clean_word_list(
             vec!["  某某书坊  ".into(), "".into(), "   ".into(), "某某书坊".into()],
             500,
+            2,
             30,
             "自定义广告词",
         )
@@ -1432,11 +1437,14 @@ mod tests {
         assert_eq!(v, vec!["某某书坊".to_string()], "去重后只剩一条");
 
         let long = "字".repeat(31);
-        let e = clean_word_list(vec![long], 500, 30, "自定义广告词").unwrap_err();
+        let e = clean_word_list(vec![long], 500, 2, 30, "自定义广告词").unwrap_err();
         assert!(e.contains("太长"), "超长要报错并说清原因：{}", e);
 
+        let e = clean_word_list(vec!["书".into()], 500, 2, 30, "自定义广告词").unwrap_err();
+        assert!(e.contains("太短"), "过短要报错并说清原因：{}", e);
+
         let many: Vec<String> = (0..4).map(|i| format!("词{}", i)).collect();
-        let e = clean_word_list(many, 3, 30, "自定义广告词").unwrap_err();
+        let e = clean_word_list(many, 3, 2, 30, "自定义广告词").unwrap_err();
         assert!(e.contains("太多"), "超量要报错：{}", e);
     }
 

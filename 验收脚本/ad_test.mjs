@@ -101,7 +101,8 @@ console.log('\n【4】广告话术');
   ok(ad('最新网址：'), '「最新网址：」（域名被剥掉）');
   ok(ad('下载爱阅'), '「下载爱阅」');
   ok(ad('请退出转码页面，请下载爱阅app 阅读最新章节。'), '带句号的「下载爱阅」（无条件强词）');
-  ok(ad('网站即将关闭'), '「网站即将关闭」');
+  ok(!ad('网站即将关闭'), '不删：无尾巴的「网站即将关闭」可能是正文');
+  ok(!ad('网站即将关闭，'), '不删：半强词后只有标点，没有水印尾巴');
   ok(ad('为您提供大神'), '「为您提供大神」');
   ok(ad('换源 app'), '「换源 app」（带空格）');
   ok(ad('换源app'), '「换源app」（不带空格）');
@@ -152,6 +153,7 @@ console.log('\n【6】重复水印（同书 ≥3 次）');
 console.log('\n【7】反例：正文一个字都不能删');
 {
   const keep = [
+    ['网站即将关闭', '半强词没有水印尾巴且没有重复佐证'],
     ['他打开电脑，输入 www.biquge.co 看了看，觉得没什么意思。', '正文里提到网址（长句）'],
     ['他打开 biquge.co 看了一会儿。', '正文里提到域名（有句号）'],
     ['请收藏这幅画。', '「请收藏」不是广告'],
@@ -251,6 +253,10 @@ console.log('\n【10】体检（inspect）口径与导出一致');
   ok(ins.adSamples.length === ins.ads, '样本条数与计数一致', ins.adSamples.length + ' 条');
   ok(String(ins.adSamples[0].text).includes('一秒记住'), '样本第一条是那句水印',
     ins.adSamples[0] ? ins.adSamples[0].text : '无');
+  const residue = ['第1章 起', '正文起。', '一秒记住【笔趣阁】', '请记住本书', '一秒记住【笔趣阁】', '第2章 承', '正文承。'];
+  const residueInspect = E.inspect(residue.join('\n'), residue);
+  const residueParse = E.parse(residue, null, null, { removeAds: true });
+  ok(residueInspect.ads === residueParse.stats.ads, '体检与导出都计入夹在水印间的残片', residueInspect.ads + ' / ' + residueParse.stats.ads);
 }
 
 // ---------------------------------------------------------------- 11. 外部评估回归
@@ -291,6 +297,9 @@ console.log('\n【11】外部评估回归：误删 / 漏识别 / 章节标题 / 
   ok(!ad('更多精彩小说尽在www.abc.com，他记下了。'), '不删：推广句带句末标点是正文');
   ok(!ad('请记住本书首发域名：www.abc123.com，你记下了吗'), '不删：域名后面跟着叙述分句');
   ok(ad('网站即将关闭，请记住本站网址'), '认得出：半强词后面跟水印词');
+  ok(!E.isAdLine('网站即将关闭'), '不删：孤立半强词没有重复佐证');
+  const repeatedClose = E.buildAdFreq(['网站即将关闭', '网站即将关闭']);
+  ok(E.isAdLine('网站即将关闭', repeatedClose), '认得出：孤立半强词在同书重复出现');
   ok(ad('3秒记住【顶点小说】'), '认得出：秒记住 + 方括号站名');
   ok(ad('3秒记住本站地址'), '认得出：秒记住 + 本站类水印词');
   ok(ad('下载爱阅app'), '认得出：整行下载爱阅 + app');

@@ -489,8 +489,8 @@ const server = http.createServer(async (req, res) => {
       // 自定义广告词 / 白名单：没传就原样保留，传了就整份替换；数量 / 长度与 Rust 侧同一套上限
       if (body.adExtra !== undefined) {
         const v = wordList(body.adExtra);
-        if (v.length > 500 || v.some((x) => [...x].length > 30)) {
-          return sendJSON(res, { error: '自定义广告词太多或太长（最多 500 条，每条不超过 30 字）' }, 400);
+        if (v.length > 500 || v.some((x) => [...x].length < 2 || [...x].length > 30)) {
+          return sendJSON(res, { error: '自定义广告词太多或长度不合适（最多 500 条，每条 2～30 字）' }, 400);
         }
         conf.adExtra = v;
       }

@@ -40,10 +40,10 @@ function snapshot() {
 
 // [套件, 全素材条数, 缺素材/构建产物时的最低条数（不写=必须全过）]
 const SUITES = [
-  ['version_test.mjs', 57],
+  ['version_test.mjs', 58],
   ['check_tools.mjs', 29],
   ['regress_engine.mjs', 48],
-  ['ad_test.mjs', 180],
+  ['ad_test.mjs', 185],
   ['notes_test.mjs', 55],
   ['dup_test.mjs', 26],
   ['verse_test.mjs', 72],
@@ -55,7 +55,7 @@ const SUITES = [
   // 缺参考成品 / 转换器（构建产物）时只跑合成用例 26 条；有参考成品是全 29 条
   ['epub_check_test.mjs', 29, 26],
   ['epub_toc_test.mjs', 30],
-  ['rules_test.mjs', 41],
+  ['rules_test.mjs', 43],
   ['metadata_test.mjs', 22],
   ['zh_test.mjs', 28],
   ['sections_test.mjs', 32],

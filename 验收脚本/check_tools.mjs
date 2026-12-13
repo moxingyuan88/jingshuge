@@ -285,11 +285,11 @@ if (process.argv.includes('--full')) {
   }
 }
 
-// ---------------------------------------------------------------- 10. 版本号 18 处一致
+// ---------------------------------------------------------------- 10. 版本号 19 处一致
 // 0.6.4 栽过一次：main.rs 的 const VERSION 还停在 0.6.3，装好的包顶栏显示旧号，
 // 而 --version 与文件属性都是新的 —— 光看那两处永远发现不了。
 // 把这个口径收到一处：核对逻辑在 源码/tools/version.mjs，
-// 覆盖 11 处字面量（package.json / index.html×4 / Cargo.toml / Cargo.lock / tauri.conf.json×2 / 根 version.json×2）
+// 覆盖 12 处字面量（再加 README 版本徽章）
 // + 7 处派生（main.rs×3 走 env!，build.mjs / cli.mjs×2 / 原型服务 走 version.json）。
 // 那边加一处，这里自动跟着管 —— 不要再在脚本里单独 grep 版本号。
 {
@@ -297,9 +297,9 @@ if (process.argv.includes('--full')) {
   const exeVer = (run(['--version']).stdout.match(/命令行版\s*([\d.]+)/) || [])[1] || null;
   const wrong = [...r.spots.filter((s) => !s.ok), ...r.derived.filter((d) => !d.ok)];
   if (r.ok && exeVer === r.version) {
-    ok('版本号 18 处一致', `v${r.version}（11 处字面量 + 7 处派生；exe 也报 ${exeVer}）`);
+    ok('版本号 19 处一致', `v${r.version}（12 处字面量 + 7 处派生；exe 也报 ${exeVer}）`);
   } else {
-    bad('版本号 18 处一致',
+    bad('版本号 19 处一致',
       (wrong.length ? wrong.map((w) => `${w.rel}：${w.why}`).join('　')
                     : `源码全是 ${r.version}，但 exe 报 ${exeVer} —— 该重跑 源码/tools/build.mjs`));
   }

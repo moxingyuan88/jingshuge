@@ -941,8 +941,8 @@
     if (t.length <= 60 && !SENT_END.test(t) && RE_AD_HALF.test(t)) {
       const hm = RE_AD_HALF.exec(t);
       const tail = t.slice(hm.index + hm[0].length);
-      if (RE_HALF_TAIL.test(tail) || RE_SITE.test(tail) ||
-        (RE_AMBIG_SUFFIX && RE_AMBIG_SUFFIX.test(tail))) return '半强词水印';
+      if ((/[^\s，,：:；;]/.test(tail) ? (RE_HALF_TAIL.test(tail) || RE_SITE.test(tail) ||
+        (RE_AMBIG_SUFFIX && RE_AMBIG_SUFFIX.test(tail))) : ((freq && freq.get(t) || 0) >= 2))) return '半强词水印';
     }
     if (t.length <= 60 && RE_AD_NAV.test(t)) return '换源导航话术';
     if (t.length <= 12 && RE_TINY_WM.test(t)) {
@@ -2553,6 +2553,7 @@
     let ad = 0, sep = 0, cand = 0, blank = 0, maxLen = 0, chars = 0;
     const adSamples = [];
     const freq = buildAdFreq(sample);
+    const adMarks = markAdRange(sample, 0, sample.length, freq);
     for (let i = 0; i < sample.length; i++) {
       const s = sample[i].trim();
       if (!s) { blank++; continue; }
@@ -2561,7 +2562,7 @@
       if (isSep(s)) { sep++; continue; }
       // 章节标题先认（与 parse 同口径）：标题不算广告
       if (headCandidate(s, loose, lctx, i)) { cand++; continue; }
-      if (isAdLine(s, freq)) {
+      if (adMarks[i]) {
         ad++;
         if (adSamples.length < ((opts && opts.sampleLimit) || 8)) adSamples.push({ line: i + 1, text: s.slice(0, 60) });
         continue;

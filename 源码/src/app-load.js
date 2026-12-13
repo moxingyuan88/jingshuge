@@ -17,6 +17,7 @@ on('file', 'change',  (e) => {
 ['dragleave', 'drop'].forEach((ev) =>
   $('drop').addEventListener(ev, (e) => { e.preventDefault(); $('drop').classList.remove('over'); }));
 on('drop', 'drop',  (e) => {
+  e.stopPropagation();
   const f = e.dataTransfer.files[0];
   if (f) loadFile(f);
 });
@@ -306,4 +307,3 @@ function renderCheck() {
   for (const w of (S.loadWarn || [])) notes.push(['warn', esc(w)]);
   $('checkNotes').innerHTML = notes.map(([c, h]) => `<div class="note ${c}">${h}</div>`).join('');
 }
-

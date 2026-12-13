@@ -191,7 +191,7 @@ console.log('\n【7】灾难性回溯的正则先拦下来');
   ok(nestedOk.errors.length === 0 && nestedOk.rules.length === 2, '嵌套但分支不互为前缀的照常放行', nestedOk.errors.join(''));
 
   // 外部评估：相同分支与「每轮都能匹配空串」的分组同样会指数回溯
-  for (const find of ['(a|a)+$', '(a?)+$', '(?:a?)+$', '(a?){10,}$', '(\\w?\\d?)+$']) {
+  for (const find of ['(a|a)+$', '(a?)+$', '(?:a?)+$', '(a?){10,}$', '(\\w?\\d?)+$', '(a??)+$', '(\\w??\\d??)+$']) {
     const r = build([{ name: '可空', type: 'regex', find, replace: '' }]);
     ok(r.rules.length === 0 && r.errors.length === 1, `可空 / 相同分支 ${find} 被拒绝`, r.errors.join(''));
   }

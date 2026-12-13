@@ -178,7 +178,11 @@
           j = m + 1;
         } else { j = k + 1; }
         const q = alt[j];
-        if (q === '*' || q === '?') { opt = true; j++; }
+        if (q === '*' || q === '?') {
+          opt = true;
+          j++;
+          if (q === '?' && alt[j] === '?') j++;
+        }
         else if (q === '+') { j++; }
         else if (q === '{') {
           const mm = /^\{\s*(\d+)\s*(?:,\s*\d*\s*)?\}/.exec(alt.slice(j));
