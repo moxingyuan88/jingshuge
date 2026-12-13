@@ -22,7 +22,7 @@ function collectSamples() {
   // 先在全书范围内建行频次 —— 引擎删广告时会用「同书重复 ≥3 次」这条判据，
   // 面板要跟引擎删的一模一样，就必须也带上 freq，否则会少列一截（用户看到
   // 「说清了 0 行广告，成品里却少了 12 行」）。
-  const adFreq = E.buildAdFreq ? E.buildAdFreq(S.lines) : null;
+  const adFreq = S.adFreq || (E.buildAdFreq ? E.buildAdFreq(S.lines) : null);
   // 引擎按广告处理的行（parse 的 stats.adLines）：面板列的就是它，不多一条不少一条。
   // 以前面板自己用 isAdLine 扫一遍，和引擎有两处对不上：
   //   ① 「像标题、编号接不上」又被标成广告的行，引擎会删（走 adTake），面板却当标题跳过了 ——
@@ -150,6 +150,22 @@ function parseOpts() {
 // 判据在 bookflow.js —— 界面与命令行共用，改一处两边都变。
 function guessVolName(line) { return BF.guessVolName(S.lines, line, E); }
 
+function setEpubBounds(bounds) {
+  const total = S.epubChapters.length;
+  const seen = new Set();
+  const normalized = (bounds || []).filter((bound) => bound && Number.isInteger(bound.line) &&
+    bound.line >= 0 && bound.line < total && !seen.has(bound.line) && seen.add(bound.line))
+    .map((bound) => ({ line: bound.line, name: String(bound.name || '').trim() }))
+    .sort((a, b) => a.line - b.line);
+  if (!normalized.length || normalized[0].line !== 0) normalized.unshift({ line: 0, name: '' });
+  S.bounds = normalized;
+  S.manualLines = new Set(normalized.slice(1).map((bound) => bound.line));
+  S.vols = BF.groupEpubChapters(S.epubChapters, S.bounds);
+  renderVolTable();
+  renderVolSearch($('volSearch').value);
+  scheduleSave();
+}
+
 // 只列当前卷首：序 / 卷名(可改) / 卷首章节 / 章数 / 操作
 // 手动加的边界可以单独取消；自动分出来的没有取消按钮（用「重置」整体还原）
 function renderVolTable() {
@@ -160,7 +176,7 @@ function renderVolTable() {
     const firstTitle = first ? (first.text || first.raw || '') : '（无章节）';
     const n = first && first.num ? String(first.num).padStart(3, '0') : '';
     const count = vol ? vol.chapters.length : 0;
-    const manual = S.manualLines.has(b.line);
+    const manual = S.kind === 'epub' ? i > 0 : S.manualLines.has(b.line);
     rows.push(
       `<tr title="卷首：${esc((n ? n + ' ' : '') + firstTitle)}">` +
       `<td class="num">${i + 1}</td>` +
@@ -169,8 +185,8 @@ function renderVolTable() {
       `<td>${count.toLocaleString()}</td>` +
       `<td class="act">` +
       (manual
-        ? `<button class="btn sm ghost" data-volrm="${b.line}">取消</button>`
-        : `<span style="font-size:11.5px;color:var(--ink-3)">自动</span>`) +
+        ? `<button class="btn sm ghost" data-volrm="${b.line}">${S.kind === 'epub' ? '合并' : '取消'}</button>`
+        : `<span style="font-size:11.5px;color:var(--ink-3)">${S.kind === 'epub' ? '原书' : '自动'}</span>`) +
       `</td></tr>`);
   });
   const vc = $('volCount');
@@ -218,17 +234,20 @@ function renderVolSearch(kw) {
   let shown = 0;
   const MAX = 80;
   const isStart = new Set(S.bounds.map((b) => b.line));
+  let chapterIndex = 0;
   for (const v of S.vols) {
     for (const c of v.chapters) {
+      const line = S.kind === 'epub' ? chapterIndex : c.line;
+      chapterIndex++;
       if (shown >= MAX) break;
       const title = c.text || c.raw || '';
       const n = c.unnumbered || !c.num ? '' : String(c.num).padStart(3, '0');
       if (!(title.includes(kw) || n.includes(kw) || String(c.num || '').includes(kw))) continue;
       rows.push(
         `<tr><td class="num">${esc(n || '—')}</td><td>${esc(title)}</td><td class="act">` +
-        (isStart.has(c.line)
+        (isStart.has(line)
           ? '<span class="tag ok">已是卷首</span>'
-          : `<button class="btn sm" data-voladd="${c.line}">设为卷首</button>`) +
+          : `<button class="btn sm" data-voladd="${line}">设为卷首</button>`) +
         `</td></tr>`);
       shown++;
     }
@@ -245,10 +264,14 @@ on('volBody', 'click',  (e) => {
   const line = Number(b.dataset.volrm);
   // 至少保留一个卷
   if (S.bounds.length <= 1) { note('volNote', '至少要保留一个卷。', 'err'); return; }
-  S.bounds = S.bounds.filter((x) => x.line !== line);
-  S.manualLines.delete(line);
-  reparse();
-  renderCheck(); renderVolTable(); renderVolSearch($('volSearch').value);
+  if (S.kind === 'epub') setEpubBounds(S.bounds.filter((x) => x.line !== line));
+  else {
+    S.bounds = S.bounds.filter((x) => x.line !== line);
+    S.manualLines.delete(line);
+    reparse();
+  }
+  if (S.kind !== 'epub') renderCheck();
+  renderVolTable(); renderVolSearch($('volSearch').value);
   note('volNote', `已取消这个卷边界，现在共 <b>${S.vols.length}</b> 卷。`, 'ok');
   scheduleSave();
 });
@@ -261,8 +284,8 @@ on('volBody', 'change',  (e) => {
   const b = S.bounds.find((x) => x.line === line);
   if (!b) return;
   b.name = inp.value.trim();
-  reparse();
-  renderCheck();
+  if (S.kind === 'epub') setEpubBounds(S.bounds);
+  else { reparse(); renderCheck(); }
   note('volNote', `卷名已改为「<b>${esc(b.name || '（空）')}</b>」。`, 'ok');
   scheduleSave();
 });
@@ -273,14 +296,20 @@ on('volSearchBody', 'click',  (e) => {
   if (!b) return;
   const line = Number(b.dataset.voladd);
   if (S.bounds.some((x) => x.line === line)) return;
-  const name = guessVolName(line);
+  const name = S.kind === 'epub' ? '' : guessVolName(line);
   const next = S.bounds.concat([{ line, name }]).sort((a, c) => a.line - c.line);
   // 去掉自动分卷里 line:0 的占位（手动加边界后它没意义了）
-  S.bounds = next.filter((x, i) => i === 0 || x.line !== 0);
-  S.manualLines.add(line);
-  reparse();
-  renderCheck(); renderVolTable(); renderVolSearch($('volSearch').value);
-  note('volNote', `已把「<b>${esc(S.lines[line].trim().slice(0, 20))}</b>」设为卷首，现在共 <b>${S.vols.length}</b> 卷。` +
+  const normalized = next.filter((x, i) => i === 0 || x.line !== 0);
+  if (S.kind === 'epub') setEpubBounds(normalized);
+  else {
+    S.bounds = normalized;
+    S.manualLines.add(line);
+    reparse();
+    renderCheck(); renderVolTable(); renderVolSearch($('volSearch').value);
+  }
+  const chapter = S.kind === 'epub' ? S.epubChapters[line] : null;
+  const title = S.kind === 'epub' ? (chapter && (chapter.text || chapter.raw) || '') : S.lines[line].trim();
+  note('volNote', `已把「<b>${esc(title.slice(0, 20))}</b>」设为卷首，现在共 <b>${S.vols.length}</b> 卷。` +
     (name ? `识别到卷名「<b>${esc(name)}</b>」。` : '没有识别到卷名，可以自己填。'), 'ok');
   scheduleSave();
 });
@@ -293,12 +322,17 @@ on('volSearch', 'input',  () => {
   if (!$('volSearch').value.trim()) renderVolSearch('');
 });
 on('btnVolReset', 'click',  () => {
-  S.bounds = autoBounds();
-  S.manualLines.clear();
-  reparse();
-  renderCheck(); renderVolTable(); renderVolSearch('');
+  if (S.kind === 'epub') setEpubBounds(S.epubSourceBounds);
+  else {
+    S.bounds = autoBounds();
+    S.manualLines.clear();
+    reparse();
+  }
+  if (S.kind !== 'epub') renderCheck();
+  renderVolTable(); renderVolSearch('');
   $('volSearch').value = '';
-  note('volNote', `已重置为自动分卷，共 <b>${S.vols.length}</b> 卷。`, 'ok');
+  note('volNote', S.kind === 'epub'
+    ? `已恢复原书分卷，共 <b>${S.vols.length}</b> 卷。`
+    : `已重置为自动分卷，共 <b>${S.vols.length}</b> 卷。`, 'ok');
   scheduleSave();
 });
-

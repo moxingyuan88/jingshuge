@@ -45,6 +45,42 @@
     return { encoding: dec.encoding, text, lines: text.split('\n') };
   }
 
+  function inferMetadata(fileName, lines, metadata) {
+    const header = (lines || []).slice(0, 80).map((line) => String(line || '').trim()).filter(Boolean);
+    const field = (names) => {
+      const re = new RegExp('^(?:' + names + ')\\s*[:：]\\s*(.+)$', 'i');
+      const line = header.find((item) => re.test(item));
+      return line ? line.replace(re, '$1').replace(/[《》]/g, '').trim() : '';
+    };
+    const base = String(fileName || '').replace(/\.(?:txt|epub|docx|doc)$/i, '').trim();
+    const authorMatch = /(?:作者|著者|作者名)\s*[:：]\s*([^（）()【】\[\]]+?)(?:\s*[【\[（(].*)?$/.exec(base);
+    const wrapped = /[《〈「『【]([^《》〈〉「」『』【】]{1,120})[》〉」』】]/.exec(base);
+    const baseTitle = (wrapped ? wrapped[1] : base.replace(/(?:作者|著者|作者名)\s*[:：].*$/, ''))
+      .replace(/\s*[（(【\[][^）)】\]]*(?:校对|精校|校订|全本|完本|完整版|完结|更新至|修订版|实体版|校正版)[^）)】\]]*[）)】\]]\s*/gi, ' ')
+      .replace(/\s+(?:校对版|精校版|校订版|全本|完本|完整版|完结版|修订版|实体版)$/i, '')
+      .replace(/\s+/g, ' ').trim();
+    const title = String(metadata && metadata.title || field('书名|书籍名称|作品名称') || baseTitle).trim();
+    const author = String(metadata && metadata.author || field('作者|著者|作者名') || (authorMatch && authorMatch[1]) || '').trim();
+    return { title: title || base, author };
+  }
+
+  function groupEpubChapters(chapters, bounds) {
+    const list = Array.isArray(chapters) ? chapters : [];
+    const starts = (Array.isArray(bounds) ? bounds : [])
+      .filter((bound) => bound && Number.isInteger(bound.line) && bound.line >= 0 && bound.line < list.length)
+      .sort((a, b) => a.line - b.line)
+      .filter((bound, index, all) => index === 0 || bound.line !== all[index - 1].line);
+    if (!starts.length || starts[0].line !== 0) starts.unshift({ line: 0, name: '' });
+    return starts.map((bound, index) => {
+      const end = index + 1 < starts.length ? starts[index + 1].line : list.length;
+      const group = list.slice(bound.line, end);
+      const chars = group.reduce((total, chapter) => total + (chapter.chars == null
+        ? (chapter.paras || []).reduce((count, para) => count + String(para).length, 0)
+        : chapter.chars), 0);
+      return { name: String(bound.name || ''), chapters: group, chars };
+    }).filter((volume) => volume.chapters.length);
+  }
+
   /**
    * 自动分卷：引擎按章节分布给几段，只有一段就当单卷（卷名留空）。
    * 返回的数组上挂 loose —— 手动卷首要按同一套宽松判定找关键词，
@@ -114,7 +150,7 @@
     return o;
   }
 
-  const api = { isEpubBytes, readTxt, autoBounds, guessVolName, parseOpts };
+  const api = { isEpubBytes, readTxt, autoBounds, guessVolName, inferMetadata, groupEpubChapters, parseOpts };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.BookFlow = api;

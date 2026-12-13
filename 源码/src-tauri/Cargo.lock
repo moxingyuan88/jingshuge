@@ -2145,7 +2145,7 @@ dependencies = [
 
 [[package]]
 name = "jingshuge"
-version = "1.1.7"
+version = "1.1.8"
 dependencies = [
  "boko",
  "serde",

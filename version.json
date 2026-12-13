@@ -1,6 +1,6 @@
 {
-  "version": "1.1.7",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v1.1.7",
-  "notes": "1.1.7：设置和导出支持选择文件夹，优化连续点击、切页和深浅色。\n扩大分卷区，区分逐条复核与原文翻页，重绘青绿山水、墨竹和导出完成提示。",
+  "version": "1.1.8",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v1.1.8",
+  "notes": "1.1.8：广告清理保留“本章完”等正文标记；优化章节、分卷和书名识别及 EPUB 分卷导入。\n重绘朱墙鎏金、水墨寒江封面，墨竹更名月下风竹；并优化读取导出和界面体验。",
   "date": "2026-12-13"
 }

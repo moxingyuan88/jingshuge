@@ -19,8 +19,8 @@ export async function createHarness(port, outDir) {
   if (!fs.existsSync(CHROME)) {
     throw new Error('缺素材：找不到 Chrome（' + CHROME + '）。装一个 Chrome，或设 JSH_CHROME=<chrome.exe 路径>。');
   }
-  const PROFILE = path.join(os.tmpdir(), 'jingshuge-e2e-' + port + '-' + Date.now());
   if (outDir) fs.mkdirSync(outDir, { recursive: true });
+  const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'jingshuge-e2e-' + port + '-'));
   const chrome = spawn(CHROME, [
     `--remote-debugging-port=${port}`, `--user-data-dir=${PROFILE}`,
     '--headless=new', '--no-first-run', '--window-size=1280,900', APP,
@@ -40,8 +40,20 @@ export async function createHarness(port, outDir) {
     throw new Error('连不上 Chrome（端口 ' + port + '）');
   }
 
-  const ws = new WebSocket(await getWs());
-  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  let ws;
+  const close = async () => {
+    try { ws?.close(); } catch {}
+    if (chrome.exitCode === null && !chrome.killed) chrome.kill();
+    await sleep(400);
+    fs.rmSync(PROFILE, { recursive: true, force: true, maxRetries: 5 });
+  };
+  try {
+    ws = new WebSocket(await getWs());
+    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+  } catch (err) {
+    await close();
+    throw err;
+  }
   let id = 0; const waiting = new Map();
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
@@ -73,12 +85,6 @@ export async function createHarness(port, outDir) {
   // 页面可能在 emulation 生效前就按宿主系统的深色渲染过了，这里让主题按「已钉成浅色」的偏好重算一次
   try { await evalJS(`applyTheme(SET.theme)`); } catch { /* 页面还没起来就算了，下面各步自己等 */ }
 
-  const close = async () => {
-    try { ws.close(); } catch {}
-    chrome.kill();
-    await sleep(400);
-    try { fs.rmSync(PROFILE, { recursive: true, force: true }); } catch {}
-  };
   return { evalJS, shot, close, send };
 }
 

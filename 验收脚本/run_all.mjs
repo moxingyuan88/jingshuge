@@ -24,6 +24,9 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REAL_HOME = path.join(os.homedir(), '.jingshuge');
 const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh-runall-'));
+process.once('exit', () => {
+  fs.rmSync(TMP_HOME, { recursive: true, force: true, maxRetries: 5 });
+});
 const WITH_E2E = process.argv.includes('--with-e2e');
 let e2eCount = 0;   // 由 e2e 自己报的「总计通过 N」填，不再写死
 
@@ -48,7 +51,7 @@ const SUITES = [
   ['dup_test.mjs', 26],
   ['verse_test.mjs', 72],
   // 缺参考成品时只跑合成用例（18 条）；有参考成品是全 42 条
-  ['epub_in_test.mjs', 42, 18],
+  ['epub_in_test.mjs', 46, 18],
   ['docx_test.mjs', 34],
   ['img_test.mjs', 45],
   ['font_test.mjs', 32],
@@ -56,7 +59,7 @@ const SUITES = [
   ['epub_check_test.mjs', 29, 26],
   ['epub_toc_test.mjs', 30],
   ['rules_test.mjs', 43],
-  ['metadata_test.mjs', 22],
+  ['metadata_test.mjs', 29],
   ['zh_test.mjs', 28],
   ['sections_test.mjs', 32],
   ['guji_test.mjs', 11],
@@ -77,7 +80,8 @@ console.log('临时配置目录：' + TMP_HOME);
 console.log('真实配置目录：' + REAL_HOME + `（跑前：历史 ${before.n} 条、明细 ${before.files.length} 个）`);
 console.log('');
 
-const env = Object.assign({}, process.env, { JINGSHUGE_HOME: TMP_HOME, JSH_DEV: '1' });
+const env = { ...process.env, JINGSHUGE_HOME: TMP_HOME, JSH_DEV: '1',
+  TEMP: TMP_HOME, TMP: TMP_HOME, TMPDIR: TMP_HOME, SHOT_OUT: '' };
 const failed = [];
 const skipped = [];
 const partial = [];   // 缺素材/构建产物、只跑到最低条数的套件
@@ -145,6 +149,8 @@ if (WITH_E2E) {
     e2eErr = '8777 端口已经被别的服务占着（不是本次验收起的），先关掉它再跑';
   } else {
     const srv = spawn(process.execPath, [path.join(HERE, '..', '原型服务', 'server.js')], { env, stdio: 'ignore' });
+    const stopServer = () => { if (srv.exitCode === null && !srv.killed) srv.kill(); };
+    process.once('exit', stopServer);
     let up = false;
     for (let i = 0; i < 40; i++) {
       if (await probe()) { up = true; break; }
@@ -175,7 +181,8 @@ if (WITH_E2E) {
         else { failed.push({ file: 'e2e_suite.mjs', out }); console.log(`✗ e2e_suite.mjs　${last}`); }
       }
     }
-    srv.kill();
+    stopServer();
+    process.off('exit', stopServer);
     for (let i = 0; i < 20; i++) { if (!(await probe())) break; await sleep(150); }
     if (await probe()) console.log('✗ 原型服务没关干净：8777 仍在响应（可能有别的服务占着）');
   }
@@ -197,8 +204,6 @@ if (after.n !== before.n || newFiles.length) {
 } else {
   console.log('✓ 真实配置目录没被动过（历史 ' + after.n + ' 条、明细 ' + after.files.length + ' 个，与跑前一致）');
 }
-
-fs.rmSync(TMP_HOME, { recursive: true, force: true });
 
 if (skipped.length) console.log('⏭ 缺素材显式跳过：' + skipped.join('、'));
 if (partial.length) console.log('◐ 部分通过（缺素材/构建产物，跑满最低条数）：' + partial.join('、'));

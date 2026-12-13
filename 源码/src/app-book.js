@@ -411,10 +411,21 @@ function dropProject(fp) {
 // 因为指纹里带行数，正常不会走到这一步）。
 function applyProject(p) {
   if (!p) return false;
-  const max = Math.max(1, S.lines.length);
+  const max = Math.max(1, S.kind === 'epub' ? S.epubChapters.length : S.lines.length);
   const inRange = (l) => Number.isInteger(l) && l >= 0 && l < max;
 
-  if (S.kind !== 'epub') {
+  if (S.kind === 'epub') {
+    const bounds = (p.bounds || []).filter((bound) => bound && inRange(bound.line))
+      .map((bound) => ({ line: bound.line, name: bound.name || '' }))
+      .sort((a, b) => a.line - b.line)
+      .filter((bound, index, all) => index === 0 || bound.line !== all[index - 1].line);
+    if (bounds.length) {
+      if (bounds[0].line !== 0) bounds.unshift({ line: 0, name: '' });
+      S.bounds = bounds;
+      S.manualLines = new Set(bounds.slice(1).map((bound) => bound.line));
+      S.vols = BF.groupEpubChapters(S.epubChapters, S.bounds);
+    }
+  } else {
     const bounds = (p.bounds || []).filter((b) => b && inRange(b.line));
     if (bounds.length) {
       S.bounds = bounds.map((b) => ({ line: b.line, name: b.name || '' }));
@@ -485,7 +496,7 @@ function applyProject(p) {
     } catch (e) { /* 封面还原失败不影响其余 */ }
   }
 
-  // EPUB 的卷章按原书定，不跑引擎：动了 reparse 反而会把 vols 清空
+// EPUB 的卷章只调整分组，不跑 TXT 引擎。
   if (S.kind !== 'epub') reparse();
   projRestoredFp = p.fp || projFingerprint();
   return true;
@@ -510,10 +521,10 @@ function renderProjState() {
     return;
   }
   const n = chapterStats();
-  if (st) st.textContent = `已自动记住 · ${(p.bounds || []).length} 卷 / ${n.chs.toLocaleString()} 章`;
+  if (st) st.textContent = `${S.kind === 'epub' ? '已记住' : '已自动记住'} · ${(p.bounds || []).length} 卷 / ${n.chs.toLocaleString()} 章`;
   if (p.fp === projRestoredFp) {
     note('projNote',
-      `已恢复上次的方案${S.kind === 'epub' ? '（EPUB 只恢复书名、封面和排版）' : ''}` +
+      `已恢复上次的方案${S.kind === 'epub' ? '（含自定义分卷）' : ''}` +
       `<button class="lnk" id="btnProjDiscard" style="margin-left:8px">丢弃，回到自动分卷</button>`, 'ok');
   } else {
     note('projNote', '', '');
@@ -522,16 +533,23 @@ function renderProjState() {
 
 // 丢弃：回到自动分卷，清理选择也回默认；存下来的方案一起删掉
 function discardProject() {
-  S.bounds = autoBounds();
-  S.manualLines.clear();
+  if (S.kind === 'epub') {
+    S.bounds = S.epubSourceBounds.map((bound) => ({ ...bound }));
+    S.manualLines = new Set(S.bounds.slice(1).map((bound) => bound.line));
+    S.vols = BF.groupEpubChapters(S.epubChapters, S.bounds);
+  } else {
+    S.bounds = autoBounds();
+    S.manualLines.clear();
+  }
   S.opts = defaultOpts();
   S.rowState.clear();
-  reparse();
+  if (S.kind !== 'epub') reparse();
   freezeIssues();
-  renderCheck(); renderVolTable(); renderVolSearch($('volSearch').value); renderChapters();
+  if (S.kind !== 'epub') renderCheck();
+  renderVolTable(); renderVolSearch($('volSearch').value); renderChapters();
   dropProject();
   projRestoredFp = '';
-  note('projNote', '已丢弃这本的方案，回到自动分卷。之后的改动会重新记住。', '');
+  note('projNote', S.kind === 'epub' ? '已丢弃方案，恢复 EPUB 原卷。' : '已丢弃这本的方案，回到自动分卷。之后的改动会重新记住。', '');
 }
 
 // 导出 / 导入方案文件（.json），换机器或备份用
@@ -556,7 +574,8 @@ async function importProjectFile(file) {
     S.manualLines.clear();
     S.rowState.clear();
     applyProject(p);
-    renderCheck(); renderVolTable(); renderVolSearch($('volSearch').value); renderChapters();
+    if (S.kind !== 'epub') renderCheck();
+    renderVolTable(); renderVolSearch($('volSearch').value); renderChapters();
     // 先让它把方案存回本地（会刷状态行），再补一句「已导入」，否则提示会被覆盖
     scheduleSave(0);
     const msg = `已导入方案：${(p.bounds || []).length} 卷，书名「${esc($('title').value || '未命名')}」。`;

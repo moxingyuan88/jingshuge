@@ -209,6 +209,27 @@ console.log('\n【7】带卷的目录：卷页不算章');
   ok(r.vols[0].chapters[0].text === '开端', '章名剥掉 001 编号', r.vols[0].chapters[0].text);
 }
 
+console.log('\n【7b】三层 EPUB 目录：无链接分组节点');
+{
+  const nav = navXhtml('<ol><li><a href="v.xhtml">第一卷</a><ol>' +
+    '<li>上部<ol><li><a href="c1.xhtml">第一章</a></li><li><a href="c2.xhtml">第二章</a></li></ol></li>' +
+    '<li>下部<ol><li><a href="c3.xhtml">第三章</a></li></ol></li></ol></li></ol>');
+  const bytes = await rawEpub({
+    docs: [
+      { name: 'v.xhtml', html: docXhtml('<p>卷首</p>') },
+      { name: 'c1.xhtml', html: docXhtml('<h1>第一章</h1><p>甲正文。</p>') },
+      { name: 'c2.xhtml', html: docXhtml('<h1>第二章</h1><p>乙正文。</p>') },
+      { name: 'c3.xhtml', html: docXhtml('<h1>第三章</h1><p>丙正文。</p>') },
+    ], navHtml: nav,
+  });
+  const r = await R.readEpub(bytes);
+  const titles = r.vols.flatMap((volume) => volume.chapters.map((chapter) => chapter.text));
+  ok(r.vols.length === 1 && r.vols[0].name === '第一卷', '外层卷名保留');
+  ok(titles.length === 3, '跨两层无链接分组找到全部章节', JSON.stringify(titles));
+  ok(new Set(titles).size === 3, '深层目录没有重复章节');
+  ok(r.vols.reduce((sum, volume) => sum + volume.chars, 0) > 0, '深层目录正文未丢失');
+}
+
 // ================================================================ ④ 命令行
 console.log('\n【8】命令行契约');
 if (!fs.existsSync(REF)) {

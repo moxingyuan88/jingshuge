@@ -91,6 +91,8 @@ function applyTxtBook(file, book, u8) {
   S.epubMeta = null;
   S.epubWarn = [];
   S.epubImages = [];
+  S.epubChapters = [];
+  S.epubSourceBounds = [];
   note('epubIssueNote', '');
   S.fileName = file.name;
   S.encoding = book.encoding;
@@ -117,18 +119,17 @@ function applyTxtBook(file, book, u8) {
     S.bounds.forEach((b) => { if (!b.name) b.name = guessVolName(b.line); });
   }
   // wantAdLines：紧跟着要 collectSamples，面板要列「引擎按广告处理的行」
-  const r = E.parse(S.lines, S.bounds, null, Object.assign(parseOpts(), { wantAdLines: true }));
+  S.adFreq = E.buildAdFreq ? E.buildAdFreq(S.lines) : null;
+  const r = E.parse(S.lines, S.bounds, null, Object.assign(parseOpts(), { wantAdLines: true, adFreq: S.adFreq }));
   S.vols = r.vols;
   S.stats = r.stats;
   E.splitSpecial(S.vols);
   collectSamples();
   freezeIssues();
 
-  // 书名：DOCX 先看文档属性里的标题；TXT 文件名含中文才直接用，否则去正文首行找
-  const base = file.name.replace(/\.(txt|docx|doc)$/i, '');
-  const guess = book.title || (/[\u4e00-\u9fff]/.test(base) ? base : (guessTitle() || base));
-  $('title').value = guess;
-  $('author').value = book.author || guessAuthor() || '';
+  const meta = BF.inferMetadata(file.name, S.lines, book);
+  $('title').value = meta.title;
+  $('author').value = meta.author;
 
   // 这本以前存过方案？把分卷 / 清理选择 / 书籍信息 / 排版都套回来
   const pj = readProject(projFingerprint());
@@ -156,13 +157,22 @@ async function applyEpubBook(file, book, u8) {
   S.text = '';
   S.lines = [];
   S._hash = null;              // 换书：内容指纹作废
+  S.epubChapters = book.vols.flatMap((volume) => volume.chapters || []);
   S.bounds = [];
-  S.manualLines.clear();
+  let chapterAt = 0;
+  for (const volume of book.vols) {
+    if (!volume.chapters || !volume.chapters.length) continue;
+    S.bounds.push({ line: chapterAt, name: volume.name || '' });
+    chapterAt += volume.chapters.length;
+  }
+  if (!S.bounds.length) S.bounds = [{ line: 0, name: '' }];
+  S.epubSourceBounds = S.bounds.map((bound) => ({ ...bound }));
+  S.manualLines = new Set(S.bounds.slice(1).map((bound) => bound.line));
   S.rowState.clear();
   S.snap = { all: [], ads: [], seps: [], heads: [], skip: [], typo: [] };
   applyExportDefaults();
   applyDefaultFont();
-  S.vols = book.vols;
+  S.vols = BF.groupEpubChapters(S.epubChapters, S.bounds);
   let chars = 0;
   for (const v of book.vols) chars += v.chars || 0;
   S.stats = { ads: 0, seps: 0, headers: 0, joins: 0, folded: 0, skip: [], typo: [], titles: 0, bodyChars: chars };
@@ -172,8 +182,9 @@ async function applyEpubBook(file, book, u8) {
   S.epubImages = book.images;
   S.issueItems = [];
 
-  $('title').value = book.title || file.name.replace(/\.epub$/i, '');
-  $('author').value = book.author || '';
+  const meta = BF.inferMetadata(file.name, [], book);
+  $('title').value = meta.title;
+  $('author').value = meta.author;
 
   // 封面直接继承原书（仍走「缩放/转 JPG」那套流程，跟手动选封面结果一致）
   if (book.cover && book.cover.bytes && book.cover.bytes.length) {
@@ -183,7 +194,7 @@ async function applyEpubBook(file, book, u8) {
     } catch (e) { /* 封面处理失败不影响转换 */ }
   }
 
-  // 这本 EPUB 以前存过方案？恢复书名、封面与排版（卷章按原书，不恢复）
+  // 这本 EPUB 以前存过方案？恢复书名、封面、排版与用户自定义分卷。
   const pj = readProject(projFingerprint());
   if (pj) applyProject(pj);
 

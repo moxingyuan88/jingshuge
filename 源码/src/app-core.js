@@ -39,13 +39,14 @@ const S = {
   // 自定义清理规则：只作用于导出时的正文段落副本，不动 S.vols / 行号
   rules: [], ruleEditId: null,
   vols: [], stats: null, bounds: null,
+  epubChapters: [], epubSourceBounds: [],
   // 这本书的章节是不是靠兜底规则认出来的（中文数字顿号 / Part.N / 裸编号）
   loose: false,
   cover: null, coverUrl: '',
   coverGen: false,          // 当前封面是不是「生成封面」画出来的（false = 用户自己的图）
   fmt: 'epub', outDir: '', defaultOutDir: '',
   // 用户自定义广告词 / 白名单：启动时从 /api/env 读，存 config.json
-  adExtra: [], adAllow: [],
+  adExtra: [], adAllow: [], adFreq: null,
   busy: false,
   // 清理选项：由用户决定，默认清理（保持原有行为）
   // skipClean / typoClean 是「疑似标题未计入」「编号不连续」两项的默认，默认不清理。
@@ -366,9 +367,11 @@ function gotoStep(n) {
   // 回到顶部，避免上一步的滚动位置带过来
   $('v-home').scrollTop = 0;
   if (n === 2) {
-    // EPUB 的分卷是原书定的，界面上不给「加卷首」那套（加了也没用），整张卡片收起来
     const vc = $('volCard');
-    if (vc) vc.classList.toggle('hide', S.kind === 'epub');
+    if (vc) vc.classList.remove('hide');
+    const hint = $('volHint');
+    if (hint && S.kind === 'epub') hint.textContent = 'EPUB 原卷已保留；也可以搜索章节，重新设定卷首。';
+    else if (hint) hint.textContent = '只有一卷。想分卷：在下面搜章节名，点「设为卷首」。';
     renderCheck(); renderVolTable(); renderVolSearch($('volSearch').value); renderChapters();
     renderProjState();
   }

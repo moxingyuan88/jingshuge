@@ -918,41 +918,37 @@
       return true;
     };
 
+    const childrenOf = (entry) => (entry.children || []).filter((child) => child.href || (child.children || []).length);
+    const appendEntry = (entry, volume, asVolumePage) => {
+      const kids = childrenOf(entry);
+      const selfHref = String(entry.href || '').toLowerCase();
+      const sectionLike = !!selfHref && kids.length > 0 &&
+        kids.every((child) => child.frag && String(child.href || '').toLowerCase() === selfHref);
+      const chapter = entry.href ? mkChapter(entry, entry.title, asVolumePage) : null;
+      if (chapter) {
+        if (kids.length && sectionLike) {
+          const idx = docIndex.get(selfHref);
+          if (idx != null) attachSectioned(chapter, entry, docs[idx]);
+        }
+        if (asVolumePage) chapter.unnumbered = true;
+        volume.chapters.push(chapter);
+      }
+      if (sectionLike || (chapter && kids.length && !asVolumePage)) return;
+      for (const child of kids) appendEntry(child, volume, false);
+    };
+
     for (const top of toc) {
-      const kids = (top.children || []).filter((c) => c.href);
-      // 子项全部指向「同一份文件的不同锚点」= 这是章下面的节，不是卷
+      const kids = childrenOf(top);
       const selfHref = String(top.href || '').toLowerCase();
       const sectionLike = !!selfHref && kids.length > 0 &&
-        kids.every((k) => k.frag && String(k.href || '').toLowerCase() === selfHref);
+        kids.every((child) => child.frag && String(child.href || '').toLowerCase() === selfHref);
       if (kids.length && !sectionLike) {
-        // 一级带子项 = 一卷
-        const v = pushVol(tidy(top.title));
-        // 卷自己那一页如果有正文（有的书卷首带一段引言），排成第一章
-        const own = mkChapter(top, top.title, true);
-        if (own) { own.unnumbered = true; v.chapters.push(own); }
-        for (const k of kids) {
-          const c = mkChapter(k, '');
-          if (c) {
-            // 有子项就试着当「节」——只有当子项指向本文档里的锚点、且至少两节才成立
-            const idx = docIndex.get((k.href || '').toLowerCase());
-            if (idx != null) attachSectioned(c, k, docs[idx]);
-            v.chapters.push(c);
-          } else if (k.children && k.children.length) {
-            // 章本身没正文（纯目录页），子项才落到正文：保持老办法压平成章
-            for (const kk of k.children) {
-              const cc = mkChapter(kk, kk.title);
-              if (cc) v.chapters.push(cc);
-            }
-          }
-        }
-        if (!v.chapters.length) vols.pop();
+        const volume = pushVol(tidy(top.title));
+        appendEntry(top, volume, true);
+        if (!volume.chapters.length) vols.pop();
       } else {
-        const c = mkChapter(top, top.title);
-        if (c) {
-          const idx = docIndex.get(selfHref);
-          if (idx != null) attachSectioned(c, top, docs[idx]);
-          ensureFlat().chapters.push(c);
-        }
+        const volume = ensureFlat();
+        appendEntry(top, volume, false);
       }
     }
 

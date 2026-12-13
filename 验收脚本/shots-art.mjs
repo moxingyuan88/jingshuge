@@ -1,11 +1,11 @@
 /* ============================================================================
  * shots-art.mjs —— 美术与动效验收截图
  *
- *   node 验收脚本/shots-art.mjs
+ *   设置 SHOT_OUT 为新的截图目录，再运行 node 验收脚本/shots-art.mjs。
  *
  * 自己起原型服务（配置目录指到临时目录，不碰用户真实的 %USERPROFILE%\.jingshuge），
  * 用**合成书**（make_sample_book.mjs 生成，不用真实小说）把六步 + 历史 / 关于 / 设置 /
- * 导出浮层走一遍，浅色、深色各出一套，存到 仓库根目录的 shots-art\。
+ * 导出浮层走一遍，浅色、深色各出一套，存到指定的新目录。
  *
  * 用途：改了样式或动效之后，肉眼核对「有没有走样」，而不是只看 e2e 的断言。
  * ========================================================================== */
@@ -17,23 +17,37 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OUT = process.env.SHOT_OUT || path.join(HERE, '..', 'shots-art');
-const BOOK = process.env.SHOT_BOOK || path.join(os.tmpdir(), '样例-合成书.txt');
+if (!process.env.SHOT_OUT) throw new Error('请用 SHOT_OUT 指定新的截图目录');
+const OUT = path.resolve(process.env.SHOT_OUT);
+if (fs.existsSync(OUT)) throw new Error('截图目录已存在，请指定新目录');
+if (process.env.SHOT_BOOK && !fs.statSync(process.env.SHOT_BOOK).isFile()) throw new Error('请指定有效的样书');
 const TMP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh-shots-'));
-const TMP_OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh-shots-out-'));
-
-if (!fs.existsSync(BOOK)) {
+const TMP_OUT = path.join(TMP_HOME, 'export');
+const BOOK = process.env.SHOT_BOOK || path.join(TMP_HOME, '样例-合成书.txt');
+let srv;
+process.once('exit', () => {
+  if (srv && srv.exitCode === null && !srv.killed) srv.kill();
+  fs.rmSync(TMP_HOME, { recursive: true, force: true, maxRetries: 5 });
+});
+fs.mkdirSync(TMP_OUT);
+if (!process.env.SHOT_BOOK) {
   const r = spawnSync(process.execPath, [path.join(HERE, 'make_sample_book.mjs'), '200', BOOK], { encoding: 'utf8' });
   if (r.status !== 0) { console.error('造不出合成书：' + (r.stderr || r.stdout)); process.exit(1); }
 }
 
-const srv = spawn(process.execPath, [path.join(HERE, '..', '原型服务', 'server.js')],
-  { env: Object.assign({}, process.env, { JINGSHUGE_HOME: TMP_HOME }), stdio: 'ignore' });
+srv = spawn(process.execPath, [path.join(HERE, '..', '原型服务', 'server.js')],
+  { env: { ...process.env, JINGSHUGE_HOME: TMP_HOME, JSH_DEV: '1' }, stdio: 'ignore' });
 let up = false;
-for (let i = 0; i < 40; i++) {
-  try { await fetch('http://127.0.0.1:8777/api/env'); up = true; break; } catch { await sleep(300); }
+for (let attempt = 0; attempt < 40 && srv.exitCode === null; attempt++) {
+  await sleep(300);
+  try {
+    const token = fs.readFileSync(path.join(TMP_HOME, 'proto-token'), 'utf8').trim();
+    const response = await fetch('http://127.0.0.1:8777/api/env', { headers: { 'X-JSH-Token': token } });
+    if (response.ok && srv.exitCode === null) { up = true; break; }
+  } catch {}
 }
-if (!up) { console.error('原型服务起不来'); srv.kill(); process.exit(1); }
+if (!up) throw new Error('本次原型服务未就绪，检查端口 8777 是否已被占用');
+fs.mkdirSync(OUT);
 
 const h = await createHarness(9421, OUT);
 const { evalJS, shot, close } = h;
@@ -122,9 +136,8 @@ try {
   console.log('截图完成 → ' + OUT);
 } catch (e) {
   console.error('截图失败：' + e.message);
+  process.exitCode = 1;
 } finally {
   await close();
   srv.kill();
-  fs.rmSync(TMP_HOME, { recursive: true, force: true });
-  fs.rmSync(TMP_OUT, { recursive: true, force: true });
 }

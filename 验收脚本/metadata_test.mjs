@@ -18,6 +18,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const B = (await import('../源码/src/epub.js')).default;
 const C = (await import('../源码/src/epub-check.js')).default;
+const BF = (await import('../源码/src/bookflow.js')).default;
 
 let pass = 0, fail = 0;
 const ok = (cond, msg, extra) => {
@@ -28,6 +29,26 @@ const ok = (cond, msg, extra) => {
 const vols = [{ name: '', chapters: [{ num: 1, text: '开端', paras: ['正文。'], unnumbered: false }] }];
 const opfOf = (built) => new TextDecoder().decode(built.entries.find((e) => e.name === 'OEBPS/content.opf').data);
 const dcLines = (opf) => opf.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('<dc:') || l.startsWith('<meta refines'));
+
+console.log('\n【0】TXT/EPUB 元数据抓取');
+{
+  let meta = BF.inferMetadata('《长夜难明》（精校版全本）作者：紫金陈.txt', []);
+  ok(meta.title === '长夜难明', '书名从书名号提取并清理版本后缀', meta.title);
+  ok(meta.author === '紫金陈', '作者从文件名提取', meta.author);
+  meta = BF.inferMetadata('《书名》作者：作者甲【校订版】.txt', []);
+  ok(meta.title === '书名' && meta.author === '作者甲', '作者后带版本标签时仍能提取');
+  meta = BF.inferMetadata('小说名 [校订版].txt', ['作品名称：正文书名', '作者：正文作者']);
+  ok(meta.title === '正文书名' && meta.author === '正文作者', '前 80 行元数据覆盖文件名回退值');
+  meta = BF.inferMetadata('《文件名书》.epub', [], { title: 'OPF书名', author: 'OPF作者' });
+  ok(meta.title === 'OPF书名' && meta.author === 'OPF作者', 'EPUB OPF 元数据优先');
+  const grouped = BF.groupEpubChapters([
+    { text: '甲', paras: ['正文甲'] }, { text: '乙', paras: ['正文乙'] }, { text: '丙', paras: ['正文丙'] },
+  ], [{ line: 0, name: '上卷' }, { line: 2, name: '下卷' }]);
+  ok(grouped.length === 2 && grouped[0].chapters.length === 2 && grouped[1].chapters[0].text === '丙', 'EPUB 手动卷界不丢章');
+  const missingZero = BF.groupEpubChapters([{ text: '甲' }, { text: '乙' }], [{ line: 1, name: '异常' }]);
+  ok(missingZero.length === 2 && missingZero[0].chapters[0].text === '甲',
+    'EPUB 缺少零号边界时保留首章');
+}
 
 console.log('\n【1】留空时与旧版一致');
 {

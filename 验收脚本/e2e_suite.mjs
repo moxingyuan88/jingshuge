@@ -69,7 +69,12 @@ const COVER = (() => {
   ];
   return cands.find((p) => fs.existsSync(p)) || cands[0];
 })();
-const OUT = process.env.SHOT_OUT || path.join(process.cwd(), 'shots-steps');
+const OUT = process.env.SHOT_OUT || '';
+const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jsh-e2e-'));
+process.once('exit', () => {
+  fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 5 });
+});
+Object.assign(process.env, { TEMP: workDir, TMP: workDir, TMPDIR: workDir });
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log('  ✅ ' + m); } else { fail++; console.log('  ❌ ' + m); } };
@@ -816,9 +821,18 @@ async function groupEpubIn() {
     const stats = await evalJS(`document.getElementById('stats').innerText.replace(/\\n/g,' ')`);
     ok(stats.includes('EPUB'), '体检显示来源 EPUB');
     ok(stats.includes('nav'), '体检显示目录来源 nav（不是按文件硬切）');
-    ok(await evalJS(`document.getElementById('volCard').classList.contains('hide')`), 'EPUB 输入时分卷调整卡片收起（加了也没用）');
-    const rows = await evalJS(`document.querySelectorAll('#chBody tr').length`);
-    ok(rows === 2, `章节结构表 2 行（实际 ${rows}）`);
+    ok(await evalJS(`!document.getElementById('volCard').classList.contains('hide')`), 'EPUB 输入时可见分卷调整卡片');
+    await evalJS(`document.getElementById('volSearch').value='承接'; document.getElementById('btnVolSearch').click()`);
+    await evalJS(`document.querySelector('#volSearchBody button[data-voladd]').click()`);
+    ok(await evalJS(`document.getElementById('volBody').children.length === 2`), 'EPUB 搜索章节后可新增卷');
+    await evalJS(`(()=>{const i=document.querySelector('#volBody input[data-volname]');i.value='手动分卷';i.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    ok(await evalJS(`document.querySelector('#volBody input[data-volname]')?.value === '手动分卷'`), 'EPUB 卷名可编辑');
+    await evalJS(`document.querySelector('#volBody button[data-volrm]').click()`);
+    ok(await evalJS(`document.getElementById('volBody').children.length === 1`), 'EPUB 可合并卷');
+    await evalJS(`document.getElementById('btnVolReset').click()`);
+    ok(await evalJS(`document.getElementById('volBody').children.length === 1`), 'EPUB 重置恢复原书分卷');
+   const rows = await evalJS(`document.querySelectorAll('#chBody tr').length`);
+   ok(rows === 2, `章节结构表 2 行（实际 ${rows}）`);
     await shot('11-EPUB-第2步.png');
 
     console.log('\n【2】第 3 步：清理项不适用，换成一句说明');
@@ -1749,8 +1763,16 @@ async function groupCoverArt() {
     await evalJS(`document.querySelector('#artTpls [data-tpl="bamboo"]').click()`);
     await sleep(350);
     const s3 = await evalJS(sig);
-    ok(await evalJS(`CoverArt.lastInfo.tpl === 'bamboo'`), '切到「墨竹」');
-    ok(s2 !== s3, '墨竹版式预览也换了');
+    ok(await evalJS(`CoverArt.lastInfo.tpl === 'bamboo'`), '切到「月下风竹」');
+    ok(s2 !== s3, '月下风竹版式预览也换了');
+    const classicCovers = await evalJS(`(()=>['gong','shuimo'].every(tpl=>CoverArt.PALETTES.every(pal=>{
+      const r=CoverArt.render({title:'长风万里归途',author:'佚名',tpl,pal:pal.id});
+      const i=r.info,d=r.canvas.getContext('2d').getImageData(0,0,r.canvas.width,r.canvas.height).data;
+      const colors=new Set();for(let p=0;p<d.length;p+=4*97)colors.add((d[p]>>3)+','+(d[p+1]>>3)+','+(d[p+2]>>3));
+      return i.fs>0&&i.cols>0&&i.seal&&i.seal.x>=0&&i.seal.y>=0&&
+        i.seal.x+i.seal.size<=r.canvas.width&&i.seal.y+i.seal.size<=r.canvas.height&&colors.size>20;
+    })))()`);
+    ok(classicCovers, '朱墙鎏金与水墨寒江在五套配色下均有完整画面与题款');
     await evalJS(`document.querySelector('#artTpls [data-tpl="bind"]').click()`);
     await sleep(350);
 

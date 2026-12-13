@@ -61,15 +61,11 @@ console.log('\n【2】站点表：站名 + 域名 / 整行网址');
 }
 
 // ---------------------------------------------------------------- 3. 章末标记
-console.log('\n【3】章末标记：删每章残留，留作者写的结局');
+console.log('\n【3】章末标记：保留正文收尾，只清分页提示');
 {
-  ok(ad('本章完'), '「本章完」单独一行');
-  ok(ad('（本章完）'), '带中文括号（北宋穿越指南实测 1001 行，旧版就在删）');
-  ok(ad('(本章完).'), '带半角括号 + 多余句点');
-  ok(ad('本章已完'), '「本章已完」单独一行');
-  ok(ad('(本章未完！)'), '带感叹号（半角括号）');
-  ok(ad('（本章未完）'), '带中文括号');
-  ok(ad('本章未完'), '「本章未完」单独一行');
+  for (const s of ['本章完', '（本章完）', '(本章完).', '本章已完', '（本章未完）', '本章未完']) {
+    ok(not(s), `保留非分页章末文字「${s}」`);
+  }
   ok(ad('（本章未完，请翻页）'), '括号里带「请翻页」');
   ok(ad('本章未完，点击下一页继续阅读'), '不带括号但含「点击下一页」');
 
@@ -208,6 +204,7 @@ console.log('\n【9】端到端：夹广告的 5 章');
   for (let c = 1; c <= 5; c++) {
     lines.push(`第${c}章 标题${c}`);
     lines.push('这一章正文第一段，写了主角出门的过程。');
+    lines.push('（本章完）');
     lines.push('（本章未完，请翻页）');
     lines.push('一秒记住【顶点小说】 www.dingdian.net');
     lines.push('加入书签，方便阅读');
@@ -223,6 +220,7 @@ console.log('\n【9】端到端：夹广告的 5 章');
   ok(r.stats.ads === 15, '15 行广告全删（每章 3 行）', '实得 ' + r.stats.ads);
   const body = r.vols.flatMap((v) => v.chapters.flatMap((c) => c.paras)).join('\n');
   ok(body.includes('这一章正文第一段'), '正文第一段还在');
+  ok(body.includes('（本章完）'), '本章完作为正文收尾保留');
   ok(body.includes('这一章正文第二段'), '正文第二段还在');
   ok(!body.includes('一秒记住'), '广告行不在成品里');
   ok(!body.includes('本章未完'), '章末标记不在成品里');
@@ -359,11 +357,13 @@ console.log('\n【12】用户自定义广告词 / 白名单 / 命中规则');
   const ruleCases = [
     ['笔趣阁', '站名'],
     ['www.biquge.co', '整行网址'],
-    ['（本章完）', '章末标记'],
+    ['（本章完）', null],
     ['本站域名：www.abc.com', '话术 + 水印特征'],
     ['1秒记住顶点：。', '秒记住水印'],
   ];
-  for (const [s, want] of ruleCases) ok(E.adRule(s) === want, `规则名：${s} → ${want}`, String(E.adRule(s)));
+  for (const [s, want] of ruleCases) {
+    ok(E.adRule(s) === want, want ? `规则名：${s} → ${want}` : `非广告正文不命中：${s}`, String(E.adRule(s)));
+  }
   ok(E.adRule('正文里的一句话。') === null, '规则名：正文返回 null');
   ok(E.adRule('') === null && E.adRule(null) === null, '规则名：空行返回 null');
 

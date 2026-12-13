@@ -53,7 +53,7 @@
     { id: 'qinglv', name: '青绿山水', hint: '青峰叠翠 · 江上孤舟 · 朱日' },
     { id: 'gong',   name: '朱墙鎏金', hint: '朱砂底 · 回纹金框 · 锦地暗纹' },
     { id: 'shuimo', name: '水墨寒江', hint: '大留白 · 淡墨远山 · 孤舟飞鸟' },
-    { id: 'bamboo', name: '墨竹', hint: '疏影横斜 · 月下风竹 · 行书题款' },
+    { id: 'bamboo', name: '月下风竹', hint: '疏影横斜 · 墨色清润 · 行书题款' },
   ];
 
   // 字体链：内置字体（CoverSong 等，由 ready() 注册）→ 系统同名/近似字体 → 通用族
@@ -994,40 +994,62 @@
       }, info);
     },
 
-    // 朱墙：朱砂底 + 锦地暗纹 + 鎏金回纹框
+    // 朱墙：旧宫墙的沉静朱砂、月洞窗与克制的鎏金边饰
     gong(cx, P, R, T, info) {
       cx.fillStyle = P.wall; cx.fillRect(0, 0, W, H);
-      lattice(cx, 0, 0, W, H, '#000000', 0.055, 46);
-      const vg = cx.createRadialGradient(W * 0.5, H * 0.4, 90, W * 0.5, H * 0.5, H * 0.85);
-      vg.addColorStop(0, 'rgba(255,220,170,0.14)');
-      vg.addColorStop(1, 'rgba(0,0,0,0.36)');
+      lattice(cx, 0, 0, W, H, '#000000', 0.022, 84);
+      const vg = cx.createLinearGradient(0, 0, W * 0.86, H);
+      vg.addColorStop(0, 'rgba(255,220,170,0.10)');
+      vg.addColorStop(0.55, 'rgba(255,220,170,0.015)');
+      vg.addColorStop(1, 'rgba(0,0,0,0.32)');
       cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
-      rosette(cx, W * 0.3, H * 0.52, 150, P.gold, 0.1);
 
       const gold = P.gold;
+      const moonX = 300, moonY = 590, moonR = 154;
+      const halo = cx.createRadialGradient(moonX, moonY, 10, moonX, moonY, 228);
+      halo.addColorStop(0, rgba(gold, 0.17));
+      halo.addColorStop(0.68, rgba(gold, 0.055));
+      halo.addColorStop(1, rgba(gold, 0));
+      cx.fillStyle = halo; cx.fillRect(58, 340, 484, 484);
       cx.save();
-      cx.strokeStyle = rgba(gold, 0.95); cx.lineWidth = 3.6;
-      cx.strokeRect(56, 56, W - 112, H - 112);
-      cx.lineWidth = 1.4; cx.strokeStyle = rgba(gold, 0.7);
-      cx.strokeRect(72, 72, W - 144, H - 144);
+      cx.strokeStyle = rgba(gold, 0.55); cx.lineWidth = 1.5;
+      cx.beginPath(); cx.arc(moonX, moonY, moonR, 0, Math.PI * 2); cx.stroke();
+      cx.strokeStyle = rgba(gold, 0.2); cx.lineWidth = 1;
+      cx.beginPath(); cx.arc(moonX, moonY, moonR - 12, 0, Math.PI * 2); cx.stroke();
+      cx.fillStyle = rgba('#32130f', 0.3);
+      cx.beginPath();
+      cx.moveTo(moonX - 112, moonY + 72);
+      cx.lineTo(moonX - 88, moonY + 45); cx.lineTo(moonX - 44, moonY + 45);
+      cx.lineTo(moonX - 22, moonY + 14); cx.lineTo(moonX + 18, moonY + 14);
+      cx.lineTo(moonX + 42, moonY + 45); cx.lineTo(moonX + 87, moonY + 45);
+      cx.lineTo(moonX + 112, moonY + 72); cx.closePath(); cx.fill();
+      cx.strokeStyle = rgba(gold, 0.5); cx.lineWidth = 1.5;
+      cx.beginPath();
+      cx.moveTo(moonX - 128, moonY + 74);
+      cx.quadraticCurveTo(moonX, moonY + 28, moonX + 128, moonY + 74);
+      cx.stroke();
+      cx.restore();
+
+      cx.save();
+      cx.strokeStyle = rgba(gold, 0.78); cx.lineWidth = 2.2;
+      cx.strokeRect(52, 52, W - 104, H - 104);
+      cx.lineWidth = 1; cx.strokeStyle = rgba(gold, 0.38);
+      cx.strokeRect(66, 66, W - 132, H - 132);
 
       // 四角回纹（整只回字，转四个方向）
-      const unit = 54;
-      const corners = [[86, 86, 0], [W - 86, 86, 1], [W - 86, H - 86, 2], [86, H - 86, 3]];
+      const unit = 38;
+      const corners = [[82, 82, 0], [W - 82, 82, 1], [W - 82, H - 82, 2], [82, H - 82, 3]];
       for (const [cxp, cyp, rot] of corners) {
         cx.save();
         cx.translate(cxp, cyp); cx.rotate((rot * Math.PI) / 2);
-        cx.strokeStyle = rgba(gold, 0.88); cx.lineWidth = 2.2; cx.lineCap = 'square'; cx.lineJoin = 'miter';
+        cx.strokeStyle = rgba(gold, 0.72); cx.lineWidth = 1.6; cx.lineCap = 'square'; cx.lineJoin = 'miter';
         fretUnit(cx, 0, 0, unit);
         cx.restore();
       }
       // 上下回纹带
-      const bs = 26, bgap = 40;
-      for (const by of [118, H - 118 - bs]) {
-        cx.strokeStyle = rgba(gold, 0.6); cx.lineWidth = 1.8; cx.lineCap = 'square'; cx.lineJoin = 'miter';
-        const from = 150, to = W - 150 - bs;
-        for (let x = from; x <= to; x += bgap) fretUnit(cx, x, by, bs);
-      }
+      cx.strokeStyle = rgba(gold, 0.42); cx.lineWidth = 1;
+      cx.beginPath(); cx.moveTo(158, 122); cx.lineTo(W - 158, 122);
+      cx.moveTo(158, H - 122); cx.lineTo(W - 158, H - 122); cx.stroke();
       cx.restore();
 
       inscribe(cx, R, P, {
@@ -1040,32 +1062,30 @@
       }, info);
     },
 
-    // 水墨：参考倪瓒「一河两岸」—— 近岸坡石疏树、大片留白的水、远处一抹淡山。
-    // 水在中国画里就是「不画」，所以中段整段留白，正好给题款。
+    // 水墨：月照寒江、两岸隔雾；留白把题款与山水分开。
     shuimo(cx, P, R, T, info) {
       paper(cx, P, R, 0, 0, W, H);
-      blob(cx, W * 0.74, H * 0.16, 320, 200, P.ink, 0.04);
-      // 远山：两抹极淡的墨，不勾不皴
-      shan(cx, R, { x0: -20, x1: W + 20, topY: H * 0.2, amp: 62, n: 3, baseY: H * 0.34,
-        color: P.ink, alpha: 0.09, alpha2: 0.01, soft: 3.4 });
-      blob(cx, W * 0.5, H * 0.31, W * 0.8, 52, P.base, 0.7);
-      shan(cx, R, { x0: -20, x1: W * 0.8, topY: H * 0.29, amp: 56, n: 2, baseY: H * 0.4,
-        color: P.ink, alpha: 0.13, alpha2: 0.02, soft: 2.8, taperR: 0.3 });
-      blob(cx, W * 0.4, H * 0.38, W * 0.75, 48, P.base, 0.72);
-      // 水：只有几道水纹和一只小舟
-      water(cx, R, { x0: 0, x1: W, y0: H * 0.42, y1: H * 0.7, color: P.ink, a: 0.13, n: 10 });
-      boat(cx, W * 0.3, H * 0.6, 110, P.ink);
-      // 近岸：坡石 + 疏树
-      rocks(cx, R, { x0: -10, x1: W * 0.95, yBase: H * 0.995, h: 64, color: P.ink, a: 0.36, n: 5 });
-      for (const [tx, th, bare] of [[84, 132, true], [140, 104, false], [196, 150, true],
-        [300, 96, true], [420, 118, false], [520, 88, true]]) {
-        tree(cx, R, { x: tx, yBase: H * 0.985, h: th, color: P.ink, a: 0.52, bare });
+      const moon = '#e8ddbd';
+      sun(cx, 254, 356, 78, moon);
+      // 三重远山由冷墨渐淡，峰线错开，避免齐平的剪纸感。
+      shan(cx, R, { x0: -25, x1: W * 0.82, topY: 210, amp: 118, n: 4, baseY: 490,
+        color: P.ink, alpha: 0.12, alpha2: 0.025, soft: 3.2, taperR: 0.3 });
+      shan(cx, R, { x0: W * 0.12, x1: W + 28, topY: 315, amp: 102, n: 3, baseY: 610,
+        color: P.ink, alpha: 0.2, alpha2: 0.035, soft: 1.8, taperL: 0.32 });
+      blob(cx, W * 0.52, 558, W * 0.72, 94, P.base, 0.58);
+      birds(cx, R, 412, 402, 3, P.ink, 0.52);
+      // 江面以稀疏横纹带出尺度，孤舟放在留白交界处。
+      water(cx, R, { x0: 24, x1: W - 24, y0: 582, y1: 878, color: P.ink, a: 0.1, n: 13 });
+      boat(cx, 338, 766, 86, P.ink);
+      rocks(cx, R, { x0: -18, x1: 468, yBase: H * 1.02, h: 148, color: P.ink, a: 0.34, n: 6 });
+      for (const [tx, th, bare] of [[46, 192, true], [108, 142, false], [166, 174, true], [228, 112, false]]) {
+        tree(cx, R, { x: tx, yBase: H * 0.99, h: th, color: P.ink, a: 0.5, bare });
       }
-      blob(cx, W * 0.4, H * 0.99, W * 0.7, 30, P.base, 0.5);
+      rocks(cx, R, { x0: 664, x1: W + 18, yBase: H * 1.02, h: 92, color: P.ink, a: 0.25, n: 4 });
 
       inscribe(cx, R, P, {
         title: T.title, author: T.author,
-        xRight: W - 138, yTop: 126, maxH: H * 0.5, maxFS: 116, minFS: 34, maxCols: 2,
+        xRight: W - 138, yTop: 126, maxH: H * 0.48, maxFS: 116, minFS: 34, maxCols: 2,
         font: 'kai', authorFont: 'kai',
         color: P.ink, subColor: P.sub, sealBg: P.accent, sealFg: P.label,
       }, info);
