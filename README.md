@@ -157,7 +157,7 @@ node 验收脚本/zip_guard_test.mjs   # 4 项：ZIP 写出上限（65,535 条�
 node 验收脚本/proto_auth_test.mjs  # 8 项：原型服务访问控制（token / Origin / 目录白名单）
 node 验收脚本/batch_test.mjs       # 62 项：并发 / 原子占名 / 排版 / 字体 / 历史内容指纹
 node 验收脚本/update_test.mjs      # 72 项：检查更新（版本比较 / 双镜像 / 一周节流 / 安静失败）
-node 验收脚本/version_test.mjs     # 57 项：版本号归一（含沙盒试跑 --set）
+node 验收脚本/version_test.mjs     # 58 项：版本号归一（含沙盒试跑 --set）
 ```
 
 `run_all.mjs` 会把 `JINGSHUGE_HOME` 指到临时目录，并在跑前跑后给真实配置目录拍快照 ——
