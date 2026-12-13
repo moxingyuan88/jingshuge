@@ -71,23 +71,48 @@ function syncSettingsUI() {
   if ($('setAutoUpd') && window.Update) $('setAutoUpd').checked = window.Update.pref() === '1';
 }
 
-function openSettings() {
-  syncSettingsUI();
+function showSettingsGroup(group) {
+  const drawer = $('setDrawer');
+  drawer.querySelectorAll('[data-settings]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.settings === group));
+  });
+  drawer.querySelectorAll('.dsec').forEach(section => { section.hidden = section.dataset.group !== group; });
+  drawer.querySelector('.dbody').scrollTop = 0;
   setNote('');
+}
+$('settingsGroups').addEventListener('click', event => {
+  const button = event.target.closest('[data-settings]');
+  if (button) showSettingsGroup(button.dataset.settings);
+});
+new ResizeObserver(([entry]) => {
+  $('setDrawer').style.setProperty('--header-height', entry.target.offsetHeight + 'px');
+}).observe(document.querySelector('header'));
+let settingsReturnFocus;
+function openSettings() {
+  settingsReturnFocus = document.activeElement;
+  syncSettingsUI();
+  showSettingsGroup('general');
+  $('setDrawer').inert = false;
+  $('btnSettings').setAttribute('aria-expanded', 'true');
   if ($('setMask')) $('setMask').classList.add('on');
   if ($('setDrawer')) {
     $('setDrawer').classList.add('open');
     $('setDrawer').setAttribute('aria-hidden', 'false');
+    $('setClose').focus({ preventScroll: true });
   }
 }
 function closeSettings() {
+  if ($('setDrawer').inert) return;
+  if ($('setDrawer').contains(document.activeElement)) settingsReturnFocus?.focus({ preventScroll: true });
+  $('setDrawer').inert = true;
+  $('btnSettings').setAttribute('aria-expanded', 'false');
   if ($('setMask')) $('setMask').classList.remove('on');
   if ($('setDrawer')) {
     $('setDrawer').classList.remove('open');
     $('setDrawer').setAttribute('aria-hidden', 'true');
   }
 }
-on('btnSettings', 'click', openSettings);
+on('btnSettings', 'click', () => $('setDrawer').inert ? openSettings() : closeSettings());
 on('btnAboutSet', 'click', openSettings);
 on('setClose', 'click', closeSettings);
 on('setMask', 'click', closeSettings);
@@ -100,24 +125,47 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('setDrawer') && $('setDrawer').classList.contains('open')) closeSettings();
 });
 
-// 输出目录 / 格式：写回 config.json（后端管），同时同步第 5 步
-async function saveOutConf(msg) {
-  const v = (($('setOutDir') && $('setOutDir').value) || '').trim() || S.defaultOutDir;
+async function chooseOutputFolder(inputId) {
+  const fromSettings = inputId === 'setOutDir';
+  const button = $(fromSettings ? 'setOutPick' : 'btnPickOut');
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    if (!(await inTauri())) throw new Error('浏览器预览不能读取本机完整路径，请在桌面版选择文件夹，或直接粘贴路径。');
+    const selected = await tauriCore.invoke('pick_output_dir', { initial: $(inputId).value.trim() });
+    if (!selected) return;
+    if (fromSettings) await saveOutConf(null, selected);
+    else {
+      $('outDir').value = selected;
+      $('outHint').textContent = '导出时会记住这个文件夹';
+    }
+  } catch (error) {
+    const message = String(error.message || error);
+    if (fromSettings) setNote(esc(message), 'err');
+    else $('outHint').textContent = message;
+  } finally {
+    button.disabled = false;
+  }
+}
+on('setOutPick', 'click', () => chooseOutputFolder('setOutDir'));
+on('btnPickOut', 'click', () => chooseOutputFolder('outDir'));
+
+async function saveOutConf(msg, dir = $('setOutDir').value.trim() || S.defaultOutDir) {
   try {
     const r = await api('/api/conf', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ outDir: v, fmt: S.fmt }) });
-    S.outDir = (r.conf && r.conf.outDir) || v;
+      body: JSON.stringify({ outDir: dir, fmt: S.fmt }) });
+    S.outDir = (r.conf && r.conf.outDir) || dir;
     if ($('setOutDir')) $('setOutDir').value = S.outDir;
     if ($('outDir')) $('outDir').value = S.outDir;
     setNote(msg || '默认输出目录已保存。', 'ok');
   } catch (e) {
-    setNote('保存失败：' + esc(e.message), 'err');
+    $('setOutDir').value = S.outDir;
+    setNote('保存失败：' + esc(e.message || String(e)), 'err');
   }
 }
 on('setOutDir', 'change', () => saveOutConf());
 on('setOutReset', 'click', () => {
-  if ($('setOutDir')) $('setOutDir').value = S.defaultOutDir || S.outDir;
-  saveOutConf('已恢复成内置默认目录。');
+  saveOutConf('已恢复成内置默认目录。', S.defaultOutDir || S.outDir);
 });
 document.querySelectorAll('input[name=setFmt]').forEach((r) => {
   r.addEventListener('change', async () => {

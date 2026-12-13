@@ -1172,6 +1172,25 @@ fn clean_word_list(
 }
 
 #[tauri::command]
+async fn pick_output_dir(
+    window: tauri::WebviewWindow,
+    initial: Option<String>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = window.dialog().file().set_parent(&window).set_title("选择电子书输出文件夹");
+    if let Some(dir) = initial.filter(|dir| out_dir_sane(dir) && std::path::Path::new(dir).is_dir()) {
+        dialog = dialog.set_directory(dir);
+    }
+    let Some(folder) = dialog.blocking_pick_folder() else { return Ok(None) };
+    let path = folder.into_path().map_err(|err| err.to_string())?;
+    let dir = path.to_string_lossy().into_owned();
+    if !out_dir_sane(&dir) {
+        return Err("请选择普通文件夹，不能选择磁盘根目录、系统目录或程序目录。".into());
+    }
+    Ok(Some(dir))
+}
+
+#[tauri::command]
 fn save_config(
     app: tauri::AppHandle,
     out_dir: Option<String>,
@@ -1371,6 +1390,7 @@ fn launch_gui() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             env_info,
+            pick_output_dir,
             export_book,
             get_history,
             delete_history,

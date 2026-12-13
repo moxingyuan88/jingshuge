@@ -50,10 +50,10 @@
     { id: 'scroll', name: '立轴画卷', hint: '天杆地轴 · 远山淡墨 · 竖排题款' },
     { id: 'bind',   name: '线装题签', hint: '靛蓝布面 · 四眼线装 · 白笺题签' },
     { id: 'jian',   name: '素笺朱栏', hint: '宣纸留白 · 版框界行 · 朱丝栏' },
-    { id: 'qinglv', name: '青绿山水', hint: '石青石绿 · 金碧远山 · 朱日' },
+    { id: 'qinglv', name: '青绿山水', hint: '青峰叠翠 · 江上孤舟 · 朱日' },
     { id: 'gong',   name: '朱墙鎏金', hint: '朱砂底 · 回纹金框 · 锦地暗纹' },
     { id: 'shuimo', name: '水墨寒江', hint: '大留白 · 淡墨远山 · 孤舟飞鸟' },
-    { id: 'bamboo', name: '墨竹', hint: '淡月 · 墨竹分节 · 个字叶 · 大留白' },
+    { id: 'bamboo', name: '墨竹', hint: '疏影横斜 · 月下风竹 · 行书题款' },
   ];
 
   // 字体链：内置字体（CoverSong 等，由 ready() 注册）→ 系统同名/近似字体 → 通用族
@@ -497,86 +497,6 @@
     cx.restore();
   }
 
-  // 竹：竹竿分节（节间留一道细缝、两侧偏淡中间浓），竹节一道深线；竹叶是两头尖的「个字叶」
-  function leaf(cx, x, y, len, wid, ang, color, a) {
-    cx.save();
-    cx.translate(x, y); cx.rotate(ang);
-    cx.beginPath();
-    cx.moveTo(0, 0);
-    cx.quadraticCurveTo(len * 0.36, -wid, len, 0);       // 起笔轻 → 中段按 → 收笔尖
-    cx.quadraticCurveTo(len * 0.36, wid, 0, 0);
-    cx.fillStyle = rgba(color, a);
-    cx.fill();
-    cx.restore();
-  }
-
-  // 竹竿：自下而上渐细；每节左右微抖（不然是一根直杆）；节上留一道深线、节间留细缝。
-  // 返回竿梢位置与所有竹节位置 —— 竹枝要从竹节上长出来。
-  function bambooStalk(cx, R, o) {
-    let y = o.yBase, x = o.x;
-    const top = o.yBase - o.h;
-    const nodes = [];
-    while (y > top + 12) {
-      const seg = o.seg * (0.82 + R() * 0.34);
-      const ny = Math.max(top, y - seg);
-      const prog = (o.yBase - ny) / o.h;
-      const nx = x + (o.lean || 0) * (y - ny) + (R() - 0.5) * o.w * 0.2;
-      const w0 = o.w * (1 - 0.58 * ((o.yBase - y) / o.h));
-      const w1 = o.w * (1 - 0.58 * prog);
-      cx.beginPath();
-      cx.moveTo(x - w0 / 2, y);
-      cx.lineTo(nx - w1 / 2, ny + 2.5);
-      cx.lineTo(nx + w1 / 2, ny + 2.5);
-      cx.lineTo(x + w0 / 2, y);
-      cx.closePath();
-      const g = cx.createLinearGradient(x - w0 / 2, 0, x + w0 / 2, 0);
-      g.addColorStop(0, rgba(o.color, o.a * 0.5));
-      g.addColorStop(0.42, rgba(o.color, o.a));
-      g.addColorStop(1, rgba(o.color, o.a * 0.62));
-      cx.fillStyle = g; cx.fill();
-      // 飞白：竿身一两道干笔擦出来的浅痕
-      cx.save();
-      cx.strokeStyle = rgba(o.paper || '#ffffff', 0.22);
-      cx.lineWidth = Math.max(1, w0 * 0.09);
-      cx.beginPath();
-      cx.moveTo(x - w0 * 0.18, y - 6);
-      cx.lineTo(nx - w1 * 0.18, ny + 8);
-      cx.stroke();
-      cx.restore();
-      cx.strokeStyle = rgba(o.color, Math.min(1, o.a * 1.1));
-      cx.lineWidth = Math.max(1.8, w1 * 0.12);
-      cx.lineCap = 'round';
-      cx.beginPath(); cx.moveTo(nx - w1 * 0.62, ny + 1.5); cx.lineTo(nx + w1 * 0.62, ny + 1.5); cx.stroke();
-      nodes.push({ x: nx, y: ny, w: w1 });
-      y = ny - 2.5; x = nx;
-    }
-    return { x, y, nodes };
-  }
-
-  // 竹枝：细线带一点弧，叶子从枝上长出来（不是直接从竿上长）
-  function bambooBranch(cx, R, o) {
-    const ex = o.x + Math.cos(o.ang) * o.len, ey = o.y + Math.sin(o.ang) * o.len;
-    const mx = (o.x + ex) / 2 + (R() - 0.5) * o.len * 0.14;
-    const my = (o.y + ey) / 2 - o.len * 0.07;
-    cx.save();
-    cx.strokeStyle = rgba(o.color, o.a);
-    cx.lineWidth = o.w; cx.lineCap = 'round';
-    cx.beginPath(); cx.moveTo(o.x, o.y); cx.quadraticCurveTo(mx, my, ex, ey); cx.stroke();
-    cx.restore();
-    return { x: ex, y: ey, ang: o.ang };
-  }
-
-  // 一簇竹叶：国画的「个」（3 叶）、「介」（4 叶）、「分」（5 叶）字组合 —— 基准角朝外下方散开
-  function leafCluster(cx, R, o) {
-    const spread = o.n >= 5 ? 0.95 : (o.n === 4 ? 0.72 : 0.52);
-    for (let i = 0; i < o.n; i++) {
-      const t = o.n === 1 ? 0 : i / (o.n - 1) - 0.5;
-      const ang = o.base + t * spread * 2 + (R() - 0.5) * 0.16;
-      const len = o.len * (0.72 + R() * 0.5);
-      leaf(cx, o.x, o.y, len, len * 0.15, ang, o.color, o.a * (0.68 + R() * 0.32));
-    }
-  }
-
   // 回纹单元：一个完整的方形回旋（比只画一半的「钩」像样得多）
   function fretUnit(cx, x, y, s) {
     cx.beginPath();
@@ -1013,52 +933,64 @@
       inscribe(cx, R, P, cfg, info);
     },
 
-    // 青绿：参考王希孟《千里江山图》—— 层层山峦向后退，层与层之间是留白的水，
-    // 石青石绿罩染、泥金勾边、山脚赭石；水面只有几道水纹和两只小舟。
-    qinglv(cx, P, R, T, info) {
-      paper(cx, P, R, 0, 0, W, H, { vignette: false, shade: 0.5 });
-      const sky = cx.createLinearGradient(0, 0, 0, H * 0.5);
-      sky.addColorStop(0, rgba('#2F5D7C', lum(P.base) > 0.5 ? 0.42 : 0.36));
-      sky.addColorStop(1, rgba('#2F5D7C', 0));
-      cx.fillStyle = sky; cx.fillRect(0, 0, W, H * 0.5);
-      const gold = P.gold;
-      // 远山：淡青，不勾不皴
-      shan(cx, R, { x0: -20, x1: W + 20, topY: H * 0.34, amp: 84, baseY: H * 0.5,
-        peaks: [[0.12, 0.7, 0.05, 1], [0.3, 1, 0.045, -1], [0.47, 0.55, 0.04, 1], [0.66, 0.85, 0.05, 1], [0.86, 0.5, 0.04, -1]],
-        color: '#2F5D7C', alpha: 0.3, alpha2: 0.05, soft: 3 });
-      // 第二层：石青为主，泥金勾边
-      shan(cx, R, { x0: -20, x1: W + 20, topY: H * 0.44, amp: 112, baseY: H * 0.58,
-        peaks: [[0.2, 0.9, 0.05, -1], [0.4, 0.62, 0.042, 1], [0.58, 1, 0.052, 1], [0.8, 0.6, 0.04, -1]],
-        color: '#2F5D7C', alpha: 0.52, alpha2: 0.12, soft: 1.8, gold, goldAlpha: 0.5, goldW: 1.3,
-        cun: true, cunGap: 12, cunLen: 48, cunA: 0.16, dots: 22, dotA: 0.4 });
-      water(cx, R, { x0: 0, x1: W * 0.7, y0: H * 0.58, y1: H * 0.64, color: P.ink, a: 0.16, n: 7 });
-      blob(cx, W * 0.4, H * 0.6, W * 0.62, 40, '#ffffff', 0.2);
-      // 第三层：石绿 + 赭石山脚
-      shan(cx, R, { x0: -20, x1: W + 20, topY: H * 0.62, amp: 124, baseY: H * 0.78,
-        peaks: [[0.1, 0.6, 0.04, 1], [0.27, 1, 0.055, -1], [0.48, 0.7, 0.045, 1], [0.7, 0.92, 0.05, 1], [0.9, 0.5, 0.04, -1]],
-        color: '#3E7C68', alpha: 0.62, alpha2: 0.2, color2: '#A4653D', soft: 1.6, gold, goldAlpha: 0.5,
-        goldW: 1.3, cun: true, cunGap: 11, cunLen: 54, cunA: 0.18, dots: 26, dotA: 0.42 });
-      water(cx, R, { x0: W * 0.1, x1: W, y0: H * 0.78, y1: H * 0.84, color: P.ink, a: 0.16, n: 6 });
-      boat(cx, W * 0.62, H * 0.82, 84, P.ink);
-      boat(cx, W * 0.36, H * 0.6, 62, P.ink);
-      // 近景：深青绿 + 树点
-      shan(cx, R, { x0: -20, x1: W + 20, topY: H * 0.82, amp: 110, baseY: H,
-        peaks: [[0.16, 0.8, 0.05, -1], [0.36, 0.55, 0.04, 1], [0.56, 1, 0.055, 1], [0.78, 0.66, 0.045, -1]],
-        color: '#1E3A44', alpha: 0.82, alpha2: 0.46, soft: 1.2, gold, goldAlpha: 0.34, goldW: 1.1,
-        cun: true, cunGap: 10, cunLen: 56, cunA: 0.2, dots: 34, dotA: 0.5 });
-      for (const [tx, th] of [[70, 58], [118, 46], [W - 150, 52], [W - 96, 44]]) {
-        tree(cx, R, { x: tx, yBase: H - 6, h: th, color: '#1E3A44', a: 0.55, bare: false });
+    qinglv(cx, palette, random, text, info) {
+      paper(cx, palette, random, 0, 0, W, H);
+      const dark = lum(palette.base) < 0.5;
+      const gilt = dark ? '#f5d591' : '#ce9b54';
+      sun(cx, 313, 325, 74, dark ? '#e8ac65' : '#c95035');
+      birds(cx, random, 375, 414, 3, palette.ink, .65);
+      const wash = cx.createLinearGradient(0, 680, 0, H);
+      wash.addColorStop(0, rgba('#70a595', 0));
+      wash.addColorStop(1, rgba('#60a39b', dark ? .48 : .26));
+      cx.fillStyle = wash;
+      cx.fillRect(0, 680, W, H - 680);
+      function ridge(points, foot, blue, green, opacity) {
+        const edge = [points[0]];
+        function crag([left, top], [right, bottom], depth) {
+          if (!depth) { edge.push([right, bottom]); return; }
+          const mid = [(left + right) / 2, (top + bottom) / 2 + (random() - .5) * (right - left) * .39];
+          crag([left, top], mid, depth - 1);
+          crag(mid, [right, bottom], depth - 1);
+        }
+        points.slice(1).forEach((point, index) => crag(points[index], point, 4));
+        const top = Math.min(...points.map(point => point[1]));
+        const color = cx.createLinearGradient(0, top, 0, foot);
+        color.addColorStop(0, blue); color.addColorStop(.58, green);
+        color.addColorStop(1, rgba(palette.base, foot > H ? .12 : .06));
+        cx.save(); cx.globalAlpha = opacity;
+        const crest = new Path2D();
+        edge.forEach(([left, height]) => crest.lineTo(left, height));
+        const shape = new Path2D(crest);
+        shape.lineTo(edge.at(-1)[0], foot); shape.lineTo(edge[0][0], foot); shape.closePath();
+        cx.fillStyle = color; cx.fill(shape);
+        cx.strokeStyle = rgba(gilt, .84); cx.lineWidth = 2; cx.stroke(crest);
+        cx.clip(shape);
+        for (const [left, height] of edge) {
+          const drift = (left < 435 ? -1 : 1) * (18 + random() * 115);
+          const length = (foot - height) * (.2 + random() * .8);
+          cx.beginPath(); cx.moveTo(left, height);
+          cx.bezierCurveTo(left + drift * .1, height + length * .45, left + drift * .8, height + length * .62, left + drift, height + length);
+          cx.strokeStyle = random() < .38 ? rgba('#081e34', random() * .18) : rgba('#e1d088', random() * .19);
+          cx.lineWidth = .6 + random() * 3; cx.stroke();
+          for (let dot = 0; dot < 11; dot++) {
+            cx.fillStyle = rgba(dot % 3 ? '#062f3c' : '#f2ce86', .24 + random() * .35);
+            cx.fillRect(left + random() * 10, height + random() ** 2 * 105, random() * 3, random() * 2);
+          }
+        }
+        cx.restore();
       }
-      blob(cx, W * 0.5, H * 0.99, W * 0.7, 34, P.base, 0.34);
-
-      const dark = lum(P.base) < 0.5;
-      inscribe(cx, R, P, {
-        title: T.title, author: T.author,
-        xRight: W - 132, yTop: 112, maxH: H * 0.38, maxFS: 104, minFS: 32, maxCols: 2,
-        font: 'song', authorFont: 'kai',
-        color: dark ? gold : P.ink, subColor: dark ? P.sub : P.sub,
-        sealBg: P.accent, sealFg: P.label,
-        shadow: { c: dark ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.4)', dx: 2, dy: 2 },
+      ridge([[-15,416],[110,315],[168,399],[211,380],[302,538],[372,482],[486,608],[670,742],[920,584]], 849, '#356e86','#77a694', .43);
+      ridge([[-10,522],[82,472],[134,547],[197,456],[248,502],[275,591],[317,551],[375,695],[421,657],[478,738],[561,785],[753,849]], 893, '#155585','#258d80', .91);
+      ridge([[270,925],[546,828],[652,774],[697,791],[807,700],[839,720],[920,643]], 948, '#204a71','#2b897b', .77);
+      water(cx, random, { x0: 68, x1: 840, y0: 868, y1: 1194, color: dark ? gilt : '#265d6b', a: .32, n: 62 });
+      boat(cx, 493, 986, 113, dark ? palette.ink : '#243b40');
+      ridge([[-12,698],[61,770],[120,749],[171,863],[246,913],[293,1020],[441,1081]], 1110, '#123f60','#126558', 1);
+      ridge([[315,1240],[519,1150],[620,1125],[712,1007],[770,1033],[854,898],[919,863]], 1410, '#153d56','#0c5550', 1);
+      ridge([[-20,976],[65,1029],[103,1086],[175,1098],[260,1177],[505,1230]], 1340, '#163945','#0b4543', 1);
+      inscribe(cx, random, palette, {
+        title: text.title, author: text.author, xRight: 800, yTop: 100, maxH: 516,
+        maxFS: 110, minFS: 30, maxCols: 2, font: 'song', authorFont: 'kai',
+        color: palette.ink, subColor: palette.sub, sealBg: palette.accent, sealFg: palette.label,
       }, info);
     },
 
@@ -1139,69 +1071,72 @@
       }, info);
     },
 
-    // 墨竹（按「参考名家」重画）：一角构图 —— 两竿竹自左下斜出，竹枝从竹节上生，
-    // 叶按「个 / 介 / 分」字组合分浓淡两层；右上大片留白给题款。
-    bamboo(cx, P, R, T, info) {
-      paper(cx, P, R, 0, 0, W, H);
-      const dark = lum(P.base) < 0.5;
-      const ink = P.ink;
-      // 淡月：柔光圆盘 + 极淡轮廓（只描线会像几何圆，不像素月）
-      const mx = W * 0.7, my = H * 0.19, mr = 104;
-      blob(cx, mx, my, mr * 2.2, mr * 2.2, dark ? ink : '#ffffff', dark ? 0.05 : 0.42);
-      cx.save();
-      const mg = cx.createRadialGradient(mx, my, 0, mx, my, mr);
-      mg.addColorStop(0, rgba(dark ? ink : '#ffffff', dark ? 0.09 : 0.62));
-      mg.addColorStop(0.85, rgba(dark ? ink : '#ffffff', dark ? 0.06 : 0.5));
-      mg.addColorStop(1, rgba(dark ? ink : '#ffffff', 0));
-      cx.fillStyle = mg;
-      cx.beginPath(); cx.arc(mx, my, mr, 0, 6.2832); cx.fill();
-      cx.strokeStyle = rgba(dark ? ink : P.gold, 0.1); cx.lineWidth = 1.5;
-      cx.beginPath(); cx.arc(mx, my, mr, 0, 6.2832); cx.stroke();
-      cx.restore();
-
-      const s1 = bambooStalk(cx, R, { x: W * 0.15, yBase: H * 0.995, h: H * 0.9, w: 34, seg: 148,
-        lean: 0.034, color: ink, paper: P.base, a: dark ? 0.55 : 0.68 });
-      const s2 = bambooStalk(cx, R, { x: W * 0.27, yBase: H * 0.995, h: H * 0.6, w: 21, seg: 118,
-        lean: 0.05, color: ink, paper: P.base, a: dark ? 0.38 : 0.46 });
-
-      // 竹枝：从上半段的竹节上生出来，左右交替
-      const branches = [];
-      const up = s1.nodes.filter((n) => n.y < H * 0.66);
-      up.forEach((n, i) => {
-        const right = i % 2 === 0;
-        const ang = right ? -0.55 + R() * 0.35 : Math.PI + 0.25 + R() * 0.35;
-        branches.push(bambooBranch(cx, R, { x: n.x, y: n.y, ang, len: 120 + R() * 80,
-          color: ink, a: dark ? 0.4 : 0.5, w: 2.4 }));
-      });
-      s2.nodes.filter((n) => n.y < H * 0.5).forEach((n, i) => {
-        branches.push(bambooBranch(cx, R, { x: n.x, y: n.y, ang: i % 2 ? -0.4 + R() * 0.3 : Math.PI + 0.3 + R() * 0.3,
-          len: 96 + R() * 60, color: ink, a: dark ? 0.3 : 0.38, w: 2 }));
-      });
-
-      // 叶：先铺一层淡的（远叶），再压一层浓的（近叶）—— 浓淡相间才像墨竹
-      const hang = (b) => (b.ang > -Math.PI / 2 && b.ang < Math.PI / 2 ? 1.05 : -1.05);
-      const all = branches.concat([{ x: s1.x, y: s1.y, ang: -1.2 }]);
-      for (const pass of [0, 1]) {
-        for (const b of all) {
-          const base = b.ang + hang(b);
-          const pts = [0.45, 0.72, 1];
-          pts.forEach((t, k) => {
-            if (pass === 0 && k === 2) return;              // 远叶只铺前两处
-            const px = b.x - Math.cos(b.ang) * (1 - t) * 90;
-            const py = b.y - Math.sin(b.ang) * (1 - t) * 90;
-            const n = pass === 0 ? 3 : (k === 2 ? 5 : 4);
-            leafCluster(cx, R, { x: px, y: py, n, len: 104 + R() * 22, base,
-              color: ink, a: pass === 0 ? (dark ? 0.2 : 0.24) : (dark ? 0.46 : 0.62) });
-          });
+    bamboo(cx, palette, random, text, info) {
+      paper(cx, palette, random, 0, 0, W, H);
+      const dark = lum(palette.base) < .5;
+      const ink = dark ? '#e5ecd8' : '#172f2a';
+      const moon = dark ? '#f4d69e' : '#fffcf0';
+      blob(cx, 309, 357, 341, 341, moon, .18);
+      cx.fillStyle = rgba(moon, dark ? .12 : .54);
+      cx.beginPath(); cx.arc(309, 357, 204, 0, Math.PI * 2); cx.fill();
+      function blade(left, top, angle, length, density) {
+        const width = length * (.055 + random() * .052);
+        const bend = (random() - .34) * length * .42;
+        cx.save(); cx.translate(left, top); cx.rotate(angle);
+        const stroke = cx.createLinearGradient(0, 0, length, bend);
+        stroke.addColorStop(0, rgba(ink, density * .59));
+        stroke.addColorStop(.36, rgba(ink, density));
+        stroke.addColorStop(1, rgba(ink, density * .67));
+        cx.fillStyle = stroke;
+        cx.beginPath(); cx.moveTo(0, 0);
+        cx.bezierCurveTo(length * .27, -width * 1.45, length * .51, bend - width, length, bend);
+        cx.bezierCurveTo(length * .52, bend + width * .36, length * .29, width, 0, 0);
+        cx.fill(); cx.restore();
+      }
+      function spray(left, top, reach, rise, size, density) {
+        const direction = Math.sign(reach);
+        const at = fraction => [left + reach * fraction, top + rise * fraction - 50 * fraction * (1 - fraction)];
+        cx.strokeStyle = rgba(ink, density); cx.lineWidth = 3.2 * size;
+        cx.beginPath(); cx.moveTo(left, top); cx.quadraticCurveTo(left + reach / 2, top + rise / 2 - 25, ...at(1)); cx.stroke();
+        for (const [fraction, slope] of [[.29,-.68],[.52,.76],[.79,-.38],[1,.31]]) {
+          const [baseX, baseY] = at(fraction);
+          const twigX = baseX + direction * (24 + random() * 32) * size;
+          const twigY = baseY + slope * (56 + random() * 36) * size;
+          cx.beginPath(); cx.moveTo(baseX, baseY); cx.lineTo(twigX, twigY); cx.lineWidth = 1.9 * size; cx.stroke();
+          for (const spread of [-.56, -.08, .29, .83]) {
+            const angle = slope + spread + random() * .24;
+            blade(twigX, twigY, direction > 0 ? angle : Math.PI - angle, (70 + random() * 100) * size, density * (.68 + random() * .32));
+          }
         }
       }
-      blob(cx, W * 0.2, H * 0.995, W * 0.34, 34, ink, 0.06);
-
-      inscribe(cx, R, P, {
-        title: T.title, author: T.author,
-        xRight: W - 138, yTop: 126, maxH: H * 0.5, maxFS: 116, minFS: 34, maxCols: 2,
-        font: 'kai', authorFont: 'kai',
-        color: P.ink, subColor: P.sub, sealBg: P.accent, sealFg: P.label,
+      function cane(nodes, weight, density) {
+        for (let index = 1; index < nodes.length; index++) {
+          const [startX, startY] = nodes[index - 1], [endX, endY] = nodes[index];
+          const width = weight * (1 - index / nodes.length * .57);
+          const length = Math.hypot(endX - startX, endY - startY);
+          cx.save(); cx.translate(startX, startY); cx.rotate(Math.atan2(endY - startY, endX - startX));
+          const tint = cx.createLinearGradient(0, -width, 0, width);
+          for (const [stop, strength] of [[0,.95],[.2,.77],[.65,.48],[.83,.61],[1,1]]) tint.addColorStop(stop, rgba(ink, density * strength));
+          cx.fillStyle = tint; cx.beginPath(); cx.moveTo(3, -width);
+          cx.quadraticCurveTo(length / 2, -width * .62, length - 3, -width * .83);
+          cx.lineTo(length - 3, width * .83); cx.quadraticCurveTo(length / 2, width * .58, 3, width); cx.fill();
+          cx.lineWidth = 4; cx.strokeStyle = rgba(ink, density); cx.beginPath(); cx.moveTo(length - 6, -width * 1.29);
+          cx.quadraticCurveTo(length + 3, 0, length - 5, width * 1.22); cx.stroke(); cx.restore();
+        }
+      }
+      cane([[334,1240],[283,966],[213,686],[144,389],[86,92],[70,-30]], 13, .2);
+      spray(213,686,206,-196,.92,.17); spray(144,389,155,-107,.77,.21);
+      cane([[-46,1250],[34,944],[106,653],[164,377],[213,123],[222,-48]], 23, .97);
+      cane([[90,1250],[162,1034],[223,815],[280,618],[314,472]], 12, .58);
+      spray(213,123,163,10,.82,.75); spray(164,377,-155,-151,.98,.89);
+      spray(106,653,156,-275,1.14,.94); spray(314,472,97,-67,.67,.58);
+      spray(280,618,136,40,.85,.64); spray(223,815,-184,-94,1,.59);
+      spray(34,944,364,-96,1.22,.97); spray(162,1034,136,45,.96,.52);
+      spray(972,1159,-275,-163,1.04,.87);
+      inscribe(cx, random, palette, {
+        title: text.title, author: text.author, xRight: 807, yTop: 116, maxH: 606,
+        maxFS: 124, minFS: 32, maxCols: 2, font: 'kai', authorFont: 'kai',
+        color: palette.ink, subColor: palette.sub, sealBg: palette.accent, sealFg: palette.label,
       }, info);
     },
   };

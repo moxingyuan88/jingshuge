@@ -4,7 +4,7 @@
 
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-a8322a.svg)](#开源与授权)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-4a6fa5.svg)](#已知限制)
-[![Version](https://img.shields.io/badge/version-1.1.6-6b7a58.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.1.7-6b7a58.svg)](#)
 
 从网上下载的 TXT 小说，最常见的情况是**每一卷重新从 001 开始编号**。绝大多数工具遇到这种书会
 整本切不开、或者切出几百个只有一章的「卷」。净书阁按「**位置 + 编号 + 上下文**」三条一起判定：
@@ -229,6 +229,7 @@ JSH_DEV=1 JINGSHUGE_HOME=/tmp/jsh-dev node 原型服务/server.js   # 另开一�
 - [x] 1.1.4：广告清理减少正文误删、扩展水印识别，设置中支持自定义广告词与整行白名单
 - [x] 1.1.5：修复拖入文件重复读取；回归覆盖，完整源码与界面验收通过
 - [x] 1.1.6：逐条复核清理结果、新增横排山水封面、修复大预览切换字体，调整导出和历史报告布局
+- [x] 1.1.7：设置分组、系统文件夹选择、主题与连续点击优化，调整分卷和清理导航，重绘青绿山水、墨竹及完成提示
 - [ ] PDF 输入（需要坐标聚类 + 跨页重复行剔页眉）
 - [ ] 自动更新（签名密钥 + 覆盖安装；私钥不能进仓库）
 

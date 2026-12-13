@@ -1322,7 +1322,7 @@ async function groupTheme() {
     ok(s.radio === 'system', '设置里「自动」是选中态');
     // headless 的 prefers-color-scheme 是浅色，所以自动模式下页面也是浅的
     ok(s.theme === '', `data-theme = 「${s.theme || '未设置'}」`);
-    ok(s.body === 'rgb(246, 241, 231)', `背景是宣纸色 ${s.body}`);
+    ok(s.body === 'rgb(243, 239, 228)', `背景是宣纸色 ${s.body}`);
     await shot('36-主题-自动.png');
 
     console.log('\n【2】点按钮 → 改成手动深色（A 消失，图标变月亮）');
@@ -1334,27 +1334,50 @@ async function groupTheme() {
     ok(s.mode === 'dark' && !s.auto && !s.badge, '点一下就从「自动」变成手动（A 没了）');
     ok(s.moon && !s.sun, '深色下显示月亮（不是太阳）');
     ok(s.radio === 'dark', '设置里的主题跟着变成「深色」—— 自动被关掉了');
-    ok(s.body === 'rgb(21, 19, 15)', `背景是墨底 ${s.body}`);
-    ok(s.ink === 'rgb(235, 227, 210)', `文字是宣纸白 ${s.ink}`);
-    ok(s.card === 'rgb(33, 29, 23)', `卡片底色跟着换 ${s.card}`);
+    ok(s.body === 'rgb(20, 28, 28)', `背景是墨底 ${s.body}`);
+    ok(s.ink === 'rgb(240, 234, 220)', `文字是宣纸白 ${s.ink}`);
+    ok(s.card === 'rgb(32, 44, 44)', `卡片底色跟着换 ${s.card}`);
     ok(await evalJS(`!!document.getElementById('inkBlob')`), '墨团元素在');
     ok(await evalJS(`document.getElementById('inkBlob').dataset.to === 'dark'`), '墨团目标是深色');
     ok(await evalJS(`document.getElementById('btnTheme').classList.contains('spin')`), '按钮图标带转场');
     ok(await evalJS(`getComputedStyle(document.documentElement).getPropertyValue('--ink-x').includes('px')`),
       '晕开中心记在 --ink-x');
+    ok(await evalJS(`(() => {
+      const button = document.getElementById('btnTheme');
+      for (let index = 0; index < 8; index++) {
+        button.click();
+        if (button.dataset.mode !== (index % 2 ? 'dark' : 'light')) return false;
+      }
+      return true;
+    })()`), '连续切换八次，每次立即生效');
+    await sleep(450);
     await shot('37-主题-深色.png');
 
     console.log('\n【3】载入一本书，看深色下各块不残留白底');
     await loadBook(evalJS, BOOK2, '深色测试.txt', 120);
     await sleep(500);
     s = await st();
-    ok(s.stat === 'rgb(36, 31, 24)', `统计格底色 ${s.stat}`);
-    ok(s.input === 'rgb(38, 34, 27)', `输入框底色 ${s.input}`);
+    ok(await evalJS(`(() => {
+      const card = document.getElementById('volCard');
+      const ratio = card.clientWidth / card.parentElement.clientWidth;
+      const table = card.querySelector('.chwrap');
+      return ratio > .41 && ratio < .5 && table.scrollWidth <= table.clientWidth + 1;
+    })()`), '分卷占四成以上，表格无横向溢出');
+    ok(s.stat === 'rgb(34, 48, 47)', `统计格底色 ${s.stat}`);
+    ok(s.input === 'rgb(37, 52, 51)', `输入框底色 ${s.input}`);
     ok(await evalJS(`!getComputedStyle(document.querySelector('.stepper')).backgroundColor.includes('251, 248, 241')`),
       '步骤条底色也没留白');
     ok(await evalJS(`getComputedStyle(document.querySelector('.card')).boxShadow.includes('inset')`),
       '深色卡片带一道内高光（水墨的「留白边」）');
     await shot('38-主题-深色-第2步.png');
+    await h.send('Emulation.setDeviceMetricsOverride', { width: 940, height: 640, deviceScaleFactor: 1, mobile: false });
+    try {
+      ok(await evalJS(`(() => {
+        const table = document.querySelector('#volCard .grow');
+        const name = table.querySelector('input.volname');
+        return table.clientHeight >= 125 && name.clientWidth >= 170 && table.scrollWidth <= table.clientWidth + 1;
+      })()`), '最小窗口分卷行可见，卷名可编辑且无需横滚');
+    } finally { await h.send('Emulation.clearDeviceMetricsOverride'); }
 
     console.log('\n【4】刷新后保持深色');
     await evalJS(`location.reload()`);
@@ -1376,7 +1399,7 @@ async function groupTheme() {
     s = await st();
     ok(s.theme === '', '回到浅色（属性已移除）');
     ok(s.stored === 'light', `记住 ${s.stored}`);
-    ok(s.body === 'rgb(246, 241, 231)', `背景回到 ${s.body}`);
+    ok(s.body === 'rgb(243, 239, 228)', `背景回到 ${s.body}`);
     ok(s.sun && !s.moon, '图标变回太阳');
     ok(await evalJS(`document.getElementById('inkBlob').dataset.to === 'light'`), '这回墨团是纸色');
     ok(await evalJS(`!document.getElementById('btnTheme').classList.contains('spin')`), '图标转回来');
@@ -1925,7 +1948,7 @@ async function groupSplit() {
     await waitFor(`document.querySelector('#splitSrc .sline.hit[data-line="${keepLine}"]')?.className.includes('clean')`, 20000);
     ok((await adsStat()) === ads0, `再点一下恢复：${await adsStat()}`);
 
-    console.log('\n【7】换分类 / 上一处 / 下一处 / 跳行 / 翻段');
+    console.log('\n【7】换分类 / 逐条复核 / 跳行 / 翻页');
     await evalJS(`[...document.querySelectorAll('#splitNav .si')].find(x=>x.innerText.includes('分隔线')).click()`);
     await sleep(800);
     ok(await evalJS(`document.querySelector('#splitNav .si.on')?.innerText.includes('分隔线')`), '左栏「分隔线」高亮');
@@ -1933,10 +1956,11 @@ async function groupSplit() {
     const r1 = await rangeText();
     ok(sepHit && r1.includes(sepHit.line.toLocaleString()), `这一屏确实有分隔线（第 ${sepHit && sepHit.line} 行）；${r1}`);
     const before = r1;
+    ok(await evalJS(`document.getElementById('splitNextHit').textContent.includes('下一条问题') && document.getElementById('splitNextSeg').textContent.includes('下翻 200 行')`), '逐条复核与浏览原文使用不同的按钮文案');
     const adjacent = await evalJS(`document.querySelectorAll('#splitSrc .hit')[1]?.dataset.line`);
     await evalJS(`document.getElementById('splitNextHit').click()`);
     await sleep(700);
-    ok((await rangeText()) !== before, '「下一处」改变定位');
+    ok((await rangeText()) !== before, '「下一条问题」改变定位');
     if (adjacent) ok(await evalJS(`document.querySelector('#splitSrc .hit.current')?.dataset.line === '${adjacent}'`), '同屏相邻问题不跳过');
     await evalJS(`document.getElementById('splitGo').value='5000'; document.getElementById('splitGoBtn').click()`);
     await sleep(700);
@@ -1945,7 +1969,7 @@ async function groupSplit() {
     ok((await evalJS(`document.querySelector('#splitSrc .sline .ln')?.textContent`)) === '5000', '中栏从第 5000 行开始');
     await evalJS(`document.getElementById('splitNextSeg').click()`);
     await sleep(700);
-    ok((await rangeText()).includes('5,200'), `「下一段」翻到 5,200 行：${await rangeText()}`);
+    ok((await rangeText()).includes('5,200'), `「下翻 200 行」翻到 5,200 行：${await rangeText()}`);
 
     console.log('\n【8】整项批量在并排里也能用');
     const adIdx2 = await evalJS(`[...document.querySelectorAll('#splitNav .si')].findIndex(x=>x.innerText.includes('广告'))`);
@@ -1999,7 +2023,7 @@ async function groupSettings() {
   const setRadio = (name, value) => evalJS(`(()=>{const r=document.querySelector('input[name=${name}][value="${value}"]'); if(!r) return false; r.checked=true; r.dispatchEvent(new Event('change',{bubbles:true})); return true;})()`);
   const setCheck = (id, on) => evalJS(`(()=>{const c=document.getElementById('${id}'); c.checked=${on}; c.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   try {
-    console.log('\n【1】顶栏 ⚙ 打开抽屉，五组都在');
+    console.log('\n【1】顶栏打开设置，分类切换和快速连续点击');
     await sleep(600);
     ok(await evalJS(`!!document.getElementById('btnSettings')`), '顶栏有设置按钮');
     await evalJS(`document.getElementById('btnSettings').click()`);
@@ -2008,7 +2032,36 @@ async function groupSettings() {
     ok(await evalJS(`document.getElementById('setMask').classList.contains('on')`), '遮罩出现');
     const secs = await evalJS(`[...document.querySelectorAll('#setDrawer .dsec h4')].map(x=>x.textContent)`);
     ok(secs.length === 6 && secs.join('|') === '输出|外观|新书的默认值|清理默认|广告词表|数据', `六组：${secs.join(' / ')}`);
-    ok(await evalJS(`document.querySelector('#setDrawer .dbody').scrollHeight > document.querySelector('#setDrawer .dbody').clientHeight`), '内容超出时抽屉内部滚动');
+    ok(await evalJS(`(() => {
+      const button = document.getElementById('btnSettings');
+      const drawer = document.getElementById('setDrawer');
+      const rect = button.getBoundingClientRect();
+      if (!button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))) return false;
+      button.click();
+      if (!drawer.inert) return false;
+      button.click();
+      return !drawer.inert && button.getAttribute('aria-expanded') === 'true';
+    })()`), '设置打开时顶栏按钮仍可点击，连点可关可开');
+    ok(await evalJS(`[...document.querySelectorAll('[data-settings]')].every(button => {
+      button.click();
+      return [...document.querySelectorAll('.dsec')].every(section => section.hidden === (section.dataset.group !== button.dataset.settings));
+    })`), '各分类只显示对应的选项');
+    await evalJS(`document.querySelector('[data-settings=general]').click()`);
+    ok(await evalJS(`getComputedStyle(document.querySelector('#setDrawer .dbody')).overflowY === 'auto'`), '内容超出时抽屉内部滚动');
+    ok(await evalJS(`(async () => {
+      const saved = tauriCore;
+      const current = document.getElementById('outDir').value;
+      const setting = document.getElementById('setOutDir').value;
+      const requests = [];
+      try {
+        tauriCore = { invoke: async (name, args) => { requests.push([name, args.initial]); return null; } };
+        await chooseOutputFolder('setOutDir');
+        await chooseOutputFolder('outDir');
+        return requests.length === 2 && requests.every(([name]) => name === 'pick_output_dir') &&
+          document.getElementById('setOutDir').value === setting && document.getElementById('outDir').value === current &&
+          !document.getElementById('btnPickOut').disabled && !document.getElementById('setOutPick').disabled;
+      } finally { tauriCore = saved; }
+    })()`), '两处取消选择文件夹均保留原路径并恢复按钮');
     await shot('45-设置-浅色.png');
 
     console.log('\n【2】输出：默认格式 / 目录立刻生效');

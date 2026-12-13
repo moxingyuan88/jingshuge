@@ -427,20 +427,20 @@ function showDone(d) {
   if (d.rule) extras.push(`规则 ${d.rule.条数} 条 · 命中 ${d.rule.命中} 处`);
   if (d.zh) extras.push(`简繁 ${d.zh.模式 === 's2t' ? '简→繁' : '繁→简'} · ${(d.zh.字 + d.zh.词).toLocaleString()} 处`);
   $('doneBox').innerHTML =
-    `<div class="toast-tt">导出完成` +
-      (d.verify ? `<span class="vbadge ${ok ? 'ok' : 'err'}">${ok ? '检查通过' : `${d.verify.failed || 1} 处问题`}</span>` : '') +
+    `<div class="toast-tt"><span class="toast-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${ok ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 5v9m0 4v1'}"/></svg></span>导出完成` +
+      (d.verify ? `<span class="vbadge ${ok ? 'ok' : 'err'}">${ok ? '成品检查通过' : `成品检查：${d.verify.failed || 1} 处问题`}</span>` : '') +
     `</div>` +
     `<div class="toast-file" title="${esc(path)}">${esc(file)}</div>` +
-    `<div class="toast-meta">${d.vols} 卷 ${d.chs} 章 · ${fmtBytes(d.size)}</div>` +
-    (d.renamed ? `<div class="toast-note">有同名文件，这次存成了 ${esc(file)}</div>` : '') +
+    `<div class="toast-meta"><span>${d.vols} 卷 ${d.chs} 章</span><span>${fmtBytes(d.size)}</span></div>` +
+    (d.renamed ? `<div class="toast-note">发现同名文件，已自动改名，原文件未覆盖。</div>` : '') +
     (extras.length ? `<div class="toast-note">${esc(extras.join(' · '))}</div>` : '') +
-    (d.verify ? `<div class="toast-note">成品检查 ${ok ? '通过' : `有 ${d.verify.failed || 1} 处问题`} · 已记入历史记录</div>` : '') +
-    (path ? `<div class="toast-acts"><button class="btn sm ghost" id="toastOpen" type="button">打开位置</button></div>` : '');
+    '<div class="toast-acts"><span>已记入历史记录</span>' +
+    (path ? '<button class="btn sm" id="toastOpen" type="button">打开文件位置</button>' : '') + '</div>';
   clearTimeout(toastTimer); clearTimeout(toastHideTimer);
   el.classList.remove('hide', 'out');
   void el.offsetWidth;          // 先落一帧，重新出现时才有淡入
   el.classList.add('on');
-  toastTimer = setTimeout(hideToast, 6200);
+  scheduleToastHide(6200);
 }
 
 function hideToast() {
@@ -456,12 +456,16 @@ function hideToast() {
   }, 320);
 }
 
-// 鼠标停在上面就先别消失，移开再给 2.6 秒
-on('doneCard', 'mouseenter', () => clearTimeout(toastTimer));
-on('doneCard', 'mouseleave', () => {
+function scheduleToastHide(delay) {
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, 2600);
-});
+  const card = $('doneCard');
+  if (!card.classList.contains('on') || card.matches(':hover, :focus-within')) return;
+  toastTimer = setTimeout(hideToast, delay);
+}
+on('doneCard', 'mouseenter', () => clearTimeout(toastTimer));
+on('doneCard', 'focusin', () => clearTimeout(toastTimer));
+on('doneCard', 'mouseleave', () => scheduleToastHide(2600));
+on('doneCard', 'focusout', () => queueMicrotask(() => scheduleToastHide(2600)));
 on('doneCard', 'click', async (e) => {
   if (e.target.closest('#toastClose')) { hideToast(); return; }
   if (!e.target.closest('#toastOpen')) return;

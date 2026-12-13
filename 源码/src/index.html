@@ -6,19 +6,19 @@
 <title>净书阁</title>
 <style>
 :root{
-  --paper:#f6f1e7;        /* 宣纸 */
-  --paper-2:#efe8d8;      /* 旧纸 */
-  --card:#fbf8f1;
-  --ink:#2b2620;          /* 墨 */
-  --ink-2:#5c5347;        /* 淡墨 */
-  --ink-3:#8c8171;        /* 更淡 */
-  --line:#ded4be;         /* 界栏 */
-  --cinnabar:#a8322a;     /* 朱砂 */
-  --cinnabar-2:#c2473c;
-  --jade:#4a6b5d;         /* 青玉 */
+  --paper:#f3efe4;        /* 宣纸 */
+  --paper-2:#ebe5d6;      /* 旧纸 */
+  --card:#fcfaf3;
+  --ink:#282c26;          /* 墨 */
+  --ink-2:#55594c;        /* 淡墨 */
+  --ink-3:#746e60;        /* 更淡 */
+  --line:#dcd5c3;         /* 界栏 */
+  --cinnabar:#9d392e;     /* 朱砂 */
+  --cinnabar-2:#b34838;
+  --jade:#356756;         /* 青玉 */
   --gold:#b08d4f;         /* 泥金 */
-  --warn:#b9791f;
-  --ok:#4a6b5d;
+  --warn:#956015;
+  --ok:#356756;
   --serif:"Source Han Serif SC","Noto Serif SC","Songti SC","STSong","SimSun",serif;
   --sans:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
   /* 深色主题要一起换的颜色：凡是「比卡片还白一层」的底、渐变、条纹都收在这里，
@@ -32,7 +32,7 @@
   --hdr-2:rgba(246,241,231,.6);
   --bar:rgba(251,248,241,.5);
   --gone-1:#f3ecdc;
-  --gone-2:#efe8d8;
+  --gone-2:#ebe5d6;
   --stripe:rgba(222,212,190,.16);
   --line-soft:rgba(222,212,190,.5);
   --seal-ink:#fff8ee;     /* 朱砂印上的字（深色下也用它） */
@@ -74,10 +74,10 @@
   --rule:rgba(222,212,190,.30);   /* 第 1 步的界栏 */
   --dur-1:120ms;     /* 快：悬停、按下 */
   --dur-2:180ms;     /* 常规：状态切换 */
-  --dur-3:260ms;     /* 慢：转场、抽屉、浮层 */
-  --dur-4:420ms;     /* 落印、弹回 */
-  --dur-5:900ms;     /* 仪式：墨晕 */
-  --ease:cubic-bezier(.2,.8,.2,1);
+  --dur-3:230ms;     /* 慢：转场、抽屉、浮层 */
+  --dur-4:360ms;     /* 落印、弹回 */
+  --dur-5:680ms;     /* 仪式：墨晕 */
+  --ease:cubic-bezier(.18,.78,.28,1);
   --ease-back:cubic-bezier(.3,1.5,.5,1);
   --t-1:all var(--dur-1) var(--ease);
   --t-2:all var(--dur-2) var(--ease);
@@ -88,48 +88,48 @@
    按设计要求重做成**水墨风**：墨底 + 墨晕 + 宣纸白字 + 朱砂泥金点缀。 */
 html[data-theme=dark]{
   color-scheme:dark;
-  --paper:#15130f;        /* 墨底 */
-  --paper-2:#1b1813;
-  --card:#211d17;         /* 墨色卡片 */
-  --ink:#ebe3d2;          /* 宣纸白 */
-  --ink-2:#b8ae9a;
-  --ink-3:#8b8171;
-  --line:#3a342a;
-  --cinnabar:#c9523f;     /* 朱砂（深底上要亮一档才立得住） */
-  --cinnabar-2:#e06f58;
-  --jade:#7fa896;
+  --paper:#141c1c;        /* 墨底 */
+  --paper-2:#1c2928;
+  --card:#202c2c;         /* 墨色卡片 */
+  --ink:#f0eadc;          /* 宣纸白 */
+  --ink-2:#c5c8bb;
+  --ink-3:#a6b3a9;
+  --line:#3c504d;
+  --cinnabar:#f2947d;     /* 朱砂（深底上要亮一档才立得住） */
+  --cinnabar-2:#ffb29b;
+  --jade:#90c9b4;
   --gold:#c9a86a;
   --warn:#d9a04a;
-  --ok:#7fa896;
-  --card-2:#26221b;
-  --card-3:#241f18;
-  --hover:#2f2920;
-  --glow-1:#2b251c;       /* 右上墨晕 */
-  --glow-2:#191613;       /* 左下墨晕 */
-  --hdr-1:rgba(33,29,23,.94);
-  --hdr-2:rgba(21,19,15,.6);
-  --bar:rgba(33,29,23,.62);
-  --gone-1:#221d17;
-  --gone-2:#1b1813;
+  --ok:#90c9b4;
+  --card-2:#253433;
+  --card-3:#22302f;
+  --hover:#304442;
+  --glow-1:#263937;       /* 右上墨晕 */
+  --glow-2:#1a2829;       /* 左下墨晕 */
+  --hdr-1:rgba(32,44,44,.94);
+  --hdr-2:rgba(20,28,28,.6);
+  --bar:rgba(32,44,44,.62);
+  --gone-1:#293231;
+  --gone-2:#1c2928;
   /* 斜纹底在深色下只要一点点：0.16 时整个落书页像铺了条纹地毯 */
-  --stripe:rgba(96,86,68,.07);
-  --line-soft:rgba(118,106,84,.6);
+  --stripe:rgba(137,170,150,.07);
+  --line-soft:rgba(70,96,91,.6);
   --seal-ring:rgba(0,0,0,.22);
   --shadow-1:0 1px 2px rgba(0,0,0,.5),0 8px 24px -12px rgba(0,0,0,.72);
   --shadow-2:0 2px 6px rgba(0,0,0,.55),0 14px 32px -14px rgba(0,0,0,.8);
   --shadow-3:0 18px 44px -18px rgba(0,0,0,.85);
-  --rule:rgba(118,106,84,.14);
-  --cinn-1:rgba(201,82,63,.12);
-  --cinn-2:rgba(201,82,63,.16);
-  --cinn-3:rgba(201,82,63,.3);
-  --cinn-line:rgba(201,82,63,.5);
+  --rule:rgba(70,96,91,.14);
+  --cinn-1:rgba(242,148,125,.12);
+  --cinn-2:rgba(242,148,125,.16);
+  --cinn-3:rgba(242,148,125,.3);
+  --cinn-line:rgba(242,148,125,.5);
   --jade-1:rgba(127,168,150,.14);
   --jade-2:rgba(127,168,150,.18);
   --jade-line:rgba(127,168,150,.45);
   --warn-1:rgba(217,160,74,.14);
   --warn-line:rgba(217,160,74,.45);
   --gold-1:rgba(201,168,106,.14);
-  --on-accent:#fff8ee;
+  --on-accent:#251b17;
   --card-hi:rgba(255,248,230,.05);
   --fiber:rgba(255,248,230,.016);
 }
@@ -165,15 +165,6 @@ html[data-theme=dark] body::before{
     repeating-linear-gradient(115deg,var(--fiber) 0 2px,transparent 2px 7px);
 }
 
-/* 主题切换动效：墨晕从按钮处晕开，新主题像墨一样盖过旧的。
-   走 View Transitions；不支持时自动退化成一次普通切换。 */
-::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
-::view-transition-old(root){z-index:1}
-::view-transition-new(root){z-index:2;animation:ink-spread 1.15s cubic-bezier(.32,.62,.24,1) both}
-@keyframes ink-spread{
-  from{clip-path:circle(0 at var(--ink-x,50%) var(--ink-y,50%))}
-  to{clip-path:circle(150vmax at var(--ink-x,50%) var(--ink-y,50%))}
-}
 #inkBlob{
   position:fixed;left:var(--ink-x,50%);top:var(--ink-y,50%);
   width:760px;height:760px;margin:-380px 0 0 -380px;border-radius:50%;
@@ -183,16 +174,15 @@ html[data-theme=dark] body::before{
 #inkBlob[data-to=light]{
   background:radial-gradient(circle,rgba(246,241,231,.72) 0%,rgba(246,241,231,.36) 38%,rgba(246,241,231,.1) 62%,transparent 74%);
 }
-#inkBlob.on{animation:ink-bloom 1.2s cubic-bezier(.28,.6,.24,1) both}
+#inkBlob.on{animation:ink-bloom var(--dur-4) var(--ease) both}
 @keyframes ink-bloom{
   0%{opacity:.5;transform:scale(.1)}
   45%{opacity:.34}
   100%{opacity:0;transform:scale(2.6)}
 }
-#btnTheme{transition:transform var(--dur-4) var(--ease-back)}
-#btnTheme.spin{transform:rotate(180deg)}
+#btnTheme .ti-row{transition:transform var(--dur-3) var(--ease-back)}
+#btnTheme.spin .ti-row{transform:rotate(-22deg)}
 @media (prefers-reduced-motion:reduce){
-  ::view-transition-new(root){animation:none}
   #inkBlob{display:none}
   #btnTheme{transition:none}
 }
@@ -203,7 +193,7 @@ header{
   display:flex;align-items:center;gap:14px;padding:9px 20px;
   border-bottom:1px solid var(--line);
   background:linear-gradient(180deg,var(--hdr-1),var(--hdr-2));
-  flex:none;
+  flex:none;position:relative;z-index:82;
 }
 .brand{display:flex;align-items:baseline;gap:10px}
 .seal{
@@ -395,16 +385,17 @@ h3 .cnt,h3 .h3sub{font-size:var(--fs-sm);font-weight:400;color:var(--ink-3);lett
 .snav .si .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .snav .si .ct{flex:none;font-size:var(--fs-xs);color:var(--ink-3);font-family:ui-monospace,Consolas,monospace}
 .snav .si.on .ct{color:var(--cinnabar)}
-.snavfoot{display:flex;gap:6px;margin-top:auto;padding-top:9px;border-top:1px dashed var(--line);flex:none}
+.snavfoot{display:grid;gap:5px;text-align:center;font-size:var(--fs-sm);color:var(--ink-2);margin-top:auto;padding-top:9px;border-top:1px dashed var(--line);flex:none}
 /* 删掉列表视图后，说明类的问题（章末注 / 重复章 / 诗词 / 空标题）没有逐行内容，
    在左栏底部用一行字交代一声，别让用户以为它们消失了 */
 .snavnote{margin-top:auto;padding:8px 4px 2px;font-size:var(--fs-xs);line-height:1.7;color:var(--ink-3);flex:none}
 .snavnote + .snavfoot{margin-top:0;border-top:1px dashed var(--line)}
 .snavfoot button{
-  flex:1;font:inherit;font-size:var(--fs-xs);padding:4px 0;border:1px solid var(--line);
-  border-radius:var(--r-ctl);background:var(--card-2);color:var(--ink-3);cursor:pointer;transition:var(--t-1);
+  font:inherit;padding:5px;border:1px solid var(--line);
+  border-radius:var(--r-ctl);background:var(--card-2);color:var(--ink-2);cursor:pointer;transition:var(--t-1);
 }
-.snavfoot button:hover{border-color:var(--ink-3);color:var(--ink)}
+.snavfoot button:disabled{opacity:.45;cursor:default}
+.snavfoot button:not(:disabled):hover{border-color:var(--ink-3);color:var(--ink)}
 .spane{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)}
 .spane:last-child{border-right:0}
 .shead{
@@ -412,7 +403,11 @@ h3 .cnt,h3 .h3sub{font-size:var(--fs-sm);font-weight:400;color:var(--ink-3);lett
   background:var(--paper-2);font-size:var(--fs-sm);color:var(--ink-3);flex:none;
 }
 .shead .spacer{flex:1}
-.shead .btn{flex:none}
+.shead .btn{flex:none;white-space:nowrap}
+.shead:has(#splitRange){flex-wrap:wrap;gap:5px}
+#splitRange{flex:1 1 155px;line-height:1.5;min-width:0}
+#splitRange + .spacer{display:none}
+.hit-pager{display:flex;gap:5px;margin-left:auto}
 #splitRange{font-variant-numeric:tabular-nums}
 /* 三栏高度跟着卡片走（卡片本身一屏高），页面不滚 */
 .sbody{flex:1;min-height:0;overflow-y:auto;padding:3px 0}
@@ -723,17 +718,26 @@ table.ch td.act{white-space:nowrap}
 .step-fill.has-book #card-picked{order:-1;margin:0 0 10px}
 
 /* 第 2 步：左边章节表，右边分卷栏 */
-.step2{display:flex;flex-direction:column}
-.step2 > .card.tight{flex:none}
-.split2{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 352px;gap:10px}
+.step2{display:flex;flex-direction:column;max-width:1360px}
+.step2 > .card{flex:none;padding:9px 12px;max-height:30%;overflow:auto;scrollbar-width:thin}
+.step2 #stats{grid-template-columns:repeat(auto-fit,minmax(78px,1fr))}
+.step2 .stat{min-width:0;padding-inline:6px}
+#checkNotes{display:flex;flex-wrap:wrap;gap:5px}
+#checkNotes:not(:empty){padding-top:7px}
+#checkNotes .note{margin:0;padding:5px 10px;flex:auto}
+.split2{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,11fr) minmax(0,9fr);gap:10px}
 .split2:has(#volCard.hide){grid-template-columns:1fr}
 .split2 > .card{margin:0;display:flex;flex-direction:column;min-height:0;min-width:0}
-.split2 .grow{flex:1;min-height:0}
+.split2 .grow{flex:1;min-height:130px}
+.split2 > .card{overflow-y:auto;scrollbar-width:thin}
+#volCard .note{flex:none;overflow-wrap:anywhere}
 .panehead{display:flex;align-items:center;gap:8px;margin-bottom:7px;flex:none}
 .panehead h3{margin:0;font-size:var(--fs-base);display:flex;align-items:center;gap:6px}
 .panehead h3::before{content:"";width:3px;height:13px;background:var(--cinnabar);border-radius:2px}
 .panehead .cnt{font-size:var(--fs-sm);color:var(--ink-3);font-weight:400}
 #volCard{position:relative}
+#volCard .row{margin-top:8px}
+#volSearch{flex:1;min-width:0}
 #volSearchWrap{position:absolute;left:12px;right:12px;top:42px;bottom:76px;z-index:3;
   background:var(--card-2);box-shadow:var(--shadow-2)}
 /* 分卷栏里的一行统计：全书字数 + 最长 / 最短章。
@@ -748,7 +752,31 @@ table.ch td.act{white-space:nowrap}
 .projline .lnk{background:none;border:0;padding:0;font:inherit;font-size:var(--fs-xs);color:var(--ink-2);
   cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .projline .lnk:hover{color:var(--cinnabar)}
-@media (max-width:1000px){.split2{grid-template-columns:minmax(0,1fr) 310px}}
+#volCard table.ch{table-layout:fixed}
+#volCard .grow th:first-child{width:42px}
+#volCard .grow th:nth-child(3){width:58px}
+#volCard .grow th:last-child{width:66px}
+#volSearchWrap th:first-child{width:68px}
+#volSearchWrap th:last-child{width:90px}
+#volCard table.ch :is(th,td){padding-inline:7px;overflow-wrap:anywhere}
+#volCard table.ch .btn{white-space:nowrap;padding-inline:7px}
+#volCard table.ch td.num{width:auto}
+#volCard .volname{min-width:0;font-size:var(--fs-md);padding-block:5px}
+.split2 .chwrap{scrollbar-width:thin}
+.split2 td.vol{white-space:normal;overflow-wrap:anywhere;max-width:11em}
+.split2 td{overflow-wrap:anywhere}
+.volstat .vr{font-size:var(--fs-sm)}
+@media (max-height:760px){
+  .step2 > .card{max-height:25%;margin-bottom:9px}
+  .step2 .stat{padding-block:3px;min-height:40px}
+  .step2 #checkNotes .note{padding:3px 8px}
+  .step2 .panehead{margin-bottom:4px}
+  .step2 .volstat{grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:10px;padding-top:5px;margin-top:6px}
+  .step2 .volstat .vr{gap:3px;font-size:var(--fs-xs);white-space:nowrap}
+  .step2 .volstat .vr span{flex:none}
+  .step2 .projline{margin-top:5px;padding-top:4px}
+}
+@media (max-width:1000px){.split2{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr)}.split2>.card{padding:11px}}
 
 /* 第 3 步：清单占满，简繁一行，规则折叠 */
 .step3{display:flex;flex-direction:column}
@@ -880,6 +908,20 @@ table.ch td.act{white-space:nowrap}
   cursor:pointer;padding:0 2px;line-height:1;
 }
 .toast-x:hover{color:var(--ink)}
+#doneCard{width:406px;transform-origin:top right}
+#doneCard:not(.on){transform:translateY(-8px) scale(.98)}
+#doneCard .toast-card{position:relative;padding:18px 20px;border:1px solid var(--jade-line);background:linear-gradient(125deg,var(--jade-1),transparent 58%),var(--card)}
+#doneCard .toast-card.err{border-color:var(--cinn-line);background:linear-gradient(125deg,var(--cinn-1),transparent 58%),var(--card)}
+#doneCard .toast-x{position:absolute;top:12px;right:12px;width:30px;height:30px;border-radius:var(--r-ctl)}
+#doneCard .toast-x:hover{background:var(--paper-2)}
+#doneCard .toast-tt{font-size:var(--fs-lg);font-weight:600;gap:10px;padding-right:24px}
+#doneCard .toast-ico{width:28px;height:28px;border-radius:var(--r-panel);margin:0}
+#doneCard .toast-ico .ico{width:17px;height:17px}
+#doneCard .toast-file{margin:14px 0 4px;font:600 var(--fs-base)/1.6 var(--sans);color:var(--ink);white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#doneCard .toast-meta{display:flex;gap:14px;color:var(--ink-2);font-size:var(--fs-md);font-variant-numeric:tabular-nums}
+#doneCard .toast-acts{align-items:center;justify-content:space-between;border-top:1px solid var(--line-soft);margin-top:14px;padding-top:12px;font-size:var(--fs-sm);color:var(--ink-3)}
+#doneCard .toast-acts .btn{color:var(--jade);border-color:var(--jade-line);background:var(--jade-1)}
+#doneCard .toast-acts .btn:hover{background:var(--jade-2)}
 
 .hide{display:none!important}
 
@@ -922,12 +964,20 @@ table.ch td.act{white-space:nowrap}
 }
 .drawer-mask.on{opacity:1;pointer-events:auto}
 .drawer{
-  position:fixed;top:0;right:0;bottom:0;width:404px;max-width:92vw;z-index:81;
+  position:fixed;top:var(--header-height,52px);right:0;bottom:0;width:464px;max-width:92vw;z-index:81;
   display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--line);
   box-shadow:-20px 0 48px -24px rgba(0,0,0,.5);
   transform:translateX(103%);transition:transform var(--dur-3) var(--ease);
 }
 .drawer.open{transform:none}
+#btnSettings[aria-expanded=true]{background:var(--cinn-2);color:var(--cinnabar);border-color:var(--cinn-line)}
+.settings-groups{display:flex;gap:4px;margin:14px 18px 4px;padding:4px;background:var(--paper-2);border-radius:var(--r-panel)}
+.settings-groups button{flex:1;white-space:nowrap;padding:7px 4px;border:0;background:none;font:inherit;font-size:var(--fs-md);cursor:pointer;color:var(--ink-2);border-radius:var(--r-ctl);transition:var(--t-2)}
+.settings-groups button:hover{color:var(--cinnabar)}
+.settings-groups [aria-pressed=true]{color:var(--cinnabar);background:var(--card-2);box-shadow:var(--shadow-1);font-weight:600}
+#setNote{margin:8px 20px;flex:none;overflow-wrap:anywhere}
+.dsec:not([hidden]){animation:view-in var(--dur-2) var(--ease)}
+.dsec .dline + .dline{margin-top:8px}
 @media (prefers-reduced-motion:reduce){.drawer{transition:none}}
 .dhead{
   flex:none;display:flex;align-items:center;gap:10px;padding:16px 20px;
@@ -940,9 +990,9 @@ table.ch td.act{white-space:nowrap}
   background:transparent;color:var(--ink-3);font:inherit;font-size:var(--fs-md);cursor:pointer;
 }
 .dclose:hover{background:var(--paper-2);color:var(--ink)}
-.dbody{flex:1;overflow-y:auto;padding:2px 20px 18px}
-.dsec{padding:15px 0;border-bottom:1px dashed var(--line)}
-.dsec:last-child{border-bottom:0}
+.dbody{flex:1;overflow-y:auto;padding:0 18px 18px;scrollbar-gutter:stable both-edges;overscroll-behavior:contain}
+.dsec{padding:16px 0}
+.dsec:not([hidden]) + .dsec:not([hidden]){border-top:1px solid var(--line)}
 .dsec h4{margin:0 0 4px;font-size:var(--fs-base);color:var(--ink)}
 .dhint{margin:0 0 8px;font-size:var(--fs-sm);color:var(--ink-3);line-height:1.7}
 .drow2{margin:10px 0}
@@ -1090,8 +1140,8 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
 /* —— 步骤 / 视图转场：六步切换以前是瞬间 display:none —— */
 .step.enter{animation:step-in var(--dur-3) var(--ease) both}
 .step.enter-back{animation:step-in-back var(--dur-3) var(--ease) both}
-@keyframes step-in{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
-@keyframes step-in-back{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+@keyframes step-in{from{opacity:.42;transform:translateX(18px)}to{opacity:1;transform:none}}
+@keyframes step-in-back{from{opacity:.42;transform:translateX(-18px)}to{opacity:1;transform:none}}
 .view.enter{animation:view-in var(--dur-3) var(--ease) both}
 @keyframes view-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 /* 入场只给卡片做透明度错峰，不动几何（e2e 有顶边齐平、等高这类断言） */
@@ -1100,7 +1150,19 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
 .step.enter > .cover-row > .card:nth-child(2),.step.enter > .typo-layout > .card:nth-child(2),
 .step.enter > .export-wrap > .exright > .card:nth-child(2){animation-delay:40ms}
 .step.enter > .export-wrap > .exright > .card:nth-child(3){animation-delay:80ms}
-@keyframes card-in{from{opacity:0}to{opacity:1}}
+@keyframes card-in{from{opacity:.56}to{opacity:1}}
+@media (prefers-reduced-motion:no-preference){
+  header,.card,.stepnav,.shead,.snav,.drawer,.sbody,.chwrap,table.ch th{
+    transition-property:background-color,border-color,color,box-shadow;
+    transition-duration:var(--dur-2);transition-timing-function:var(--ease)
+  }
+  .drawer{transition:transform var(--dur-3) var(--ease),background-color var(--dur-2) var(--ease)}
+  .themebtn:active,.dclose:active,.toast-x:active,.settings-groups button:active{scale:.94}
+  .themebtn,.dclose,.toast-x{transition:var(--t-1)}
+  .btn:not(:disabled):active{transform:translateY(1px) scale(.975)}
+  .sline.current{animation:focus-line var(--dur-4) var(--ease)}
+  @keyframes focus-line{from{background-color:var(--cinn-3)}}
+}
 
 /* —— 步骤条：连接线从左往右填满，完成的圆点弹一下 —— */
 .stp-bar{position:relative;overflow:hidden}
@@ -1178,10 +1240,10 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
     <div class="seal">書</div>
     <h1>净书阁</h1>
     <span class="slogan">去芜存菁，净字成书</span>
-    <span class="ver" id="ver">v1.1.6</span>
+    <span class="ver" id="ver">v1.1.7</span>
   </div>
   <div class="spacer"></div>
-  <button class="themebtn" id="btnSettings" title="设置" aria-label="设置"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button>
+  <button class="themebtn" id="btnSettings" aria-expanded="false" aria-controls="setDrawer" title="设置" aria-label="设置"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button>
   <button class="themebtn auto" id="btnTheme" data-mode="system" data-dark="0"
           title="跟随系统（现在是浅色）· 点一下改为手动" aria-label="切换深色浅色">
     <span class="ti-row">
@@ -1247,7 +1309,7 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
 
     <!-- 第 2 步：章节与分卷 -->
     <div class="wrap step step2 hide" data-step="2">
-      <div class="card" style="padding:9px 12px">
+      <div class="card">
         <div class="stats" id="stats"></div>
         <div id="checkNotes"></div>
       </div>
@@ -1267,21 +1329,21 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
           <div class="note hide" id="volNote"></div>
           <div class="chwrap grow">
             <table class="ch">
-              <thead><tr><th style="width:32px">序</th><th>卷名</th>
-                <th style="width:54px">章数</th><th style="width:50px">操作</th></tr></thead>
+              <thead><tr><th>序</th><th>卷名</th>
+                <th>章数</th><th>操作</th></tr></thead>
               <tbody id="volBody"></tbody>
             </table>
           </div>
           <p class="volhint hide" id="volHint">只有一卷。想分卷：在下面搜章节名，点「设为卷首」。</p>
           <div class="volstat hide" id="volStat"></div>
-          <div class="row" style="margin-top:8px">
-            <input type="text" id="volSearch" placeholder="搜章节，加卷首" style="flex:1;min-width:0">
+          <div class="row">
+            <input type="text" id="volSearch" placeholder="搜章节，加卷首">
             <button class="btn sm" id="btnVolSearch">查找</button>
             <button class="btn sm ghost" id="btnVolReset">重置</button>
           </div>
           <div class="chwrap hide" id="volSearchWrap">
             <table class="ch">
-              <thead><tr><th class="num">编号</th><th>标题</th><th style="width:76px">操作</th></tr></thead>
+              <thead><tr><th class="num">编号</th><th>标题</th><th>操作</th></tr></thead>
               <tbody id="volSearchBody"></tbody>
             </table>
           </div>
@@ -1312,8 +1374,10 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
             <div class="shead">
               <span id="splitRange">原文</span>
               <span class="spacer"></span>
-              <button class="btn sm ghost" id="splitPrevHit" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>上一处</button>
-              <button class="btn sm ghost" id="splitNextHit" type="button">下一处<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6"/></svg></button>
+              <div class="hit-pager">
+              <button class="btn sm ghost" id="splitPrevHit" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>上一条问题</button>
+              <button class="btn sm primary" id="splitNextHit" type="button">下一条问题<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6"/></svg></button>
+              </div>
             </div>
             <div class="sbody" id="splitSrc"></div>
           </div>
@@ -1584,11 +1648,12 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
             <!-- 路径单独占一行：以前和「恢复默认」挤在一行，
                  稍长一点的文件夹名就被截掉，用户看不出导到哪儿 -->
             <div class="row ourow">
-              <input type="text" id="outDir" spellcheck="false">
+              <input type="text" id="outDir" aria-label="保存到" spellcheck="false">
             </div>
             <div class="row" style="margin-top:6px">
+              <button class="btn sm" id="btnPickOut" type="button">选择文件夹</button>
               <button class="btn sm ghost" id="btnResetOut">恢复默认</button>
-              <span class="pathhint" id="outHint">点输入框可以全选后再改；路径长也能左右滚动</span>
+              <span class="pathhint" id="outHint">也可以直接粘贴路径</span>
             </div>
             <div class="note" id="exportHint" style="margin:8px 0 0"></div>
           </div>
@@ -1628,14 +1693,14 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
       <div class="pagehead">
         <div>
           <h2 class="title">关于</h2>
-          <p class="sub">净书阁 v1.1.6</p>
+          <p class="sub">净书阁 v1.1.7</p>
         </div>
         <button class="btn sm ghost" id="btnAboutSet">打开设置</button>
       </div>
       <div class="card">
         <h3>本软件</h3>
         <div class="row"><span>名称：净书阁</span></div>
-        <div class="row"><span>版本：<b>1.1.6</b></span></div>
+        <div class="row"><span>版本：<b>1.1.7</b></span></div>
         <div class="row"><span>授权：GNU GPL-3.0-or-later</span></div>
         <!-- 仓库地址：是按钮不是 <a href> —— 点击交给后端开系统浏览器（域名白名单在 Rust 侧） -->
         <div class="row"><span>仓库：<button class="linkbtn" id="btnRepo" type="button">github.com/moxingyuan88/jingshuge</button></span><span class="updtxt" id="repoNote"></span></div>
@@ -1669,7 +1734,6 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
 <!-- 导出完成提示：右上角浮层，几秒后淡出 -->
 <div class="toast hide" id="doneCard" role="status" aria-live="polite">
   <div class="toast-card">
-    <div class="toast-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
     <div class="toast-main" id="doneBox"></div>
     <button class="toast-x" id="toastClose" type="button" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
@@ -1712,20 +1776,29 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
      低频操作放进抽屉，不占一步、不打断 5 步流程；这里只放「全局默认」，
      每一本的临时调整仍在第 3 / 5 步里做。 -->
 <div class="drawer-mask" id="setMask"></div>
-<aside class="drawer" id="setDrawer" aria-label="设置" aria-hidden="true">
+<aside class="drawer" id="setDrawer" inert aria-label="设置" aria-hidden="true">
   <div class="dhead">
     <h3>设置</h3>
     <button class="dclose" id="setClose" title="关闭设置" aria-label="关闭设置"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
+  <div class="settings-groups" id="settingsGroups" role="group" aria-label="设置分类">
+    <button type="button" data-settings="general" aria-pressed="true">常用</button>
+    <button type="button" data-settings="layout">排版与目录</button>
+    <button type="button" data-settings="clean">正文清理</button>
+    <button type="button" data-settings="data">数据与更新</button>
+  </div>
   <div class="dbody">
 
-    <section class="dsec">
+    <section class="dsec" data-group="general">
       <h4>输出</h4>
-      <p class="dhint">改完立刻保存。第 6 步里还能为这一本临时改。</p>
+      <p class="dhint">更改后自动保存。导出时也可以重新选择。</p>
       <div class="drow2">
         <label for="setOutDir">默认输出目录</label>
         <div class="dline">
           <input type="text" id="setOutDir" spellcheck="false">
+        </div>
+        <div class="dline">
+          <button class="btn sm" id="setOutPick" type="button">选择文件夹</button>
           <button class="btn sm ghost" id="setOutReset" type="button">恢复默认</button>
         </div>
       </div>
@@ -1739,7 +1812,7 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
       </div>
     </section>
 
-    <section class="dsec">
+    <section class="dsec" data-group="general">
       <h4>外观</h4>
       <div class="drow2">
         <label>主题</label>
@@ -1749,7 +1822,7 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
           <label title="自动识别系统深浅色（跟随系统）"><input type="radio" name="setTheme" value="system"><span>自动</span></label>
         </div>
       </div>
-      <p class="dhint">「自动」跟着系统的深浅色走（顶栏图标上带个 A）；点顶栏那个图标会改成手动。</p>
+      <p class="dhint">选「自动」会跟随系统深浅色。</p>
       <div class="drow2">
         <label for="setArtTpl">生成封面的默认版式</label>
         <select class="dselect" id="setArtTpl"></select>
@@ -1761,7 +1834,7 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
       <p class="dhint">第 4 步生成封面时用这套，那一页还能临时换。</p>
     </section>
 
-    <section class="dsec">
+    <section class="dsec" data-group="layout">
       <h4>新书的默认值</h4>
       <p class="dhint">字体选了立刻生效；目录选项只影响之后载入的书。</p>
       <div class="drow2">
@@ -1788,7 +1861,7 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
       </div>
     </section>
 
-    <section class="dsec">
+    <section class="dsec" data-group="clean">
       <h4>清理默认</h4>
       <p class="dhint">新载入的书按这套勾，第 3 步还能逐项改。</p>
       <label class="dcheck"><input type="checkbox" id="setCleanAds"> 疑似广告</label>
@@ -1798,7 +1871,7 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
       <label class="dcheck"><input type="checkbox" id="setCleanTypo"> 编号不连续</label>
     </section>
 
-    <section class="dsec">
+    <section class="dsec" data-group="clean">
       <h4>广告词表</h4>
       <p class="dhint">软件自带的规则不动，这里只加你自己的。改完点保存，界面和命令行都生效。</p>
       <div class="drow2">
@@ -1818,8 +1891,10 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
       <p class="dhint">第 3 步里某一行被误删，也可以直接点它旁边的「以后都保留」加进来。</p>
     </section>
 
-    <section class="dsec">
+    <section class="dsec" data-group="data">
       <h4>数据</h4>
+      <label class="dcheck"><input type="checkbox" id="setAutoUpd"> 启动时检查更新</label>
+      <p class="dhint">开启后每周最多检查一次，不上传书籍和使用记录。</p>
       <div class="drow2">
         <label>方案记忆</label>
         <span class="dmono" id="setProjInfo">—</span>
@@ -1828,8 +1903,6 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
         <button class="btn sm ghost" id="setProjClear" type="button">清空全部方案记忆</button>
       </div>
       <p class="dhint">只删记住的方案，不动历史记录和已导出的书。</p>
-      <label class="dcheck"><input type="checkbox" id="setAutoUpd"> 启动时检查更新</label>
-      <p class="dhint">一周最多查一次，只发一个请求、不带任何信息。关掉后就只在你点「检查更新」时联网。</p>
       <div class="drow2">
         <label>配置与历史的位置</label>
         <span class="dmono">%USERPROFILE%\.jingshuge</span>
@@ -1838,12 +1911,12 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
         <button class="btn sm ghost" id="setCopyPath" type="button">复制路径</button>
         <button class="btn sm ghost" id="setOpenOut" type="button">打开输出文件夹</button>
       </div>
-      <div class="note hide" id="setNote"></div>
     </section>
 
   </div>
+  <div class="note hide" id="setNote" role="status"></div>
   <div class="dfoot">
-    <span>净书阁 <b id="setVer">v1.1.6</b></span>
+    <span>净书阁 <b id="setVer">v1.1.7</b></span>
     <span class="spacer"></span>
     <button class="btn sm ghost" id="setAbout" type="button">关于与致谢</button>
   </div>

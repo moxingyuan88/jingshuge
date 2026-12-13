@@ -135,6 +135,7 @@ function applyTheme(pref) {
     // 浅色 → 太阳，深色 → 月亮；自动模式在图标右下角挂一个 A。
     b.dataset.dark = dark ? '1' : '0';
     b.dataset.mode = p;
+    b.classList.toggle('spin', dark);
     b.classList.toggle('auto', p === 'system');
     const t = p === 'system'
       ? '跟随系统（现在是' + (dark ? '深色' : '浅色') + '）· 点一下改为手动'
@@ -163,29 +164,16 @@ function bloomInk(to, x, y) {
 
 function switchTheme(origin) {
   const next = curTheme() === 'dark' ? 'light' : 'dark';
-  const root = document.documentElement;
   const btn = document.getElementById('btnTheme');
   let x = window.innerWidth - 120, y = 40;
   if (origin && typeof origin.clientX === 'number' && origin.clientX) { x = origin.clientX; y = origin.clientY; }
   else if (btn) { const r = btn.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2; }
   const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const commit = () => {
-    SET.theme = next;                 // 顶栏快速切换 = 明确选浅/深，退出「跟随系统」
-    saveSettings();
-    applyTheme(next);
-    try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* 隐私模式存不下不影响本次 */ }
-  };
-  if (btn) {
-    btn.classList.toggle('spin', next === 'dark');
-  }
-  if (reduce || typeof document.startViewTransition !== 'function') { commit(); return; }
-  root.style.setProperty('--ink-x', x + 'px');
-  root.style.setProperty('--ink-y', y + 'px');
-  try {
-    const vt = document.startViewTransition(commit);
-    if (vt && vt.finished && vt.finished.catch) vt.finished.catch(() => {});
-  } catch (e) { commit(); }
-  bloomInk(next, x, y);
+  SET.theme = next;
+  saveSettings();
+  applyTheme(next);
+  try { localStorage.setItem(THEME_KEY, next); } catch {}
+  if (!reduce) bloomInk(next, x, y);
 }
 
 (function initTheme() {

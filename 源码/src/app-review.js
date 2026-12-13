@@ -66,7 +66,7 @@ function renderSplit() {
   const from = S.splitAt;
   const to = Math.min(total, from + SPLIT_SPAN - 1);
 
-  // 左栏（底部带翻段按钮：分类少的时候这里空着一大片，正好放）
+  // 左栏（底部带翻页按钮：分类少的时候这里空着一大片，正好放）
   // 说明类的问题（章末注 / 重复章 / 诗词 / 空标题）没有逐行内容，删掉列表后
   // 在底部用一行字交代，别让用户以为这些项消失了。
   const noteItems = (S.issueItems || []).filter((it) => (!it.rows || !it.rows.length) && it.count !== '');
@@ -78,9 +78,9 @@ function renderSplit() {
     + `<span class="dot ${c.lv}"></span><span class="nm">${esc(c.short)}</span>`
     + `<span class="ct">${esc(String(c.rows.length))}</span></button>`).join('')
     + noteHtml
-    + `<div class="snavfoot">`
-    + `<button type="button" data-seg="-1" id="splitPrevSeg">▲ 上一段</button>`
-    + `<button type="button" data-seg="1" id="splitNextSeg">▼ 下一段</button></div>`;
+    + (total > SPLIT_SPAN ? `<div class="snavfoot">浏览原文
+      <button type="button" data-seg="-1" id="splitPrevSeg" ${from === 1 ? 'disabled' : ''}>↑ 上翻 ${SPLIT_SPAN} 行</button>
+      <button type="button" data-seg="1" id="splitNextSeg" ${to === total ? 'disabled' : ''}>↓ 下翻 ${SPLIT_SPAN} 行</button></div>` : '');
 
   const cleanCount = cat.rows.filter((row) => rowClean(row)).length;
   const mixed = cleanCount > 0 && cleanCount < cat.rows.length;
@@ -215,7 +215,7 @@ on('splitBar',   'change',  onOptChange);   // 并排视图顶部那组单选
 // ---------- 并排视图的交互 ----------
 // 删掉「列表 / 对照」开关：第 3 步只有并排这一种看法，这里不再有切换处理器。
 
-// 左栏换分类 → 落在这一类的第一处；底部的翻段按钮也走这里（内容是重渲染的，靠事件代理）
+// 左栏换分类 → 落在这一类的第一处；底部的翻页按钮也走这里（内容是重渲染的，靠事件代理）
 on('splitNav', 'click',  (e) => {
   const seg = e.target.closest('[data-seg]');
   if (seg) { splitSeg(Number(seg.dataset.seg)); return; }

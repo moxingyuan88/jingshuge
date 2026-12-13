@@ -204,6 +204,10 @@ if (skipped.length) console.log('⏭ 缺素材显式跳过：' + skipped.join('�
 if (partial.length) console.log('◐ 部分通过（缺素材/构建产物，跑满最低条数）：' + partial.join('、'));
 console.log('');
 if (failed.length) {
+  for (const failure of failed) {
+    const errors = failure.out.split('\n').filter(line => /❌|验收中断/.test(line));
+    if (errors.length) console.log(errors.join('\n'));
+  }
   console.log('✗ 有 ' + failed.length + ' 套没过：' + failed.map((x) => x.file).join('、'));
   process.exit(1);
 }
