@@ -1,6 +1,6 @@
 {
-  "version": "1.1.5",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v1.1.5",
-  "notes": "1.1.5：修复落书区拖入文件时重复读取的问题，并加入界面回归检查。\n完整源码级与界面验收通过。",
+  "version": "1.1.6",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v1.1.6",
+  "notes": "1.1.6：清理正文支持逐条定位，新增「山河远照」横排封面。\n修复排版页字体预览，移除小样张；优化导出和历史检查结果的布局。",
   "date": "2026-12-13"
 }

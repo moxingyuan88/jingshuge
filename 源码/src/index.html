@@ -62,7 +62,7 @@
   --fs-md:13.5px;    /* 控件文字：按钮、输入框、导航 */
   --fs-base:14.5px;  /* 正文 */
   --fs-lg:17px;      /* 卡片标题、页面标题、统计数字 */
-  --fs-xl:20px;      /* 导出页书名、字体样张 */
+  --fs-xl:20px;      /* 导出页书名 */
   --fs-2xl:24px;     /* 落书页大字 */
   --r-ctl:6px;       /* 控件：按钮、输入框、芯片、统计格 */
   --r-panel:8px;     /* 卡内面板：预览、三栏、折叠块 */
@@ -354,12 +354,18 @@ h3 .cnt,h3 .h3sub{font-size:var(--fs-sm);font-weight:400;color:var(--ink-3);lett
   background:var(--card-2);font-size:var(--fs-sm);transition:var(--t-1);user-select:none;
 }
 .choice label:hover{border-color:var(--ink-3)}
-.choice input{display:none}
+.choice input{position:absolute;opacity:0;width:1px;height:1px}
+.choice label:focus-within{outline:2px solid var(--cinnabar);outline-offset:2px}
 .choice input:checked + span{color:var(--cinnabar);font-weight:600}
 .choice label:has(input:checked){border-color:var(--cinnabar);background:var(--cinn-2)}
 
 /* 第 3 步只剩「对照」一种看法：列表视图的 DOM / 渲染 / 分段控件样式都已删除，别再写回来。 */
-.splitbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.splitbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:3px 0 10px;
+  padding:8px 12px;background:var(--card-2);border:1px solid var(--line);border-radius:var(--r-panel)}
+.splitbar .choice{margin:0;padding-left:16px;border-left:1px solid var(--line)}
+.cat-summary{display:flex;gap:12px;align-items:center;font-size:var(--fs-md);color:var(--ink-2);margin-right:8px}
+.cat-summary strong{color:var(--ink);font-size:var(--fs-base)}
+.review-tip{margin-left:auto;font-size:var(--fs-sm);color:var(--ink-3)}
 .splitbar .sgo{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--ink-3)}
 .splitbar .sgo input{
   width:80px;font:inherit;font-size:var(--fs-sm);padding:2px 7px;border:1px solid var(--line);
@@ -367,14 +373,16 @@ h3 .cnt,h3 .h3sub{font-size:var(--fs-sm);font-weight:400;color:var(--ink-3);lett
 }
 .split{
   flex:1;min-height:0;
-  display:grid;grid-template-columns:160px minmax(0,1.5fr) minmax(0,1fr);
+  display:grid;grid-template-columns:150px minmax(0,1.25fr) minmax(0,1fr);
   grid-template-rows:minmax(0,1fr);
   border:1px solid var(--line);border-radius:var(--r-panel);overflow:hidden;background:var(--card-2);
 }
 .snav{border-right:1px solid var(--line);background:var(--card-3);padding:6px;overflow-y:auto;min-height:0;
   display:flex;flex-direction:column}
+.snavtitle{padding:5px 8px 10px;font-size:var(--fs-sm);color:var(--ink-3)}
 .snav .si{
-  display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:var(--r-ctl);cursor:pointer;
+  border:none;font:inherit;background:transparent;text-align:left;
+  display:flex;align-items:center;gap:7px;padding:9px 8px;border-radius:var(--r-ctl);cursor:pointer;
   font-size:var(--fs-sm);color:var(--ink-2);transition:var(--t-1);user-select:none;
 }
 .snav .si:hover{background:var(--paper-2);color:var(--ink)}
@@ -400,19 +408,16 @@ h3 .cnt,h3 .h3sub{font-size:var(--fs-sm);font-weight:400;color:var(--ink-3);lett
 .spane{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)}
 .spane:last-child{border-right:0}
 .shead{
-  display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);
+  min-height:42px;display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);
   background:var(--paper-2);font-size:var(--fs-sm);color:var(--ink-3);flex:none;
 }
 .shead .spacer{flex:1}
-.shead .legend{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-xs)}
-.shead .legend .sw{width:14px;height:9px;border-radius:3px;border:1px solid var(--line);display:inline-block}
-.shead .legend .sw.clean{background:var(--cinn-2);border-color:var(--cinn-line)}
-.shead .legend .sw.keep{background:var(--paper-2)}
-.shead .legend .sw.keep{margin-left:6px}
+.shead .btn{flex:none}
+#splitRange{font-variant-numeric:tabular-nums}
 /* 三栏高度跟着卡片走（卡片本身一屏高），页面不滚 */
 .sbody{flex:1;min-height:0;overflow-y:auto;padding:3px 0}
 .sline{
-  display:flex;gap:8px;padding:2px 12px 2px 10px;font-size:var(--fs-sm);line-height:1.7;
+  display:flex;flex-wrap:wrap;gap:4px 8px;padding:4px 12px 4px 8px;font-size:var(--fs-md);line-height:1.7;
   border-left:3px solid transparent;
 }
 .sline .ln{
@@ -426,7 +431,14 @@ h3 .cnt,h3 .h3sub{font-size:var(--fs-sm);font-weight:400;color:var(--ink-3);lett
 .sline.clean{background:var(--cinn-1);border-left-color:var(--cinnabar)}
 .sline.clean .tx{text-decoration:line-through;color:var(--ink-3)}
 .sline.hit.clean{background:var(--cinn-2);border-left-color:var(--cinnabar)}
-.sline.hit.keep{border-left-color:var(--ink-3);background:var(--paper-2)}
+.sline.hit.keep{border-left-color:var(--ok);background:var(--jade-1)}
+.sline.current{box-shadow:inset 0 0 0 1px var(--ink-3)}
+.line-actions{flex:1 0 100%;padding-left:60px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.line-toggle{color:var(--cinnabar);background:var(--card);border:1px solid currentColor;
+  border-radius:var(--r-ctl);font-size:var(--fs-sm);padding:1px 9px;cursor:pointer}
+.keep .line-toggle{color:var(--ok)}
+.sline .line-actions .skeep{margin-left:auto}
+.line-actions .srule{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 /* 命中规则 + 「以后都保留」：排在行尾，不挤正文 */
 .sline .srule{
   flex:none;margin-left:8px;padding:0 6px;border-radius:var(--r-ctl);font-size:11px;line-height:18px;
@@ -514,7 +526,10 @@ h3 .cnt,h3 .h3sub{font-size:var(--fs-sm);font-weight:400;color:var(--ink-3);lett
 .typo-prev .tp-end{text-indent:0;text-align:center;color:var(--ink-3);margin:1em 0 0}
 .font-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .font-line input[type=file]{flex:1;min-width:0;font-size:var(--fs-sm);color:var(--ink-2)}
-#fontBar{justify-content:space-between}
+#fontFile{display:none}
+#fontBar{display:none;justify-content:space-between;margin-top:6px}
+#fontNote{margin:6px 0 0}
+#fontName{min-width:0;overflow-wrap:anywhere}
 .font-name{font-size:var(--fs-sm);color:var(--ink-2)}
 .font-chips{display:flex;flex-wrap:wrap;gap:5px}
 .fchip{border:1px solid var(--line);background:var(--card-2);border-radius:99px;
@@ -525,15 +540,7 @@ h3 .cnt,h3 .h3sub{font-size:var(--fs-sm);font-weight:400;color:var(--ink-3);lett
    现在这行只负责写清「当前用的是哪一款」。 */
 .fp-name{flex:none;font-size:var(--fs-xs);color:var(--ink-3);line-height:1.5;text-align:right;  font-family:var(--sans);letter-spacing:0;white-space:nowrap}
 .fp-name.on{color:var(--cinnabar)}
-/* 字体样张：点芯片时这块一定看得见变化。
-   左边大预览里，思源宋体和系统宋体几乎分辨不出来，用户会以为「点了没反应」。 */
-.font-sample{
-  margin-top:8px;padding:7px 12px;border:1px dashed var(--line);border-radius:var(--r-panel);
-  background:var(--card-2);color:var(--ink);font-size:var(--fs-xl);line-height:1.6;
-  font-family:var(--serif);display:flex;align-items:baseline;gap:10px;min-width:0;
-}
-.font-sample .fs-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.font-sample .fs-n{flex:none;font-size:var(--fs-xs);color:var(--ink-3);font-family:var(--sans)}
+#typoPrev.has-font,#typoPrev.has-font *{font-family:var(--preview-font),var(--serif)}
 /* 简繁（从第 3 步挪过来）：和字体放在一起，都是「文字」这一组 */
 .zhrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:9px;
   font-size:var(--fs-sm);color:var(--ink-3);padding-top:9px;border-top:1px dashed var(--line)}
@@ -598,11 +605,15 @@ table.ch td.act{white-space:nowrap}
 /* 历史 */
 .hist{display:flex;flex-direction:column;gap:8px}
 .hitem{
-  display:flex;gap:12px;align-items:flex-start;padding:10px 14px;border:1px solid var(--line);
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 18px;align-items:center;
+  padding:16px 20px;border:1px solid var(--line);
   border-radius:var(--r-card);background:var(--card);transition:var(--t-1);
 }
 .hitem:hover{border-color:var(--ink-3);box-shadow:var(--shadow-2)}
-.hitem .info{flex:1;min-width:0}
+.hitem .info{min-width:0;overflow-wrap:anywhere;line-height:1.65}
+.hitem:has([aria-expanded="true"]){border-color:var(--ink-3)}
+.hacts [data-rep]{min-width:84px}
+.hacts [aria-expanded="true"]{background:var(--cinn-2);color:var(--cinnabar);border-color:var(--cinn-line)}
 .hitem .name{font-family:var(--serif);font-size:var(--fs-lg);margin-bottom:1px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .hitem .name .au{font-family:var(--sans);font-size:var(--fs-sm);color:var(--ink-3);font-weight:400}
 .hitem .meta{font-size:var(--fs-sm);color:var(--ink-3)}
@@ -620,17 +631,19 @@ table.ch td.act{white-space:nowrap}
 .vbadge.err{color:var(--cinnabar);border-color:var(--cinn-line);background:var(--cinn-2)}
 .vbadge.none{color:var(--ink-3);background:var(--paper-2)}
 /* 检查结果（展开后贴在该条记录里）：先结论，再人话清单，技术原文折在最下面 */
-.repbox{margin-top:8px}
+.repbox{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
 .rep{border:1px solid var(--line);border-radius:var(--r-panel);background:var(--card-2);overflow:hidden}
-.rephead{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-bottom:1px dashed var(--line)}
+.rephead{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.rephead.ok{background:var(--jade-1)}
+.rephead.err{background:var(--cinn-1)}
 .rephead .ic{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;
   font-size:var(--fs-sm);font-weight:600;margin-top:1px}
 .rephead.ok .ic{background:var(--jade-1);color:var(--ok);border:1px solid var(--jade-line)}
 .rephead.err .ic{background:var(--cinn-2);color:var(--cinnabar);border:1px solid var(--cinn-line)}
-.rephead .tt{font-family:var(--serif);font-size:var(--fs-base);line-height:1.4}
+.rephead .tt{font-family:var(--serif);font-size:var(--fs-lg);line-height:1.4}
 .rephead .ss{font-size:var(--fs-sm);color:var(--ink-3);margin-top:2px}
-.rephead .st{margin-left:auto;flex:none;font-size:var(--fs-xs);color:var(--ink-3);white-space:nowrap;padding-top:3px}
-.repsec{padding:9px 13px;border-bottom:1px dashed var(--line)}
+.rephead .st{margin-left:auto;flex:none;font-size:var(--fs-md);color:var(--ink-3);white-space:nowrap;padding-top:3px}
+.repsec{padding:11px 18px;border-bottom:1px solid var(--line)}
 .repsec:last-child{border-bottom:0}
 .repsec .sh{font-size:var(--fs-sm);color:var(--ink-3);margin-bottom:5px;display:flex;align-items:center;gap:8px}
 .ritem{display:flex;gap:8px;align-items:baseline;padding:3px 0;font-size:var(--fs-sm);line-height:1.55}
@@ -640,10 +653,11 @@ table.ch td.act{white-space:nowrap}
 .ritem.warn .rk{color:var(--warn)}
 .rpass{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 14px;margin-top:6px;
   font-size:var(--fs-sm);color:var(--ink-2)}
-.rpass .rp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rpass .rp{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:var(--r-ctl);background:var(--card)}
+.rpass .rp svg{flex:none;color:var(--ok)}
 .rpass .rp i{font-style:normal;color:var(--ok);margin-right:4px}
 .repsec .more{background:none;border:0;color:var(--cinnabar);font:inherit;font-size:var(--fs-sm);cursor:pointer;padding:0}
-.repsec details summary{cursor:pointer;font-size:var(--fs-sm);color:var(--ink-3);list-style:none}
+.repsec details summary{cursor:pointer;font-size:var(--fs-md);color:var(--ink-2);list-style:none}
 .repsec details summary::-webkit-details-marker{display:none}
 /* 折叠箭头改用边框画的三角（见文末「图标」一节），这两条字符箭头删掉 */
 .repsec pre.repraw{
@@ -770,7 +784,8 @@ table.ch td.act{white-space:nowrap}
 #typoPrev{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;margin-top:8px}
 /* 内容比这一屏高时从标题开始排（居中会把开头顶到看不见），底部再淡出 */
 #typoPrev.clip{justify-content:flex-start}
-.typo-layout .font-prev{margin-top:6px}
+.typo-layout > .card:first-child{font-size:var(--fs-lg)}
+#typoPrev .tp-h{padding-top:.45em}
 .typo-layout .tocrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px;font-size:var(--fs-sm)}
 .typo-layout .tocrow label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
 .typo-layout .tocrow input{accent-color:var(--cinnabar)}
@@ -785,14 +800,15 @@ table.ch td.act{white-space:nowrap}
    一块带边框的图，和别页的卡片不是一个语言；现在封面也有卡和「封面」标题条，
    和「预览 / 正文」「封面 / 生成封面」是同一套。 */
 .step6{display:flex;flex-direction:column}
-.export-wrap{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 448px;gap:12px}
+.export-wrap{flex:1;min-height:0;display:grid;grid-template-columns:minmax(270px,2fr) minmax(0,3fr);gap:16px}
 .export-wrap > .card{margin:0}
 .exleft{display:flex;flex-direction:column;min-height:0;min-width:0}
-.excover-box{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin-top:8px}
+.excover-box{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin-top:12px;
+  background:radial-gradient(ellipse at top,var(--card),var(--paper-2));border-radius:var(--r-panel)}
 .excover-big{
-  height:100%;aspect-ratio:3/4;max-width:100%;
+  height:min(86%,440px);aspect-ratio:3/4;max-width:90%;
   border:1px solid var(--line);border-radius:var(--r-ctl);
-  background:var(--paper-2) center/cover no-repeat;
+  background:var(--paper-2) center/contain no-repeat;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;
   color:var(--ink-3);
   box-shadow:var(--shadow-3),inset 0 1px 0 var(--card-hi);
@@ -806,17 +822,21 @@ table.ch td.act{white-space:nowrap}
    不用 space-between：窗口高的时候会拉出七八十像素的空档，看着像三块浮着的瓦片。 */
 .exright{display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto}
 .exright > .card{margin:0;flex:1 0 auto;display:flex;flex-direction:column;justify-content:center}
-.exright > .card{margin:0}
-.exbook{display:block}
+.exright > .card{padding:clamp(14px,2.2vh,24px) clamp(18px,2vw,30px)}
+.exright #fmtSeg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.exright #fmtSeg label{text-align:center;padding:11px 0;font-size:var(--fs-lg);letter-spacing:.035em}
+.exright #fmtHint,.exright .pathhint{font-size:var(--fs-md);line-height:1.65}
+.exright #outDir{padding:10px 12px;font-size:var(--fs-base)}
+.exright #exportHint:empty{display:none}
 .exinfo{min-width:0}
-.extitle{font-family:var(--serif);font-size:var(--fs-xl);line-height:1.4;word-break:break-all}
-.exmeta{font-size:var(--fs-sm);color:var(--ink-3);margin-top:4px}
-.exfile{font-size:var(--fs-sm);color:var(--ink-2);margin-top:7px;font-family:ui-monospace,Consolas,monospace;
+.extitle{font-family:var(--serif);font-size:var(--fs-2xl);font-weight:600;line-height:1.4;word-break:break-all}
+.exmeta{font-size:var(--fs-base);color:var(--ink-2);margin-top:5px}
+.exfile{font-size:var(--fs-base);color:var(--ink-2);margin-top:12px;
   word-break:break-all}
 /* 导出前一行排版摘要：最后一屏也能确认字号/字体/目录，不用退回第 5 步 */
-.exsum{font-size:var(--fs-xs);color:var(--ink-3);margin-top:6px;padding-top:6px;
+.exsum{font-size:var(--fs-md);line-height:1.7;color:var(--ink-2);margin-top:10px;padding-top:10px;
   border-top:1px dashed var(--line);word-break:break-all}
-@media (max-width:1000px){.export-wrap{grid-template-columns:minmax(0,1fr) 344px}}
+@media (max-height:730px){.exright > .card{padding:10px 16px}.exright #fmtSeg label{padding:6px 0}}
 @media (max-width:900px){
   .export-wrap{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
   .excover-big{height:auto;max-height:100%;width:100%;max-width:300px}
@@ -1158,7 +1178,7 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
     <div class="seal">書</div>
     <h1>净书阁</h1>
     <span class="slogan">去芜存菁，净字成书</span>
-    <span class="ver" id="ver">v1.1.5</span>
+    <span class="ver" id="ver">v1.1.6</span>
   </div>
   <div class="spacer"></div>
   <button class="themebtn" id="btnSettings" title="设置" aria-label="设置"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button>
@@ -1282,7 +1302,7 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
       <div class="card issuecard">
         <div class="issuehead">
           <h3>清理正文 <span class="cnt" id="issueCount"></span></h3>
-          <!-- 简繁已挪到第 5 步「排版」：那里有大预览，能当场看见转出来的样子 -->
+          <span class="review-tip">先选左侧分类，再点原文中的彩色行，单独切换清除或保留</span>
         </div>
         <div class="splitbar hide" id="splitBar"></div>
         <div class="note hide" id="adNote"></div>
@@ -1301,7 +1321,6 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
             <div class="shead">
               <span id="splitOutHead">处理后</span>
               <span class="spacer"></span>
-              <span class="legend"><i class="sw clean"></i>清掉 <i class="sw keep"></i>留着</span>
             </div>
             <div class="sbody" id="splitOut"></div>
           </div>
@@ -1504,15 +1523,12 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
             <button type="button" class="fchip" data-font="yuan">975圆体</button>
             <button type="button" class="fchip" data-font="custom">自定义…</button>
           </div>
-          <input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2" style="display:none">
-          <div class="font-line" id="fontBar" style="margin-top:6px;display:none">
+          <input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2" hidden>
+          <div class="font-line" id="fontBar">
             <span class="font-name" id="fontName"></span>
             <button class="btn sm" id="fontClear">重置</button>
           </div>
-          <!-- 字体样张：点字体芯片时这块一定看得见变化 ——
-               只靠左边大预览的话，思源宋体和系统宋体几乎分辨不出来，用户会以为「点了没反应」 -->
-          <div class="font-sample" id="fontSample" aria-live="polite"><span class="fs-t">净书阁 · 永字八法　Aa 123</span><span class="fs-n" id="fontSampleName">系统宋体</span></div>
-          <div class="note hide" id="fontNote" style="margin:6px 0 0"></div>
+          <div class="note hide" id="fontNote" role="status"></div>
           <div class="tocrow">
             <label><input type="checkbox" id="optTocPage">正文目录页</label>
             <label><input type="checkbox" id="optChapterNav">章顶导航</label>
@@ -1555,13 +1571,13 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
             </div>
           </div>
           <div class="card">
-            <h3>格式</h3>
+            <h3>导出格式</h3>
             <div class="seg" id="fmtSeg">
               <label><input type="radio" name="fmt" value="epub" checked><span>EPUB</span></label>
               <label><input type="radio" name="fmt" value="azw3"><span>AZW3</span></label>
               <label><input type="radio" name="fmt" value="kfx"><span>KFX</span></label>
             </div>
-            <div style="font-size:var(--fs-sm);color:var(--ink-3);margin-top:6px" id="fmtHint"></div>
+            <div style="color:var(--ink-3);margin-top:9px" id="fmtHint"></div>
           </div>
           <div class="card">
             <h3>保存到</h3>
@@ -1612,14 +1628,14 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
       <div class="pagehead">
         <div>
           <h2 class="title">关于</h2>
-          <p class="sub">净书阁 v1.1.5</p>
+          <p class="sub">净书阁 v1.1.6</p>
         </div>
         <button class="btn sm ghost" id="btnAboutSet">打开设置</button>
       </div>
       <div class="card">
         <h3>本软件</h3>
         <div class="row"><span>名称：净书阁</span></div>
-        <div class="row"><span>版本：<b>1.1.5</b></span></div>
+        <div class="row"><span>版本：<b>1.1.6</b></span></div>
         <div class="row"><span>授权：GNU GPL-3.0-or-later</span></div>
         <!-- 仓库地址：是按钮不是 <a href> —— 点击交给后端开系统浏览器（域名白名单在 Rust 侧） -->
         <div class="row"><span>仓库：<button class="linkbtn" id="btnRepo" type="button">github.com/moxingyuan88/jingshuge</button></span><span class="updtxt" id="repoNote"></span></div>
@@ -1827,7 +1843,7 @@ select:focus{outline:none;border-color:var(--cinnabar);box-shadow:0 0 0 3px var(
 
   </div>
   <div class="dfoot">
-    <span>净书阁 <b id="setVer">v1.1.5</b></span>
+    <span>净书阁 <b id="setVer">v1.1.6</b></span>
     <span class="spacer"></span>
     <button class="btn sm ghost" id="setAbout" type="button">关于与致谢</button>
   </div>

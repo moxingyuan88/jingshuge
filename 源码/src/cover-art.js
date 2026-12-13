@@ -46,6 +46,7 @@
 
   // ------------------------------------------------------------------ 版式
   const TEMPLATES = [
+    { id: 'horizon', name: '山河远照', hint: '横排大字 · 叠嶂远帆 · 朱日' },
     { id: 'scroll', name: '立轴画卷', hint: '天杆地轴 · 远山淡墨 · 竖排题款' },
     { id: 'bind',   name: '线装题签', hint: '靛蓝布面 · 四眼线装 · 白笺题签' },
     { id: 'jian',   name: '素笺朱栏', hint: '宣纸留白 · 版框界行 · 朱丝栏' },
@@ -772,6 +773,60 @@
 
   // ------------------------------------------------------------------ 六款版式
   const DRAW = {
+    horizon(cx, palette, random, text, info) {
+      paper(cx, palette, random, 0, 0, W, H);
+      const dark = lum(palette.base) < 0.5;
+      const pine = dark ? palette.ink : '#204b50';
+      const mist = dark ? palette.gold : '#49777a';
+      sun(cx, 652, 770, 93, palette.accent);
+      birds(cx, random, 275, 685, 4, palette.ink, 0.8);
+      const ridge = (top, height, bottom, color, alpha, peaks) => {
+        mountain(cx, random, { x0: -18, x1: W + 18, topY: top, amp: height, bottomY: bottom,
+          color, alpha, alpha2: 0, n: peaks });
+      };
+      ridge(668, 210, 995, mist, 0.36, 6);
+      ridge(726, 225, 1048, pine, 0.56, 4);
+      ridge(802, 218, 1108, pine, 0.76, 3);
+      water(cx, random, { x0: 0, x1: W, y0: 984, y1: 1190, color: pine, n: 95, a: 0.25 });
+      boat(cx, 528, 1050, 114, pine);
+      cx.save();
+      cx.strokeStyle = rgba(palette.gold, 0.85);
+      cx.lineWidth = 2;
+      cx.strokeRect(31, 31, W - 62, H - 62);
+      cx.textAlign = 'center';
+      cx.textBaseline = 'middle';
+      const chars = Array.from(text.title);
+      const count = Math.min(4, Math.ceil(chars.length / 7));
+      const width = Math.ceil(chars.length / count);
+      const size = Math.floor(Math.min(184, 740 / width, 380 / (count * 1.18)));
+      const step = Math.max(size, 12) * 1.18;
+      const start = 306 - (count - 1) * step / 2;
+      cx.font = '600 ' + fontOf('song', Math.max(12, size));
+      cx.fillStyle = palette.ink;
+      for (let index = 0; index < count; index++) {
+        const row = chars.slice(Math.round(index * chars.length / count), Math.round((index + 1) * chars.length / count));
+        cx.fillText(row.join('').trim(), W / 2, start + index * step, 752);
+      }
+      const center = W / 2;
+      const baseline = 330 + count * step / 2;
+      const stamp = 48;
+      cx.fillStyle = palette.sub;
+      cx.font = fontOf('kai', 43);
+      const author = text.author ? text.author + ' 著' : '';
+      const length = Math.min(550, cx.measureText(author).width);
+      const left = center - (length + (author ? 18 : 0) + stamp) / 2;
+      if (author) cx.fillText(author, left + length / 2, baseline, 550);
+      const xSeal = W - left - stamp;
+      seal(cx, random, xSeal, baseline - stamp / 2, stamp, sealChar(text.title), palette.accent, palette.base, 'kai');
+      cx.beginPath();
+      cx.moveTo(left - 106, baseline); cx.lineTo(left - 26, baseline);
+      cx.moveTo(W - left + 26, baseline); cx.lineTo(W - left + 106, baseline);
+      cx.stroke();
+      cx.restore();
+      info.rows = count;
+      info.fs = Math.max(12, size);
+      info.seal = { x: xSeal, y: baseline - stamp / 2, size: stamp };
+    },
     // 立轴：天杆地轴 + 绫边裱边 + 画心里的远山与朱日
     scroll(cx, P, R, T, info) {
       cx.fillStyle = P.mount; cx.fillRect(0, 0, W, H);

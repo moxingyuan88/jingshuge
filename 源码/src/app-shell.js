@@ -201,36 +201,21 @@ document.querySelectorAll('input[name=setTheme]').forEach((r) => {
 });
 
 // 默认字体：选了就立刻加载（预览与导出一致），并把「上一本用过的字体」一起更新
-async function applyFontChoice(id) {
-  SET.font = id;
-  saveSettings();
-  if (id === 'none') { clearEmbedFont(); return; }
-  if (id === 'custom') {
-    const rec = await idbGet('customFont').catch(() => null);
-    if (!rec || !rec.bytes) throw new Error('还没导入过自定义字体，请到第 5 步导入一次');
-    await useFontBytes(new Uint8Array(rec.bytes), rec.name, rec.mime, 'custom');
-    try { localStorage.setItem('jsh.fontPreset', 'custom'); } catch (e) { /* 忽略 */ }
-    return;
-  }
-  await loadPresetFont(id);
-}
 function applyDefaultFont() {
   const id = SET.font;
-  if (!id || id === 'none') { if (embedFont) clearEmbedFont(); return; }
-  if (embedFont && embedFont.preset === id) return;   // 已经是这份，不重复读字节
-  applyFontChoice(id).catch(() => { /* 字体文件缺了不影响转书 */ });
+  if (!id || id === 'none') { clearEmbedFont(); return; }
+  if (embedFont && embedFont.preset === id) return;
+  selectFont(id).catch((error) => note('fontNote', '默认字体未加载：' + esc(error.message), 'err'));
 }
 on('setFont', 'change', async () => {
   const id = $('setFont').value;
-  const old = SET.font;
   try {
-    await applyFontChoice(id);
+    if (id === 'none') resetFontChoice();
+    else if (!await selectFont(id)) return;
     setNote('默认字体已保存，下一本自动用。', 'ok');
-  } catch (e) {
-    SET.font = old;
-    saveSettings();
-    $('setFont').value = old;
-    setNote('字体没能切换：' + esc(e.message), 'err');
+  } catch (error) {
+    $('setFont').value = SET.font;
+    setNote('字体没能切换：' + esc(error.message), 'err');
   }
 });
 
@@ -383,7 +368,7 @@ on('btnRepo', 'click', async () => {
   renderRules();
   resetTypo();
   applyExportDefaults();          // 第 5 步的目录选项先按设置里的默认值摆好
-  restoreFontSelection();
+  applyDefaultFont();
   initCoverArt();
   if (window.Update) window.Update.initUI();   // 检查更新：只绑按钮，不发请求
   // ：启动时也能查（首次启动先问一次；开了以后一周最多一次）。

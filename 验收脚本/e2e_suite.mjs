@@ -69,7 +69,7 @@ const COVER = (() => {
   ];
   return cands.find((p) => fs.existsSync(p)) || cands[0];
 })();
-const OUT = path.join(process.cwd(), 'shots-steps');
+const OUT = process.env.SHOT_OUT || path.join(process.cwd(), 'shots-steps');
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log('  ✅ ' + m); } else { fail++; console.log('  ❌ ' + m); } };
@@ -884,6 +884,12 @@ async function groupEpubIn() {
     await sleep(1400);
     const repTxt = await evalJS(`(document.querySelector('.hitem .repbox .rep') || {}).innerText || ''`);
     ok(repTxt.includes('成品检查') && repTxt.includes('通过的项目'), '点开能看人话版检查结果', repTxt.slice(0, 40));
+    ok(await evalJS(`(() => {
+      const report = document.querySelector('.hitem .repbox:not(.hide)');
+      const card = report.parentElement;
+      const rect = report.getBoundingClientRect(), outer = card.getBoundingClientRect();
+      return card.classList.contains('hitem') && Math.abs((rect.left - outer.left) - (outer.right - rect.right)) < 2;
+    })()`), '报告独占整行，左右留白对称');
     await shot('13-历史记录-检查结果.png');
     await evalJS(`document.querySelector('nav button[data-view=home]').click()`);
     await sleep(400);
@@ -1562,7 +1568,7 @@ async function groupFontPreset() {
     ok(await evalJS(`document.querySelector('#fontChips .fchip.on')?.dataset.font === 'kai'`), '楷体芯片高亮');
     let fontOk = false;
     for (let i = 0; i < 30; i++) {
-      fontOk = await evalJS(`document.fonts.check('16px "Book Font"')`);
+      fontOk = await evalJS(`[...document.fonts].some(face => face.family.startsWith('Book Font ') && face.status === 'loaded')`);
       if (fontOk) break;
       await sleep(150);
     }
@@ -1633,9 +1639,34 @@ async function groupFontPreset() {
       return { emb: m('100px ' + fam), serif: m('100px serif') };
     })()`);
     ok(ink.emb !== ink.serif, `大预览真的用了嵌入字体（墨迹盒 ${ink.emb} ≠ 宋体 ${ink.serif}）`);
-    // 样张 + 就地回执（以前失败提示写去第 6 步，排版页什么都看不到）
-    ok(await evalJS(`getComputedStyle(document.getElementById('fontSample')).fontFamily.includes('Book Font')`), '字体样张也用上了嵌入字体');
-    ok(await evalJS(`!document.getElementById('fontSampleName').textContent.includes('系统宋体')`), '样张右上角的字体名跟着换了');
+    ok(await evalJS(`!document.getElementById('fontSample')`), '不再显示小样张');
+    const glyphs = await evalJS(`(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 360; canvas.height = 90;
+      const context = canvas.getContext('2d');
+      const images = new Set();
+      for (const id of ['song', 'hei', 'fang', 'yuan', 'kai']) {
+        const chip = document.querySelector('#fontChips [data-font="' + id + '"]');
+        chip.click();
+        for (let tick = 0; tick < 100 && !chip.classList.contains('on'); tick++) await new Promise(resolve => setTimeout(resolve, 50));
+        const family = getComputedStyle(document.querySelector('#typoPrev p')).fontFamily;
+        if (!chip.classList.contains('on') || !family.includes('Book Font')) return -1;
+        context.clearRect(0, 0, 360, 90);
+        context.font = '64px ' + family;
+        context.fillText('山河明月', 4, 70);
+        images.add(canvas.toDataURL());
+      }
+      return images.size;
+    })()`);
+    ok(glyphs === 5, '大预览正文五款字体的中文笔画均不同');
+    ok(await evalJS(`(async () => {
+      for (const id of ['song', 'hei', 'none']) document.querySelector('#fontChips [data-font="' + id + '"]').click();
+      await new Promise(resolve => setTimeout(resolve, 500));
+      return !getComputedStyle(document.querySelector('#typoPrev p')).fontFamily.includes('Book Font') &&
+        ![...document.fonts].some(face => face.family.startsWith('Book Font '));
+    })()`), '快速连点后重置，不被迟到的字体覆盖');
+    await evalJS(`document.querySelector('#fontChips [data-font="kai"]').click()`);
+    await waitFor(evalJS, `document.querySelector('#fontChips [data-font="kai"]').classList.contains('on')`);
     ok(await evalJS(`document.getElementById('fontNote').textContent.length > 0 && !document.getElementById('fontNote').classList.contains('hide')`),
       '第 5 步就地给一句回执', await evalJS(`document.getElementById('fontNote').textContent`));
     await evalJS(`document.getElementById('typoPrev').scrollIntoView({block:'center'})`);
@@ -1662,9 +1693,11 @@ async function groupCoverArt() {
     await sleep(500);
     ok(await evalJS(`document.querySelector('.stp.on').dataset.step === '4'`), '进到第 4 步');
     ok(await evalJS(`!!document.getElementById('artCard') && !!document.getElementById('artPrev')`), '生成封面卡片与预览画布在');
-    ok(await evalJS(`document.querySelectorAll('#artTpls [data-tpl]').length === 7`), '七款版式芯片（含墨竹）');
+    ok(await evalJS(`document.querySelectorAll('#artTpls [data-tpl]').length === 8`), '八款封面版式');
     ok(await evalJS(`document.querySelectorAll('#artPals [data-pal]').length === 5`), '五套配色芯片');
-    ok(await evalJS(`document.querySelector('#artTpls .fchip.on')?.dataset.tpl === 'scroll'`), '默认选中「立轴画卷」');
+    ok(await evalJS(`document.querySelector('#artTpls .fchip.on')?.dataset.tpl === 'horizon'`), '默认选中「山河远照」');
+    ok(await evalJS(`CoverArt.render({ title: '山河故人', tpl: 'horizon' }).info.fs >= 150 &&
+      CoverArt.render({ title: '横排长书名在封面上自动折行显示', tpl: 'horizon' }).info.rows >= 2`), '横排封面短书名放大，长书名折行');
     const colors = await evalJS(`(()=>{const c=document.getElementById('artPrev');const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;const set=new Set();for(let i=0;i<d.length;i+=4*97)set.add((d[i]>>3)+','+(d[i+1]>>3)+','+(d[i+2]>>3));return set.size;})()`);
     ok(colors > 20, `预览画布有内容（抽样色数 ${colors}）`);
 
@@ -1900,9 +1933,11 @@ async function groupSplit() {
     const r1 = await rangeText();
     ok(sepHit && r1.includes(sepHit.line.toLocaleString()), `这一屏确实有分隔线（第 ${sepHit && sepHit.line} 行）；${r1}`);
     const before = r1;
+    const adjacent = await evalJS(`document.querySelectorAll('#splitSrc .hit')[1]?.dataset.line`);
     await evalJS(`document.getElementById('splitNextHit').click()`);
     await sleep(700);
-    ok((await rangeText()) !== before, '「下一处」跳到别的屏');
+    ok((await rangeText()) !== before, '「下一处」改变定位');
+    if (adjacent) ok(await evalJS(`document.querySelector('#splitSrc .hit.current')?.dataset.line === '${adjacent}'`), '同屏相邻问题不跳过');
     await evalJS(`document.getElementById('splitGo').value='5000'; document.getElementById('splitGoBtn').click()`);
     await sleep(700);
     const r2 = await rangeText();

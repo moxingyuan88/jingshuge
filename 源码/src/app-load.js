@@ -108,7 +108,7 @@ function applyTxtBook(file, book, u8) {
   // 清理五项 / 目录页 / 章顶导航回到「设置」里的默认值（这本存过方案的话，下面 applyProject 会覆盖）。
   S.rowState.clear();
   S.snap = null;
-  S.splitCat = ''; S.splitAt = 1; S.splitScroll = 0;   // 换书了，并排视图回到第一行
+  S.splitCat = ''; S.splitFocus = 0; S.splitAt = 1; S.splitScroll = 0;   // 换书了，并排视图回到第一行
   applyExportDefaults();
   applyDefaultFont();
   // 自动分出来的卷如果没卷名，往前找找看有没有独立的卷名行

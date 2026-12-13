@@ -177,14 +177,14 @@ async function loadHistory() {
           <div class="meta">${fmtTime(x.time)}${fmt ? ' · ' + esc(fmt) : ''} · ${x.volumes || 0} 卷 ${x.chapters || 0} 章 · ${fmtBytes(x.size || 0)}</div>
           ${metaLineOf(x)}
           <div class="fname" title="${esc(path)}">${esc(fname)}</div>
-          <div class="repbox hide" id="rep-${esc(x.id)}"></div>
         </div>
         <div class="hacts">
           ${x.exists ? '' : '<span class="badge gone">文件已不在</span>'}
-          ${x.verify && x.verify.report ? `<button class="btn sm ghost" data-rep="${esc(x.id)}">检查结果</button>` : ''}
+          ${x.verify && x.verify.report ? `<button class="btn sm ghost" aria-expanded="false" aria-controls="rep-${esc(x.id)}" data-rep="${esc(x.id)}">检查结果</button>` : ''}
           <button class="btn sm" data-reveal="${esc(path)}">打开位置</button>
           <button class="btn sm ghost" data-del="${esc(x.id)}">删除</button>
         </div>
+        <div class="repbox hide" id="rep-${esc(x.id)}"></div>
       </div>`;
     }).join('');
   } catch (err) {
@@ -201,19 +201,21 @@ on('hist', 'click',  async (e) => {
     // 已展开就收起，不再请求
     if (!box.classList.contains('hide')) {
       box.classList.add('hide'); box.innerHTML = ''; t.textContent = '检查结果';
+      t.setAttribute('aria-expanded', 'false');
       return;
     }
     t.disabled = true;
     try {
       const r = await api('/api/report?id=' + encodeURIComponent(t.dataset.rep));
       box.innerHTML = renderReport(r.detail || {});
-      box.classList.remove('hide');
-      t.textContent = '收起';
     } catch (err) {
       box.innerHTML = `<div class="note err">${esc(err.message)}</div>`;
+    } finally {
       box.classList.remove('hide');
-      t.textContent = '收起';
-    } finally { t.disabled = false; }
+      t.setAttribute('aria-expanded', 'true');
+      t.textContent = '收起结果';
+      t.disabled = false;
+    }
   } else if (t.dataset.reveal) {
     try {
       const r = await api('/api/reveal', { method: 'POST',
@@ -268,4 +270,3 @@ on('btnClearGone', 'click',  async () => {
     btn.textContent = orig;
   }
 });
-

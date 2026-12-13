@@ -157,7 +157,7 @@ function prepareCover(file) {
 // 所以诊断表、方案记忆、导出全都不用另写一套。纯前端，不碰引擎、不动 Rust。
 const ART_TPL_KEY = 'jsh.coverTpl';
 const ART_PAL_KEY = 'jsh.coverPal';
-let artTpl = 'scroll';
+let artTpl = 'horizon';
 let artPal = 'xuan';
 let artApplied = false;   // 点过「生成封面」之后，换版式/配色/改书名就自动重画，不用再点一次
 let artConfirm = false;   // 现在封面是用户自己的图：第一次点只提醒，再点一次才真的替换
@@ -589,4 +589,3 @@ on('projNote', 'click', (e) => {
 // 界面里的改动统一防抖保存（捕获阶段，动态渲染的控件也能覆盖）
 document.addEventListener('change', () => scheduleSave(), true);
 document.addEventListener('input', () => scheduleSave(), true);
-

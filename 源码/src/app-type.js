@@ -127,7 +127,8 @@ const FONT_PRESETS = {
   fang: { name: '朱雀仿宋', file: 'zhuque-fangsong.ttf',  mime: 'font/ttf' },
   yuan: { name: '975圆体',  file: '975maru-sc.ttf',       mime: 'font/ttf' },
 };
-let embedFont = null;   // { name, bytes, mime, url, preset }
+let embedFont = null;
+let fontRequest = 0;
 
 function setFontChips(id) {
   document.querySelectorAll('#fontChips .fchip').forEach((b) => {
@@ -135,52 +136,15 @@ function setFontChips(id) {
   });
 }
 function applyPreviewFont() {
-  let st = document.getElementById('typoFontFace');
-  if (!st) { st = document.createElement('style'); st.id = 'typoFontFace'; document.head.appendChild(st); }
-  // **连后代一起点名**。以前只写 `#typoPrev{font-family:…}`，
-  // 只要将来哪个孩子自己写了 font-family，就会「点了字体、字却没变」。
-  st.textContent = embedFont
-    ? '@font-face{font-family:"Book Font";src:url(' + embedFont.url + ');}' +
-      '#typoPrev,#typoPrev *,#fontSample{font-family:"Book Font", var(--serif);}'
-    : '';
-  // 样张右上角写清「现在用的是哪一款」：14.5px 的正文看不出差别，靠这行和上面的大字认
-  const nm = $('fpName');
-  const sample = $('fontSample');
-  const sampleName = $('fontSampleName');
-  const short = embedFont ? embedFont.name.replace(/\.[A-Za-z0-9]{2,5}$/, '') : '';
-  if (sample) sample.style.fontFamily = embedFont ? '"Book Font", var(--serif)' : 'var(--serif)';
-  if (sampleName) sampleName.textContent = embedFont ? short : '系统宋体';
-  if (nm) {
-    nm.textContent = embedFont ? short + '（嵌入）' : '系统宋体（不嵌入）';
-    nm.classList.toggle('on', !!embedFont);
-  }
-}
-
-/** 等字体真进浏览器再算成功。只改 style 不看结果的话，加载失败时界面「看着切了、字没变」 */
-async function fontReady() {
-  if (!embedFont) return true;
-  try {
-    const faces = await document.fonts.load('19px "Book Font"');
-    return faces.length > 0 || document.fonts.check('19px "Book Font"');
-  } catch (e) { return false; }
-}
-async function useFontBytes(bytes, name, mime, preset) {
-  const fe = B.fontMagicError(bytes, B.fontExt({ name, mime }));
-  if (fe) throw new Error(fe);
-  if (embedFont && embedFont.url) URL.revokeObjectURL(embedFont.url);
-  const url = URL.createObjectURL(new Blob([bytes], { type: mime || 'font/ttf' }));
-  embedFont = { name, bytes, mime, url, preset };
-  $('fontName').textContent = name + '（' + fmtBytes(bytes.length) + '）';
-  $('fontBar').style.display = 'flex';
-  applyPreviewFont();
-  // 等它真的进浏览器。失败就当作没选成 —— 否则界面写着「已嵌入」、
-  // 字却还是系统宋体，用户只会说「点了没反应」。
-  const ready = await fontReady();
-  if (!ready) {
-    clearEmbedFont();
-    throw new Error('这个字体装不进浏览器（文件可能损坏，或浏览器不支持这种格式）');
-  }
-  setFontChips(preset || 'none');
+  const preview = $('typoPrev');
+  preview.classList.toggle('has-font', !!embedFont);
+  if (embedFont) preview.style.setProperty('--preview-font', '"' + embedFont.face.family + '"');
+  else preview.style.removeProperty('--preview-font');
+  const label = $('fpName');
+  label.textContent = embedFont ? embedFont.name.replace(/\.[A-Za-z0-9]{2,5}$/, '') + '（嵌入）' : '系统宋体（不嵌入）';
+  label.classList.toggle('on', !!embedFont);
+  setFontChips(embedFont ? embedFont.preset : 'none');
+  updateTypoPreview();
 }
 async function fontBytesOf(id) {
   const meta = FONT_PRESETS[id];
@@ -190,25 +154,59 @@ async function fontBytesOf(id) {
     ? new Uint8Array(await tauriCore.invoke('read_font', { preset: id }))
     : new Uint8Array(await (await fetch('fonts/' + meta.file)).arrayBuffer());
 }
-async function loadPresetFont(id) {
-  const meta = FONT_PRESETS[id];
-  const bytes = await fontBytesOf(id);
-  await useFontBytes(bytes, meta.name, meta.mime, id);
-  try { localStorage.setItem('jsh.fontPreset', id); } catch (e) { /* 忽略 */ }
-  SET.font = id; saveSettings();
-  if ($('setFont')) $('setFont').value = id;
+async function selectFont(id, file) {
+  const request = ++fontRequest;
+  try {
+    let font;
+    if (id === 'custom') {
+      font = file ? { name: file.name, mime: file.type || 'font/ttf', bytes: new Uint8Array(await file.arrayBuffer()) }
+        : await idbGet('customFont');
+      if (!font || !font.bytes) throw new Error('还没导入过自定义字体，请到第 5 步导入一次');
+    } else {
+      font = { ...FONT_PRESETS[id], bytes: await fontBytesOf(id) };
+    }
+    if (request !== fontRequest) return false;
+    const { name, bytes, mime } = font;
+    const error = B.fontMagicError(bytes, B.fontExt({ name, mime }));
+    if (error) throw new Error(error);
+    const face = new FontFace('Book Font ' + request, bytes);
+    await face.load();
+    if (request !== fontRequest) return false;
+    document.fonts.add(face);
+    if (embedFont) document.fonts.delete(embedFont.face);
+    embedFont = { name, bytes, mime, face, preset: id };
+    $('fontName').textContent = name + '（' + fmtBytes(bytes.length) + '）';
+    $('fontBar').style.display = 'flex';
+    applyPreviewFont();
+    if (file) idbPut('customFont', font).catch(() => {});
+    saveFontChoice(id);
+    note('fontNote', '已应用到左侧预览和导出的电子书。', 'ok');
+    return true;
+  } catch (error) {
+    if (request !== fontRequest) return false;
+    throw error;
+  }
+}
+function saveFontChoice(id) {
+  try { localStorage.setItem('jsh.fontPreset', id); } catch {}
+  SET.font = id;
+  saveSettings();
+  $('setFont').value = id;
 }
 function clearEmbedFont() {
-  if (embedFont && embedFont.url) URL.revokeObjectURL(embedFont.url);
+  ++fontRequest;
+  if (embedFont) document.fonts.delete(embedFont.face);
   embedFont = null;
   $('fontFile').value = '';
   $('fontName').textContent = '';
   $('fontBar').style.display = 'none';
+  $('fontNote').classList.add('hide');
   applyPreviewFont();
-  setFontChips('none');
-  // 这里只清「这一本当前用的字体」，不删偏好、也不删导入过的自定义字体：
-  // 以前这里会 removeItem + idbDel，导致「不嵌入」或每次启动都把默认字体/自定义字体清掉。
-  // 默认字体由 SET.font 管，换书/重启后由 applyDefaultFont() 重新加载。
+}
+function resetFontChoice() {
+  clearEmbedFont();
+  saveFontChoice('none');
+  note('fontNote', '已回到系统宋体（不嵌入）。', 'ok');
 }
 
 // 自定义字体：存 IndexedDB，重开程序还能用；不上传、不写系统字体目录
@@ -252,71 +250,24 @@ document.querySelectorAll('#fontChips .fchip').forEach((btn) => {
   btn.addEventListener('click', async () => {
     const id = btn.dataset.font;
     if (id === 'custom') { $('fontFile').click(); return; }
-    if (id === 'none') {
-      clearEmbedFont();
-      SET.font = 'none'; saveSettings();
-      if ($('setFont')) $('setFont').value = 'none';
-      note('fontNote', '已回到系统宋体（不嵌入）。', 'ok');
-      return;
-    }
-    try {
-      await loadPresetFont(id);
-      const nm = (FONT_PRESETS[id] || {}).name || id;
-      note('fontNote', '已切到「' + nm + '」：左边预览和上面那块样张都按它显示。', 'ok');
-    } catch (e) {
-      // 错误就地显示在第 5 步（以前写去 exportHint = 第 6 步，用户在排版页什么都看不到）
-      note('fontNote', '字体没换成：' + e.message, 'err');
-      clearEmbedFont();
-    }
+    if (id === 'none') { resetFontChoice(); return; }
+    note('fontNote', '正在载入' + FONT_PRESETS[id].name + '…');
+    try { await selectFont(id); }
+    catch (error) { note('fontNote', '字体没换成：' + esc(error.message), 'err'); }
   });
 });
 $('fontFile').addEventListener('change', async () => {
-  const f = $('fontFile').files && $('fontFile').files[0];
-  if (!f) { return; }
-  if (!/\.(ttf|otf|woff2?)$/i.test(f.name)) {
+  const file = $('fontFile').files[0];
+  if (!file) return;
+  $('fontFile').value = '';
+  if (!/\.(ttf|otf|woff2?)$/i.test(file.name)) {
     note('fontNote', '字体只认 ttf / otf / woff / woff2。', 'err');
-    $('fontFile').value = '';
     return;
   }
-  const bytes = new Uint8Array(await f.arrayBuffer());
-  // 光看扩展名不够：改名叫 .ttf 的文本/图片也会被嵌进去，成品在阅读器里乱码或打不开。
-  try {
-    await useFontBytes(bytes, f.name, f.type || 'font/ttf', 'custom');
-    try {
-      localStorage.setItem('jsh.fontPreset', 'custom');
-      await idbPut('customFont', { name: f.name, mime: f.type || 'font/ttf', bytes });
-    } catch (e) { /* 存不下也能用，只是下次要重选 */ }
-    SET.font = 'custom'; saveSettings();
-    if ($('setFont')) $('setFont').value = 'custom';
-    // 文件名是用户输入的，note() 走 innerHTML —— 必须转义
-    note('fontNote', '已用上「' + esc(f.name) + '」：左边预览和上面那块样张都按它显示。', 'ok');
-  } catch (e) {
-    note('fontNote', '字体文件不能用：' + e.message, 'err');
-    $('fontFile').value = '';
-  }
+  try { await selectFont('custom', file); }
+  catch (error) { note('fontNote', '字体文件不能用：' + esc(error.message), 'err'); }
 });
-$('fontClear').addEventListener('click', () => {
-  clearEmbedFont();
-  SET.font = 'none'; saveSettings();
-  if ($('setFont')) $('setFont').value = 'none';
-});
-
-async function restoreFontSelection() {
-  const id = SET.font;              // 设置里的「默认字体」就是唯一来源
-  if (!id || id === 'none') return;
-  try {
-    if (id === 'custom') {
-      const rec = await idbGet('customFont');
-      if (!rec || !rec.bytes) return;
-      await useFontBytes(new Uint8Array(rec.bytes), rec.name, rec.mime, 'custom');
-    } else if (FONT_PRESETS[id]) {
-      await loadPresetFont(id);
-    }
-  } catch (e) {
-    // 字体文件被删 / 浏览器禁了 IndexedDB：静默回到「不嵌入」，不挡导出
-    clearEmbedFont();
-  }
-}
+$('fontClear').addEventListener('click', resetFontChoice);
 
 // 导出进度：一条来回走的墨条 + 阶段文案（原来是 35% → 70% → 100% 三段假跳）
 function progStage(text) {
@@ -521,4 +472,3 @@ on('doneCard', 'click', async (e) => {
     if (r.mode === 'dir') alert('原文件已不在原位置，已为你打开它原来的文件夹。');
   } catch (err) { alert('无法打开：' + err.message); }
 });
-

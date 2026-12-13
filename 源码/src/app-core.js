@@ -59,7 +59,8 @@ const S = {
   // 每一行都能随时改回去 —— 否则清掉一行它就消失了，没法回退。
   snap: null,
   issueTouched: false,   // 用户自己点过分类没有（没点过时默认落在第一个有逐行内容的项上）
-  splitCat: '',       // 并排视图当前分类（'i<下标>' 或 'merge'）
+  splitCat: '',
+  splitFocus: 0,
   splitAt: 1,         // 并排视图左栏原文的起始行（1 基）
   splitScroll: 0,     // 逐行勾选要重渲染，滚回原来的位置
 };
@@ -409,7 +410,7 @@ function resetAll() {
   S.rowState.clear();
   S.snap = null;
   S.issueTouched = false; curIssue = 0;
-  S.splitCat = ''; S.splitAt = 1; S.splitScroll = 0;
+  S.splitCat = ''; S.splitFocus = 0; S.splitAt = 1; S.splitScroll = 0;
   S.cover = null;
   if (S.coverUrl) { URL.revokeObjectURL(S.coverUrl); S.coverUrl = ''; }
   $('file').value = '';
@@ -436,4 +437,3 @@ function resetAll() {
   renderCoverDiag(null);
   projRestoredFp = '';
 }
-

@@ -29,35 +29,17 @@ function syncIssueChrome(split) {
   }
 }
 
-function firstHitAt(rows) {
-  let min = Infinity;
-  for (const r of rows) if (r.line < min) min = r.line;
-  return Number.isFinite(min) ? Math.max(1, min - 4) : 1;
+function splitCats() {
+  return (S.issueItems || []).filter((item) => item.rows && item.rows.length).map((item) => ({
+    ...item, id: item.key,
+    short: item.key === 'joinHeaders' ? '段落合并' : item.short,
+  }));
 }
 
-// 并排视图的左栏分类：只收「有行可复核」的项，另加一个「段落合并」。
-// 说明类的问题（章末注 / 重复章 / 诗词 / 空标题）没有逐行内容，留在列表视图里看。
-function splitCats() {
-  const out = [];
-  // 「段落合并」用的就是重复标题那批行（joinHeaders 打开时）。两个分类同时列出来，
-  // 左栏会出现两行一模一样的 8 —— 只留「段落合并」那一行。
-  const mergeRows = (S.opts.joinHeaders && S.snap) ? S.snap.heads.filter((r) => rowClean(r)) : [];
-  (S.issueItems || []).forEach((it, i) => {
-    if (!it.rows || !it.rows.length) return;
-    if (it.key === 'joinHeaders' && mergeRows.length) return;
-    out.push({ id: 'i' + i, short: it.short === '像标题没收录' ? '像标题' : it.short, lv: it.lv, rows: it.rows, key: it.key || '',
-      title: it.title, desc: it.desc });
-  });
-  // 「段落合并」= 现在真的会被清掉（接回上一段）的重复标题。
-  // 与「重复标题」是同一批行，但这里只看会合并的位置，计数跟着勾选实时变。
-  if (mergeRows.length) {
-    out.push({
-      id: 'merge', short: '段落合并', lv: 'info', rows: mergeRows, key: 'joinHeaders',
-      title: `有 ${mergeRows.length} 处重复标题会合并`,
-      desc: '清掉后，断开的段落会接回去。',
-    });
-  }
-  return out;
+function focusIssue(line) {
+  S.splitFocus = line;
+  S.splitAt = Math.max(1, line - 4);
+  S.splitScroll = 0;
 }
 
 function renderSplit() {
@@ -78,7 +60,7 @@ function renderSplit() {
   const cat = cats.find((c) => c.id === S.splitCat);
   // 第一次落到某一类时，直接跳到这一类的第一处（以前是切换看法时做的；
   // 删掉开关后，进第 3 步就得自己跳，否则停在全书第 1 行、看着像没内容）
-  if (picked && cat && cat.rows.length) S.splitAt = firstHitAt(cat.rows);
+  if (picked) focusIssue(cat.rows[0].line);
   const total = S.lines.length || 1;
   if (!S.splitAt || S.splitAt > total) S.splitAt = 1;
   const from = S.splitAt;
@@ -91,17 +73,19 @@ function renderSplit() {
   const noteHtml = noteItems.length
     ? `<div class="snavnote">另有 ${noteItems.map((n) => `${esc(n.short)} ${esc(String(n.count))}`).join(' · ')}</div>`
     : '';
-  nav.innerHTML = cats.map((c) =>
-    `<div class="si${c.id === cat.id ? ' on' : ''}" data-id="${c.id}" title="${esc(c.title)}">`
+  nav.innerHTML = '<div class="snavtitle">问题分类</div>' + cats.map((c) =>
+    `<button type="button" class="si${c.id === cat.id ? ' on' : ''}" data-id="${c.id}" title="${esc(c.title)}">`
     + `<span class="dot ${c.lv}"></span><span class="nm">${esc(c.short)}</span>`
-    + `<span class="ct">${esc(String(c.rows.length))}</span></div>`).join('')
+    + `<span class="ct">${esc(String(c.rows.length))}</span></button>`).join('')
     + noteHtml
     + `<div class="snavfoot">`
     + `<button type="button" data-seg="-1" id="splitPrevSeg">▲ 上一段</button>`
     + `<button type="button" data-seg="1" id="splitNextSeg">▼ 下一段</button></div>`;
 
-  // 顶部：整项批量（和列表里那组单选是同一份）+ 跳行
-  bar.innerHTML = (cat.key ? choiceHtml(cat.key, !!S.opts[cat.key]) : '')
+  const cleanCount = cat.rows.filter((row) => rowClean(row)).length;
+  const mixed = cleanCount > 0 && cleanCount < cat.rows.length;
+  bar.innerHTML = `<span class="cat-summary"><strong>${esc(cat.short)}</strong>清除 ${cleanCount} · 保留 ${cat.rows.length - cleanCount}</span>`
+    + (cat.key ? choiceHtml(cat.key, cleanCount > 0, mixed) : '')
     + `<span class="spacer"></span>`
     + `<label class="sgo">跳到第 <input type="number" id="splitGo" min="1" max="${total}" `
     + `step="1" value="${from}"> 行</label>`
@@ -129,13 +113,14 @@ function renderSplit() {
     const tip = hit
       ? (clean ? '这一行会清掉，点一下改成保留' : '这一行会留着，点一下改成清除')
       : `也在「${KIND_NAME[r.kind] || '问题项'}」里`;
-    parts.push(`<div class="sline ${clean ? 'clean' : 'keep'} ${hit ? 'hit mark' : 'other'}" `
+    parts.push(`<div class="sline ${clean ? 'clean' : 'keep'} ${hit ? 'hit mark' : 'other'}${hit && i === S.splitFocus ? ' current' : ''}" `
       + `data-line="${i}" title="${esc(tip)}">`
       + `<span class="ln">${i}</span><span class="tx">${esc(t)}</span>`
-      // 广告行多两样东西：命中的是哪条规则；「以后都保留」把整行加进白名单
-      + (isAd && r.rule ? `<span class="srule" title="命中规则：${esc(r.rule)}">${esc(r.rule)}</span>` : '')
-      + (isAd ? `<button type="button" class="skeep" data-allow="${i}" `
+      + (hit ? '<div class="line-actions"><button type="button" class="line-toggle" title="' + esc(tip) + '">' + (clean ? '清除' : '保留') + '</button>' : '')
+      + (hit && isAd && r.rule ? `<span class="srule" title="命中规则：${esc(r.rule)}">${esc(r.rule)}</span>` : '')
+      + (hit && isAd ? `<button type="button" class="skeep" data-allow="${i}" `
         + `title="这一行以后都当正文，不当广告">以后都保留</button>` : '')
+      + (hit ? '</div>' : '')
       + `</div>`);
   }
   src.innerHTML = parts.join('') || '<div class="pnone" style="padding:10px 12px">这一屏没有正文。</div>';
@@ -161,13 +146,18 @@ function renderSplit() {
 
   if ($('splitRange')) {
     $('splitRange').textContent =
-      `原文 · 第 ${from.toLocaleString()}–${to.toLocaleString()} 行 / 共 ${total.toLocaleString()} 行`
-      + ` · 本屏 ${inWin} 处`;
+      `原文 ${from.toLocaleString()}–${to.toLocaleString()}`
+      + ` · 本屏 ${inWin} 处` + (S.splitFocus ? ` · 定位 ${S.splitFocus.toLocaleString()}` : '');
   }
   if ($('splitOutHead')) {
     $('splitOutHead').textContent = `处理后${inRange.length ? ` · ${inRange.length} 章` : ''}`;
   }
   src.scrollTop = S.splitScroll || 0;
+  const current = src.querySelector('.current');
+  if (current && !S.splitScroll) {
+    const delta = current.getBoundingClientRect().top - src.getBoundingClientRect().top;
+    if (delta > src.clientHeight * 0.5) src.scrollTop = delta - src.clientHeight * 0.3;
+  }
 }
 
 // 章标题在源文件里的行号（engine 存的是 0 基）→ 找出这一屏盖到的章。
@@ -200,6 +190,7 @@ function chaptersInRange(from, to) {
 function toggleLine(line) {
   const row = (S.snap ? S.snap.all : []).find((x) => x.line === line);
   if (!row) return;
+  S.splitFocus = line;
   const want = !rowClean(row);
   if (want === !!S.opts[row.key]) S.rowState.delete(line);
   else S.rowState.set(line, want);
@@ -232,8 +223,7 @@ on('splitNav', 'click',  (e) => {
   if (!n) return;
   S.splitCat = n.dataset.id;
   const cat = splitCats().find((c) => c.id === S.splitCat);
-  S.splitAt = cat && cat.rows.length ? firstHitAt(cat.rows) : 1;
-  S.splitScroll = 0;
+  focusIssue(cat.rows[0].line);
   renderSplit();
 });
 
@@ -260,21 +250,19 @@ on('splitSrc', 'scroll',  () => {
 function splitSeg(dir) {
   const total = S.lines.length || 1;
   const maxAt = Math.max(1, total - SPLIT_SPAN + 1);
+  S.splitFocus = 0;
   S.splitAt = Math.min(maxAt, Math.max(1, S.splitAt + dir * SPLIT_SPAN));
   S.splitScroll = 0;
   renderSplit();
 }
-// 一处一处跳：跨过这一屏找下一个问题行，找不到就绕回第一处
 function splitHit(dir) {
-  const cat = splitCats().find((c) => c.id === S.splitCat);
+  const cat = splitCats().find((item) => item.id === S.splitCat);
   if (!cat || !cat.rows.length) return;
-  const lines = cat.rows.map((r) => r.line).sort((a, b) => a - b);
-  const end = S.splitAt + SPLIT_SPAN - 1;
-  let at;
-  if (dir > 0) at = lines.find((l) => l > end) ?? lines[0];
-  else at = [...lines].reverse().find((l) => l < S.splitAt) ?? lines[lines.length - 1];
-  S.splitAt = Math.max(1, at - 4);
-  S.splitScroll = 0;
+  const lines = cat.rows.map((row) => row.line).sort((left, right) => left - right);
+  const anchor = S.splitFocus || S.splitAt;
+  const next = dir > 0 ? lines.find((line) => line >= anchor + (S.splitFocus ? 1 : 0)) ?? lines[0]
+    : lines.findLast((line) => line < anchor) ?? lines[lines.length - 1];
+  focusIssue(next);
   renderSplit();
 }
 on('splitPrevHit', 'click',  () => splitHit(-1));
@@ -286,7 +274,8 @@ on('splitBar', 'click',  (e) => {
   const el = $('splitGo');
   const v = Number(el && el.value);
   if (!Number.isFinite(v) || v < 1) return;
-  const maxAt = Math.max(1, (S.lines.length || 1) - SPLIT_SPAN + 1);
+  S.splitFocus = 0;
+  const maxAt = S.lines.length || 1;
   S.splitAt = Math.min(maxAt, Math.floor(v));
   S.splitScroll = 0;
   renderSplit();
@@ -320,11 +309,11 @@ function refreshNow() {
 
 // 整项的清理 / 保留 单选
 // 文案跟着逐行按钮走：那边写「清除 / 保留」，这里就不能再叫「清理掉」
-function choiceHtml(key, checked) {
-  return `<div class="choice"><span class="lb">全部改成</span>`
-    + `<label><input type="radio" name="opt-${key}" value="1"${checked ? ' checked' : ''}>`
+function choiceHtml(key, checked, mixed) {
+  return `<div class="choice"><span class="lb">本类全部</span>`
+    + `<label><input type="radio" name="opt-${key}" value="1"${!mixed && checked ? ' checked' : ''}>`
     + `<span>清除</span></label>`
-    + `<label><input type="radio" name="opt-${key}" value="0"${checked ? '' : ' checked'}>`
+    + `<label><input type="radio" name="opt-${key}" value="0"${mixed || checked ? '' : ' checked'}>`
     + `<span>保留</span></label></div>`;
 }
 
@@ -361,4 +350,3 @@ function renderChapters() {
   if (cc) cc.textContent = `共 ${S.vols.length} 卷 ${total.toLocaleString()} 章`;
   note('chNote', `每卷只列开头几章和最后一章，中间省略；导出仍是全书。`);
 }
-
