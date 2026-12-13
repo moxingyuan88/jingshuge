@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { createRequire } from 'node:module';
 import { createHarness, loadBook, sleep } from './e2e_lib.mjs';
 import { BOOK as CORPUS_BOOK, BOOK2 as CORPUS_BOOK2, BOOKS_DIR as CORPUS_BOOKS_DIR, GUIMI_BOOK as CORPUS_GUIMI, need, needDir } from './_corpus.mjs';
 
@@ -61,6 +62,8 @@ async function waitFor(evalJS, expr, ms = 5000) {
 
 const BOOK = need(CORPUS_BOOK, '一本 800+ 章的中文小说 TXT（book）');
 const BOOK2 = need(CORPUS_BOOK2 || CORPUS_BOOK, '一本 200~400 章的中文小说 TXT（book2）');
+const require = createRequire(import.meta.url);
+const E = require('../源码/src/engine.js');
 const COVER = (() => {
   const cands = [
     path.join(process.cwd(), '源码', 'src-tauri', 'icons', 'icon.png'),
@@ -76,7 +79,7 @@ process.once('exit', () => {
 });
 Object.assign(process.env, { TEMP: workDir, TMP: workDir, TMPDIR: workDir });
 
-let pass = 0, fail = 0;
+let pass = 0, fail = 0, skipped = 0;
 const ok = (c, m) => { if (c) { pass++; console.log('  ✅ ' + m); } else { fail++; console.log('  ❌ ' + m); } };
 
 // ════════════════════════════════════════════════════════════════ 步骤流程（原 e2e_steps）
@@ -1728,6 +1731,7 @@ async function groupCoverArt() {
     await sleep(400);
     await evalJS(`document.getElementById('btnNext').click()`);   // 3 → 4
     await sleep(500);
+    await evalJS(`document.getElementById('author').value=''; document.getElementById('author').dispatchEvent(new Event('input'))`);
     ok(await evalJS(`document.querySelector('.stp.on').dataset.step === '4'`), '进到第 4 步');
     ok(await evalJS(`!!document.getElementById('artCard') && !!document.getElementById('artPrev')`), '生成封面卡片与预览画布在');
     ok(await evalJS(`document.querySelectorAll('#artTpls [data-tpl]').length === 8`), '八款封面版式');
@@ -2549,17 +2553,25 @@ const GROUPS = [
   ['检查更新', groupUpdate],
   ['右键菜单', groupContextMenu],
 ];
+const REAL_BOOK_GROUPS = new Set([groupNew, groupV3, groupVol, groupRows, groupSplit]);
+const bookText = E.decodeBuffer(new Uint8Array(fs.readFileSync(BOOK))).text;
+const hasRealBookFixture = bookText.includes('安得广厦千万间') && bookText.includes('一去不回');
 console.log('界面验收合并套件　→　' + 'http://127.0.0.1:8777');
 // 可选：只跑名字里带某个词的组（例：node 验收脚本/e2e_suite.mjs 并排）
 const only = process.argv[2] || '';
 if (only) console.log('只跑匹配「' + only + '」的组');
 for (const [name, fn] of GROUPS) {
   if (only && !name.includes(only)) continue;
+  if (REAL_BOOK_GROUPS.has(fn) && !hasRealBookFixture) {
+    skipped++;
+    console.log(`\nSKIP ${name}：当前 JSH_BOOK 不含本组要求的《重塑千禧年代》卷名与章节`);
+    continue;
+  }
   console.log('\n════════════════════════════════════════════════════════════');
   console.log('◆ ' + name);
   console.log('════════════════════════════════════════════════════════════');
   await fn();
 }
 console.log('\n════════════════════════════════════════════════════════════');
-console.log(`═══ 总计 通过 ${pass} / 失败 ${fail} ═══`);
+console.log(`═══ 总计 通过 ${pass} / 失败 ${fail} / 跳过 ${skipped} 组 ═══`);
 process.exit(fail ? 1 : 0);

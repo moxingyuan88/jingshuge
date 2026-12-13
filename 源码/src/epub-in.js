@@ -677,7 +677,7 @@
         if (!b.img) continue;
         const p = b.img;
         delete b.img;
-        if (coverHref && p.toLowerCase() === coverHref.toLowerCase()) { skipped++; continue; }
+        if (coverHref && p.toLowerCase() === coverHref.toLowerCase()) continue;
         let at = index.get(p.toLowerCase());
         if (at == null) {
           const bytes = get(p);

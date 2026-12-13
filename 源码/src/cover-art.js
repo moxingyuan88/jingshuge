@@ -225,13 +225,16 @@
 
   function mountain(cx, R, o) {
     const pts = ridgePts(R, o.x0, o.x1, o.topY, o.amp, o.n || 3);
+    const path = () => {
+      cx.beginPath();
+      cx.moveTo(o.x0, o.bottomY);
+      for (const [x, y] of pts) cx.lineTo(x, y);
+      cx.lineTo(o.x1, o.bottomY);
+      cx.closePath();
+    };
     cx.save();
     if (o.soft) cx.filter = `blur(${o.soft}px)`;      // 淡墨晕开：边缘不再是一条硬线
-    cx.beginPath();
-    cx.moveTo(o.x0, o.bottomY);
-    for (const [x, y] of pts) cx.lineTo(x, y);
-    cx.lineTo(o.x1, o.bottomY);
-    cx.closePath();
+    path();
     const g = cx.createLinearGradient(0, o.topY - o.amp, 0, o.bottomY);
     g.addColorStop(0, rgba(o.color, o.alpha));
     g.addColorStop(1, rgba(o.color2 || o.color, o.alpha2 == null ? o.alpha * 0.2 : o.alpha2));
@@ -245,13 +248,13 @@
         const w = (o.x1 - o.x0) * o.fadeR;
         const g2 = cx.createLinearGradient(o.x1 - w, 0, o.x1, 0);
         g2.addColorStop(0, rgba(pc, 0)); g2.addColorStop(1, rgba(pc, 0.96));
-        cx.fillStyle = g2; cx.fillRect(o.x1 - w, top, w + 4, o.baseY - top);
+        cx.fillStyle = g2; cx.fillRect(o.x1 - w, top, w + 4, o.bottomY - top);
       }
       if (o.fadeL) {
         const w = (o.x1 - o.x0) * o.fadeL;
         const g2 = cx.createLinearGradient(o.x0, 0, o.x0 + w, 0);
         g2.addColorStop(0, rgba(pc, 0.96)); g2.addColorStop(1, rgba(pc, 0));
-        cx.fillStyle = g2; cx.fillRect(o.x0 - 4, top, w + 4, o.baseY - top);
+        cx.fillStyle = g2; cx.fillRect(o.x0 - 4, top, w + 4, o.bottomY - top);
       }
       cx.restore();
     }

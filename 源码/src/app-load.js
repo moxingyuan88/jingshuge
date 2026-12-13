@@ -123,6 +123,7 @@ function applyTxtBook(file, book, u8) {
   const r = E.parse(S.lines, S.bounds, null, Object.assign(parseOpts(), { wantAdLines: true, adFreq: S.adFreq }));
   S.vols = r.vols;
   S.stats = r.stats;
+  S.loose = !!r.loose;
   E.splitSpecial(S.vols);
   collectSamples();
   freezeIssues();

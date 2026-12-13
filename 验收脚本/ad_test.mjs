@@ -326,6 +326,20 @@ console.log('\n【11】外部评估回归：误删 / 漏识别 / 章节标题 / 
   ok(chs === 3 && body === '正文一。|正文二。|正文三。', '标题含广告词：3 章 3 段正文都在', chs + ' 章 / ' + body);
   ok(r.stats.ads === 0, '标题不算广告', 'ads=' + r.stats.ads);
 
+  const spamHead = '第一百三十五章 梦境的结束免费阅读：，！';
+  const polluted = ['第一章 梦境的结束', '正文开头。', spamHead, '正文续写。', '第二章 早晨', '新章正文。'];
+  const cleaned = E.parse(polluted, [{ line: 0, name: '' }], null, { removeAds: true });
+  const cleanedChapters = cleaned.vols.flatMap((v) => v.chapters);
+  ok(ad(spamHead) && E.headCandidate(spamHead, false) === null, '带「免费阅读：」尾巴的伪章名识别为广告而非标题');
+  ok(cleanedChapters.length === 2 && cleaned.stats.ads === 1,
+    '伪章名不增加章界且清理数为 1', `${cleanedChapters.length} 章 / ${cleaned.stats.ads} 行`);
+  ok(cleanedChapters[0].paras.join('').includes('正文续写。') && !cleanedChapters[0].paras.join('').includes('免费阅读'),
+    '清除伪章名但保留其后的正文段落');
+  ok(ad('82中文网'), '「82中文网」独立水印行');
+  ok(E.cleanText('正文内容。 首发更新@') === '正文内容。', '清理正文末尾的「首发更新@」水印');
+  ok(E.cleanText('正文内容。 百度搜索@精华书阁看深海余烬最新章节。') === '正文内容。', '清理插入正文的百度搜索水印');
+  ok(E.cleanText('正文内容。@精华\\/书阁j·h·s·s·d·c·o·m首发更新~~(本章未完！)') === '正文内容。', '清理带混淆域名的精华书阁水印尾巴');
+
   // 关掉「清理广告」：正文与输入逐字一致（只做首尾空白与全角空格归一）
   const src = ['第1章 开头', '开头正文。请记住本书首发域名 www.abc.com', '中间（本章未完！）还有正文。', '结尾正文。'];
   const r2 = E.parse(src, null, null, { removeAds: false, removeSeps: true, joinHeaders: true });

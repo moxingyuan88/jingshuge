@@ -9,6 +9,7 @@
   // ---------------------------------------------------------------- 识别规则
   const RE_HEAD = /^0*(\d{1,4})\s*章?\s*(\S.*)$/;
   const RE_CN_HEAD = /^第\s*([0-9０-９一二三四五六七八九十百千零〇两]{1,9})\s*([章回节话])\s*(.*)$/;
+  const RE_AD_CHAPTER_TITLE = /^第\s*[0-9０-９一二三四五六七八九十百千零〇两]{1,9}\s*[章回节话]\s*\S.{0,39}免费阅读\s*[：:][，,。．.!！?？~～]*$/;
   // 「第X集」：多数书里是卷标记，但《二十诸天》（59 集）、《斗天》（779 集）这类
   // 整本书的章节单位就是「集」——严格规则 0 章，而「集」又被当卷标记切走，
   // 结果整本 0 章、正文全挤成一段。只在宽松模式把它当章用（见 headCandidate ②b）。
@@ -912,6 +913,7 @@
     if (!t) return null;
     // 用户白名单：整行原文精确匹配，永不当广告
     if (USER_CFG.allow.size && USER_CFG.allow.has(t)) return null;
+    if (RE_AD_CHAPTER_TITLE.test(t)) return '广告章节标题';
     // 广告行几乎都在 50 字以内（最长那句「请记住本书首发域名…」也就 40 出头）。
     // 61–90 字只认「水印字样 + 域名同现」这一种（真实水印常两句拼一行），其余一律不是广告。
     if (t.length > 60) return wmCombo(t) ? '水印字样 + 域名' : null;
@@ -1087,6 +1089,8 @@
   // 「严格规则认出的章数太少」时打开，普通网络小说走的还是原来那套。
   function headCandidate(s, loose, lctx, i) {
     if (!s) return null;
+    const line = String(s).trim();
+    if (!(USER_CFG.allow.size && USER_CFG.allow.has(line)) && RE_AD_CHAPTER_TITLE.test(line)) return null;
     // 外部给的「这一行是标题」提示（DOCX 里 Word 的标题样式）：不猜格式，直接认。
     // 只在调用方传了 hints 时生效 —— TXT / EPUB 不传，行为与旧版一模一样。
     // 与「序 / 楔子」同类（special：不占编号、标题原样保留）。
@@ -1462,7 +1466,10 @@
     // 只为「句中残片」剥：用一个带 offset 的回调，行首命中原样保留
     t = t.replace(MARK, (m, off) => (off === 0 ? m : ''));
     t = stripAdTail(t).trim();
-    return t;
+    t = t.replace(/百度搜索[@＠]精华(?:[\\/／]?\s*)书阁看[^。！？.!?]{0,30}最新章节[。！？.!?]?/g, '');
+    t = t.replace(/\s*(?:首发更新|首次更新)[@＠](?=\s|[”’」』）)]|$)/g, '');
+    t = t.replace(/\s*[@＠]精华(?:\\?[/／])?书阁(?:[A-Za-z0-9·.*＊_-]{0,32})首发更新[~～]*(?:[（(]本章未完[!！]?[）)])?/g, '');
+    return t.trim();
   }
 
   function stripInvisibles(text) {

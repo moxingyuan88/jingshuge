@@ -1,6 +1,6 @@
 {
-  "version": "1.1.8",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v1.1.8",
-  "notes": "1.1.8：广告清理保留“本章完”等正文标记；优化章节、分卷和书名识别及 EPUB 分卷导入。\n重绘朱墙鎏金、水墨寒江封面，墨竹更名月下风竹；并优化读取导出和界面体验。",
-  "date": "2026-12-13"
+  "version": "1.1.9",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v1.1.9",
+  "notes": "1.1.9：修复网页广告标题误切章节及正文水印漏清；保留独立章末标记。修复 EPUB 封面被误报为正文插图缺失，并完善验收计数和真书 e2e 素材判定。",
+  "date": "2026-12-14"
 }

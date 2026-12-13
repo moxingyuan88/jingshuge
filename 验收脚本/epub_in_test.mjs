@@ -117,6 +117,21 @@ if (!fs.existsSync(REF)) {
   ok(JSON.stringify(t1) === JSON.stringify(t2), '前 3 章标题一致', t2.join(' / '));
 }
 
+console.log('\n【封面告警】已识别的封面不算正文插图丢失');
+{
+  const cover = {
+    name: 'cover.png', mime: 'image/png',
+    bytes: new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/cS8AAAAASUVORK5CYII=', 'base64')),
+  };
+  const built = await B.buildEpub({
+    title: '封面告警回归', author: '测试', cover,
+    volumes: [{ name: '', chapters: [{ text: '测试章', paras: ['测试正文。'] }] }],
+  }, { withCoverPage: true, withTitlePage: false });
+  const r = await R.readEpub(built.bytes);
+  ok(!!r.cover && r.images.length === 0 && !r.warnings.some((warning) => warning.includes('图片没搬过来')),
+    '封面由封面资源单独保留，不触发正文漏图告警', JSON.stringify(r.warnings));
+}
+
 // ================================================================ ③ 合成用例
 console.log('\n【3】扁平目录（nav 一层，没有卷）');
 {

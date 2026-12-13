@@ -29,6 +29,7 @@ process.once('exit', () => {
 });
 const WITH_E2E = process.argv.includes('--with-e2e');
 let e2eCount = 0;   // 由 e2e 自己报的「总计通过 N」填，不再写死
+let e2eSkipped = 0;
 
 /** 真实配置目录里会变的两个地方：历史条数与明细文件清单 */
 function snapshot() {
@@ -46,12 +47,12 @@ const SUITES = [
   ['version_test.mjs', 58],
   ['check_tools.mjs', 29],
   ['regress_engine.mjs', 48],
-  ['ad_test.mjs', 185],
+  ['ad_test.mjs', 192],
   ['notes_test.mjs', 55],
   ['dup_test.mjs', 26],
   ['verse_test.mjs', 72],
-  // 缺参考成品时只跑合成用例（18 条）；有参考成品是全 42 条
-  ['epub_in_test.mjs', 46, 18],
+  // 缺参考成品时只跑合成用例（23 条）；有参考成品是全 47 条
+  ['epub_in_test.mjs', 47, 23],
   ['docx_test.mjs', 34],
   ['img_test.mjs', 45],
   ['font_test.mjs', 32],
@@ -177,7 +178,9 @@ if (WITH_E2E) {
         // 从「═══ 总计 通过 419 / 失败 0 ═══」里取真实条数，别再把数字写死在脚本里
         const m = out.match(/总计 通过 (\d+)/);
         if (m) e2eCount = Number(m[1]);
-        if (r.status === 0) console.log(`✓ ${'e2e_suite.mjs'.padEnd(22)} ${e2eCount} 项　${last.slice(0, 50)}`);
+        const sm = out.match(/跳过 (\d+) 组/);
+        if (sm) e2eSkipped = Number(sm[1]);
+        if (r.status === 0) console.log(`✓ ${'e2e_suite.mjs'.padEnd(22)} ${e2eCount} 项${e2eSkipped ? `，跳过 ${e2eSkipped} 组` : ''}　${last.slice(0, 50)}`);
         else { failed.push({ file: 'e2e_suite.mjs', out }); console.log(`✗ e2e_suite.mjs　${last}`); }
       }
     }
@@ -217,5 +220,5 @@ if (failed.length) {
   process.exit(1);
 }
 console.log('✓ 全部通过（源码级 ' + expectTotal + ' 项' +
-  (WITH_E2E ? ' + e2e ' + e2eCount + ' 项' : '；e2e 加 --with-e2e') +
+  (WITH_E2E ? ' + e2e ' + e2eCount + ' 项' + (e2eSkipped ? '（跳过 ' + e2eSkipped + ' 组）' : '') : '；e2e 加 --with-e2e') +
   (skipped.length ? '；另有 ' + skipped.length + ' 套缺素材跳过' : '') + '）');
