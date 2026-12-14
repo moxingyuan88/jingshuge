@@ -1,0 +1,11 @@
+[package]
+name = "jingshuge-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[lints]
+workspace = true
