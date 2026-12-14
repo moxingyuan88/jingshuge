@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "purpose": "Supplement license texts omitted from registry crate roots and retain the bundled Dart SDK notice.",
+  "licenses": [
+    {
+      "path": "flutter_rust_bridge-2.13.0-MIT.txt",
+      "license": "MIT",
+      "packages": [
+        {
+          "name": "flutter_rust_bridge",
+          "version": "2.13.0"
+        },
+        {
+          "name": "flutter_rust_bridge_macros",
+          "version": "2.13.0"
+        }
+      ],
+      "source_url": "https://raw.githubusercontent.com/fzyzcjy/flutter_rust_bridge/8631db91a90c699439c9ce2a1fb4164ae8661da9/LICENSE",
+      "bytes": 1064,
+      "sha256": "d56622df159a9967bd6a16c726823a2cbe8546c1f18437617283c9da27000390",
+      "source_revision": "8631db91a90c699439c9ce2a1fb4164ae8661da9",
+      "source_path": "LICENSE",
+      "scope": "Repository license applicable to both published crates."
+    },
+    {
+      "path": "dart-sys-4.1.5-MIT.md",
+      "license": "MIT",
+      "packages": [
+        {
+          "name": "dart-sys",
+          "version": "4.1.5"
+        }
+      ],
+      "source_url": "https://raw.githubusercontent.com/dart-sys/dart-sys/c9329430a5a8e3828cf59600babe7896326c7c44/LICENSE-MIT.md",
+      "bytes": 1084,
+      "sha256": "a6b742d988bc83c6182193ca4e5abf2dbb67e929817fc94f5ed6e9f49b803f29",
+      "source_revision": "c9329430a5a8e3828cf59600babe7896326c7c44",
+      "source_path": "LICENSE-MIT.md",
+      "declared_license": "MIT OR Apache-2.0",
+      "scope": "MIT option selected from the crate dual-license expression."
+    },
+    {
+      "path": "dart-sys-4.1.5-dart-sdk-BSD-3-Clause.txt",
+      "license": "BSD-3-Clause",
+      "packages": [
+        {
+          "name": "dart-sys",
+          "version": "4.1.5"
+        }
+      ],
+      "source_url": "https://static.crates.io/crates/dart-sys/dart-sys-4.1.5.crate",
+      "bytes": 1502,
+      "sha256": "2cfa3ee8e7512e6d44c854b986510810fadc815f93f890373b3a81c1b6ccd256",
+      "source_archive_member": "dart-sys-4.1.5/dart-sdk/LICENSE",
+      "source_archive_sha256": "57967e4b200d767d091b961d6ab42cc7d0cc14fe9e052e75d0d3cf9eb732d895",
+      "scope": "Dart SDK files bundled within the published dart-sys crate. This license applies to the SDK component."
+    }
+  ]
+}

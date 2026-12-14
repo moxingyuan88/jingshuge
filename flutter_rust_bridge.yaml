@@ -1,0 +1,10 @@
+rust_input: crate::api
+rust_root: crates/engine
+dart_output: apps/desktop/lib/src/rust
+c_output: crates/engine/src/frb_generated.h
+dart_root: apps/desktop
+add_mod_to_lib: false
+web: false
+type_64bit_int: true
+auto_upgrade_dependency: false
+stop_on_error: true
