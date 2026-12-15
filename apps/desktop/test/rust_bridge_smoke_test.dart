@@ -85,7 +85,46 @@ void main() {
       expect(page.rows.single.original, '---');
       expect(page.rows.single.deleteLine, isTrue);
       final epub = File('${directory.path}/排版 & 复核.epub');
-      final receipt = await rust_api.exportBook(
+      final cancelled = rust_api.createExportTask();
+      addTearDown(cancelled.dispose);
+      cancelled.cancel();
+      await expectLater(
+        cancelled.run(
+          path: manuscript.path,
+          fingerprint: snapshot.fingerprint,
+          output: epub.path,
+          title: '山与海',
+          allowlist: [],
+          edits: [],
+        ),
+        throwsA(contains('已取消另存')),
+      );
+      expect(epub.existsSync(), isFalse);
+      final large = File('${directory.path}/长稿.txt');
+      await large.writeAsString('远处传来一阵风声。\n' * 200000);
+      final largePage = await rust_api.analyzeTxtBook(path: large.path);
+      final active = rust_api.createExportTask();
+      addTearDown(active.dispose);
+      final pending = active.run(
+        path: large.path,
+        fingerprint: largePage.fingerprint,
+        output: epub.path,
+        title: '长稿',
+        allowlist: [],
+        edits: [],
+      );
+      final clock = Stopwatch()..start();
+      while (active.stage().isEmpty &&
+          clock.elapsed < const Duration(seconds: 5)) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect(active.stage(), isNotEmpty);
+      active.cancel();
+      await expectLater(pending, throwsA(contains('已取消另存')));
+      expect(epub.existsSync(), isFalse);
+      final task = rust_api.createExportTask();
+      addTearDown(task.dispose);
+      final receipt = await task.run(
         path: manuscript.path,
         fingerprint: snapshot.fingerprint,
         output: epub.path,
@@ -94,6 +133,7 @@ void main() {
         edits: const [rust_api.ReviewEdit(line: 3, replacement: '　　一场雨。')],
       );
       expect(receipt.applied, 1);
+      expect(task.stage(), '发布前检查');
       expect(receipt.chapters, 2);
       expect(receipt.sourceHash, snapshot.fingerprint);
       final readBack = await inspectBookWithRust(epub.path);

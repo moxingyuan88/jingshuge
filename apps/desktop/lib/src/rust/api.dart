@@ -10,6 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'txt_inspection.dart';
 
 // These functions are ignored because they are not marked as `pub`: `read_error`, `workspace`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ExportState`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`, `fmt`
 
 /// Confirms that the Flutter desktop client can call the shared Rust engine.
@@ -70,6 +71,27 @@ Future<ExportReceipt> exportBook({
   allowlist: allowlist,
   edits: edits,
 );
+
+ExportTask createExportTask() =>
+    RustLib.instance.api.crateApiCreateExportTask();
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ExportTask>>
+abstract class ExportTask implements RustOpaqueInterface {
+  void cancel();
+
+  /// # Errors
+  /// Returns cancellation, duplicate start or a normal export error.
+  Future<ExportReceipt> run({
+    required String path,
+    required String fingerprint,
+    required String output,
+    required String title,
+    required List<String> allowlist,
+    required List<ReviewEdit> edits,
+  });
+
+  String stage();
+}
 
 class ChapterPreview {
   final String title;

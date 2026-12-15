@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$BundleDirectory,
   [string]$CliExecutable,
   [string]$CrtDirectory,
@@ -61,7 +61,11 @@ if (-not $RustNoticesDirectory) {
   $RustNoticesDirectory = Join-Path $noticeWork 'licenses'
   Push-Location $repositoryRoot
   try {
-    $metadata = & cargo metadata --format-version 1 --locked --offline
+    $previousEncoding = [Console]::OutputEncoding
+    try {
+      [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+      $metadata = & cargo metadata --format-version 1 --locked --offline
+    } finally { [Console]::OutputEncoding = $previousEncoding }
     if ($LASTEXITCODE -ne 0) { throw 'Could not collect locked Cargo dependency metadata.' }
     [System.IO.File]::WriteAllText($metadataPath, ($metadata -join "`n"), [System.Text.UTF8Encoding]::new($false))
     & python -B (Join-Path $PSScriptRoot 'collect_rust_notices.py') --metadata $metadataPath --output $RustNoticesDirectory
@@ -115,6 +119,7 @@ foreach ($includeCli in @($false, $true)) {
 1. 选择或拖入一本 TXT、EPUB 或 DOCX。书稿只在本机处理。目录和候选使用固定分页，可切卷、搜索和定位。目录最多预览 512 卷、合计 10,000 章，全书统计不受预览上限影响。
 2. 打开“清理与导出”。按原稿行号核对建议，可保留、采纳或手工修改建议行。白名单按关键词保护整行，重新应用前请留意对已有选择的影响。修订与保护词只在本次复核有效。
 3. 切到“导出”选择 EPUB 或 UTF-8 TXT，指定全新的文件名。未采纳的行保持原样。已有目标不会被覆盖，书稿内容变化会中止导出。遇到 XML 禁用字符时，请先核对原稿，或另存为 TXT。
+4. 另存期间可查看处理阶段并点击“取消另存”。等待结果后再操作。取消成功时，本次复核中的修订仍可继续使用。文件发布后无法撤回。
 
 电子书只提取正文文字，未保留原排版、封面、插图或独立脚注。标题和清理建议都可能误判，分隔线可能是作者有意保留的内容。请保留原件，先用副本试读。输入限 256 MiB 和 4,194,304 行，电子书另有解压和文本限额。
 
@@ -125,14 +130,16 @@ $cliNote
 
   $files = @(Get-ChildItem -LiteralPath $packageFolder -Recurse -File | ForEach-Object {
     [ordered]@{
-      path = [System.IO.Path]::GetRelativePath($packageFolder, $_.FullName).Replace('\', '/')
+      path = $_.FullName.Substring($packageFolder.Length + 1).Replace('\', '/')
       bytes = $_.Length
       sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     }
   })
   $files | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $packageFolder 'files.sha256.json') -Encoding utf8
   $zipPath = "$packageFolder.zip"
-  Compress-Archive -LiteralPath $packageFolder -DestinationPath $zipPath -CompressionLevel Optimal
+  # Windows PowerShell 5 Compress-Archive uses backslashes in ZIP member names.
+  & python -B -m zipfile -c $zipPath $packageFolder
+  if ($LASTEXITCODE -ne 0) { throw 'Portable ZIP creation failed.' }
   $manifest += [ordered]@{
     file = [System.IO.Path]::GetFileName($zipPath)
     includes_cli = $includeCli

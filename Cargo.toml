@@ -9,6 +9,7 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/moxingyuan88/jingshuge"
 
 [workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
 unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.lints.clippy]

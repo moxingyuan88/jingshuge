@@ -42,7 +42,7 @@
 
 ## Flutter 桥接与独立 CLI
 
-当前 `ENGINE_API_VERSION` 为 3，flutter_rust_bridge 生成器与运行依赖固定为 2.13.0。Dart 适配层保留对桥接抛出的 `String` 和 `AnyhowException` 的处理，向界面提供中文错误信息。`DeskHome` 用请求序号和组件挂载状态拦截旧结果，切换书稿后已启动的 Rust 任务仍会执行至结束。
+当前 `ENGINE_API_VERSION` 为 4，flutter_rust_bridge 生成器与运行依赖固定为 2.13.0。桌面另存使用单次 `ExportTask`，异步执行导出，界面每 150 毫秒查询阶段。取消只设置该任务的标志，最终状态由后台导出结果决定。保留 `export_book` 供无需进度的调用者使用。`DeskHome` 用请求序号和组件挂载状态拦截旧结果，切换书稿后已启动的分析任务仍会执行至结束。
 
 | 入口 | 数据范围与显示策略 |
 | --- | --- |

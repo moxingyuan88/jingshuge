@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -50,14 +52,14 @@ class ReviewFlow extends StatefulWidget {
     required this.path,
     required this.fingerprint,
     this.load = bridge.reviewBook,
-    this.write = bridge.exportBook,
+    this.write,
     this.pick = _chooseDestination,
   });
 
   final String path;
   final String fingerprint;
   final ReviewLoader load;
-  final BookWriter write;
+  final BookWriter? write;
   final Future<String?> Function(String name, String ext) pick;
 
   @override
@@ -84,6 +86,10 @@ class _ReviewFlowState extends State<ReviewFlow> {
   int _index = 0;
   bool _busy = true;
   bool _saving = false;
+  bridge.ExportTask? _task;
+  Timer? _timer;
+  String _stage = '';
+  bool _stopping = false;
   bool _epub = true;
   String? _error;
   String? _saved;
@@ -100,6 +106,8 @@ class _ReviewFlowState extends State<ReviewFlow> {
 
   @override
   void dispose() {
+    _timer?.cancel();
+    _task?.cancel();
     _word.dispose();
     _edit.dispose();
     _title.dispose();
@@ -223,7 +231,8 @@ class _ReviewFlowState extends State<ReviewFlow> {
       if (!output.toLowerCase().endsWith('.$ext')) {
         throw '请选择扩展名为 .$ext 的新文件。';
       }
-      final receipt = await widget.write(
+      final write = widget.write ?? _startTask();
+      final receipt = await write(
         path: widget.path,
         fingerprint: widget.fingerprint,
         output: output,
@@ -242,8 +251,30 @@ class _ReviewFlowState extends State<ReviewFlow> {
     } on Object catch (e) {
       if (mounted) setState(() => _notice(e));
     } finally {
+      _timer?.cancel();
+      _task?.dispose();
+      _task = null;
       if (mounted) setState(() => _busy = _saving = false);
     }
+  }
+
+  BookWriter _startTask() {
+    final task = bridge.createExportTask();
+    setState(() {
+      _task = task;
+      _stage = '';
+      _stopping = false;
+    });
+    _timer = Timer.periodic(const Duration(milliseconds: 150), (_) {
+      final stage = task.stage();
+      if (stage != _stage) setState(() => _stage = stage);
+    });
+    return task.run;
+  }
+
+  void _cancelExport() {
+    _task?.cancel();
+    setState(() => _stopping = true);
   }
 
   void _close() {
@@ -386,7 +417,22 @@ class _ReviewFlowState extends State<ReviewFlow> {
                                       strokeWidth: 2,
                                     ),
                                     const SizedBox(height: 14),
-                                    Text(_saving ? '正在另存新文件…' : '正在本机检查书稿…'),
+                                    if (_task != null) ...[
+                                      Text(
+                                        _stopping
+                                            ? '正在停止，等待引擎确认…'
+                                            : _stage.isEmpty
+                                            ? '正在另存新文件…'
+                                            : '正在$_stage…',
+                                      ),
+                                      TextButton(
+                                        onPressed: _stopping
+                                            ? null
+                                            : _cancelExport,
+                                        child: const Text('取消另存'),
+                                      ),
+                                    ] else
+                                      Text(_saving ? '正在另存新文件…' : '正在本机检查书稿…'),
                                   ],
                                 ),
                               )

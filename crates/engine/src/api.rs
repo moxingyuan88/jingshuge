@@ -205,6 +205,96 @@ pub fn export_book(
     )
 }
 
+/// Per-export state shared by the UI and the worker. Never hold the lock over I/O.
+#[flutter_rust_bridge::frb(opaque)]
+pub struct ExportTask {
+    state: std::sync::Mutex<ExportState>,
+}
+
+#[flutter_rust_bridge::frb(ignore)]
+struct ExportState {
+    stage: String,
+    cancelled: bool,
+    started: bool,
+}
+
+#[flutter_rust_bridge::frb(sync)]
+#[must_use]
+pub fn create_export_task() -> ExportTask {
+    ExportTask {
+        state: std::sync::Mutex::new(ExportState {
+            stage: String::new(),
+            cancelled: false,
+            started: false,
+        }),
+    }
+}
+
+impl ExportTask {
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn cancel(&self) {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .cancelled = true;
+    }
+
+    #[flutter_rust_bridge::frb(sync)]
+    #[must_use]
+    pub fn stage(&self) -> String {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .stage
+            .clone()
+    }
+
+    /// # Errors
+    /// Returns cancellation, duplicate start or a normal export error.
+    #[allow(clippy::needless_pass_by_value)]
+    pub fn run(
+        &self,
+        path: String,
+        fingerprint: String,
+        output: String,
+        title: String,
+        allowlist: Vec<String>,
+        edits: Vec<ReviewEdit>,
+    ) -> Result<ExportReceipt, String> {
+        {
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if state.started {
+                return Err("此导出任务已启动。".into());
+            }
+            state.started = true;
+        }
+        crate::workflow::export_with_progress(
+            Path::new(&path),
+            Path::new(&output),
+            &crate::workflow::ExportOptions {
+                expected: Some(&fingerprint),
+                title: &title,
+                allow: &allowlist,
+                selection: crate::workflow::Selection::Edits(&edits),
+            },
+            |stage| {
+                let mut state = self
+                    .state
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if state.cancelled {
+                    return Err("已取消另存，已采纳的修订仍保留在当前窗口。".into());
+                }
+                stage.clone_into(&mut state.stage);
+                Ok(())
+            },
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{greeting, workspace};
