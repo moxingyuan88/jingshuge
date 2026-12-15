@@ -25,6 +25,47 @@ fn edit(line: usize, replacement: &str) -> ReviewEdit {
 }
 
 #[test]
+fn interrupt_scan_recheck_and_packaging_before_publication() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("source.txt");
+    let output = dir.path().join("out.epub");
+    let text = format!("{MANUSCRIPT}{}", "风平浪静。\n".repeat(9000));
+    fs::write(&path, &text).unwrap();
+    let options = ExportOptions {
+        expected: Some(&fingerprint(&text)),
+        allow: &[],
+        selection: Selection::Lines(&[6]),
+        title: "测试",
+    };
+    for (stage, stop) in [
+        ("严格扫描", 2),
+        ("宽松扫描", 2),
+        ("确认章界", 2),
+        ("严格扫描", 5),
+        ("打包 EPUB", 5),
+    ] {
+        let mut count = 0;
+        let result = export_with_progress(&path, &output, &options, |current| {
+            if current == stage {
+                count += 1;
+                if count == stop {
+                    return Err("停止".into());
+                }
+            }
+            Ok(())
+        });
+        assert_eq!(result.unwrap_err(), "停止", "{stage} {stop}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+    export(&path, &output, &options).unwrap();
+    assert_eq!(
+        crate::ebook::import(&output).unwrap(),
+        text.replace("https://example.com\n", "")
+    );
+}
+
+#[test]
 fn cancellation_drops_staging_even_after_sync() {
     let dir = tempfile::tempdir().unwrap();
     for stop in [2, 3] {

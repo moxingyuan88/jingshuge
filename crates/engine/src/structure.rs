@@ -210,18 +210,23 @@ struct Book<'a> {
 }
 
 impl Book<'_> {
-    fn parse(&self, scan: &Scan, bounds: &[Segment]) -> (Vec<Volume>, Decisions, ParagraphPlan) {
+    fn parse<E>(
+        &self,
+        scan: &Scan,
+        bounds: &[Segment],
+        progress: &mut Progress<'_, E>,
+    ) -> Result<(Vec<Volume>, Decisions, ParagraphPlan), E> {
         let mut stats = Decisions::default();
         let mut volumes = Vec::with_capacity(bounds.len());
         let mut tail = ParagraphPlan::default();
         for (i, bound) in bounds.iter().enumerate() {
             let end = bounds.get(i + 1).map_or(self.lines.len(), |b| b.start);
             volumes.push(accept::volume(
-                self, scan, bound, end, &mut stats, &mut tail,
-            ));
+                self, scan, bound, end, &mut stats, &mut tail, progress,
+            )?);
         }
         extras::regroup(&self.lines, &mut volumes, &mut stats, &tail);
-        (volumes, stats, tail)
+        Ok((volumes, stats, tail))
     }
 }
 
@@ -231,6 +236,16 @@ impl Book<'_> {
 /// for files to enforce both the input byte and line-index budgets.
 #[must_use]
 pub fn parse_book(text: &str) -> BookStructure {
+    let Ok(book) = parse_with_progress::<std::convert::Infallible>(text, &mut |_| Ok(()));
+    book
+}
+
+type Progress<'a, E> = dyn FnMut(&str) -> Result<(), E> + 'a;
+
+pub(crate) fn parse_with_progress<E>(
+    text: &str,
+    progress: &mut Progress<'_, E>,
+) -> Result<BookStructure, E> {
     // Split before normalization so a line of only invisible characters
     // remains a physical line, even at EOF or between CR and LF.
     let normalized;
@@ -248,24 +263,27 @@ pub fn parse_book(text: &str) -> BookStructure {
         trust: trusted_numbers(&lines),
         lines,
     };
-    let mut strict = Scan::new(&book, RecognitionMode::Strict);
+    let mut strict = Scan::new(&book, RecognitionMode::Strict, progress)?;
     let strict_count = strict.count();
     let mut relaxed = None;
     let mut scan = &mut strict;
     if segments::should_try_loose(strict_count, book.non_blank) {
-        let other = relaxed.insert(Scan::new(&book, RecognitionMode::Loose));
+        let other = relaxed.insert(Scan::new(&book, RecognitionMode::Loose, progress)?);
         if segments::prefer_loose(strict_count, other.count(), book.non_blank) {
             scan = other;
         }
     }
     let bounds = scan.take_bounds();
-    let (mut volumes, mut decisions, mut tail) = book.parse(scan, &bounds);
+    let (mut volumes, mut decisions, mut tail) = book.parse(scan, &bounds, progress)?;
     let segment_loose = scan.loose;
     let mut loose = segment_loose;
     if !loose && extras::needs_retry(&volumes) {
-        let other = relaxed.get_or_insert_with(|| Scan::new(&book, RecognitionMode::Loose));
+        let other = match &relaxed {
+            Some(existing) => existing,
+            None => &Scan::new(&book, RecognitionMode::Loose, progress)?,
+        };
         // The legacy UI supplies explicit bounds. Keep them on this second pass.
-        let expanded = book.parse(other, &bounds);
+        let expanded = book.parse(other, &bounds, progress)?;
         if extras::prefer_retry(&volumes, &expanded.0) {
             (volumes, decisions, tail) = expanded;
             loose = true;
@@ -283,7 +301,7 @@ pub fn parse_book(text: &str) -> BookStructure {
         volumes,
     };
     result.set_spans(text);
-    result
+    Ok(result)
 }
 
 #[cfg(test)]

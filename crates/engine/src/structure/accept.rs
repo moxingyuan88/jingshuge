@@ -214,14 +214,15 @@ impl State {
     }
 }
 
-pub(super) fn volume(
+pub(super) fn volume<E>(
     book: &Book<'_>,
     scan: &Scan,
     bound: &Segment,
     end: usize,
     stats: &mut Decisions,
     tail: &mut ParagraphPlan,
-) -> Volume {
+    progress: &mut super::Progress<'_, E>,
+) -> Result<Volume, E> {
     let start = bound.start;
     let first = scan.marks.partition_point(|m| m.at < start);
     let last = scan.marks.partition_point(|m| m.at < end);
@@ -232,6 +233,9 @@ pub(super) fn volume(
     let mut events = marks.iter().peekable();
     let mut parser = State::default();
     for i in start..end {
+        if i.is_multiple_of(4096) {
+            progress("确认章界")?;
+        }
         let mark = events.next_if(|m| m.at == i);
         while repeated.next_if(|r| r.end <= i).is_some() {}
         if let Some(range) = repeated.peek().filter(|r| r.contains(&i)) {
@@ -275,10 +279,10 @@ pub(super) fn volume(
         chapter.source.end_line_exclusive = until;
         until = chapter.source.start_line;
     }
-    Volume {
+    Ok(Volume {
         name: bound.name.clone(),
         start_line: start + 1,
         lead: SourceSpan::default(),
         chapters: parser.kept,
-    }
+    })
 }

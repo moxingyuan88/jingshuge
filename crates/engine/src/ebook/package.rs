@@ -106,7 +106,9 @@ fn timestamp(seconds: u64) -> String {
     )
 }
 
-struct Package {
+type Progress<'a> = dyn FnMut(&str) -> Result<(), String> + 'a;
+struct Package<'a> {
+    progress: &'a mut Progress<'a>,
     zip: ZipWriter<Cursor<Vec<u8>>>,
     bytes: u64,
     pages: usize,
@@ -118,9 +120,10 @@ struct Package {
     nested: bool,
 }
 
-impl Package {
-    fn new() -> Result<Self, String> {
+impl<'a> Package<'a> {
+    fn new(progress: &'a mut Progress<'a>) -> Result<Self, String> {
         let mut output = Self {
+            progress,
             zip: ZipWriter::new(Cursor::new(Vec::new())),
             bytes: 0,
             pages: 0,
@@ -154,9 +157,11 @@ impl Package {
                 SimpleFileOptions::default().compression_method(method),
             )
             .map_err(|_| ZIP_ERROR)?;
-        self.zip
-            .write_all(text.as_bytes())
-            .map_err(|_| ZIP_ERROR.into())
+        for chunk in text.as_bytes().chunks(256 * 1024) {
+            (self.progress)("打包 EPUB")?;
+            self.zip.write_all(chunk).map_err(|_| ZIP_ERROR)?;
+        }
+        Ok(())
     }
 
     fn open_link(&mut self, title: &str, chapter: bool, children: bool) -> Result<(), String> {
@@ -217,6 +222,9 @@ impl Package {
         let mut html = String::new();
         let mut offset = 0;
         for (i, line) in logical_lines(text).enumerate() {
+            if i > 0 && i.is_multiple_of(4096) {
+                (self.progress)("打包 EPUB")?;
+            }
             if line.len() > 8 * 1024 * 1024 {
                 return Err("正文单行超过 8 MiB，请分段后再导出。".into());
             }
@@ -318,6 +326,15 @@ impl<'a> Source<'a> {
 /// Rejects invalid XML characters, empty books, inconsistent source ranges,
 /// resource-limit violations and ZIP errors. No destination file is opened.
 pub fn epub(text: &str, book: &BookStructure, title: &str) -> Result<Vec<u8>, String> {
+    epub_with_progress(text, book, title, &mut |_| Ok(()))
+}
+
+pub(crate) fn epub_with_progress(
+    text: &str,
+    book: &BookStructure,
+    title: &str,
+    progress: &mut impl FnMut(&str) -> Result<(), String>,
+) -> Result<Vec<u8>, String> {
     if text.trim().is_empty() || title.trim().is_empty() {
         return Err("书名和书稿正文不能为空。".into());
     }
@@ -335,7 +352,7 @@ pub fn epub(text: &str, book: &BookStructure, title: &str) -> Result<Vec<u8>, St
         byte: 0,
         line: 1,
     };
-    let mut out = Package::new()?;
+    let mut out = Package::new(progress)?;
     for (i, volume) in book.volumes.iter().enumerate() {
         let mut lead = source.take(&volume.lead)?;
         if !(volume.lead.start_line..=volume.lead.end_line_exclusive).contains(&volume.start_line) {

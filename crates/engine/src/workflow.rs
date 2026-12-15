@@ -216,12 +216,18 @@ fn publish(
     Ok(())
 }
 
-fn render(text: &str, book: &BookStructure, title: &str, as_epub: bool) -> Result<Vec<u8>, String> {
+fn render(
+    text: &str,
+    book: &BookStructure,
+    title: &str,
+    as_epub: bool,
+    progress: &mut impl FnMut(&str) -> Result<(), String>,
+) -> Result<Vec<u8>, String> {
     if text.trim().is_empty() {
         return Err("没有可导出的正文，请检查书稿和已选建议。".into());
     }
     if as_epub {
-        crate::ebook::epub(text, book, title)
+        crate::ebook::epub_with_progress(text, book, title, progress)
     } else {
         Ok(text.as_bytes().to_vec())
     }
@@ -264,7 +270,7 @@ pub fn export_with_progress(
         progress("核对指纹")?;
         let source_hash = checked(text, options.expected)?;
         progress("解析卷章")?;
-        let mut book = structure::parse_book(text);
+        let mut book = structure::parse_with_progress(text, &mut progress)?;
         progress("检查修订")?;
         let mut changes = match options.selection {
             Selection::None => Vec::new(),
@@ -282,7 +288,7 @@ pub fn export_with_progress(
         } else {
             revised = cleanup::apply(text, &changes, &selected);
             progress("复查卷章")?;
-            let after = structure::parse_book(&revised);
+            let after = structure::parse_with_progress(&revised, &mut progress)?;
             if !outline_guard::preserved(&book, &after, &changes, &selected) {
                 return Err("所选修订会改变卷章目录，已停止导出。请保留分隔线或撤回影响标题和章内正文的修订。".into());
             }
@@ -290,7 +296,7 @@ pub fn export_with_progress(
             &revised
         };
         progress("生成文件")?;
-        let data = render(content, &book, options.title, ext == "epub")?;
+        let data = render(content, &book, options.title, ext == "epub", &mut progress)?;
         progress("核对输出")?;
         let receipt = ExportReceipt {
             output_bytes: data.len(),

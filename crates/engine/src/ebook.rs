@@ -14,6 +14,7 @@ mod package;
 mod tests;
 
 pub use package::epub;
+pub(crate) use package::epub_with_progress;
 
 const MAX_ARCHIVE: u64 = 256 * 1024 * 1024;
 const MAX_ENTRIES: usize = 20_000;

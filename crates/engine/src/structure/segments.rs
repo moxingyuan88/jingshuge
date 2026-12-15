@@ -154,7 +154,11 @@ pub(super) struct Scan {
 }
 
 impl Scan {
-    pub(super) fn new(book: &Book<'_>, mode: RecognitionMode) -> Self {
+    pub(super) fn new<E>(
+        book: &Book<'_>,
+        mode: RecognitionMode,
+        progress: &mut super::Progress<'_, E>,
+    ) -> Result<Self, E> {
         let loose = mode == RecognitionMode::Loose;
         let mut hits = if loose {
             loose_hits(&book.lines)
@@ -164,6 +168,13 @@ impl Scan {
         let mut state = Estimate::default();
         let mut marks = Vec::new();
         for (at, line) in book.lines.iter().enumerate() {
+            if at.is_multiple_of(4096) {
+                progress(if loose {
+                    "宽松扫描"
+                } else {
+                    "严格扫描"
+                })?;
+            }
             let s = line.trim();
             if s.is_empty() {
                 continue;
@@ -208,11 +219,11 @@ impl Scan {
                 marks.push(Mark { at, head, inline });
             }
         }
-        Self {
+        Ok(Self {
             loose,
             marks,
             segments: state.segments,
-        }
+        })
     }
 
     pub(super) fn count(&self) -> usize {
