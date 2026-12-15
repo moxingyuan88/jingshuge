@@ -10,6 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'txt_inspection.dart';
 
 // These functions are ignored because they are not marked as `pub`: `read_error`, `workspace`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`, `fmt`
 
 /// Confirms that the Flutter desktop client can call the shared Rust engine.
 Future<String> greeting({required String name}) =>
@@ -33,6 +34,42 @@ Future<TxtInspection> inspectTxtBook({required String path, int? maxPreview}) =>
 /// Returns a reader-facing message for invalid or oversized inputs and I/O.
 Future<TxtWorkspace> analyzeTxtBook({required String path}) =>
     RustLib.instance.api.crateApiAnalyzeTxtBook(path: path);
+
+/// Return at most 128 suggestions against the current source snapshot.
+///
+/// # Errors
+/// Fails if the book changed or cannot be parsed.
+Future<ReviewPage> reviewBook({
+  required String path,
+  required String fingerprint,
+  required List<String> allowlist,
+  required int offset,
+}) => RustLib.instance.api.crateApiReviewBook(
+  path: path,
+  fingerprint: fingerprint,
+  allowlist: allowlist,
+  offset: offset,
+);
+
+/// Apply only the approved edits and create a new TXT or EPUB.
+///
+/// # Errors
+/// Rejects stale or invalid edits and never replaces an existing file.
+Future<ExportReceipt> exportBook({
+  required String path,
+  required String fingerprint,
+  required String output,
+  required String title,
+  required List<String> allowlist,
+  required List<ReviewEdit> edits,
+}) => RustLib.instance.api.crateApiExportBook(
+  path: path,
+  fingerprint: fingerprint,
+  output: output,
+  title: title,
+  allowlist: allowlist,
+  edits: edits,
+);
 
 class ChapterPreview {
   final String title;
@@ -65,8 +102,126 @@ class ChapterPreview {
           endLineInclusive == other.endLineInclusive;
 }
 
+class ExportReceipt {
+  final int outputBytes;
+  final int applied;
+  final int volumes;
+  final int chapters;
+  final String sourceHash;
+  final String outputHash;
+
+  const ExportReceipt({
+    required this.outputBytes,
+    required this.applied,
+    required this.volumes,
+    required this.chapters,
+    required this.sourceHash,
+    required this.outputHash,
+  });
+
+  @override
+  int get hashCode =>
+      outputBytes.hashCode ^
+      applied.hashCode ^
+      volumes.hashCode ^
+      chapters.hashCode ^
+      sourceHash.hashCode ^
+      outputHash.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExportReceipt &&
+          runtimeType == other.runtimeType &&
+          outputBytes == other.outputBytes &&
+          applied == other.applied &&
+          volumes == other.volumes &&
+          chapters == other.chapters &&
+          sourceHash == other.sourceHash &&
+          outputHash == other.outputHash;
+}
+
+class ReviewEdit {
+  final int line;
+  final String replacement;
+
+  const ReviewEdit({required this.line, required this.replacement});
+
+  @override
+  int get hashCode => line.hashCode ^ replacement.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReviewEdit &&
+          runtimeType == other.runtimeType &&
+          line == other.line &&
+          replacement == other.replacement;
+}
+
+class ReviewPage {
+  final int total;
+  final int offset;
+  final List<ReviewRow> rows;
+
+  const ReviewPage({
+    required this.total,
+    required this.offset,
+    required this.rows,
+  });
+
+  @override
+  int get hashCode => total.hashCode ^ offset.hashCode ^ rows.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReviewPage &&
+          runtimeType == other.runtimeType &&
+          total == other.total &&
+          offset == other.offset &&
+          rows == other.rows;
+}
+
+class ReviewRow {
+  final int line;
+  final String reason;
+  final bool deleteLine;
+  final String original;
+  final String replacement;
+
+  const ReviewRow({
+    required this.line,
+    required this.reason,
+    required this.deleteLine,
+    required this.original,
+    required this.replacement,
+  });
+
+  @override
+  int get hashCode =>
+      line.hashCode ^
+      reason.hashCode ^
+      deleteLine.hashCode ^
+      original.hashCode ^
+      replacement.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReviewRow &&
+          runtimeType == other.runtimeType &&
+          line == other.line &&
+          reason == other.reason &&
+          deleteLine == other.deleteLine &&
+          original == other.original &&
+          replacement == other.replacement;
+}
+
 /// Bounded projection for the desktop. Source text stays in Rust.
 class TxtWorkspace {
+  final String fingerprint;
+  final String sourceFormat;
   final TxtInspection inspection;
   final int volumeCount;
   final int chapterCount;
@@ -76,6 +231,8 @@ class TxtWorkspace {
   final List<VolumePreview> volumes;
 
   const TxtWorkspace({
+    required this.fingerprint,
+    required this.sourceFormat,
     required this.inspection,
     required this.volumeCount,
     required this.chapterCount,
@@ -87,6 +244,8 @@ class TxtWorkspace {
 
   @override
   int get hashCode =>
+      fingerprint.hashCode ^
+      sourceFormat.hashCode ^
       inspection.hashCode ^
       volumeCount.hashCode ^
       chapterCount.hashCode ^
@@ -100,6 +259,8 @@ class TxtWorkspace {
       identical(this, other) ||
       other is TxtWorkspace &&
           runtimeType == other.runtimeType &&
+          fingerprint == other.fingerprint &&
+          sourceFormat == other.sourceFormat &&
           inspection == other.inspection &&
           volumeCount == other.volumeCount &&
           chapterCount == other.chapterCount &&

@@ -63,6 +63,19 @@ class RustNoticesTests(unittest.TestCase):
         self.assertNotIn("manifest_path", raw_index)
         self.assertEqual(index["missing"], [])
 
+    def test_only_r_efi_authors_with_a_grant_is_a_license(self):
+        valid, _ = self.package("r-efi", "7.2.0")
+        other, _ = self.package("other")
+        invalid, _ = self.package("r-efi", "0.1.0")
+        grant = b"AUTHORS-MIT:\nPermission is hereby granted, free of charge"
+        for directory in (valid, other):
+            (directory / "AUTHORS").write_bytes(grant)
+        (invalid / "AUTHORS").write_bytes(b"Authors only")
+        index = self.collect()
+        self.assertEqual(index["file_count"], 1)
+        self.assertEqual((self.output / "r-efi-7.2.0/AUTHORS").read_bytes(), grant)
+        self.assertEqual(len(index["missing"]), 2)
+
     def test_workspace_and_non_registry_are_excluded(self):
         _, workspace = self.package("workspace")
         self.document["workspace_members"].append(workspace["id"])

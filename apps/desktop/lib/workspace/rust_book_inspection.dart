@@ -20,6 +20,8 @@ Future<BookInspection> inspectBookWithRust(String path) async {
 
 BookInspection mapTxtWorkspace(rust_api.TxtWorkspace data) => mapTxtInspection(
   data.inspection,
+  fingerprint: data.fingerprint,
+  sourceFormat: data.sourceFormat,
   outline: BookOutline(
     volumeCount: data.volumeCount,
     chapterCount: data.chapterCount,
@@ -49,15 +51,20 @@ BookInspection mapTxtWorkspace(rust_api.TxtWorkspace data) => mapTxtInspection(
 BookInspection mapTxtInspection(
   rust.TxtInspection result, {
   BookOutline? outline,
+  String fingerprint = '',
+  String sourceFormat = 'txt',
 }) => BookInspection(
   outline: outline,
-  encoding: switch (result.encoding) {
-    rust.TxtEncoding.utf8 => 'UTF-8',
-    rust.TxtEncoding.utf8Bom => 'UTF-8 BOM',
-    rust.TxtEncoding.utf16LeBom => 'UTF-16 LE BOM',
-    rust.TxtEncoding.utf16BeBom => 'UTF-16 BE BOM',
-    rust.TxtEncoding.gb18030 => 'GB18030',
-  },
+  fingerprint: fingerprint,
+  encoding: sourceFormat == 'txt'
+      ? switch (result.encoding) {
+          rust.TxtEncoding.utf8 => 'UTF-8',
+          rust.TxtEncoding.utf8Bom => 'UTF-8 BOM',
+          rust.TxtEncoding.utf16LeBom => 'UTF-16 LE BOM',
+          rust.TxtEncoding.utf16BeBom => 'UTF-16 BE BOM',
+          rust.TxtEncoding.gb18030 => 'GB18030',
+        }
+      : '${sourceFormat.toUpperCase()} 文本提取',
   inputBytes: result.inputBytes,
   characterCount: result.decodedCharacters,
   nulCharacterCount: result.nulCharacterCount,

@@ -69,6 +69,67 @@ void main() {
       expect(fallback.strictCandidateCount, 0);
       expect(fallback.outline!.loose, isTrue);
       expect(fallback.outline!.chapterCount, 2);
+      const source =
+          '第一章 夏天\r\n山里有蝉声。\n---\r第二章 秋天\n山里有雨声。\nhttps://example.com\n';
+      await manuscript.writeAsString(source);
+      final snapshot = await inspectBookWithRust(manuscript.path);
+      expect(snapshot.fingerprint, hasLength(64));
+      final page = await rust_api.reviewBook(
+        path: manuscript.path,
+        fingerprint: snapshot.fingerprint,
+        allowlist: ['example'],
+        offset: 0,
+      );
+      expect(page.total, 1);
+      expect(page.rows.single.line, 3);
+      expect(page.rows.single.original, '---');
+      expect(page.rows.single.deleteLine, isTrue);
+      final epub = File('${directory.path}/排版 & 复核.epub');
+      final receipt = await rust_api.exportBook(
+        path: manuscript.path,
+        fingerprint: snapshot.fingerprint,
+        output: epub.path,
+        title: '山与海',
+        allowlist: ['example'],
+        edits: const [rust_api.ReviewEdit(line: 3, replacement: '　　一场雨。')],
+      );
+      expect(receipt.applied, 1);
+      expect(receipt.chapters, 2);
+      expect(receipt.sourceHash, snapshot.fingerprint);
+      final readBack = await inspectBookWithRust(epub.path);
+      expect(readBack.encoding, 'EPUB 文本提取');
+      final txt = File('${directory.path}/回读.txt');
+      await rust_api.exportBook(
+        path: epub.path,
+        fingerprint: readBack.fingerprint,
+        output: txt.path,
+        title: '',
+        allowlist: [],
+        edits: [],
+      );
+      expect(await txt.readAsString(), source.replaceFirst('---', '　　一场雨。'));
+      expect(await manuscript.readAsString(), source);
+      await expectLater(
+        rust_api.exportBook(
+          path: manuscript.path,
+          fingerprint: snapshot.fingerprint,
+          output: epub.path,
+          title: '书名',
+          allowlist: [],
+          edits: [],
+        ),
+        throwsA(contains('已存在')),
+      );
+      await manuscript.writeAsString('有改动的书稿。');
+      await expectLater(
+        rust_api.reviewBook(
+          path: manuscript.path,
+          fingerprint: snapshot.fingerprint,
+          allowlist: [],
+          offset: 0,
+        ),
+        throwsA(contains('已变化')),
+      );
       await expectLater(
         inspectBookWithRust('${directory.path}/missing.txt'),
         throwsA(

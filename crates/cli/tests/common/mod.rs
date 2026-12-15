@@ -34,8 +34,13 @@ impl Fixture {
     }
 
     pub(super) fn file(&mut self, name: &str, contents: impl AsRef<[u8]>) -> PathBuf {
-        let path = self.directory.join(name);
+        let path = self.output(name);
         fs::write(&path, contents).expect("write synthetic fixture");
+        path
+    }
+
+    pub(super) fn output(&mut self, name: &str) -> PathBuf {
+        let path = self.directory.join(name);
         self.files.push(path.clone());
         path
     }

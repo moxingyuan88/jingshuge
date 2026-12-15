@@ -24,7 +24,7 @@ pub fn inspect_txt_book(path: String, max_preview: Option<u32>) -> Result<TxtIns
     txt_inspection::inspect_txt(Path::new(&path), preview).map_err(|e| read_error(&e))
 }
 
-fn read_error(error: &TxtInspectionError) -> String {
+pub(crate) fn read_error(error: &TxtInspectionError) -> String {
     match error {
         TxtInspectionError::UnsupportedExtension => "当前只支持 TXT 书稿。".to_owned(),
         TxtInspectionError::NotARegularFile => "请选择一个可读取的 TXT 文件。".to_owned(),
@@ -47,6 +47,8 @@ fn read_error(error: &TxtInspectionError) -> String {
 
 /// Bounded projection for the desktop. Source text stays in Rust.
 pub struct TxtWorkspace {
+    pub fingerprint: String,
+    pub source_format: String,
     pub inspection: TxtInspection,
     pub volume_count: usize,
     pub chapter_count: usize,
@@ -105,6 +107,8 @@ fn workspace(
         })
         .collect();
     TxtWorkspace {
+        fingerprint: String::new(),
+        source_format: "txt".into(),
         inspection,
         volume_count,
         chapter_count,
@@ -121,18 +125,84 @@ fn workspace(
 /// Returns a reader-facing message for invalid or oversized inputs and I/O.
 #[allow(clippy::needless_pass_by_value)] // FFI needs an owned String.
 pub fn analyze_txt_book(path: String) -> Result<TxtWorkspace, String> {
-    txt_inspection::with_decoded(Path::new(&path), |text, encoding, bytes| {
-        structure::check_line_budget(text)?;
+    crate::workflow::with_document(Path::new(&path), |text, encoding, bytes, format| {
         let inspection = txt_inspection::inspect_decoded(text, encoding, bytes, None);
-        Ok(workspace(
-            inspection,
-            structure::parse_book(text),
-            512,
-            10_000,
-        ))
+        let mut result = workspace(inspection, structure::parse_book(text), 512, 10_000);
+        result.fingerprint = crate::workflow::fingerprint(text);
+        result.source_format = format.into();
+        Ok(result)
     })
-    .flatten()
-    .map_err(|e| read_error(&e))
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct ReviewRow {
+    pub line: usize,
+    pub reason: String,
+    pub delete_line: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub original: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub replacement: String,
+}
+
+pub struct ReviewPage {
+    pub total: usize,
+    pub offset: usize,
+    pub rows: Vec<ReviewRow>,
+}
+
+pub struct ReviewEdit {
+    pub line: usize,
+    pub replacement: String,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct ExportReceipt {
+    pub output_bytes: usize,
+    pub applied: usize,
+    pub volumes: usize,
+    pub chapters: usize,
+    pub source_hash: String,
+    pub output_hash: String,
+}
+
+/// Return at most 128 suggestions against the current source snapshot.
+///
+/// # Errors
+/// Fails if the book changed or cannot be parsed.
+#[allow(clippy::needless_pass_by_value)]
+pub fn review_book(
+    path: String,
+    fingerprint: String,
+    allowlist: Vec<String>,
+    offset: usize,
+) -> Result<ReviewPage, String> {
+    crate::workflow::page(Path::new(&path), &fingerprint, &allowlist, offset)
+}
+
+/// Apply only the approved edits and create a new TXT or EPUB.
+///
+/// # Errors
+/// Rejects stale or invalid edits and never replaces an existing file.
+#[allow(clippy::needless_pass_by_value)]
+pub fn export_book(
+    path: String,
+    fingerprint: String,
+    output: String,
+    title: String,
+    allowlist: Vec<String>,
+    edits: Vec<ReviewEdit>,
+) -> Result<ExportReceipt, String> {
+    crate::workflow::export(
+        Path::new(&path),
+        Path::new(&output),
+        &crate::workflow::ExportOptions {
+            expected: Some(&fingerprint),
+            title: &title,
+            allow: &allowlist,
+            selection: crate::workflow::Selection::Edits(&edits),
+        },
+    )
 }
 
 #[cfg(test)]

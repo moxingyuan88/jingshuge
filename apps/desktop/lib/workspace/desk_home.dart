@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'book_inspection.dart';
 import 'book_inspection_panel.dart';
 import 'desk_theme.dart';
+import 'review_flow.dart';
 
 const _bookTypes = XTypeGroup(
   label: '书籍文件',
@@ -31,7 +32,6 @@ class DeskHome extends StatefulWidget {
 
 class _DeskHomeState extends State<DeskHome> {
   XFile? _book;
-  int _selectedNavigation = 0;
   bool _isDragging = false;
   bool _isChoosingFile = false;
   int _inspectionRequest = 0;
@@ -61,15 +61,9 @@ class _DeskHomeState extends State<DeskHome> {
 
     final request = ++_inspectionRequest;
     final service = widget.inspectionService;
-    final isTxt = selected.name.toLowerCase().endsWith('.txt');
     setState(() {
       _book = selected;
-      _inspection = !isTxt
-          ? const BookInspectionState.notice(
-              BookInspectionStatus.unsupported,
-              '当前仅开放 TXT 分章与候选诊断。EPUB、DOCX 的解析将在后续阶段接入。',
-            )
-          : service == null
+      _inspection = service == null
           ? BookInspectionState.notice(
               BookInspectionStatus.unavailable,
               widget.engineConnected
@@ -78,7 +72,7 @@ class _DeskHomeState extends State<DeskHome> {
             )
           : const BookInspectionState.loading();
     });
-    if (!isTxt || service == null) return;
+    if (service == null) return;
 
     try {
       final result = await service(selected.path);
@@ -126,40 +120,80 @@ class _DeskHomeState extends State<DeskHome> {
 
   @override
   Widget build(BuildContext context) {
+    final book = _book;
+    final result = _inspection.inspection;
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final showRail = constraints.maxWidth >= 1040;
-          return Row(
-            children: <Widget>[
-              if (showRail)
-                _NavigationRail(
-                  selectedIndex: _selectedNavigation,
-                  onSelect: (index) {
-                    setState(() => _selectedNavigation = index);
-                    if (index != 0) {
-                      _showNotice('这一部分会在后续阶段逐步开放。');
-                    }
-                  },
-                ),
+          final short = constraints.maxHeight < 650;
+          final narrow = constraints.maxWidth < 580;
+          final margin = narrow
+              ? 12.0
+              : (constraints.maxWidth * .045).clamp(22.0, 64.0);
+          if (constraints.maxWidth < 295 || constraints.maxHeight < 355) {
+            return const Center(child: Text('请放大窗口以使用净书阁。'));
+          }
+          return Column(
+            children: [
+              _TopBar(
+                margin: margin,
+                short: short,
+                narrow: narrow,
+                connected: widget.engineConnected,
+                reading: book != null,
+              ),
               Expanded(
-                child: Column(
-                  children: <Widget>[
-                    _TopBar(compact: !showRail),
-                    Expanded(
-                      child: _MainContent(
-                        book: _book,
-                        engineConnected: widget.engineConnected,
-                        isDragging: _isDragging,
-                        isChoosingFile: _isChoosingFile,
-                        inspection: _inspection,
-                        onChooseBook: _chooseBook,
-                        onDragChanged: (value) =>
-                            setState(() => _isDragging = value),
-                        onDropDone: _onDropDone,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: margin,
+                    vertical: short ? 8 : 18,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1320),
+                      child: DropTarget(
+                        onDragEntered: (_) =>
+                            setState(() => _isDragging = true),
+                        onDragExited: (_) =>
+                            setState(() => _isDragging = false),
+                        onDragDone: _onDropDone,
+                        child: book == null
+                            ? _Welcome(
+                                dragging: _isDragging,
+                                choosing: _isChoosingFile,
+                                onChoose: _chooseBook,
+                              )
+                            : Column(
+                                children: [
+                                  _SelectedBookBar(
+                                    name: book.name,
+                                    result: result,
+                                    dragging: _isDragging,
+                                    onChoose: _isChoosingFile
+                                        ? null
+                                        : _chooseBook,
+                                    onReview: result == null
+                                        ? null
+                                        : () async {
+                                            await showReviewFlow(
+                                              context,
+                                              book.path,
+                                              result.fingerprint,
+                                            );
+                                          },
+                                  ),
+                                  SizedBox(height: short ? 8 : 16),
+                                  Expanded(
+                                    child: BookInspectionPanel(
+                                      key: ObjectKey(_inspection),
+                                      state: _inspection,
+                                    ),
+                                  ),
+                                ],
+                              ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ],
@@ -170,72 +204,66 @@ class _DeskHomeState extends State<DeskHome> {
   }
 }
 
-class _NavigationRail extends StatelessWidget {
-  const _NavigationRail({required this.selectedIndex, required this.onSelect});
+const _slogan = '去芜存菁，净字成书';
 
-  final int selectedIndex;
-  final ValueChanged<int> onSelect;
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.margin,
+    required this.short,
+    required this.narrow,
+    required this.connected,
+    required this.reading,
+  });
+
+  final double margin;
+  final bool short;
+  final bool narrow;
+  final bool connected;
+  final bool reading;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 224,
-      color: DeskColors.paperLight,
-      padding: const EdgeInsets.fromLTRB(22, 26, 16, 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const _BrandMark(),
-          const SizedBox(height: 42),
-          const Padding(
-            padding: EdgeInsets.only(left: 12, bottom: 12),
-            child: Text(
-              '书房',
-              style: TextStyle(
-                color: DeskColors.inkSoft,
-                fontSize: 11,
-                letterSpacing: 2,
+      height: short ? 56 : 76,
+      padding: EdgeInsets.symmetric(horizontal: margin),
+      decoration: const BoxDecoration(
+        color: DeskColors.paperLight,
+        border: Border(bottom: BorderSide(color: DeskColors.line)),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1320),
+          child: Row(
+            children: [
+              const _BrandMark(),
+              if (reading && !narrow) ...[
+                const SizedBox(width: 24),
+                Container(height: 24, width: 1, color: DeskColors.line),
+                const SizedBox(width: 24),
+                const Text(
+                  _slogan,
+                  style: TextStyle(
+                    fontFamily: 'KaiTi',
+                    fontSize: 17,
+                    letterSpacing: 1.8,
+                    color: DeskColors.inkSoft,
+                  ),
+                ),
+              ],
+              const Spacer(),
+              Icon(
+                Icons.circle,
+                size: 7,
+                color: connected ? DeskColors.green : DeskColors.gold,
               ),
-            ),
+              const SizedBox(width: 8),
+              Text(
+                connected ? '本地处理' : '引擎未连接',
+                style: const TextStyle(color: DeskColors.inkSoft, fontSize: 12),
+              ),
+            ],
           ),
-          _NavItem(
-            icon: Icons.auto_stories_rounded,
-            label: '案卷总览',
-            selected: selectedIndex == 0,
-            onTap: () => onSelect(0),
-          ),
-          const SizedBox(height: 6),
-          _NavItem(
-            icon: Icons.tune_rounded,
-            label: '清理规矩',
-            selected: selectedIndex == 1,
-            onTap: () => onSelect(1),
-          ),
-          const SizedBox(height: 6),
-          _NavItem(
-            icon: Icons.history_rounded,
-            label: '处理记录',
-            selected: selectedIndex == 2,
-            onTap: () => onSelect(2),
-          ),
-          const Spacer(),
-          Container(height: 1, color: DeskColors.line),
-          const SizedBox(height: 16),
-          _NavItem(
-            icon: Icons.settings_outlined,
-            label: '偏好设置',
-            selected: selectedIndex == 3,
-            onTap: () => onSelect(3),
-          ),
-          const SizedBox(height: 18),
-          const Padding(
-            padding: EdgeInsets.only(left: 12),
-            child: Text(
-              '桌面版 · 分章预览',
-              style: TextStyle(color: DeskColors.inkSoft, fontSize: 11),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -263,6 +291,7 @@ class _BrandMark extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         const Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
@@ -291,249 +320,277 @@ class _BrandMark extends StatelessWidget {
   }
 }
 
-class _NavItem extends StatelessWidget {
-  const _NavItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
+class _SelectedBookBar extends StatelessWidget {
+  const _SelectedBookBar({
+    required this.name,
+    required this.result,
+    required this.dragging,
+    required this.onChoose,
+    required this.onReview,
   });
 
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
+  final String name;
+  final BookInspection? result;
+  final bool dragging;
+  final VoidCallback? onChoose;
+  final VoidCallback? onReview;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? const Color(0xFFE9E8DC) : Colors.transparent,
-      borderRadius: BorderRadius.circular(13),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(13),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          child: Row(
-            children: <Widget>[
-              Icon(
-                icon,
-                size: 18,
-                color: selected ? DeskColors.red : DeskColors.inkSoft,
-              ),
-              const SizedBox(width: 12),
-              Text(
-                label,
+    final report = result;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < 550;
+        final info = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Tooltip(
+              message: name,
+              child: Text(
+                dragging ? '松开鼠标，更换书稿' : name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: selected ? DeskColors.ink : DeskColors.inkSoft,
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  fontFamily: 'KaiTi',
+                  fontWeight: FontWeight.w700,
+                  color: DeskColors.ink,
+                  fontSize: narrow ? 19 : 23,
                 ),
+              ),
+            ),
+            if (report != null)
+              Text(
+                '${report.encoding}   ·   ${report.characterCount} 字符   ·   ${report.lineCount} 行',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: DeskColors.inkSoft, fontSize: 12),
+              ),
+          ],
+        );
+        final actions = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            OutlinedButton.icon(
+              onPressed: onChoose,
+              style: OutlinedButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: EdgeInsets.symmetric(
+                  horizontal: narrow ? 10 : 16,
+                  vertical: 12,
+                ),
+              ),
+              icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+              label: const Text('更换书稿'),
+            ),
+            if (onReview != null) ...[
+              const SizedBox(width: 10),
+              FilledButton.icon(
+                onPressed: onReview,
+                style: FilledButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: narrow ? 10 : 16,
+                    vertical: 12,
+                  ),
+                ),
+                icon: const Icon(Icons.auto_fix_high_rounded, size: 17),
+                label: const Text('清理与导出'),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TopBar extends StatelessWidget {
-  const _TopBar({required this.compact});
-
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 78,
-      padding: EdgeInsets.symmetric(horizontal: compact ? 22 : 42),
-      decoration: const BoxDecoration(
-        color: DeskColors.paper,
-        border: Border(bottom: BorderSide(color: DeskColors.line, width: 0.8)),
-      ),
-      child: Row(
-        children: <Widget>[
-          if (compact) ...<Widget>[
-            const Icon(
-              Icons.menu_book_rounded,
-              color: DeskColors.red,
-              size: 19,
-            ),
-            const SizedBox(width: 10),
-            const Text(
-              '净书阁',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                fontFamily: 'KaiTi',
-              ),
-            ),
-          ] else ...<Widget>[
-            const Text(
-              '书房  /  案卷总览',
-              style: TextStyle(
-                color: DeskColors.inkSoft,
-                fontSize: 12,
-                letterSpacing: 0.5,
-              ),
-            ),
           ],
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: DeskColors.paperLight,
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: DeskColors.line),
-            ),
-            child: const Row(
-              children: <Widget>[
-                Icon(Icons.circle, color: DeskColors.gold, size: 7),
-                SizedBox(width: 8),
-                Text(
-                  '本地处理',
-                  style: TextStyle(color: DeskColors.inkSoft, fontSize: 11),
+        );
+        return ColoredBox(
+          color: dragging ? DeskColors.redSoft : Colors.transparent,
+          child: narrow
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    info,
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FittedBox(fit: BoxFit.scaleDown, child: actions),
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    const Icon(
+                      Icons.menu_book_rounded,
+                      color: DeskColors.red,
+                      size: 28,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(child: info),
+                    const SizedBox(width: 12),
+                    actions,
+                  ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: DeskColors.surface,
-              shape: BoxShape.circle,
-              border: Border.all(color: DeskColors.line),
-            ),
-            child: const Icon(
-              Icons.person_outline_rounded,
-              color: DeskColors.inkSoft,
-              size: 18,
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
-class _MainContent extends StatelessWidget {
-  const _MainContent({
-    required this.book,
-    required this.engineConnected,
-    required this.isDragging,
-    required this.isChoosingFile,
-    required this.inspection,
-    required this.onChooseBook,
-    required this.onDragChanged,
-    required this.onDropDone,
+class _Welcome extends StatelessWidget {
+  const _Welcome({
+    required this.dragging,
+    required this.choosing,
+    required this.onChoose,
   });
 
-  final XFile? book;
-  final bool engineConnected;
-  final bool isDragging;
-  final bool isChoosingFile;
-  final BookInspectionState inspection;
-  final VoidCallback onChooseBook;
-  final ValueChanged<bool> onDragChanged;
-  final OnDragDoneCallback onDropDone;
+  final bool dragging;
+  final bool choosing;
+  final VoidCallback onChoose;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 740;
-        final ready = inspection.inspection?.outline != null;
-        return SingleChildScrollView(
-          key: ValueKey(ready),
-          padding: EdgeInsets.fromLTRB(
-            compact ? 20 : 42,
-            30,
-            compact ? 20 : 42,
-            40,
+        final wide = constraints.maxWidth >= 820;
+        final short = constraints.maxHeight < 470;
+        final tiny = constraints.maxHeight < 350;
+        final introduction = Column(
+          crossAxisAlignment: wide
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                _slogan,
+                maxLines: 1,
+                style: TextStyle(
+                  fontFamily: 'KaiTi',
+                  color: DeskColors.ink,
+                  fontSize: wide ? 44 : 32,
+                  height: 1.35,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: wide ? 1.8 : 1,
+                ),
+              ),
+            ),
+            if (!short) ...[
+              const SizedBox(height: 12),
+              const Text(
+                '导入书稿，核对卷章，再预览清理结果。',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: DeskColors.inkSoft, fontSize: 14),
+              ),
+            ],
+          ],
+        );
+        final drop = AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          decoration: BoxDecoration(
+            color: dragging ? DeskColors.redSoft : DeskColors.surface,
+            border: Border.all(
+              color: dragging ? DeskColors.red : DeskColors.line,
+            ),
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: DeskColors.ink.withValues(alpha: .04),
+                blurRadius: 26,
+                offset: const Offset(0, 10),
+              ),
+            ],
           ),
+          padding: const EdgeInsets.all(12),
           child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1240),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  if (ready)
-                    DropTarget(
-                      onDragEntered: (_) => onDragChanged(true),
-                      onDragExited: (_) => onDragChanged(false),
-                      onDragDone: onDropDone,
-                      child: _SelectedBookBar(
-                        name: book!.name,
-                        inspection: inspection.inspection!,
-                        dragging: isDragging,
-                        onChooseBook: isChoosingFile ? null : onChooseBook,
-                      ),
-                    )
-                  else ...<Widget>[
-                    _WelcomeBanner(compact: compact),
-                    const SizedBox(height: 30),
-                    _ProcessLine(compact: compact),
-                    const SizedBox(height: 24),
-                    if (compact) ...<Widget>[
-                      _ImportPanel(
-                        book: book,
-                        isDragging: isDragging,
-                        isChoosingFile: isChoosingFile,
-                        onChooseBook: onChooseBook,
-                        onDragChanged: onDragChanged,
-                        onDropDone: onDropDone,
-                      ),
-                      const SizedBox(height: 18),
-                      _AsidePanel(
-                        book: book,
-                        engineConnected: engineConnected,
-                        inspection: inspection,
-                      ),
-                    ] else ...<Widget>[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Expanded(
-                            flex: 7,
-                            child: _ImportPanel(
-                              book: book,
-                              isDragging: isDragging,
-                              isChoosingFile: isChoosingFile,
-                              onChooseBook: onChooseBook,
-                              onDragChanged: onDragChanged,
-                              onDropDone: onDropDone,
-                            ),
-                          ),
-                          const SizedBox(width: 18),
-                          Expanded(
-                            flex: 4,
-                            child: _AsidePanel(
-                              book: book,
-                              engineConnected: engineConnected,
-                              inspection: inspection,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                  if (book != null) ...<Widget>[
-                    const SizedBox(height: 20),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 260),
-                      child: BookInspectionPanel(
-                        key: ObjectKey(inspection),
-                        state: inspection,
-                      ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!tiny) ...[
+                  Container(
+                    width: short ? 52 : 72,
+                    height: short ? 52 : 72,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: DeskColors.redSoft,
                     ),
-                  ],
-                  const SizedBox(height: 24),
+                    child: const Icon(
+                      Icons.file_upload_outlined,
+                      color: DeskColors.red,
+                      size: 30,
+                    ),
+                  ),
+                  SizedBox(height: short ? 10 : 20),
+                ],
+                Text(
+                  dragging ? '松开鼠标，导入书稿' : '将书稿轻放于此',
+                  style: const TextStyle(
+                    fontFamily: 'KaiTi',
+                    color: DeskColors.ink,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                SizedBox(height: short ? 6 : 10),
+                const Text(
+                  'TXT、EPUB、DOCX    ·    单本处理',
+                  style: TextStyle(fontSize: 12, color: DeskColors.inkSoft),
+                ),
+                SizedBox(height: short ? 12 : 24),
+                FilledButton.icon(
+                  onPressed: choosing ? null : onChoose,
+                  icon: const Icon(Icons.folder_open_outlined, size: 18),
+                  label: Text(choosing ? '正在打开…' : '选择书籍文件'),
+                ),
+              ],
+            ),
+          ),
+        );
+        final steps = const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Step('01', '导入书稿', '识别文字编码，提取文档内容。'),
+            _Step('02', '核对目录', '查看卷章划分，搜索标题与章号。'),
+            _Step('03', '清理与导出', '核对清理结果，另存整理后的书稿。'),
+          ],
+        );
+        return Center(
+          child: SizedBox(
+            width: wide ? 1090 : 600,
+            height: wide ? 490 : 540,
+            child: Column(
+              children: [
+                Expanded(
+                  child: wide
+                      ? Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  introduction,
+                                  if (!short) ...[
+                                    const SizedBox(height: 35),
+                                    steps,
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 44),
+                            Expanded(child: drop),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            introduction,
+                            SizedBox(height: short ? 12 : 26),
+                            Expanded(child: drop),
+                          ],
+                        ),
+                ),
+                if (!tiny) ...[
+                  SizedBox(height: short ? 14 : 24),
                   const _FooterNote(),
                 ],
-              ),
+              ],
             ),
           ),
         );
@@ -542,628 +599,49 @@ class _MainContent extends StatelessWidget {
   }
 }
 
-class _SelectedBookBar extends StatelessWidget {
-  const _SelectedBookBar({
-    required this.name,
-    required this.inspection,
-    required this.dragging,
-    required this.onChooseBook,
-  });
-
-  final String name;
-  final BookInspection inspection;
-  final bool dragging;
-  final VoidCallback? onChooseBook;
+class _Step extends StatelessWidget {
+  const _Step(this.number, this.title, this.note);
+  final String number;
+  final String title;
+  final String note;
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      decoration: BoxDecoration(
-        color: dragging ? DeskColors.redSoft : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: <Widget>[
-          if (MediaQuery.sizeOf(context).width >= 510) ...<Widget>[
-            Container(
-              width: 50,
-              height: 58,
-              decoration: BoxDecoration(
-                color: DeskColors.ink,
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: const Icon(
-                Icons.menu_book_rounded,
-                color: DeskColors.paper,
-              ),
-            ),
-            const SizedBox(width: 16),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Tooltip(
-                  message: name,
-                  child: Text(
-                    dragging ? '松开鼠标，更换书稿' : name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: 'KaiTi',
-                      fontWeight: FontWeight.w700,
-                      color: DeskColors.ink,
-                      fontSize: 23,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  '${inspection.encoding}   ·   ${inspection.characterCount} 字符   ·   ${inspection.lineCount} 行',
-                  style: const TextStyle(
-                    color: DeskColors.inkSoft,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          OutlinedButton.icon(
-            onPressed: onChooseBook,
-            icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-            label: const Text('更换书稿'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WelcomeBanner extends StatelessWidget {
-  const _WelcomeBanner({required this.compact});
-
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: <Widget>[
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              const Text(
-                '一册一案，慢工细理',
-                style: TextStyle(
-                  color: DeskColors.red,
-                  fontSize: 11,
-                  letterSpacing: 2.2,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 9),
-              Text(
-                '让文字，归于清朗。',
-                style: TextStyle(
-                  color: DeskColors.ink,
-                  fontFamily: 'KaiTi',
-                  fontSize: compact ? 27 : 33,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.5,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                '从一本书开始，整理章节、卷次与杂乱字句。',
-                style: TextStyle(color: DeskColors.inkSoft, fontSize: 13),
-              ),
-            ],
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Row(
+      children: [
+        Text(
+          number,
+          style: const TextStyle(
+            fontSize: 14,
+            color: DeskColors.red,
+            fontWeight: FontWeight.w600,
           ),
         ),
-        if (!compact) const SizedBox(width: 24),
-        if (!compact) const _SealDecoration(),
-      ],
-    );
-  }
-}
-
-class _SealDecoration extends StatelessWidget {
-  const _SealDecoration();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 94,
-      height: 94,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: DeskColors.line, width: 1.2),
-      ),
-      child: Center(
-        child: Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: DeskColors.gold.withValues(alpha: 0.65),
-              width: 1,
-            ),
-          ),
-          child: const Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Text(
-                '净',
-                style: TextStyle(
-                  color: DeskColors.red,
-                  fontFamily: 'KaiTi',
-                  fontSize: 25,
-                  height: 1.1,
-                ),
-              ),
-              Text(
-                '字 · 归 真',
-                style: TextStyle(
-                  color: DeskColors.gold,
-                  fontSize: 7,
-                  letterSpacing: 1.3,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProcessLine extends StatelessWidget {
-  const _ProcessLine({required this.compact});
-
-  final bool compact;
-  static const _steps = <String>['导入', '识别', '分章', '校阅', '分卷', '导出'];
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 12 : 24,
-        vertical: 18,
-      ),
-      decoration: BoxDecoration(
-        color: DeskColors.paperLight.withValues(alpha: 0.75),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: DeskColors.line),
-      ),
-      child: Row(
-        children: <Widget>[
-          for (var index = 0; index < _steps.length; index++) ...<Widget>[
-            Expanded(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 260),
-                    width: compact ? 23 : 26,
-                    height: compact ? 23 : 26,
-                    decoration: BoxDecoration(
-                      color: index == 0 ? DeskColors.ink : Colors.transparent,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: index == 0 ? DeskColors.ink : DeskColors.line,
-                      ),
-                    ),
-                    child: Center(
-                      child: Text(
-                        '${index + 1}',
-                        style: TextStyle(
-                          color: index == 0
-                              ? DeskColors.paperLight
-                              : DeskColors.inkSoft,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (!compact) ...<Widget>[
-                    const SizedBox(width: 8),
-                    Text(
-                      _steps[index],
-                      style: TextStyle(
-                        color: index == 0 ? DeskColors.ink : DeskColors.inkSoft,
-                        fontSize: 12,
-                        fontWeight: index == 0
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (index < _steps.length - 1)
-              Container(
-                width: compact ? 10 : 24,
-                height: 1,
-                color: DeskColors.line,
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ImportPanel extends StatelessWidget {
-  const _ImportPanel({
-    required this.book,
-    required this.isDragging,
-    required this.isChoosingFile,
-    required this.onChooseBook,
-    required this.onDragChanged,
-    required this.onDropDone,
-  });
-
-  final XFile? book;
-  final bool isDragging;
-  final bool isChoosingFile;
-  final VoidCallback onChooseBook;
-  final ValueChanged<bool> onDragChanged;
-  final OnDragDoneCallback onDropDone;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: DeskColors.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: DeskColors.line),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: DeskColors.ink.withValues(alpha: 0.035),
-            blurRadius: 26,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      '开一卷新书',
-                      style: TextStyle(
-                        color: DeskColors.ink,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        fontFamily: 'KaiTi',
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                    SizedBox(height: 5),
-                    Text(
-                      '选择一份书稿，放入当前案卷。',
-                      style: TextStyle(color: DeskColors.inkSoft, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: DeskColors.redSoft,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Text(
-                  '单本处理',
-                  style: TextStyle(
-                    color: DeskColors.red,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          DropTarget(
-            onDragEntered: (_) => onDragChanged(true),
-            onDragExited: (_) => onDragChanged(false),
-            onDragDone: onDropDone,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 23),
-              decoration: BoxDecoration(
-                color: isDragging
-                    ? const Color(0xFFF1EADC)
-                    : DeskColors.paperLight,
-                borderRadius: BorderRadius.circular(17),
-                border: Border.all(
-                  color: isDragging ? DeskColors.gold : DeskColors.line,
-                  width: isDragging ? 1.6 : 1,
-                  style: BorderStyle.solid,
-                ),
-              ),
-              child: Column(
-                children: <Widget>[
-                  Container(
-                    width: 54,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      color: DeskColors.surface,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: DeskColors.line),
-                    ),
-                    child: Icon(
-                      book == null
-                          ? Icons.file_upload_outlined
-                          : Icons.description_outlined,
-                      color: DeskColors.red,
-                      size: 25,
-                    ),
-                  ),
-                  const SizedBox(height: 13),
-                  Text(
-                    book == null ? '将书稿轻放于此' : '书稿已收入案卷',
-                    style: const TextStyle(
-                      color: DeskColors.ink,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    book == null ? '也可以从电脑中选择一本书' : book!.name,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: DeskColors.inkSoft,
-                      fontSize: 12,
-                    ),
-                  ),
-                  const SizedBox(height: 17),
-                  if (book == null)
-                    FilledButton.icon(
-                      onPressed: isChoosingFile ? null : onChooseBook,
-                      icon: isChoosingFile
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: DeskColors.paperLight,
-                              ),
-                            )
-                          : const Icon(Icons.folder_open_outlined, size: 17),
-                      label: Text(isChoosingFile ? '正在打开…' : '选择书籍文件'),
-                    )
-                  else
-                    OutlinedButton.icon(
-                      onPressed: onChooseBook,
-                      icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                      label: const Text('更换书稿'),
-                    ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    '可选择 TXT、EPUB、DOCX    ·    目前仅解析 TXT',
-                    style: TextStyle(color: DeskColors.inkSoft, fontSize: 10),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          const Row(
-            children: <Widget>[
-              Icon(
-                Icons.info_outline_rounded,
-                color: DeskColors.gold,
-                size: 17,
-              ),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '导入 TXT 后自动分章、分卷，可切换查看候选诊断。',
-                  style: TextStyle(color: DeskColors.inkSoft, fontSize: 11),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AsidePanel extends StatelessWidget {
-  const _AsidePanel({
-    required this.book,
-    required this.engineConnected,
-    required this.inspection,
-  });
-
-  final XFile? book;
-  final bool engineConnected;
-  final BookInspectionState inspection;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(21),
-          decoration: BoxDecoration(
-            color: const Color(0xFFECE8DA),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: DeskColors.line),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              const Row(
-                children: <Widget>[
-                  Icon(
-                    Icons.bookmark_border_rounded,
-                    color: DeskColors.red,
-                    size: 18,
-                  ),
-                  SizedBox(width: 8),
-                  Text(
-                    '案卷札记',
-                    style: TextStyle(
-                      color: DeskColors.ink,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      fontFamily: 'KaiTi',
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              _FactLine(label: '当前稿件', value: book?.name ?? '尚未选择'),
-              const SizedBox(height: 13),
-              _FactLine(
-                label: '引擎状态',
-                value: engineConnected ? 'Rust 内核在线' : '尚未连接',
-              ),
-              const SizedBox(height: 13),
-              _FactLine(
-                label: '书稿解析',
-                value: switch (inspection.status) {
-                  BookInspectionStatus.idle => '等待书稿导入',
-                  BookInspectionStatus.loading => '正在识别章节',
-                  BookInspectionStatus.ready => '候选检测完成',
-                  BookInspectionStatus.unsupported => '该格式尚未开放',
-                  BookInspectionStatus.unavailable => '暂不可用',
-                  BookInspectionStatus.failed => '检测未完成',
-                },
-              ),
-              const SizedBox(height: 18),
-              Container(height: 1, color: DeskColors.line),
-              const SizedBox(height: 14),
-              Text(
-                book == null
-                    ? '书稿就绪后，将从章节识别开始。每一步都可回看、可复核。'
-                    : '卷章目录按整本上下文生成。候选诊断可用于复核单行标题规则。',
-                style: const TextStyle(
-                  color: DeskColors.inkSoft,
-                  fontSize: 11,
-                  height: 1.8,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: DeskColors.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: DeskColors.line),
-          ),
-          child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                '本阶段',
-                style: TextStyle(
-                  color: DeskColors.ink,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              SizedBox(height: 12),
-              _MilestoneLine(icon: Icons.check_circle, text: '桌面工作区与书籍导入'),
-              SizedBox(height: 9),
-              _MilestoneLine(icon: Icons.check_circle, text: 'TXT 分章、分卷与目录预览'),
-              SizedBox(height: 9),
-              _MilestoneLine(icon: Icons.circle_outlined, text: '校阅、清理与导出'),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _FactLine extends StatelessWidget {
-  const _FactLine({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
+        const SizedBox(width: 14),
         SizedBox(
-          width: 66,
+          width: 80,
           child: Text(
-            label,
-            style: const TextStyle(color: DeskColors.inkSoft, fontSize: 11),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            title,
             style: const TextStyle(
+              fontSize: 15,
               color: DeskColors.ink,
-              fontSize: 11,
               fontWeight: FontWeight.w600,
             ),
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _MilestoneLine extends StatelessWidget {
-  const _MilestoneLine({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = icon == Icons.check_circle
-        ? DeskColors.green
-        : DeskColors.gold;
-    return Row(
-      children: <Widget>[
-        Icon(icon, color: color, size: 15),
-        const SizedBox(width: 9),
+        const SizedBox(width: 14),
         Expanded(
           child: Text(
-            text,
-            style: const TextStyle(color: DeskColors.inkSoft, fontSize: 10.5),
+            note,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12),
           ),
         ),
       ],
-    );
-  }
+    ),
+  );
 }
 
 class _FooterNote extends StatelessWidget {

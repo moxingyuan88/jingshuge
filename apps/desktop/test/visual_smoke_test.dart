@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_desktop/workspace/book_inspection.dart';
 import 'package:jingshuge_desktop/workspace/desk_home.dart';
+import 'package:jingshuge_desktop/workspace/review_flow.dart';
+import 'package:jingshuge_desktop/src/rust/api.dart' as api;
 import 'package:jingshuge_desktop/workspace/desk_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -33,7 +35,7 @@ ThemeData _visualTheme() {
 }
 
 void _setWindow(WidgetTester tester) {
-  tester.view.physicalSize = const Size(1440, 1100);
+  tester.view.physicalSize = const Size(1280, 720);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -329,19 +331,90 @@ void main() {
     expect(find.text('全书 4 卷   ·   32 章'), findsOneWidget);
     expect(find.textContaining('发现 2 个空字符，已计入字符数'), findsOneWidget);
     expect(find.text('山雨初晴'), findsOneWidget);
-    expect(find.text('柳岸送行'), findsOneWidget);
+    expect(find.text('渡口闻笛'), findsOneWidget);
     for (final finder in <Finder>[
       find.text('全书 4 卷   ·   32 章'),
       find.textContaining('发现 2 个空字符，已计入字符数'),
       find.text('卷章目录'),
       find.text('山雨初晴'),
-      find.text('柳岸送行'),
+      find.text('渡口闻笛'),
     ]) {
       final rect = tester.getRect(finder);
       expect(rect.top, greaterThanOrEqualTo(0));
-      expect(rect.bottom, lessThanOrEqualTo(1100));
+      expect(rect.bottom, lessThanOrEqualTo(720));
     }
     expect(tester.takeException(), isNull);
     await _saveScreenshot(tester, boundaryKey, diagnosticOutput!);
   }, skip: diagnosticOutput == null || !Platform.isWindows);
+
+  final reviewOutput = Platform.environment['JINGSHUGE_REVIEW_VISUAL_OUTPUT'];
+  testWidgets('renders paged approval with artificial content', (tester) async {
+    _setWindow(tester);
+    await _loadFonts(tester);
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: _visualTheme(),
+          home: Scaffold(
+            body: ReviewFlow(
+              path: '合成书稿-清理与导出.txt',
+              fingerprint: 'test',
+              load:
+                  ({
+                    required path,
+                    required fingerprint,
+                    required allowlist,
+                    required offset,
+                  }) async => const api.ReviewPage(
+                    total: 4,
+                    offset: 0,
+                    rows: [
+                      api.ReviewRow(
+                        line: 4,
+                        reason: '整行网址',
+                        deleteLine: true,
+                        original: 'https://example.com',
+                        replacement: '',
+                      ),
+                      api.ReviewRow(
+                        line: 11,
+                        reason: '独立分隔线',
+                        deleteLine: true,
+                        original: '--------------------',
+                        replacement: '',
+                      ),
+                      api.ReviewRow(
+                        line: 19,
+                        reason: '段尾推广水印',
+                        deleteLine: false,
+                        original:
+                            '　　墨迹在指尖晕开，窗外却已放晴。请记住本书首发域名：https://example.com',
+                        replacement: '　　墨迹在指尖晕开，窗外却已放晴。',
+                      ),
+                      api.ReviewRow(
+                        line: 31,
+                        reason: '翻页提示',
+                        deleteLine: true,
+                        original: '本章未完，请点击下一页继续阅读！',
+                        replacement: '',
+                      ),
+                    ],
+                  ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('采纳修订'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('第 19 行    '));
+    await tester.pumpAndSettle();
+    expect(find.text('已采纳 1 / 4 条'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _saveScreenshot(tester, key, reviewOutput!);
+  }, skip: reviewOutput == null || !Platform.isWindows);
 }

@@ -1,0 +1,161 @@
+use std::collections::HashSet;
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+use super::{Action, Destination, Export, Mode, Options};
+
+type Parsed<T> = Result<T, &'static str>;
+
+#[derive(Default)]
+struct ExportArgs {
+    output: Option<PathBuf>,
+    directory: Option<PathBuf>,
+    format: Option<String>,
+    title: Option<String>,
+    fingerprint: Option<String>,
+    mode: Mode,
+}
+
+impl ExportArgs {
+    fn finish(self, inputs: usize) -> Parsed<Export> {
+        if self.fingerprint.is_some() && inputs != 1 {
+            return Err("--fingerprint 只能用于单个输入文件。");
+        }
+        if matches!(self.mode, Mode::Lines(_)) && self.fingerprint.is_none() {
+            return Err("--accept 需要先用 review 复核，并提供 --fingerprint。");
+        }
+        let destination = match (self.output, self.directory, self.format) {
+            (Some(_), None, None) if inputs != 1 => return Err("--out 只能用于单个输入文件。"),
+            (Some(file), None, None) => {
+                if !file.extension().is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("txt") || ext.eq_ignore_ascii_case("epub")
+                }) {
+                    return Err("--out 需要扩展名为 .txt 或 .epub 的输出文件。");
+                }
+                Destination::File(file)
+            }
+            (None, Some(dir), Some(format)) if matches!(format.as_str(), "txt" | "epub") => {
+                Destination::Directory { dir, format }
+            }
+            _ => return Err("请指定 --out 输出文件，或 --out-dir 已有目录和 --format txt|epub。"),
+        };
+        Ok(Export {
+            destination,
+            title: self.title,
+            fingerprint: self.fingerprint,
+            mode: self.mode,
+        })
+    }
+}
+
+fn lines(value: &str) -> Parsed<Vec<usize>> {
+    let mut seen = HashSet::new();
+    value
+        .split(',')
+        .map(|part| {
+            let line = part
+                .parse::<usize>()
+                .ok()
+                .filter(|&line| line > 0 && part.bytes().all(|b| b.is_ascii_digit()))
+                .ok_or("--accept 需要以英文逗号分隔的正整数行号。")?;
+            if !seen.insert(line) {
+                return Err("--accept 行号不能重复。");
+            }
+            Ok(line)
+        })
+        .collect()
+}
+
+fn value(args: &mut impl Iterator<Item = OsString>) -> Parsed<OsString> {
+    let value = args.next().ok_or("选项缺少值。")?;
+    if value.to_string_lossy().trim().is_empty()
+        || matches!(
+            value.to_str(),
+            Some(
+                "--" | "--json"
+                    | "--text"
+                    | "--protect"
+                    | "--out"
+                    | "--out-dir"
+                    | "--format"
+                    | "--apply-all"
+                    | "--accept"
+                    | "--fingerprint"
+                    | "--title"
+                    | "--help"
+                    | "-h"
+            )
+        )
+    {
+        return Err("请在选项后提供有效值。");
+    }
+    Ok(value)
+}
+
+fn string(args: &mut impl Iterator<Item = OsString>) -> Parsed<String> {
+    value(args)?
+        .into_string()
+        .map_err(|_| "选项值必须是有效文本。")
+}
+
+pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> Parsed<Options> {
+    let mut files = Vec::new();
+    let mut json = false;
+    let mut text = false;
+    let mut protect = Vec::new();
+    let mut config = ExportArgs::default();
+    let mut paths_only = false;
+    while let Some(arg) = args.next() {
+        if arg.is_empty() {
+            return Err("文件路径不能为空。");
+        }
+        if paths_only || !arg.to_string_lossy().starts_with('-') {
+            files.push(PathBuf::from(arg));
+            continue;
+        }
+        match arg.to_str() {
+            Some("--") => paths_only = true,
+            Some("--json") if !json => json = true,
+            Some("--text") if !export && !text => text = true,
+            Some("--protect") => protect.push(string(&mut args)?),
+            Some("--out") if export && config.output.is_none() => {
+                config.output = Some(value(&mut args)?.into());
+            }
+            Some("--out-dir") if export && config.directory.is_none() => {
+                config.directory = Some(value(&mut args)?.into());
+            }
+            Some("--format") if export && config.format.is_none() => {
+                config.format = Some(string(&mut args)?.to_ascii_lowercase());
+            }
+            Some("--title") if export && config.title.is_none() => {
+                config.title = Some(string(&mut args)?);
+            }
+            Some("--fingerprint") if export && config.fingerprint.is_none() => {
+                let hash = string(&mut args)?;
+                if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err("--fingerprint 需要 review 给出的 64 位十六进制指纹。");
+                }
+                config.fingerprint = Some(hash.to_ascii_lowercase());
+            }
+            Some("--apply-all") if export && config.mode == Mode::None => config.mode = Mode::All,
+            Some("--accept") if export && config.mode == Mode::None => {
+                config.mode = Mode::Lines(lines(&string(&mut args)?)?);
+            }
+            _ => return Err("选项无效、重复或冲突。以连字符开头的文件名请放在 -- 后。"),
+        }
+    }
+    if files.is_empty() {
+        return Err("至少需要一个 TXT、EPUB 或 DOCX 文件。");
+    }
+    let action = if export {
+        Action::Export(config.finish(files.len())?)
+    } else {
+        Action::Review { text }
+    };
+    Ok(Options {
+        files,
+        json,
+        protect,
+        action,
+    })
+}

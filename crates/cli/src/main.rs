@@ -12,14 +12,28 @@ use jingshuge_engine::txt_inspection::{
 use jingshuge_engine::{ENGINE_API_VERSION, engine_version};
 use serde::Serialize;
 
-const USAGE: &str = "净书阁命令行工具\n\
-用法\n  jingshuge --help\n  jingshuge --version\n  jingshuge inspect [--json] [--preview N] [--] <file>...\n  jingshuge structure [--json] [--titles] [--] <file>...\n\
-inspect 检查 TXT 编码与行级章节候选，宽松候选包含严格候选。\n\
-structure 按整本上下文分章和分卷。两个命令都只读原文件，不输出正文。\n\
---json 输出结构化 JSON。\n\
---preview N 仅用于 inspect，显示至多 N 个候选标题，默认 0，上限 2000。\n\
---titles 仅用于 structure，显示默认隐藏的卷名和章节标题。\n\
--- 后的参数均作为文件路径，可用于以连字符开头的文件名。\n\
+mod commands;
+
+const USAGE: &str = "净书阁命令行工具
+用法
+  jingshuge --help
+  jingshuge --version
+  jingshuge inspect [--json] [--preview N] [--] <file>...
+  jingshuge structure [--json] [--titles] [--] <file>...
+  jingshuge review [--json] [--text] [--protect 关键词]... [--] <file>...
+  jingshuge export [--json] [--apply-all | --accept 1,3] [--protect 关键词]...
+    [--fingerprint 哈希] [--title 书名] (--out 输出文件 | --out-dir 已有目录 --format txt|epub) [--] <file>...
+inspect 检查 TXT 编码与行级章节候选，宽松候选包含严格候选。
+structure 按整本上下文对 TXT 分章和分卷。
+review 复核 TXT、EPUB 或 DOCX 清理建议，默认隐藏正文，--text 显示建议涉及的原文和替换内容。
+export 将上述书稿另存为 TXT 或 EPUB，默认不清理，不覆盖已有文件。--title 指定 EPUB 书名。
+--protect 可重复，保护含指定关键词的整行。--apply-all 接受全部建议，--accept 按原稿行号接受建议。
+--accept 须搭配 review 返回的 --fingerprint。--accept、--fingerprint 和 --out 仅适用于单文件。
+--out-dir 按原文件名加 -整理 后缀导出，须同时指定 --format。
+--json 输出结构化 JSON。
+--preview N 仅用于 inspect，显示至多 N 个候选标题，默认 0，上限 2000。
+--titles 仅用于 structure，显示默认隐藏的卷名和章节标题。
+-- 后的参数均作为文件路径，可用于以连字符开头的文件名。
 退出码 0 表示全部成功，1 表示文件或输出失败，2 表示参数错误。";
 
 #[derive(Debug, Eq, PartialEq)]
@@ -28,6 +42,7 @@ enum Command {
     Version,
     Inspect(InspectOptions),
     Structure(StructureOptions),
+    Workflow(commands::Options),
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -52,17 +67,17 @@ struct InspectionBatch {
 }
 
 #[derive(Serialize)]
-struct FileReport<T> {
+struct FileReport<T, E = TxtInspectionError> {
     path: String,
     #[serde(flatten)]
-    outcome: FileOutcome<T>,
+    outcome: FileOutcome<T, E>,
 }
 
 #[derive(Serialize)]
 #[serde(untagged)]
-enum FileOutcome<T> {
+enum FileOutcome<T, E = TxtInspectionError> {
     Success { result: T },
-    Failure { error: TxtInspectionError },
+    Failure { error: E },
 }
 
 fn main() -> ExitCode {
@@ -94,14 +109,21 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Comm
             Err("版本参数必须单独使用。")
         };
     }
-    if command != "inspect" && command != "structure" {
+    if !matches!(
+        command.to_str(),
+        Some("inspect" | "structure" | "review" | "export")
+    ) {
         return Err("未知命令，请查看用法。");
     }
     let arguments: Vec<OsString> = arguments.collect();
     if arguments.len() == 1 && matches!(arguments[0].to_str(), Some("--help" | "-h")) {
         return Ok(Command::Help);
     }
-    parse_files(&command, arguments.into_iter())
+    if command == "review" || command == "export" {
+        commands::parse(command == "export", arguments.into_iter()).map(Command::Workflow)
+    } else {
+        parse_files(&command, arguments.into_iter())
+    }
 }
 
 fn parse_files(
@@ -218,6 +240,7 @@ fn execute(command: &Command, stdout: &mut impl Write) -> io::Result<u8> {
         }
         Command::Inspect(options) => inspect_files(options, stdout),
         Command::Structure(options) => structure_files(options, stdout),
+        Command::Workflow(options) => commands::execute(options, stdout),
     }
 }
 
@@ -261,7 +284,7 @@ fn write_human_report(
 ) -> io::Result<()> {
     writeln!(
         stdout,
-        "TXT 只读候选诊断。候选数量仅供参考，书稿导出尚未开放。"
+        "TXT 只读候选诊断。候选数量仅供参考，另存书稿请使用 export 命令。"
     )?;
     writeln!(stdout, "查看整本分章和分卷，请使用 structure 命令。")?;
     writeln!(stdout, "宽松候选包含严格候选，原文件保持不变。")?;
@@ -489,7 +512,9 @@ mod tests {
         assert_eq!(parse(&[]), Ok(Command::Help));
         for argument in ["--help", "-h"] {
             assert_eq!(parse(&[argument]), Ok(Command::Help));
-            assert_eq!(parse(&["inspect", argument]), Ok(Command::Help));
+            for name in ["inspect", "structure", "review", "export"] {
+                assert_eq!(parse(&[name, argument]), Ok(Command::Help));
+            }
         }
         for argument in ["--version", "-V"] {
             assert_eq!(parse(&[argument]), Ok(Command::Version));
@@ -656,10 +681,12 @@ mod tests {
     }
 
     #[test]
-    fn buffered_structure_output_errors_reach_the_caller() {
+    fn buffered_output_errors_reach_the_caller() {
         for args in [
             vec!["structure", "不支持.epub"],
             vec!["structure", "--json", "不支持.epub"],
+            vec!["review", "--json", "不支持.xxx"],
+            vec!["export", "--out", "输出.txt", "不支持.xxx"],
         ] {
             let mut stderr = Vec::new();
             assert_eq!(

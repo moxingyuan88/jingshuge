@@ -7,14 +7,17 @@
 mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be accurate, and you can change it according to your needs. */
 
 /// Version of the public engine/FFI contract.
-pub const ENGINE_API_VERSION: u32 = 2;
+pub const ENGINE_API_VERSION: u32 = 3;
 
 pub mod api;
 mod book_context;
 pub mod chapter_candidate;
+pub mod cleanup;
+pub mod ebook;
 pub mod structure;
 pub mod txt_inspection;
 mod volume;
+pub mod workflow;
 
 /// Returns the crate version embedded at build time.
 #[must_use]
@@ -28,7 +31,7 @@ mod tests {
 
     #[test]
     fn exposes_a_versioned_engine_contract() {
-        assert_eq!(ENGINE_API_VERSION, 2);
-        assert_eq!(engine_version(), "2.0.0-alpha.2");
+        assert_eq!(ENGINE_API_VERSION, 3);
+        assert_eq!(engine_version(), "2.0.0-alpha.3");
     }
 }

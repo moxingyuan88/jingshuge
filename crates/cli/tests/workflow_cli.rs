@@ -1,0 +1,346 @@
+mod common;
+
+use std::fs;
+
+use common::{Fixture, json};
+
+const BOOK: &str = "第一章 合成标题\r\n未标记的原始正文。\r---\n笔趣阁\r\n　独有内容（本章未完）仍在。\t\n尾行保留。";
+
+fn fingerprint(fixture: &Fixture, book: &str) -> String {
+    json(&fixture.run(["review", "--json", book]), 0)["results"][0]["result"]["fingerprint"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn review_is_redacted_by_default_and_continues_after_failure() {
+    let mut fixture = Fixture::new();
+    let source = fixture.file("-书 稿.TXT", BOOK);
+    let report = json(
+        &fixture.run(["review", "--json", "不存在.txt", "--", "-书 稿.TXT"]),
+        1,
+    );
+    assert_eq!(report["schema_version"], 1);
+    assert_eq!(report["stage"], "cleanup_review");
+    let entries = report["results"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0]["error"]["code"], "review_failed");
+    assert!(entries[0].get("result").is_none());
+    assert_eq!(entries[1]["path"], "-书 稿.TXT");
+    assert!(entries[1].get("error").is_none());
+    let result = &entries[1]["result"];
+    assert_eq!(result["total"], 3);
+    assert_eq!(result["fingerprint"].as_str().unwrap().len(), 64);
+    let rows = result["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    for (n, row) in rows.iter().enumerate() {
+        assert_eq!(row["line"], 3 + n);
+        assert_eq!(row["delete_line"], n < 2);
+        assert!(row["reason"].is_string());
+        assert!(row.get("original").is_none() && row.get("replacement").is_none());
+    }
+    for hidden in ["合成标题", "笔趣阁", "独有内容", "未标记的原始正文"] {
+        assert!(!report.to_string().contains(hidden));
+    }
+    assert_eq!(fs::read(source).unwrap(), BOOK.as_bytes());
+}
+
+#[test]
+fn text_flag_shows_only_flagged_lines_and_literal_protection_is_repeatable() {
+    let mut fixture = Fixture::new();
+    fixture.file("书.txt", BOOK);
+    let report = json(
+        &fixture.run([
+            "review",
+            "--text",
+            "--json",
+            "--protect",
+            "---",
+            "书.txt",
+            "--protect",
+            "笔趣",
+        ]),
+        0,
+    );
+    let result = &report["results"][0]["result"];
+    assert_eq!(result["total"], 1);
+    let row = &result["rows"][0];
+    assert_eq!(row["line"], 5);
+    assert_eq!(row["original"], "　独有内容（本章未完）仍在。\t");
+    assert_eq!(row["replacement"], "　独有内容仍在。\t");
+    assert!(!report.to_string().contains("未标记的原始正文"));
+    for show in [false, true] {
+        let mut args = vec!["review", "书.txt"];
+        if show {
+            args.push("--text");
+        }
+        let output = fixture.run(args);
+        assert_eq!(output.status.code(), Some(0));
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains("清理建议 3 条") && text.contains("第 5 行"));
+        assert_eq!(text.contains("独有内容"), show);
+        assert!(!text.contains("未标记的原始正文"));
+    }
+}
+
+#[test]
+fn default_export_preserves_decoded_text_and_refuses_overwrite() {
+    let mut fixture = Fixture::new();
+    let source = fixture.file("初稿.txt", BOOK);
+    let destination = fixture.output("导出.TXT");
+    let args = ["export", "--json", "--out", "导出.TXT", "初稿.txt"];
+    let report = json(&fixture.run(args), 0);
+    assert_eq!(report["stage"], "book_export");
+    let result = &report["results"][0]["result"];
+    assert_eq!(result["output"], "导出.TXT");
+    assert_eq!(result["output_bytes"], BOOK.len());
+    assert_eq!(result["applied"], 0);
+    assert_eq!(result["output_hash"], fingerprint(&fixture, "初稿.txt"));
+    assert_eq!(result["output_hash"], result["source_hash"]);
+    assert!(!report.to_string().contains("独有内容"));
+    fs::write(&destination, "已有文件").unwrap();
+    let failure = json(&fixture.run(args), 1);
+    assert_eq!(failure["results"][0]["error"]["code"], "export_failed");
+    assert_eq!(fs::read_to_string(destination).unwrap(), "已有文件");
+    let same = fixture.run(["export", "--out", "初稿.txt", "初稿.txt"]);
+    assert_eq!(same.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&same.stdout).contains("已存在"));
+    assert_eq!(fs::read(source).unwrap(), BOOK.as_bytes());
+}
+
+#[test]
+fn accept_uses_original_numbers_and_rejects_protected_or_obsolete_rows() {
+    let mut fixture = Fixture::new();
+    let source = fixture.file("书.txt", BOOK);
+    let destination = fixture.output("结果.txt");
+    let hash = fingerprint(&fixture, "书.txt").to_ascii_uppercase();
+    let args = [
+        "export",
+        "--json",
+        "--accept",
+        "5,3",
+        "--fingerprint",
+        &hash,
+        "--out",
+        "结果.txt",
+        "书.txt",
+    ];
+    let error = json(
+        &fixture.run(args.into_iter().chain(["--protect", "---"])),
+        1,
+    );
+    assert!(
+        error["results"][0]["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("已受保护")
+    );
+    assert!(!destination.exists());
+    let report = json(&fixture.run(args), 0);
+    assert_eq!(report["results"][0]["result"]["applied"], 2);
+    assert_eq!(
+        fs::read_to_string(&destination).unwrap(),
+        BOOK.replace("---\n", "").replace("（本章未完）", "")
+    );
+    fs::remove_file(&destination).unwrap();
+    fs::write(source, BOOK.replace("独有内容", "等长改字")).unwrap();
+    let failure = json(&fixture.run(args), 1);
+    assert!(
+        failure["results"][0]["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("内容已变化")
+    );
+    assert!(!destination.exists());
+}
+
+#[test]
+fn batch_adds_suffix_and_continues_past_conflicts_and_unreadable_files() {
+    let mut fixture = Fixture::new();
+    let existing = fixture.file("已有-整理.txt", "请勿覆盖");
+    fixture.file("已有.txt", BOOK);
+    let source = fixture.file("另一.本.txt", BOOK);
+    let destination = fixture.output("另一.本-整理.txt");
+    let report = json(
+        &fixture.run([
+            "export",
+            "--json",
+            "--apply-all",
+            "--protect",
+            "笔趣阁",
+            "--out-dir",
+            ".",
+            "--format",
+            "txt",
+            "已有.txt",
+            "丢失.txt",
+            "另一.本.txt",
+            "另一.本.txt",
+        ]),
+        1,
+    );
+    let entries = report["results"].as_array().unwrap();
+    assert_eq!(entries.len(), 4);
+    for n in [0, 1, 3] {
+        assert_eq!(entries[n]["error"]["code"], "export_failed");
+        assert!(entries[n].get("result").is_none());
+    }
+    assert_eq!(entries[2]["result"]["applied"], 2);
+    assert_eq!(fs::read_to_string(existing).unwrap(), "请勿覆盖");
+    assert_eq!(
+        fs::read_to_string(destination).unwrap(),
+        BOOK.replace("---\n", "").replace("（本章未完）", "")
+    );
+    assert_eq!(fs::read(source).unwrap(), BOOK.as_bytes());
+}
+
+#[test]
+fn epub_export_reimports_through_both_commands_without_dropping_lines() {
+    let mut fixture = Fixture::new();
+    fixture.file("书.txt", BOOK);
+    fixture.output("书-整理.epub");
+    let dest = fixture.output("回读.txt");
+    let export = fixture.run([
+        "export",
+        "--out-dir",
+        ".",
+        "--format",
+        "epub",
+        "--title",
+        "书名 & 特殊符号",
+        "书.txt",
+    ]);
+    assert_eq!(
+        export.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&export.stdout)
+    );
+    assert!(String::from_utf8_lossy(&export.stdout).contains("已应用 0 条"));
+    assert_eq!(
+        fingerprint(&fixture, "书-整理.epub"),
+        fingerprint(&fixture, "书.txt")
+    );
+    let report = json(
+        &fixture.run(["export", "--json", "--out", "回读.txt", "书-整理.epub"]),
+        0,
+    );
+    assert_eq!(report["results"][0]["result"]["applied"], 0);
+    assert_eq!(fs::read_to_string(dest).unwrap(), BOOK);
+}
+
+#[test]
+fn batch_does_not_reimport_its_own_output_as_a_missing_input() {
+    let mut fixture = Fixture::new();
+    fixture.file("甲.txt", BOOK);
+    fixture.file("乙.txt", "下一本");
+    let first = fixture.output("甲-整理.txt");
+    let last = fixture.output("乙-整理.txt");
+    let report = json(
+        &fixture.run([
+            "export",
+            "--json",
+            "--out-dir",
+            ".",
+            "--format",
+            "txt",
+            "甲.txt",
+            "甲-整理.txt",
+            "乙.txt",
+        ]),
+        1,
+    );
+    let rows = report["results"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[1]["error"]["code"], "export_failed");
+    assert!(rows[0]["result"].is_object() && rows[2]["result"].is_object());
+    assert_eq!(fs::read_to_string(first).unwrap(), BOOK);
+    assert_eq!(fs::read_to_string(last).unwrap(), "下一本");
+    assert!(!fixture.directory.join("甲-整理-整理.txt").exists());
+}
+
+#[test]
+fn missing_output_directory_fails_without_creating_it() {
+    let mut fixture = Fixture::new();
+    fixture.file("书.txt", BOOK);
+    let result = json(
+        &fixture.run([
+            "export",
+            "--json",
+            "--out-dir",
+            "不存在",
+            "--format",
+            "txt",
+            "书.txt",
+        ]),
+        1,
+    );
+    assert_eq!(result["results"][0]["error"]["code"], "export_failed");
+    assert!(!fixture.directory.join("不存在").exists());
+}
+
+#[test]
+fn invalid_combinations_exit_two_and_do_not_create_outputs() {
+    let mut fixture = Fixture::new();
+    fixture.file("书.txt", BOOK);
+    let hash = "a".repeat(64);
+    for args in [
+        vec!["review"],
+        vec!["review", "--text", "--text", "书.txt"],
+        vec!["review", "--protect", "--json", "书.txt"],
+        vec!["review", "--out", "x.txt", "书.txt"],
+        vec!["export", "书.txt"],
+        vec!["export", "--out", "x.txt", "--text", "书.txt"],
+        vec!["export", "--out", "x.txt", "--protect", "  ", "书.txt"],
+        vec!["export", "--out", "x.txt", "--title", "", "书.txt"],
+        vec!["export", "--out", "x.docx", "书.txt"],
+        vec!["export", "--out", "x.txt", "书.txt", "书.txt"],
+        vec!["export", "--out", "x.txt", "--out-dir", ".", "书.txt"],
+        vec!["export", "--out-dir", ".", "书.txt"],
+        vec!["export", "--out-dir", ".", "--format", "docx", "书.txt"],
+        vec!["export", "--out", "x.txt", "--accept", "3", "书.txt"],
+        vec!["export", "--out", "x.txt", "--fingerprint", "abc", "书.txt"],
+        vec![
+            "export",
+            "--out",
+            "x.txt",
+            "--fingerprint",
+            &hash,
+            "--accept",
+            "3",
+            "--apply-all",
+            "书.txt",
+        ],
+        vec![
+            "export",
+            "--out-dir",
+            ".",
+            "--format",
+            "txt",
+            "--fingerprint",
+            &hash,
+            "书.txt",
+            "书.txt",
+        ],
+    ] {
+        let output = fixture.run(&args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert_eq!(output.stdout.as_slice(), b"");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("参数错误"));
+    }
+    for lines in ["0", "+1", "1,,3", "3,03", "1,", "A", "1 2", "2，3"] {
+        let output = fixture.run([
+            "export",
+            "--out",
+            "x.txt",
+            "--fingerprint",
+            &hash,
+            "--accept",
+            lines,
+            "书.txt",
+        ]);
+        assert_eq!(output.status.code(), Some(2), "{lines}");
+    }
+    assert_eq!(fs::read_dir(&fixture.directory).unwrap().count(), 1);
+}

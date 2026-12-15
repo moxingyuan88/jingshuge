@@ -15,9 +15,11 @@ class BookInspection {
     required this.previewTruncated,
     required this.candidates,
     this.nulCharacterCount = 0,
+    this.fingerprint = '',
     this.outline,
   });
 
+  final String fingerprint;
   final String encoding;
   final int inputBytes;
   final int characterCount;

@@ -80,7 +80,7 @@ if (Test-Path -LiteralPath $OutputDirectory) {
 New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
 $manifest = @()
 foreach ($includeCli in @($false, $true)) {
-  $packageName = if ($includeCli) { 'jingshuge-2.0.0-alpha.2-windows-x64-portable-with-cli' } else { 'jingshuge-2.0.0-alpha.2-windows-x64-portable-gui' }
+  $packageName = if ($includeCli) { 'jingshuge-2.0.0-alpha.3-windows-x64-portable-with-cli' } else { 'jingshuge-2.0.0-alpha.3-windows-x64-portable-gui' }
   $packageFolder = Join-Path $OutputDirectory $packageName
   New-Item -ItemType Directory -Path $packageFolder | Out-Null
   Get-ChildItem -LiteralPath $BundleDirectory -File |
@@ -101,22 +101,24 @@ foreach ($includeCli in @($false, $true)) {
     Copy-Item -LiteralPath $CliExecutable -Destination (Join-Path $packageFolder 'jingshuge.exe')
   }
   $cliNote = if ($includeCli) {
-    '本包含独立 CLI。运行 jingshuge.exe structure --titles "书稿一.txt" "书稿二.txt" 查看卷章目录，使用 --json 输出原文范围。运行 jingshuge.exe inspect --json --preview 0 "书稿一.txt" 查看行级候选统计。退出码 0 为全部成功，1 为至少一个文件失败，2 为参数错误。'
+    '本包还含独立命令行工具。运行 jingshuge.exe --help 查看说明。先用 jingshuge.exe review --text "书稿.txt" 复核建议，再用 jingshuge.exe export --out "新书.epub" "书稿.txt" 原样转换。只有明确指定 --accept 或 --apply-all 才会应用建议。多本另存请用 --out-dir 和 --format。'
   } else {
-    '本包仅含 GUI，不含独立 CLI。'
+    '本包仅含图形界面。'
   }
   @"
-# 净书阁 V2 阶段预览
+# 净书阁 V2 · 2.0.0-alpha.3
 
-完整解压此文件夹后双击 jingshuge_desktop.exe。请保留旁边的 DLL 和 data 文件夹。
+去芜存菁，净字成书
 
-本包面向 Windows x64，是未经签名的 alpha 阶段预览。可以选择或拖入单本 TXT，在本机按整本上下文分章分卷，查看卷章目录与原文行号，或切换到候选诊断。桌面目录最多显示 512 卷、合计 10000 章，统计覆盖全书。原始书稿不会被改写或上传。
+完整解压文件夹后双击 jingshuge_desktop.exe。请保留旁边的 DLL 和 data 文件夹。此包适用于 Windows x64，属于未经签名的阶段预览。
 
-目录为自动判断结果，遇到特殊标题可能漏章或误切。未识别出章节时，原始书稿仍完整保留。正文清理、手工修订和导出尚未开放。EPUB、DOCX 当前只可选中，解析还未开放。候选数量不能代表最终章节正确率。单文件限 256 MiB，整本结构解析另限 4,194,304 行。编码回退只能确认字节合法，不能保证语义上没有乱码。
+1. 选择或拖入一本 TXT、EPUB 或 DOCX。书稿只在本机处理。目录和候选使用固定分页，可切卷、搜索和定位。目录最多预览 512 卷、合计 10,000 章，全书统计不受预览上限影响。
+2. 打开“清理与导出”。按原稿行号核对建议，可保留、采纳或手工修改建议行。白名单按关键词保护整行，重新应用前请留意对已有选择的影响。修订与保护词只在本次复核有效。
+3. 切到“导出”选择 EPUB 或 UTF-8 TXT，指定全新的文件名。未采纳的行保持原样。已有目标不会被覆盖，书稿内容变化会中止导出。遇到 XML 禁用字符时，请先核对原稿，或另存为 TXT。
+
+电子书只提取正文文字，未保留原排版、封面、插图或独立脚注。标题和清理建议都可能误判，分隔线可能是作者有意保留的内容。请保留原件，先用副本试读。输入限 256 MiB 和 4,194,304 行，电子书另有解压和文本限额。
 
 $cliNote
-
-已在本机 Windows 实际窗口中导入合成 TXT，检查切卷、跨卷按章号搜索、定位与候选诊断。其他电脑兼容性、长期使用、正式安装包和用户最终验收仍待验证。
 
 项目许可证为 GPL-3.0-or-later，见 LICENSE，配套源码归档随本阶段成果提供。Flutter 及插件等第三方声明见 data/flutter_assets/NOTICES.Z。Rust 依赖许可文本与索引见 licenses/rust，注册源包未携带的官方许可补充见 licenses/supplements。本包包含 Microsoft Visual C++ x64 运行库，相关组件保留各自的许可证。
 "@ | Set-Content -LiteralPath (Join-Path $packageFolder '开始阅读.md') -Encoding utf8

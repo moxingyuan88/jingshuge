@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'book_inspection.dart';
 import 'book_outline_view.dart';
 import 'desk_theme.dart';
+import 'paged_rows.dart';
 
 class BookInspectionPanel extends StatefulWidget {
   const BookInspectionPanel({super.key, required this.state});
@@ -30,193 +31,258 @@ class _BookInspectionPanelState extends State<BookInspectionPanel> {
     final inspection = state.inspection;
     final outline = inspection?.outline;
     final candidates = outline == null || _showCandidates;
-    final compact = MediaQuery.sizeOf(context).width < 530;
+    final compact = MediaQuery.sizeOf(context).width < 580;
+    final title = Text(
+      outline != null
+          ? '全书 ${outline.volumeCount} 卷   ·   ${outline.chapterCount} 章'
+          : inspection == null
+          ? state.status == BookInspectionStatus.failed
+                ? '检测未完成'
+                : '书稿解析'
+          : '候选诊断',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: DeskColors.ink,
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        fontFamily: 'KaiTi',
+        letterSpacing: 0.8,
+      ),
+    );
+    final selector = _ViewSelector(
+      candidates: candidates,
+      onChanged: (show) => setState(() => _showCandidates = show),
+    );
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(compact ? 14 : 22),
+      padding: EdgeInsets.all(compact ? 10 : 18),
       decoration: BoxDecoration(
         color: DeskColors.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: DeskColors.line),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 12,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      outline != null
-                          ? '全书 ${outline.volumeCount} 卷   ·   ${outline.chapterCount} 章'
-                          : inspection == null
-                          ? '书稿解析'
-                          : '候选诊断',
-                      style: const TextStyle(
-                        color: DeskColors.ink,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w700,
-                        fontFamily: 'KaiTi',
-                        letterSpacing: 0.8,
-                      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stacked = constraints.maxWidth < 465;
+          if (constraints.maxHeight < (stacked ? 225 : 150)) {
+            return const Center(child: Text('请拉高窗口以显示书稿详情。'));
+          }
+          final subtitle = outline != null && !candidates
+              ? '${outline.loose ? '宽松识别' : '严格识别'}    ·    重复页眉 ${outline.repeatedHeaders} 处    ·    漏号恢复 ${outline.recoveredNumbers} 处'
+              : '候选按单行规则匹配，数量不能代表实际章节数。';
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        title,
+                        if (inspection != null)
+                          Tooltip(
+                            message: subtitle,
+                            child: Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: DeskColors.inkSoft,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                    if (inspection != null) ...<Widget>[
-                      const SizedBox(height: 6),
-                      Text(
-                        outline != null && !candidates
-                            ? '${outline.loose ? '宽松识别' : '严格识别'}    ·    重复页眉 ${outline.repeatedHeaders} 处    ·    漏号恢复 ${outline.recoveredNumbers} 处'
-                            : '候选按单行规则匹配，数量不能代表实际章节数。',
-                        style: const TextStyle(
-                          color: DeskColors.inkSoft,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                if (outline != null)
-                  _ViewSelector(
-                    candidates: candidates,
-                    onChanged: (show) => setState(() => _showCandidates = show),
                   ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          if (state.status == BookInspectionStatus.loading)
-            const Row(
-              children: <Widget>[
-                SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                SizedBox(width: 12),
-                Expanded(child: Text('正在本机检查书稿，可随时更换文件。')),
-              ],
-            )
-          else if (inspection != null) ...<Widget>[
-            if (candidates)
-              Wrap(
-                spacing: 24,
-                runSpacing: 16,
-                children: <Widget>[
-                  _Metric(label: '文件编码', value: inspection.encoding),
-                  _Metric(
-                    label: '文件大小',
-                    value: _byteSize(inspection.inputBytes),
-                  ),
-                  _Metric(label: '字符数', value: '${inspection.characterCount}'),
-                  _Metric(label: '总行数', value: '${inspection.lineCount}'),
-                  _Metric(
-                    label: '严格候选',
-                    value: '${inspection.strictCandidateCount}',
-                  ),
-                  _Metric(
-                    label: '宽松补充候选',
-                    value: '${inspection.looseOnlyCandidateCount}',
-                  ),
+                  if (outline != null && !stacked) selector,
                 ],
               ),
-            if (inspection.nulCharacterCount > 0) ...<Widget>[
-              if (candidates) const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: DeskColors.redSoft,
-                  borderRadius: BorderRadius.circular(12),
+              if (outline != null && stacked)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: selector,
+                  ),
                 ),
-                child: Row(
+              SizedBox(height: stacked ? 6 : 12),
+              if (state.status == BookInspectionStatus.loading)
+                const Row(
+                  children: [
+                    SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    SizedBox(width: 12),
+                    Expanded(child: Text('正在本机检查书稿，可随时更换文件。')),
+                  ],
+                )
+              else if (inspection == null)
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const Icon(
-                      Icons.warning_amber_rounded,
-                      color: DeskColors.red,
+                  children: [
+                    Icon(
+                      state.status == BookInspectionStatus.failed
+                          ? Icons.error_outline_rounded
+                          : Icons.info_outline_rounded,
                       size: 18,
+                      color: DeskColors.red,
                     ),
                     const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        '发现 ${inspection.nulCharacterCount} 个空字符，已计入字符数。'
-                        '原文未改写，请核查编码或是否混入控制字符。',
-                        style: const TextStyle(
-                          color: DeskColors.red,
-                          fontSize: 12,
-                          height: 1.6,
-                        ),
+                    Expanded(child: Text(state.message ?? '选择书稿后，将显示分章与分卷结果。')),
+                  ],
+                )
+              else ...[
+                if (inspection.nulCharacterCount > 0)
+                  _Warning(count: inspection.nulCharacterCount),
+                Expanded(
+                  child: IndexedStack(
+                    index: candidates ? 1 : 0,
+                    sizing: StackFit.expand,
+                    children: [
+                      if (outline != null)
+                        BookOutlineView(
+                          key: ObjectKey(outline),
+                          outline: outline,
+                        )
+                      else
+                        const SizedBox.shrink(),
+                      _CandidatePane(
+                        key: ObjectKey(inspection),
+                        inspection: inspection,
                       ),
-                    ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Warning extends StatelessWidget {
+  const _Warning({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final message = '发现 $count 个空字符，已计入字符数。原文未改写，请核查编码或是否混入控制字符。';
+    final short = MediaQuery.sizeOf(context).height < 650;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: short ? 4 : 8),
+      margin: EdgeInsets.only(bottom: short ? 4 : 10),
+      decoration: BoxDecoration(
+        color: DeskColors.redSoft,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            color: DeskColors.red,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Tooltip(
+              message: message,
+              child: Text(
+                message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: DeskColors.red,
+                  fontSize: 12,
+                  height: 1.5,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CandidatePane extends StatefulWidget {
+  const _CandidatePane({super.key, required this.inspection});
+
+  final BookInspection inspection;
+
+  @override
+  State<_CandidatePane> createState() => _CandidatePaneState();
+}
+
+class _CandidatePaneState extends State<_CandidatePane> {
+  int _anchor = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final report = widget.inspection;
+    final metrics = [
+      _Metric(label: '文件编码', value: report.encoding),
+      _Metric(label: '文件大小', value: _byteSize(report.inputBytes)),
+      _Metric(label: '字符数', value: '${report.characterCount}'),
+      _Metric(label: '总行数', value: '${report.lineCount}'),
+      _Metric(label: '严格候选', value: '${report.strictCandidateCount}'),
+      _Metric(label: '宽松补充候选', value: '${report.looseOnlyCandidateCount}'),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = constraints.maxWidth < 610 ? 3 : 6;
+        if (constraints.maxHeight < (cols == 3 ? 165 : 110)) {
+          return const Center(child: Text('请拉高窗口以显示候选。'));
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var start = 0; start < metrics.length; start += cols)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    for (final item in metrics.skip(start).take(cols))
+                      Expanded(child: item),
                   ],
                 ),
               ),
-            ],
-            if (outline != null) ...<Widget>[
-              if (!candidates && inspection.nulCharacterCount > 0)
-                const SizedBox(height: 16),
-              Visibility(
-                key: ObjectKey(outline),
-                visible: !candidates,
-                maintainState: true,
-                child: BookOutlineView(outline: outline),
-              ),
-            ],
-            if (candidates) ...<Widget>[
-              const SizedBox(height: 22),
-              const Divider(color: DeskColors.line, height: 1),
-              const SizedBox(height: 16),
-              Text(
-                inspection.candidates.isEmpty && inspection.previewTruncated
+            const Divider(color: DeskColors.line, height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                report.candidates.isEmpty && report.previewTruncated
                     ? '候选标题预览已关闭。'
-                    : inspection.candidates.isEmpty
+                    : report.candidates.isEmpty
                     ? '当前规则未找到标题候选。'
-                    : inspection.previewTruncated
-                    ? '预览前 ${inspection.candidates.length} 条候选'
-                    : '共预览 ${inspection.candidates.length} 条候选',
+                    : report.previewTruncated
+                    ? '预览前 ${report.candidates.length} 条候选'
+                    : '共预览 ${report.candidates.length} 条候选',
                 style: const TextStyle(color: DeskColors.inkSoft, fontSize: 12),
               ),
-              if (inspection.candidates.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: (inspection.candidates.length * 72.0).clamp(72, 360),
-                  child: ListView.separated(
-                    itemCount: inspection.candidates.length,
-                    separatorBuilder: (_, _) =>
-                        const Divider(height: 1, color: DeskColors.line),
-                    itemBuilder: (_, index) =>
-                        _CandidateRow(candidate: inspection.candidates[index]),
-                  ),
-                ),
-              ],
-            ],
-          ] else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Icon(
-                  state.status == BookInspectionStatus.failed
-                      ? Icons.error_outline_rounded
-                      : Icons.info_outline_rounded,
-                  size: 18,
-                  color: DeskColors.red,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    state.message ?? '选择 TXT 书稿后，将显示分章与分卷结果。',
-                    style: const TextStyle(color: DeskColors.inkSoft),
-                  ),
-                ),
-              ],
             ),
-        ],
-      ),
+            Expanded(
+              child: PagedRows(
+                label: '候选',
+                anchor: _anchor,
+                onAnchorChanged: (index) => setState(() => _anchor = index),
+                count: report.candidates.length,
+                rowHeight:
+                    56 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
+                itemBuilder: (_, i) =>
+                    _CandidateRow(candidate: report.candidates[i]),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -250,7 +316,7 @@ class _ViewSelector extends StatelessWidget {
                     foregroundColor: candidates == show
                         ? DeskColors.paperLight
                         : DeskColors.inkSoft,
-                    minimumSize: const Size(96, 38),
+                    minimumSize: const Size(82, 34),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
@@ -280,18 +346,25 @@ class _Metric extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 130,
+      width: double.infinity,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(label, style: const TextStyle(fontSize: 11)),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11),
+          ),
           const SizedBox(height: 4),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: DeskColors.ink,
               fontWeight: FontWeight.w600,
-              fontSize: 17,
+              fontSize: 14,
             ),
           ),
         ],
@@ -307,15 +380,21 @@ class _CandidateRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final rule =
+        '${candidate.isStrict ? '严格候选' : '宽松补充'} · '
+        '${candidate.kindLabel} · ${candidate.ruleLabel}'
+        '${candidate.number == null ? '' : ' · 编号 ${candidate.number}'}';
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 11),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           SizedBox(
-            width: 68,
+            width: 84,
             child: Text(
               '第 ${candidate.lineNumber} 行',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: DeskColors.inkSoft, fontSize: 11),
             ),
           ),
@@ -323,22 +402,26 @@ class _CandidateRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  candidate.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: DeskColors.ink, fontSize: 13),
+                Tooltip(
+                  message: candidate.title,
+                  child: Text(
+                    candidate.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: DeskColors.ink, fontSize: 13),
+                  ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  '${candidate.isStrict ? '严格候选' : '宽松补充'} · '
-                  '${candidate.kindLabel} · ${candidate.ruleLabel}'
-                  '${candidate.number == null ? '' : ' · 编号 ${candidate.number}'}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: DeskColors.inkSoft,
-                    fontSize: 10,
+                Tooltip(
+                  message: rule,
+                  child: Text(
+                    rule,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: DeskColors.inkSoft,
+                      fontSize: 10,
+                    ),
                   ),
                 ),
               ],

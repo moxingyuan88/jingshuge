@@ -45,10 +45,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterPreview dco_decode_chapter_preview(dynamic raw);
 
   @protected
+  ExportReceipt dco_decode_export_receipt(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
   InspectionStage dco_decode_inspection_stage(dynamic raw);
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw);
 
   @protected
   List<CandidatePreview> dco_decode_list_candidate_preview(dynamic raw);
@@ -60,6 +66,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<ReviewEdit> dco_decode_list_review_edit(dynamic raw);
+
+  @protected
+  List<ReviewRow> dco_decode_list_review_row(dynamic raw);
+
+  @protected
   List<VolumePreview> dco_decode_list_volume_preview(dynamic raw);
 
   @protected
@@ -67,6 +79,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PreviewMode dco_decode_preview_mode(dynamic raw);
+
+  @protected
+  ReviewEdit dco_decode_review_edit(dynamic raw);
+
+  @protected
+  ReviewPage dco_decode_review_page(dynamic raw);
+
+  @protected
+  ReviewRow dco_decode_review_row(dynamic raw);
 
   @protected
   TxtCandidateKind dco_decode_txt_candidate_kind(dynamic raw);
@@ -123,10 +144,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterPreview sse_decode_chapter_preview(SseDeserializer deserializer);
 
   @protected
+  ExportReceipt sse_decode_export_receipt(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
   InspectionStage sse_decode_inspection_stage(SseDeserializer deserializer);
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
   List<CandidatePreview> sse_decode_list_candidate_preview(
@@ -142,6 +169,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<ReviewEdit> sse_decode_list_review_edit(SseDeserializer deserializer);
+
+  @protected
+  List<ReviewRow> sse_decode_list_review_row(SseDeserializer deserializer);
+
+  @protected
   List<VolumePreview> sse_decode_list_volume_preview(
     SseDeserializer deserializer,
   );
@@ -151,6 +184,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PreviewMode sse_decode_preview_mode(SseDeserializer deserializer);
+
+  @protected
+  ReviewEdit sse_decode_review_edit(SseDeserializer deserializer);
+
+  @protected
+  ReviewPage sse_decode_review_page(SseDeserializer deserializer);
+
+  @protected
+  ReviewRow sse_decode_review_row(SseDeserializer deserializer);
 
   @protected
   TxtCandidateKind sse_decode_txt_candidate_kind(SseDeserializer deserializer);
@@ -213,6 +255,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_export_receipt(ExportReceipt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -220,6 +265,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     InspectionStage self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_candidate_preview(
@@ -240,6 +288,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_review_edit(
+    List<ReviewEdit> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_review_row(
+    List<ReviewRow> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_volume_preview(
     List<VolumePreview> self,
     SseSerializer serializer,
@@ -250,6 +310,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_preview_mode(PreviewMode self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_review_edit(ReviewEdit self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_review_page(ReviewPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_review_row(ReviewRow self, SseSerializer serializer);
 
   @protected
   void sse_encode_txt_candidate_kind(

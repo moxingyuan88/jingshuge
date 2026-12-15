@@ -44,6 +44,8 @@ void main() {
     final mapped = mapTxtWorkspace(
       api.TxtWorkspace(
         inspection: _inspection(),
+        sourceFormat: 'epub',
+        fingerprint: 'snapshot',
         volumeCount: 2,
         chapterCount: 40,
         loose: true,
@@ -73,6 +75,8 @@ void main() {
     );
     final outline = mapped.outline!;
     expect(mapped.strictCandidateCount, 300);
+    expect(mapped.encoding, 'EPUB 文本提取');
+    expect(mapped.fingerprint, 'snapshot');
     expect(outline.chapterCount, 40);
     expect(outline.volumeCount, 2);
     expect(outline.loose, isTrue);

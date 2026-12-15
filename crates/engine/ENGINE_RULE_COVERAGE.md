@@ -1,8 +1,8 @@
 # Engine rule migration coverage
 
-The M1 TXT pipeline in `2.0.0-alpha.2` follows the automatic desktop workflow of
+The M1 TXT pipeline in `2.0.0-alpha.3` follows the automatic desktop workflow of
 the legacy `engine.js`. It produces a read-only outline and source ranges.
-Paragraph cleanup, editing and export remain separate work.
+The review and export stages consume this outline without changing the input.
 
 ## What the counts mean
 
@@ -17,7 +17,7 @@ encoding, input byte count and `BookStructure`. The desktop calls
 `api::analyze_txt_book` for both candidate statistics and a bounded outline
 from one decoded snapshot. CLI `inspect` and `structure` keep distinct JSON
 stages, `line_candidates_only` and `book_structure`. Both schemas are version 1.
-The Rust/Flutter API version is 2.
+The Rust/Flutter API version is 3. The desktop also accepts extracted EPUB and DOCX text.
 
 ## Line-local forms
 
@@ -106,9 +106,13 @@ file bytes requires the original file, particularly for GB18030 and UTF-16.
 
 `body_units` is a working UTF-16 length for structural decisions. Only narrow
 structural exclusions, including known ad headings, update stamps and selected
-short watermarks, are active. Full ad and paragraph cleanup, user overrides,
-manual volume boundaries, external style hints, notes, verse, nested sections
-and export remain pending. JavaScript and Rust regex semantics can still
+short watermarks, are active during structure detection. The separate
+`cleanup` stage suggests edits to complete lines or fragments and protects
+recognized headings and literal allow-list matches. `workflow` verifies the
+text fingerprint and selected edits, then reparses the revised text before
+publishing a new TXT or EPUB file. See [review rules](../../docs/CLEANUP_RULES.md)
+and [format limits](../../docs/EBOOK_FORMATS.md). Full legacy paragraph cleanup,
+manual volume boundaries, style hints, notes, verse and nested sections remain pending. JavaScript and Rust regex semantics can still
 differ for whitespace such as NEL and FEFF, for U+2028/U+2029 inside a title
 and for some supplementary-character quantifiers. Mixed Arabic and Chinese
 number tokens can be rejected where the legacy engine guessed a number.
@@ -119,7 +123,7 @@ unit when deriving a title. These differences are outside the matched corpus.
 
 Synthetic tests cover line rules, context, both loose decisions, restarts,
 repeated headers, block suppression, end matter and exact reconstruction from
-source ranges. The local 100-book alpha.2 run matched the legacy source starts,
+source ranges. The local 100-book alpha.2 and alpha.3 runs matched the legacy source starts,
 volume-name hashes, per-volume counts, title hashes, chapter numbers and mode
 choices across 408 volumes and 91,314 chapters. The four compared decision
 counts also agreed. Independent decoding verified range coverage and all 100

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'book_inspection.dart';
 import 'desk_theme.dart';
+import 'paged_rows.dart';
 
 typedef _Match = ({int volume, int index, OutlineChapter chapter});
 
@@ -16,8 +17,8 @@ class BookOutlineView extends StatefulWidget {
 
 class _BookOutlineViewState extends State<BookOutlineView> {
   final _search = TextEditingController();
-  final _volumes = ScrollController(keepScrollOffset: false);
-  final _chapters = ScrollController(keepScrollOffset: false);
+  int _volumeAnchor = 0;
+  int _chapterAnchor = 0;
   int _selected = 0;
   List<_Match>? _matches;
   int? _highlight;
@@ -28,8 +29,6 @@ class _BookOutlineViewState extends State<BookOutlineView> {
   @override
   void dispose() {
     _search.dispose();
-    _volumes.dispose();
-    _chapters.dispose();
     super.dispose();
   }
 
@@ -42,8 +41,8 @@ class _BookOutlineViewState extends State<BookOutlineView> {
   void _filter(String input) {
     final query = input.trim().toLowerCase();
     final number = int.tryParse(query);
-    if (_chapters.hasClients) _chapters.jumpTo(0);
     setState(() {
+      _chapterAnchor = 0;
       _highlight = null;
       _matches = query.isEmpty
           ? null
@@ -63,30 +62,10 @@ class _BookOutlineViewState extends State<BookOutlineView> {
       _matches = null;
       _selected = index;
       _highlight = chapter;
-    });
-    // Jump only after layout, when the target volume has its own scroll extent.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_chapters.hasClients) {
-        final target = (chapter ?? 0) * _rowHeight;
-        _chapters.jumpTo(target.clamp(0.0, _chapters.position.maxScrollExtent));
-      }
-      if (_volumes.hasClients) {
-        final top = index * _volumeHeight;
-        final position = _volumes.position;
-        if (top < position.pixels ||
-            top + _volumeHeight >
-                position.pixels + position.viewportDimension) {
-          _volumes.jumpTo(top.clamp(0.0, position.maxScrollExtent));
-        }
-      }
+      _volumeAnchor = index;
+      _chapterAnchor = chapter ?? 0;
     });
   }
-
-  double get _rowHeight =>
-      64 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
-  double get _volumeHeight =>
-      72 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
 
   @override
   Widget build(BuildContext context) {
@@ -107,30 +86,28 @@ class _BookOutlineViewState extends State<BookOutlineView> {
         else if (outline.volumes.isEmpty)
           const _Notice('本次没有可显示的卷章明细，请复核原稿。'),
         if (outline.volumes.isNotEmpty)
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 710;
-              final height = (MediaQuery.sizeOf(context).height - 500).clamp(
-                325.0,
-                660.0,
-              );
-              return SizedBox(
-                height: height,
-                child: Row(
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 710;
+                if (constraints.maxHeight < (wide ? 160 : 194)) {
+                  return const Center(child: Text('请拉高窗口以显示目录。'));
+                }
+                return Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     if (wide) ...<Widget>[
                       SizedBox(
-                        width: (constraints.maxWidth * .27).clamp(215.0, 310.0),
+                        width: (constraints.maxWidth * .27).clamp(240.0, 310.0),
                         child: _volumeList(),
                       ),
                       const SizedBox(width: 24),
                     ],
                     Expanded(child: _chapterPane(wide)),
                   ],
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
       ],
     );
@@ -147,7 +124,7 @@ class _BookOutlineViewState extends State<BookOutlineView> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           const Padding(
-            padding: EdgeInsets.fromLTRB(20, 17, 12, 12),
+            padding: EdgeInsets.fromLTRB(20, 12, 12, 8),
             child: Row(
               children: <Widget>[
                 Icon(Icons.bookmarks_outlined, size: 16, color: DeskColors.red),
@@ -164,66 +141,72 @@ class _BookOutlineViewState extends State<BookOutlineView> {
             ),
           ),
           Expanded(
-            child: ListView.builder(
-              controller: _volumes,
-              itemExtent: _volumeHeight,
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              itemCount: outline.volumes.length,
-              itemBuilder: (context, index) {
-                final entry = outline.volumes[index];
-                final active = _selected == index && _matches == null;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Semantics(
-                    selected: active,
-                    button: true,
-                    child: Material(
-                      color: active ? DeskColors.ink : Colors.transparent,
-                      borderRadius: BorderRadius.circular(11),
-                      child: InkWell(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: PagedRows(
+                label: '卷次',
+                anchor: _volumeAnchor,
+                onAnchorChanged: (index) =>
+                    setState(() => _volumeAnchor = index),
+                rowHeight:
+                    61 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
+                count: outline.volumes.length,
+                itemBuilder: (context, index) {
+                  final entry = outline.volumes[index];
+                  final active = _selected == index && _matches == null;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Semantics(
+                      selected: active,
+                      button: true,
+                      child: Material(
+                        color: active ? DeskColors.ink : Colors.transparent,
                         borderRadius: BorderRadius.circular(11),
-                        onTap: () => _selectVolume(index),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 13),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Tooltip(
-                                message: _volumeName(index),
-                                child: Text(
-                                  _volumeName(index),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(11),
+                          onTap: () => _selectVolume(index),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 13),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Tooltip(
+                                  message: _volumeName(index),
+                                  child: Text(
+                                    _volumeName(index),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: active
+                                          ? DeskColors.paperLight
+                                          : DeskColors.ink,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${entry.chapterCount} 章   ·   第 ${entry.startLine} 行起',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
+                                    fontSize: 11,
                                     color: active
-                                        ? DeskColors.paperLight
-                                        : DeskColors.ink,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
+                                        ? DeskColors.paper
+                                        : DeskColors.inkSoft,
                                   ),
                                 ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                '${entry.chapterCount} 章   ·   第 ${entry.startLine} 行起',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: active
-                                      ? DeskColors.paper
-                                      : DeskColors.inkSoft,
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ],
@@ -231,43 +214,104 @@ class _BookOutlineViewState extends State<BookOutlineView> {
     );
   }
 
+  Future<void> _chooseVolume() async {
+    var anchor = _selected;
+    final selection = await showDialog<int>(
+      context: context,
+      builder: (context) => Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        child: SizedBox(
+          width: 400,
+          height: 440,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        '选择卷次',
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: DeskColors.ink,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '取消选择',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                Expanded(
+                  child: StatefulBuilder(
+                    builder: (context, update) => PagedRows(
+                      label: '卷次',
+                      anchor: anchor,
+                      onAnchorChanged: (index) => update(() => anchor = index),
+                      count: outline.volumes.length,
+                      rowHeight: 44,
+                      itemBuilder: (context, i) => TextButton(
+                        style: TextButton.styleFrom(
+                          alignment: Alignment.centerLeft,
+                          backgroundColor: i == _selected
+                              ? DeskColors.paper
+                              : null,
+                          textStyle: const TextStyle(
+                            fontFamily: 'Microsoft YaHei UI',
+                            fontSize: 13,
+                          ),
+                        ),
+                        onPressed: () => Navigator.pop(context, i),
+                        child: Text(
+                          '${_volumeName(i)}  ·  ${outline.volumes[i].chapterCount} 章',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted && selection != null) _selectVolume(selection);
+  }
+
   Widget _volumeMenu() {
     return Row(
       children: <Widget>[
         Expanded(
-          child: PopupMenuButton<int>(
-            tooltip: '选择卷次',
-            initialValue: _selected,
-            onSelected: (i) => _selectVolume(i),
-            itemBuilder: (_) => <PopupMenuEntry<int>>[
-              for (final (i, entry) in outline.volumes.indexed)
-                PopupMenuItem<int>(
-                  value: i,
-                  child: Text(
-                    '${_volumeName(i)}  ·  ${entry.chapterCount} 章',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 9),
-              child: Row(
-                children: <Widget>[
-                  Flexible(
-                    child: Text(
-                      _volumeName(_selected),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: DeskColors.ink,
-                        fontSize: 15,
+          child: Tooltip(
+            message: '选择卷次',
+            child: InkWell(
+              onTap: _chooseVolume,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Row(
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        _volumeName(_selected),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: DeskColors.ink,
+                          fontSize: 15,
+                        ),
                       ),
                     ),
-                  ),
-                  const Icon(Icons.expand_more_rounded, size: 20),
-                ],
+                    const Icon(Icons.expand_more_rounded, size: 20),
+                  ],
+                ),
               ),
             ),
           ),
@@ -363,7 +407,7 @@ class _BookOutlineViewState extends State<BookOutlineView> {
         else ...<Widget>[
           _volumeMenu(),
           searchBox,
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Text(
             heading,
             style: const TextStyle(fontSize: 11),
@@ -371,7 +415,7 @@ class _BookOutlineViewState extends State<BookOutlineView> {
             overflow: TextOverflow.ellipsis,
           ),
         ],
-        const SizedBox(height: 12),
+        SizedBox(height: wide ? 12 : 4),
         const Divider(height: 1, color: DeskColors.line),
         if (matches == null &&
             volume.chapters.isNotEmpty &&
@@ -395,11 +439,15 @@ class _BookOutlineViewState extends State<BookOutlineView> {
                     textAlign: TextAlign.center,
                   ),
                 )
-              : ListView.builder(
+              : PagedRows(
                   key: const ValueKey('outline-chapters'),
-                  controller: _chapters,
-                  itemExtent: _rowHeight,
-                  itemCount: count,
+                  label: '章节',
+                  anchor: _chapterAnchor,
+                  onAnchorChanged: (i) => setState(() => _chapterAnchor = i),
+                  rowHeight:
+                      (wide && matches == null ? 42 : 52) *
+                      MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
+                  count: count,
                   itemBuilder: (context, i) {
                     final match = matches?[i];
                     final chapter = match?.chapter ?? volume.chapters[i];
@@ -537,13 +585,18 @@ class _Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Text(
-        message,
-        style: const TextStyle(
-          color: DeskColors.red,
-          fontSize: 12,
-          height: 1.6,
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Tooltip(
+        message: message,
+        child: Text(
+          message,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: DeskColors.red,
+            fontSize: 12,
+            height: 1.6,
+          ),
         ),
       ),
     );

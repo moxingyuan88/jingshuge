@@ -74,7 +74,9 @@ def collect_notices(metadata: Path, output: Path) -> dict:
         candidates = []
         try:
             candidates.extend(sorted(
-                (path for path in root.iterdir() if path.name.upper().startswith(LICENSE_PREFIXES)),
+                (path for path in root.iterdir()
+                 if path.name.upper().startswith(LICENSE_PREFIXES)
+                 or (name == "r-efi" and path.name == "AUTHORS")),
                 key=lambda path: path.name.casefold(),
             ))
         except OSError:
@@ -101,6 +103,12 @@ def collect_notices(metadata: Path, output: Path) -> dict:
                         issues.add("declared_license_missing")
                     continue
                 data = resolved.read_bytes()
+                # r-efi distributes its MIT grant in AUTHORS alongside the attribution.
+                if name == "r-efi" and candidate.name == "AUTHORS" and not (
+                    b"AUTHORS-MIT:" in data and b"Permission is hereby granted" in data
+                ):
+                    issues.add("missing_authors_license")
+                    continue
             except (OSError, RuntimeError):
                 issues.add("license_file_unreadable")
                 continue

@@ -249,32 +249,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('keeps EPUB selected while marking diagnostics unavailable', (
-    tester,
-  ) async {
-    _setWindow(tester);
-    var inspected = false;
-    await tester.pumpWidget(
-      JingShuGeApp(
-        engineConnected: true,
-        bookPicker: () async => _syntheticBook('别集.epub'),
-        inspectionService: (_) async {
-          inspected = true;
-          return _firstReport;
-        },
-      ),
-    );
+  for (final extension in ['epub', 'DOCX']) {
+    testWidgets('routes $extension to the service and enables review', (
+      tester,
+    ) async {
+      _setWindow(tester);
+      final file = _syntheticBook('别集.$extension');
+      String? inspected;
+      await tester.pumpWidget(
+        JingShuGeApp(
+          engineConnected: true,
+          bookPicker: () async => file,
+          inspectionService: (path) async {
+            inspected = path;
+            return _firstReport;
+          },
+        ),
+      );
 
-    await _chooseBook(tester);
-    await tester.pumpAndSettle();
-    await _showInspection(tester);
-
-    expect(inspected, isFalse);
-    expect(find.text('该格式尚未开放'), findsOneWidget);
-    expect(find.textContaining('当前仅开放 TXT 分章与候选诊断'), findsOneWidget);
-    expect(find.text('别集.epub'), findsWidgets);
-    expect(tester.takeException(), isNull);
-  });
+      await _chooseBook(tester);
+      await tester.pumpAndSettle();
+      expect(inspected, file.path);
+      expect(find.text(file.name), findsOneWidget);
+      expect(find.text('山雨初晴'), findsOneWidget);
+      expect(find.text('清理与导出').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('keeps the selected file usable when the engine is offline', (
     tester,

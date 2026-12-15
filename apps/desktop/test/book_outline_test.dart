@@ -1,4 +1,5 @@
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_desktop/workspace/book_inspection.dart';
 import 'package:jingshuge_desktop/workspace/book_inspection_panel.dart';
@@ -46,7 +47,10 @@ BookInspection _report({
   List<OutlineVolume> volumes = const [_first, _second, _empty],
   int? volumeCount,
   int? chapterCount,
+  int nulCount = 0,
+  List<HeadingCandidatePreview>? candidates,
 }) => BookInspection(
+  nulCharacterCount: nulCount,
   encoding: 'UTF-8',
   inputBytes: 4096,
   characterCount: 1600,
@@ -54,16 +58,18 @@ BookInspection _report({
   strictCandidateCount: 7,
   looseOnlyCandidateCount: 1,
   previewTruncated: true,
-  candidates: const [
-    HeadingCandidatePreview(
-      lineNumber: 20,
-      title: '仅供诊断的标题',
-      number: 91,
-      kindLabel: '纯数字',
-      ruleLabel: '阿拉伯数字',
-      isStrict: true,
-    ),
-  ],
+  candidates:
+      candidates ??
+      const [
+        HeadingCandidatePreview(
+          lineNumber: 20,
+          title: '仅供诊断的标题',
+          number: 91,
+          kindLabel: '纯数字',
+          ruleLabel: '阿拉伯数字',
+          isStrict: true,
+        ),
+      ],
   outline: BookOutline(
     volumeCount: volumeCount ?? volumes.length,
     chapterCount:
@@ -92,9 +98,7 @@ Future<void> _panel(
     MaterialApp(
       theme: DeskTheme.light,
       home: Scaffold(
-        body: SingleChildScrollView(
-          child: BookInspectionPanel(state: BookInspectionState.ready(report)),
-        ),
+        body: BookInspectionPanel(state: BookInspectionState.ready(report)),
       ),
     ),
   );
@@ -107,7 +111,171 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
+BookInspection _largeReport({int nulCount = 0}) => _report(
+  nulCount: nulCount,
+  volumes: List.generate(
+    60,
+    (v) => OutlineVolume(
+      name: '长篇卷次 $v',
+      startLine: 1 + v * 1000,
+      chapterCount: 100,
+      chapters: List.generate(
+        100,
+        (c) => OutlineChapter(
+          title: '卷 $v 篇目 $c',
+          number: c + 1,
+          startLine: 2 + v * 1000 + c * 10,
+          endLineInclusive: 10 + v * 1000 + c * 10,
+        ),
+      ),
+    ),
+  ),
+  candidates: List.generate(
+    100,
+    (i) => HeadingCandidatePreview(
+      lineNumber: 1 + i * 8,
+      title: '测试候选 $i',
+      number: i + 1,
+      kindLabel: '编号标题',
+      ruleLabel: '中文章节单位',
+      isStrict: true,
+    ),
+  ),
+);
+
+void _expectFixedPane() {
+  expect(find.byType(ListView), findsNothing);
+  expect(find.byType(SingleChildScrollView), findsNothing);
+  expect(find.byType(PageView), findsNothing);
+}
+
+Future<void> _checkWheelAndDrag(WidgetTester tester, String text) async {
+  final item = find.text(text);
+  final before = tester.getRect(item);
+  tester.binding.handlePointerEvent(
+    PointerScrollEvent(
+      kind: PointerDeviceKind.mouse,
+      position: before.center,
+      scrollDelta: const Offset(0, 370),
+    ),
+  );
+  await tester.pumpAndSettle();
+  expect(tester.getRect(item), before);
+  await tester.drag(item, const Offset(0, -200));
+  await tester.pumpAndSettle();
+  expect(tester.getRect(item), before);
+}
+
 void main() {
+  testWidgets(
+    'chapters, volumes and diagnostics only flip on explicit page actions',
+    (tester) async {
+      await _panel(tester, _largeReport());
+      _expectFixedPane();
+      await _checkWheelAndDrag(tester, '卷 0 篇目 0');
+      await _checkWheelAndDrag(tester, '长篇卷次 1');
+      await _tap(tester, find.byTooltip('卷次末页'));
+      expect(find.text('长篇卷次 59').hitTestable(), findsOneWidget);
+      await _tap(tester, find.text('长篇卷次 59'));
+      await _tap(tester, find.byTooltip('章节下一页'));
+      expect(find.text('卷 59 篇目 0'), findsNothing);
+      await _tap(tester, find.byTooltip('章节上一页'));
+      expect(find.text('卷 59 篇目 0'), findsOneWidget);
+      await _tap(tester, find.byTooltip('章节末页'));
+      expect(find.text('卷 59 篇目 99').hitTestable(), findsOneWidget);
+      await _tap(tester, find.text('候选诊断'));
+      _expectFixedPane();
+      await _checkWheelAndDrag(tester, '测试候选 0');
+      await _tap(tester, find.byTooltip('候选末页'));
+      expect(find.text('测试候选 99').hitTestable(), findsOneWidget);
+      await _tap(tester, find.text('卷章目录'));
+      expect(find.text('卷 59 篇目 99'), findsOneWidget);
+      await _tap(tester, find.text('候选诊断'));
+      expect(find.text('测试候选 99'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'jump accepts only page numbers in range and keeps selected chapter after resize',
+    (tester) async {
+      await _panel(tester, _largeReport());
+      await _tap(tester, find.byTooltip('章节跳页'));
+      final input = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      );
+      final submit = find.widgetWithText(FilledButton, '跳转');
+      for (final invalid in ['0', '-1', '9999', '无效']) {
+        await tester.enterText(input, invalid);
+        await tester.pumpAndSettle();
+        expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      }
+      await tester.enterText(input, '2');
+      await tester.pumpAndSettle();
+      await _tap(tester, submit);
+      expect(find.text('卷 0 篇目 0'), findsNothing);
+      await tester.enterText(find.byType(TextField), '卷 57 篇目 91');
+      await tester.pumpAndSettle();
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byKey(const ValueKey('outline-chapters')),
+          matching: find.text('卷 57 篇目 91'),
+        ),
+      );
+      for (final size in const [
+        Size(620, 720),
+        Size(360, 600),
+        Size(1280, 720),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(find.text('卷 57 篇目 91').hitTestable(), findsOneWidget);
+        _expectFixedPane();
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final size in const [Size(360, 600), Size(620, 720), Size(1280, 720)]) {
+    testWidgets(
+      'full fixed workspace survives long titles, alerts and large books at $size',
+      (tester) async {
+        _window(tester, size.width);
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: DeskTheme.light,
+            home: DeskHome(
+              engineConnected: true,
+              bookPicker: () async => XFile('合成书稿${'长书名' * 30}.docx'),
+              inspectionService: (_) async => _largeReport(nulCount: 9),
+            ),
+          ),
+        );
+        _expectFixedPane();
+        expect(find.text('去芜存菁，净字成书'), findsOneWidget);
+        await _tap(tester, find.text('选择书籍文件'));
+        _expectFixedPane();
+        expect(find.text('清理与导出').hitTestable(), findsOneWidget);
+        expect(find.text('卷 0 篇目 0').hitTestable(), findsOneWidget);
+        if (size.width < 800) {
+          await _tap(tester, find.byTooltip('选择卷次'));
+          _expectFixedPane();
+          await _tap(tester, find.byTooltip('卷次末页'));
+          await _tap(tester, find.text('长篇卷次 59  ·  100 章'));
+          expect(find.text('卷 59 篇目 0').hitTestable(), findsOneWidget);
+        }
+        await _tap(tester, find.text('候选诊断'));
+        expect(find.text('测试候选 0').hitTestable(), findsOneWidget);
+        await _tap(tester, find.byTooltip('候选下一页'));
+        expect(find.text('测试候选 0'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'default outline keeps inclusive line numbers and avoids duplicate labels',
     (tester) async {
@@ -215,7 +383,7 @@ void main() {
   });
 
   testWidgets(
-    'search filters across volumes and locates a distant chapter in a lazy list',
+    'search filters across volumes and locates a distant chapter on the matching page',
     (tester) async {
       final long = OutlineVolume(
         name: '漫长一卷',

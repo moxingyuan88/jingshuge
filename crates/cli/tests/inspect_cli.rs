@@ -56,7 +56,7 @@ fn human_output_is_chinese_candidate_statistics_with_no_default_title_or_body() 
     assert_eq!(output.stderr.as_slice(), b"");
     let stdout = String::from_utf8(output.stdout).expect("UTF-8 output");
     assert!(stdout.contains("严格 2，宽松 2，仅宽松 0"));
-    assert!(stdout.contains("候选数量仅供参考，书稿导出尚未开放"));
+    assert!(stdout.contains("候选数量仅供参考，另存书稿请使用 export 命令"));
     assert!(stdout.contains("请使用 structure 命令"));
     assert!(stdout.contains("候选标题预览已关闭"));
     assert!(!stdout.contains("独有候选标题"));
