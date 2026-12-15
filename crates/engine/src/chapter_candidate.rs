@@ -209,83 +209,85 @@ pub struct ChapterCandidate {
 /// Recognize a line using old-engine candidate rules.
 ///
 /// This mirrors `headCandidate` where practical. The returned candidate still
-/// needs contextual validation by the future segmenter.
+/// needs contextual validation by the book segmenter.
 #[must_use]
 pub fn recognize(line: &str, mode: RecognitionMode) -> Option<ChapterCandidate> {
     if matches_ad_chapter_title(line.trim()) {
         return None;
     }
 
-    let raw = line.to_owned();
-    let mut text = line.trim().to_owned();
-    text = RE_LABEL.replace(&text, "").into_owned();
-
-    if let Some(decor) = RE_DECOR.find(&text) {
+    // Ordinary prose is overwhelmingly more common than headings. Borrow
+    // it through normalization, including when it is a whole unwrapped book.
+    let mut text = line.trim();
+    if let Some(label) = RE_LABEL.find(text) {
+        text = &text[label.end()..];
+    }
+    if let Some(decor) = RE_DECOR.find(text) {
         let rest = &text[decor.end()..];
         if RE_DECOR_MARKER.is_match(rest) {
-            text = rest.to_owned();
+            text = rest;
         }
     }
-
-    text = RE_BRACKET_PREFIX.replace(&text, "$1 ").into_owned();
-    text = RE_BARE_RIGHT_BRACKET.replace(&text, "$1 ").into_owned();
-    if let Some(captures) = RE_WHOLE_BRACKET.captures(&text)
+    let bracketed = RE_BRACKET_PREFIX.replace(text, "$1 ");
+    let repaired = RE_BARE_RIGHT_BRACKET.replace(&bracketed, "$1 ");
+    let mut text = repaired.as_ref();
+    if let Some(captures) = RE_WHOLE_BRACKET.captures(text)
         && let Some(inner) = captures.get(1)
         && captures
             .get(2)
             .is_some_and(|tail| utf16_len(tail.as_str().trim_end()) <= 34)
     {
-        text = inner.as_str().trim().to_owned();
+        text = inner.as_str().trim();
     }
 
-    if text.is_empty() || utf16_len(&text) > 42 {
+    if text.is_empty() || text.len() > 42 * 3 || utf16_len(text) > 42 {
         return None;
     }
 
     let dot = text.find('。');
     let dot_ok = dot.is_none_or(|index| index + '。'.len_utf8() == text.len());
-    if !dot_ok && !valid_internal_period_title(&text) {
+    if !dot_ok && !valid_internal_period_title(text) {
         return None;
     }
 
-    if let Some(candidate) = parse_ancient_inline(&text, &raw) {
+    if let Some(candidate) = parse_ancient_inline(text, line) {
         return Some(candidate);
     }
-    if let Some(candidate) = parse_bare_arabic(&text, &raw) {
+    if let Some(candidate) = parse_bare_arabic(text, line) {
         return Some(candidate);
     }
-    if let Some(candidate) = parse_chinese_unit(&text, &raw) {
+    if let Some(candidate) = parse_chinese_unit(text, line) {
         return Some(candidate);
     }
-    if let Some(candidate) = parse_rare_unit(&text, &raw) {
+    if let Some(candidate) = parse_rare_unit(text, line) {
         return Some(candidate);
     }
-    if let Some(candidate) = parse_bracket_number(&text, &raw) {
+    if let Some(candidate) = parse_bracket_number(text, line) {
         return Some(candidate);
     }
-    if let Some(candidate) = parse_square_number(&text, &raw) {
+    if let Some(candidate) = parse_square_number(text, line) {
         return Some(candidate);
     }
-    if let Some(candidate) = parse_final_special(&text, &raw) {
+    if let Some(candidate) = parse_final_special(text, line) {
         return Some(candidate);
     }
-    if let Some(candidate) = parse_special(&text, &raw) {
+    if let Some(candidate) = parse_special(text, line) {
         return Some(candidate);
     }
-    if let Some(candidate) = parse_special_sequence(&text, &raw) {
+    if let Some(candidate) = parse_special_sequence(text, line) {
         return Some(candidate);
     }
-    if let Some(candidate) = parse_english(&text, &raw) {
+    if let Some(candidate) = parse_english(text, line) {
         return Some(candidate);
     }
 
     if mode == RecognitionMode::Loose {
-        return parse_loose(&text, &raw);
+        return parse_loose(text, line);
     }
     None
 }
 
-fn matches_ad_chapter_title(text: &str) -> bool {
+pub(crate) fn matches_ad_chapter_title(text: &str) -> bool {
     RE_AD_CHAPTER_TITLE
         .captures(text)
         .and_then(|captures| captures.get(1))
@@ -457,6 +459,11 @@ fn parse_rare_unit(text: &str, raw: &str) -> Option<ChapterCandidate> {
         CandidateKind::Numbered,
         RuleId::RareChapterUnit,
     ))
+}
+
+/// Keep the same capture semantics even for lines rejected as candidates.
+pub(crate) fn possible_bare_number(text: &str) -> Option<u32> {
+    RE_BARE_NUMBER.captures(text)?.get(1)?.as_str().parse().ok()
 }
 
 fn parse_bare_arabic(text: &str, raw: &str) -> Option<ChapterCandidate> {
@@ -765,7 +772,7 @@ fn candidate(
     }
 }
 
-fn parse_number(value: &str) -> Option<u32> {
+pub(crate) fn parse_number(value: &str) -> Option<u32> {
     if RE_NUMERIC_ONLY.is_match(value) {
         return value.chars().try_fold(0_u32, |number, character| {
             let digit = match character {
@@ -872,7 +879,7 @@ fn roman_to_number(value: &str) -> Option<u32> {
     u32::try_from(total).ok().filter(|number| *number > 0)
 }
 
-fn utf16_len(text: &str) -> usize {
+pub(crate) fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
@@ -886,6 +893,17 @@ mod tests {
 
     fn loose(line: &str) -> Option<super::ChapterCandidate> {
         recognize(line, RecognitionMode::Loose)
+    }
+
+    #[test]
+    fn long_prose_and_padded_labels_keep_the_original_heading_contract() {
+        let long = "正文段落。".repeat(50_000);
+        assert!(loose(&long).is_none());
+        let padded = format!(" 正文：{}【第七章】 远行  ", "　".repeat(512));
+        let found = strict(&padded).unwrap();
+        assert_eq!(found.raw, padded);
+        assert_eq!(found.number, Some(7));
+        assert_eq!(found.title, "远行");
     }
 
     #[test]

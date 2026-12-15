@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jingshuge_desktop/src/rust/api.dart' as api;
 import 'package:jingshuge_desktop/src/rust/txt_inspection.dart' as rust;
 import 'package:jingshuge_desktop/workspace/rust_book_inspection.dart';
 
@@ -39,6 +40,55 @@ rust.CandidatePreview _candidate({
 );
 
 void main() {
+  test('outline maps accepted boundaries separately from line candidates', () {
+    final mapped = mapTxtWorkspace(
+      api.TxtWorkspace(
+        inspection: _inspection(),
+        volumeCount: 2,
+        chapterCount: 40,
+        loose: true,
+        repeatedHeaders: 3,
+        recoveredNumbers: 1,
+        volumes: const [
+          api.VolumePreview(
+            name: '上卷',
+            startLine: 4,
+            chapterCount: 25,
+            chapters: [
+              api.ChapterPreview(
+                title: '序章',
+                startLine: 5,
+                endLineInclusive: 40,
+              ),
+              api.ChapterPreview(
+                title: '晨起',
+                number: 1,
+                startLine: 41,
+                endLineInclusive: 99,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final outline = mapped.outline!;
+    expect(mapped.strictCandidateCount, 300);
+    expect(outline.chapterCount, 40);
+    expect(outline.volumeCount, 2);
+    expect(outline.loose, isTrue);
+    expect(outline.repeatedHeaders, 3);
+    expect(outline.recoveredNumbers, 1);
+    final volume = outline.volumes.single;
+    expect(volume.name, '上卷');
+    expect(volume.startLine, 4);
+    expect(volume.chapterCount, 25);
+    expect(volume.chapters.first.number, isNull);
+    expect(volume.chapters.first.title, '序章');
+    expect(volume.chapters.last.number, 1);
+    expect(volume.chapters.last.startLine, 41);
+    expect(volume.chapters.last.endLineInclusive, 99);
+  });
+
   test(
     'preserves aggregate statistics, preview order and nullable numbers',
     () {

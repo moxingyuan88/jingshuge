@@ -3,7 +3,7 @@ import 'package:file_selector/file_selector.dart';
 typedef BookPicker = Future<XFile?> Function();
 typedef BookInspectionService = Future<BookInspection> Function(String path);
 
-/// UI data for a read-only scan of heading candidates in a TXT manuscript.
+/// Read-only TXT statistics, optional accepted outline, and candidate preview.
 class BookInspection {
   const BookInspection({
     required this.encoding,
@@ -15,6 +15,7 @@ class BookInspection {
     required this.previewTruncated,
     required this.candidates,
     this.nulCharacterCount = 0,
+    this.outline,
   });
 
   final String encoding;
@@ -28,6 +29,54 @@ class BookInspection {
   final int looseOnlyCandidateCount;
   final bool previewTruncated;
   final List<HeadingCandidatePreview> candidates;
+  final BookOutline? outline;
+}
+
+/// The counts cover the whole book. The lists are bounded by the Rust API.
+class BookOutline {
+  const BookOutline({
+    required this.volumeCount,
+    required this.chapterCount,
+    required this.loose,
+    required this.repeatedHeaders,
+    required this.recoveredNumbers,
+    required this.volumes,
+  });
+
+  final int volumeCount;
+  final int chapterCount;
+  final bool loose;
+  final int repeatedHeaders;
+  final int recoveredNumbers;
+  final List<OutlineVolume> volumes;
+}
+
+class OutlineVolume {
+  const OutlineVolume({
+    required this.name,
+    required this.startLine,
+    required this.chapterCount,
+    required this.chapters,
+  });
+
+  final String name;
+  final int startLine;
+  final int chapterCount;
+  final List<OutlineChapter> chapters;
+}
+
+class OutlineChapter {
+  const OutlineChapter({
+    required this.title,
+    required this.startLine,
+    required this.endLineInclusive,
+    required this.number,
+  });
+
+  final String title;
+  final int startLine;
+  final int endLineInclusive;
+  final int? number;
 }
 
 class HeadingCandidatePreview {

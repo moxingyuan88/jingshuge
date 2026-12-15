@@ -1,0 +1,260 @@
+"""Verify both Windows alpha ZIPs and their staging directories without extracting.
+
+Run python -B tool/verify_portable.py <directory containing packages.json>.
+The JSON report contains counts and archive fingerprints only. This checks
+internal consistency, not publisher identity or executable behavior.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import stat
+import sys
+from typing import BinaryIO
+from zipfile import BadZipFile, ZipFile, ZipInfo
+import zlib
+
+
+ARCHIVE = re.compile(
+    r"jingshuge-([0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+)-windows-x64-portable-(gui|with-cli)\.zip"
+)
+MANIFEST = "files.sha256.json"
+CLI = "jingshuge.exe"
+GUIDE = "开始阅读.md"
+RUST = "licenses/rust/"
+SUPPLEMENTS = "licenses/supplements/"
+REQUIRED = {
+    "jingshuge_desktop.exe", "jingshuge_engine.dll", "flutter_windows.dll",
+    "desktop_drop_plugin.dll", "file_selector_windows_plugin.dll",
+    "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll",
+    "data/app.so", "data/icudtl.dat", "data/flutter_assets/NOTICES.Z",
+    "data/flutter_assets/packages/material_ui/shaders/ink_sparkle.frag",
+    "LICENSE", GUIDE, RUST + "index.json", SUPPLEMENTS + "index.json",
+}
+# Limit in-memory indexes, independently of streamed DLL and asset sizes.
+MAX_INDEX = 8 * 1024 * 1024
+BAD_COMPONENT = re.compile(r'[\x00-\x1f<>:"\\|?*\ud800-\udfff]')
+DEVICE = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³])", re.I)
+Fingerprint = tuple[int, str]
+
+
+class VerificationError(ValueError):
+    """An error code safe to display without local paths or file contents."""
+
+
+def _require(ok: object, code: str) -> None:
+    if not ok:
+        raise VerificationError(code)
+
+
+def _unique(pairs: list[tuple[str, object]]) -> dict:
+    result = dict(pairs)
+    _require(len(result) == len(pairs), "duplicate_json_key")
+    return result
+
+
+def _json(stream: BinaryIO):
+    raw = stream.read(MAX_INDEX + 1)
+    _require(len(raw) <= MAX_INDEX, "index_too_large")
+    return json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique)
+
+
+def _path(name: object) -> str:
+    _require(type(name) is str and name, "invalid_path")
+    for part in name.split("/"):
+        _require(part and not part.endswith((" ", ".")) and not BAD_COMPONENT.search(part)
+                 and not DEVICE.fullmatch(part.split(".", 1)[0].rstrip()), "invalid_path")
+    return name
+
+
+def _regular(path: Path, *, directory: bool = False) -> None:
+    info = path.lstat()
+    _require(not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+             and (stat.S_ISDIR if directory else stat.S_ISREG)(info.st_mode), "unexpected_file_type")
+
+
+def _fingerprint(stream: BinaryIO) -> Fingerprint:
+    sha = hashlib.sha256()
+    size = 0
+    while chunk := stream.read(1024 * 1024):
+        size += len(chunk)
+        sha.update(chunk)
+    return size, sha.hexdigest()
+
+
+def _claimed(item: dict) -> Fingerprint:
+    size, sha = item["bytes"], item["sha256"]
+    _require(type(size) is int and size >= 0 and type(sha) is str
+             and re.fullmatch("[0-9a-f]{64}", sha), "invalid_fingerprint")
+    return size, sha
+
+
+def _files(rows: list) -> dict[str, Fingerprint]:
+    _require(type(rows) is list, "invalid_file_list")
+    files = {_path(row["path"]): _claimed(row) for row in rows}
+    _require(len({path.casefold() for path in files}) == len(rows), "duplicate_manifest_path")
+    return files
+
+
+def _inventory(zip_file: ZipFile, folder: Path) -> dict[str, ZipInfo]:
+    """Check Windows names, file types, explicit entries and implicit parent directories."""
+    files, directories, seen = {}, set(), set()
+    for info in zip_file.infolist():
+        raw = info.orig_filename
+        _require(raw == info.filename, "invalid_path")
+        name = _path(raw.removesuffix("/"))
+        _require(name.casefold() not in seen, "duplicate_zip_entry")
+        seen.add(name.casefold())
+        kind = stat.S_IFMT(info.external_attr >> 16)
+        _require(not (info.external_attr & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+                 and not (info.flag_bits & 1)
+                 and kind in (0, stat.S_IFDIR if info.is_dir() else stat.S_IFREG),
+                 "unexpected_zip_type")
+        root, _, relative = name.partition("/")
+        _require(root == folder.name and (relative or info.is_dir()), "wrong_zip_root")
+        if info.is_dir():
+            _require(info.file_size == 0, "nonempty_directory")
+            if relative:
+                directories.add(relative)
+        else:
+            files[relative] = info
+        parent = relative.rpartition("/")[0]
+        while parent and parent not in directories:
+            directories.add(parent)
+            parent = parent.rpartition("/")[0]
+    _require(len({path.casefold() for path in files.keys() | directories})
+             == len(files) + len(directories), "windows_name_collision")
+
+    # Enumerate actual children before opening any path from an archive.
+    # A directory junction must never be followed during verification.
+    disk_files, disk_dirs = set(), set()
+    _regular(folder, directory=True)
+    pending = [folder]
+    while pending:
+        for path in pending.pop().iterdir():
+            relative = _path(path.relative_to(folder).as_posix())
+            if stat.S_ISDIR(path.lstat().st_mode):
+                _regular(path, directory=True)
+                disk_dirs.add(relative)
+                pending.append(path)
+            else:
+                _regular(path)
+                disk_files.add(relative)
+    _require(files.keys() == disk_files and directories == disk_dirs, "folder_inventory_mismatch")
+    return files
+
+
+def _identity(package: dict) -> tuple[str, str]:
+    name, version = package["name"], package["version"]
+    _require(type(name) is str and name and type(version) is str and version, "invalid_package")
+    return name, version
+
+
+def _notices(rust: dict, supplements: dict, files: dict[str, Fingerprint]) -> dict:
+    packages, extras = rust["packages"], supplements["licenses"]
+    _require(rust["schema_version"] == supplements["schema_version"] == 1
+             and type(packages) is list and packages and type(extras) is list and extras
+             and rust["package_count"] == len(packages), "invalid_license_index")
+    texts, missing, covered = [], set(), set()
+    for package in packages:
+        identity = _identity(package)
+        folder = _path(package["directory"]) + "/"
+        _require(type(package["files"]) is list and all(
+            _path(row["path"]).startswith(folder) for row in package["files"]
+        ), "invalid_license_path")
+        if not package["files"]:
+            missing.add(identity)
+        texts.extend(package["files"])
+    for extra in extras:
+        covered.update(_identity(package) for package in extra["packages"])
+    _require(missing == {_identity(p) for p in rust["missing"]} and missing <= covered,
+             "uncovered_rust_license")
+    _require(texts and rust["file_count"] == len(texts), "invalid_license_count")
+    for prefix, entries in ((RUST, texts), (SUPPLEMENTS, extras)):
+        for name, claimed in _files(entries).items():
+            _require(claimed[0] > 0 and files.get(prefix + name) == claimed, "license_digest_mismatch")
+    return {"rust_packages": len(packages), "rust_license_files": len(texts),
+            "supplement_files": len(extras), "covered_missing_packages": len(missing)}
+
+
+def _package(folder: Path, archive: ZipFile, cli: bool) -> tuple[dict, dict]:
+    members = _inventory(archive, folder)
+    _require(MANIFEST in members, "missing_file_manifest")
+    with archive.open(members[MANIFEST]) as stream:
+        files = _files(_json(stream))
+    _require(MANIFEST not in files and members.keys() == files.keys() | {MANIFEST},
+             "manifest_inventory_mismatch")
+    _require(all(files.get(name, (0,))[0] > 0 for name in REQUIRED), "missing_required_file")
+    cli_files = {name for name in files if name.rsplit("/", 1)[-1].casefold() == CLI}
+    _require(cli_files == ({CLI} if cli else set()) and (not cli or files[CLI][0] > 0),
+             "wrong_cli_variant")
+    for name, member in members.items():
+        original = folder / name
+        _require(member.file_size == original.stat().st_size, "file_size_mismatch")
+        with archive.open(member) as stream:
+            actual = _fingerprint(stream)
+        _require(name == MANIFEST or files[name] == actual, "file_digest_mismatch")
+        with original.open("rb") as stream:
+            _require(_fingerprint(stream) == actual, "staged_file_mismatch")
+    with archive.open(members[RUST + "index.json"]) as stream:
+        rust = _json(stream)
+    with archive.open(members[SUPPLEMENTS + "index.json"]) as stream:
+        notices = _notices(rust, _json(stream), files)
+    common = {name: entry for name, entry in files.items() if name not in (GUIDE, CLI)}
+    return {"includes_cli": cli, "files": len(files), **notices}, common
+
+
+def verify(root: Path) -> dict:
+    """Validate the pair and return a path-independent verification summary."""
+    _regular(root, directory=True)
+    index = root / "packages.json"
+    _regular(index)
+    with index.open("rb") as stream:
+        rows = _json(stream)
+    _require(type(rows) is list and len(rows) == 2, "expected_package_pair")
+    variants, versions, names = {}, set(), {index.name}
+    for row in rows:
+        filename, cli = _path(row["file"]), row["includes_cli"]
+        match = ARCHIVE.fullmatch(filename)
+        _require(match and type(cli) is bool and cli == (match[2] == "with-cli")
+                 and cli not in variants, "invalid_package_variant")
+        versions.add(match[1])
+        names.update((filename, filename.removesuffix(".zip")))
+        variants[cli] = (root / filename, _claimed(row))
+    _require(len(versions) == 1, "mixed_package_versions")
+    _require({path.name for path in root.iterdir()} == names, "package_root_mismatch")
+    reports, payloads = [], []
+    for cli in (False, True):
+        path, claimed = variants[cli]
+        _regular(path)
+        with path.open("rb") as stream:
+            _require(_fingerprint(stream) == claimed, "archive_digest_mismatch")
+            stream.seek(0)
+            with ZipFile(stream) as archive:
+                summary, common = _package(path.with_suffix(""), archive, cli)
+        reports.append({**summary, "bytes": claimed[0], "sha256": claimed[1]})
+        payloads.append(common)
+    _require(payloads[0] == payloads[1], "shared_payload_mismatch")
+    return {"ok": True, "packages": reports}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path, help="Package directory created by package_windows.ps1")
+    arguments = parser.parse_args(argv)
+    try:
+        report = verify(arguments.root)
+    except VerificationError as exc:
+        report = {"ok": False, "error": str(exc)}
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, BadZipFile, EOFError,
+            zlib.error, OverflowError):
+        report = {"ok": False, "error": "invalid_or_unreadable_package"}
+    print(json.dumps(report, sort_keys=True), file=sys.stdout if report["ok"] else sys.stderr)
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

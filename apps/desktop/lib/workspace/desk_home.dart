@@ -67,14 +67,14 @@ class _DeskHomeState extends State<DeskHome> {
       _inspection = !isTxt
           ? const BookInspectionState.notice(
               BookInspectionStatus.unsupported,
-              '当前候选诊断仅开放 TXT。EPUB、DOCX 的解析将在后续阶段接入。',
+              '当前仅开放 TXT 分章与候选诊断。EPUB、DOCX 的解析将在后续阶段接入。',
             )
           : service == null
           ? BookInspectionState.notice(
               BookInspectionStatus.unavailable,
               widget.engineConnected
-                  ? '候选诊断接口尚未接入，书稿已保留在当前案卷。'
-                  : 'Rust 引擎尚未连接，候选诊断暂不可用。',
+                  ? '书稿解析接口尚未接入，书稿已保留在当前案卷。'
+                  : 'Rust 引擎尚未连接，书稿解析暂不可用。',
             )
           : const BookInspectionState.loading();
     });
@@ -91,7 +91,7 @@ class _DeskHomeState extends State<DeskHome> {
         _inspection = BookInspectionState.failed(
           error is BookInspectionException
               ? error.message
-              : '候选诊断未完成。请检查文件是否可读取，然后重新选择书稿。',
+              : '书稿解析未完成。请检查文件是否可读取，然后重新选择书稿。',
         );
       });
     }
@@ -231,7 +231,7 @@ class _NavigationRail extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.only(left: 12),
             child: Text(
-              '桌面版 · 初始构建',
+              '桌面版 · 分章预览',
               style: TextStyle(color: DeskColors.inkSoft, fontSize: 11),
             ),
           ),
@@ -445,7 +445,9 @@ class _MainContent extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 740;
+        final ready = inspection.inspection?.outline != null;
         return SingleChildScrollView(
+          key: ValueKey(ready),
           padding: EdgeInsets.fromLTRB(
             compact ? 20 : 42,
             30,
@@ -458,60 +460,72 @@ class _MainContent extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  _WelcomeBanner(compact: compact),
-                  const SizedBox(height: 30),
-                  _ProcessLine(compact: compact),
-                  const SizedBox(height: 24),
-                  if (compact) ...<Widget>[
-                    _ImportPanel(
-                      book: book,
-                      isDragging: isDragging,
-                      isChoosingFile: isChoosingFile,
-                      onChooseBook: onChooseBook,
-                      onDragChanged: onDragChanged,
-                      onDropDone: onDropDone,
-                    ),
-                    const SizedBox(height: 18),
-                    _AsidePanel(
-                      book: book,
-                      engineConnected: engineConnected,
-                      inspection: inspection,
-                    ),
-                  ] else ...<Widget>[
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Expanded(
-                          flex: 7,
-                          child: _ImportPanel(
-                            book: book,
-                            isDragging: isDragging,
-                            isChoosingFile: isChoosingFile,
-                            onChooseBook: onChooseBook,
-                            onDragChanged: onDragChanged,
-                            onDropDone: onDropDone,
+                  if (ready)
+                    DropTarget(
+                      onDragEntered: (_) => onDragChanged(true),
+                      onDragExited: (_) => onDragChanged(false),
+                      onDragDone: onDropDone,
+                      child: _SelectedBookBar(
+                        name: book!.name,
+                        inspection: inspection.inspection!,
+                        dragging: isDragging,
+                        onChooseBook: isChoosingFile ? null : onChooseBook,
+                      ),
+                    )
+                  else ...<Widget>[
+                    _WelcomeBanner(compact: compact),
+                    const SizedBox(height: 30),
+                    _ProcessLine(compact: compact),
+                    const SizedBox(height: 24),
+                    if (compact) ...<Widget>[
+                      _ImportPanel(
+                        book: book,
+                        isDragging: isDragging,
+                        isChoosingFile: isChoosingFile,
+                        onChooseBook: onChooseBook,
+                        onDragChanged: onDragChanged,
+                        onDropDone: onDropDone,
+                      ),
+                      const SizedBox(height: 18),
+                      _AsidePanel(
+                        book: book,
+                        engineConnected: engineConnected,
+                        inspection: inspection,
+                      ),
+                    ] else ...<Widget>[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Expanded(
+                            flex: 7,
+                            child: _ImportPanel(
+                              book: book,
+                              isDragging: isDragging,
+                              isChoosingFile: isChoosingFile,
+                              onChooseBook: onChooseBook,
+                              onDragChanged: onDragChanged,
+                              onDropDone: onDropDone,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 18),
-                        Expanded(
-                          flex: 4,
-                          child: _AsidePanel(
-                            book: book,
-                            engineConnected: engineConnected,
-                            inspection: inspection,
+                          const SizedBox(width: 18),
+                          Expanded(
+                            flex: 4,
+                            child: _AsidePanel(
+                              book: book,
+                              engineConnected: engineConnected,
+                              inspection: inspection,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ],
                   if (book != null) ...<Widget>[
                     const SizedBox(height: 20),
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 260),
                       child: BookInspectionPanel(
-                        key: ValueKey(
-                          '${book!.path}-${inspection.status.name}',
-                        ),
+                        key: ObjectKey(inspection),
                         state: inspection,
                       ),
                     ),
@@ -524,6 +538,85 @@ class _MainContent extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _SelectedBookBar extends StatelessWidget {
+  const _SelectedBookBar({
+    required this.name,
+    required this.inspection,
+    required this.dragging,
+    required this.onChooseBook,
+  });
+
+  final String name;
+  final BookInspection inspection;
+  final bool dragging;
+  final VoidCallback? onChooseBook;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      decoration: BoxDecoration(
+        color: dragging ? DeskColors.redSoft : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: <Widget>[
+          if (MediaQuery.sizeOf(context).width >= 510) ...<Widget>[
+            Container(
+              width: 50,
+              height: 58,
+              decoration: BoxDecoration(
+                color: DeskColors.ink,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: const Icon(
+                Icons.menu_book_rounded,
+                color: DeskColors.paper,
+              ),
+            ),
+            const SizedBox(width: 16),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Tooltip(
+                  message: name,
+                  child: Text(
+                    dragging ? '松开鼠标，更换书稿' : name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'KaiTi',
+                      fontWeight: FontWeight.w700,
+                      color: DeskColors.ink,
+                      fontSize: 23,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '${inspection.encoding}   ·   ${inspection.characterCount} 字符   ·   ${inspection.lineCount} 行',
+                  style: const TextStyle(
+                    color: DeskColors.inkSoft,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          OutlinedButton.icon(
+            onPressed: onChooseBook,
+            icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+            label: const Text('更换书稿'),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -868,7 +961,7 @@ class _ImportPanel extends StatelessWidget {
                     ),
                   const SizedBox(height: 12),
                   const Text(
-                    '支持 TXT、EPUB、DOCX    ·    书稿只在本机处理',
+                    '可选择 TXT、EPUB、DOCX    ·    目前仅解析 TXT',
                     style: TextStyle(color: DeskColors.inkSoft, fontSize: 10),
                   ),
                 ],
@@ -886,7 +979,7 @@ class _ImportPanel extends StatelessWidget {
               SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'TXT 导入后可检测标题候选，结果将在下方呈现。',
+                  '导入 TXT 后自动分章、分卷，可切换查看候选诊断。',
                   style: TextStyle(color: DeskColors.inkSoft, fontSize: 11),
                 ),
               ),
@@ -952,10 +1045,10 @@ class _AsidePanel extends StatelessWidget {
               ),
               const SizedBox(height: 13),
               _FactLine(
-                label: '候选诊断',
+                label: '书稿解析',
                 value: switch (inspection.status) {
                   BookInspectionStatus.idle => '等待书稿导入',
-                  BookInspectionStatus.loading => '正在检测候选',
+                  BookInspectionStatus.loading => '正在识别章节',
                   BookInspectionStatus.ready => '候选检测完成',
                   BookInspectionStatus.unsupported => '该格式尚未开放',
                   BookInspectionStatus.unavailable => '暂不可用',
@@ -968,7 +1061,7 @@ class _AsidePanel extends StatelessWidget {
               Text(
                 book == null
                     ? '书稿就绪后，将从章节识别开始。每一步都可回看、可复核。'
-                    : '候选检测用于复核标题规则。最终章节切分与正文清理将在后续阶段接入。',
+                    : '卷章目录按整本上下文生成。候选诊断可用于复核单行标题规则。',
                 style: const TextStyle(
                   color: DeskColors.inkSoft,
                   fontSize: 11,
@@ -1001,10 +1094,7 @@ class _AsidePanel extends StatelessWidget {
               SizedBox(height: 12),
               _MilestoneLine(icon: Icons.check_circle, text: '桌面工作区与书籍导入'),
               SizedBox(height: 9),
-              _MilestoneLine(
-                icon: Icons.timelapse_rounded,
-                text: 'Rust 解析与章节预览',
-              ),
+              _MilestoneLine(icon: Icons.check_circle, text: 'TXT 分章、分卷与目录预览'),
               SizedBox(height: 9),
               _MilestoneLine(icon: Icons.circle_outlined, text: '校阅、清理与导出'),
             ],
@@ -1086,9 +1176,11 @@ class _FooterNote extends StatelessWidget {
       children: <Widget>[
         Icon(Icons.shield_outlined, color: DeskColors.inkSoft, size: 14),
         SizedBox(width: 7),
-        Text(
-          '书稿由本机只读诊断，不会上传或改写原文件。',
-          style: TextStyle(color: DeskColors.inkSoft, fontSize: 10),
+        Flexible(
+          child: Text(
+            '书稿仅在本机解析，不会上传或改写原文件。',
+            style: TextStyle(color: DeskColors.inkSoft, fontSize: 10),
+          ),
         ),
       ],
     );

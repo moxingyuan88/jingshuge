@@ -80,7 +80,7 @@ if (Test-Path -LiteralPath $OutputDirectory) {
 New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
 $manifest = @()
 foreach ($includeCli in @($false, $true)) {
-  $packageName = if ($includeCli) { 'jingshuge-2.0.0-alpha.1-windows-x64-portable-with-cli' } else { 'jingshuge-2.0.0-alpha.1-windows-x64-portable-gui' }
+  $packageName = if ($includeCli) { 'jingshuge-2.0.0-alpha.2-windows-x64-portable-with-cli' } else { 'jingshuge-2.0.0-alpha.2-windows-x64-portable-gui' }
   $packageFolder = Join-Path $OutputDirectory $packageName
   New-Item -ItemType Directory -Path $packageFolder | Out-Null
   Get-ChildItem -LiteralPath $BundleDirectory -File |
@@ -101,7 +101,7 @@ foreach ($includeCli in @($false, $true)) {
     Copy-Item -LiteralPath $CliExecutable -Destination (Join-Path $packageFolder 'jingshuge.exe')
   }
   $cliNote = if ($includeCli) {
-    '本包含独立 CLI。命令示例为 jingshuge.exe inspect --json --preview 0 "书稿一.txt" "书稿二.txt"。退出码 0 为全部成功，1 为至少一个文件失败，2 为参数错误。'
+    '本包含独立 CLI。运行 jingshuge.exe structure --titles "书稿一.txt" "书稿二.txt" 查看卷章目录，使用 --json 输出原文范围。运行 jingshuge.exe inspect --json --preview 0 "书稿一.txt" 查看行级候选统计。退出码 0 为全部成功，1 为至少一个文件失败，2 为参数错误。'
   } else {
     '本包仅含 GUI，不含独立 CLI。'
   }
@@ -110,13 +110,13 @@ foreach ($includeCli in @($false, $true)) {
 
 完整解压此文件夹后双击 jingshuge_desktop.exe。请保留旁边的 DLL 和 data 文件夹。
 
-本包面向 Windows x64，是未经签名的 alpha 阶段预览。可以选择或拖入单本 TXT，在本机查看编码、字符数、行数、章节标题候选和有限预览。原始书稿不会被改写或上传。
+本包面向 Windows x64，是未经签名的 alpha 阶段预览。可以选择或拖入单本 TXT，在本机按整本上下文分章分卷，查看卷章目录与原文行号，或切换到候选诊断。桌面目录最多显示 512 卷、合计 10000 章，统计覆盖全书。原始书稿不会被改写或上传。
 
-本阶段尚无最终分章、分卷、广告清理和导出功能。EPUB、DOCX 当前只可选中，解析还未开放。候选数量不能代表最终章节正确率。超出 256 MiB 的书稿暂不进入诊断。编码回退只能确认字节合法，不能保证语义上没有乱码。
+目录为自动判断结果，遇到特殊标题可能漏章或误切。未识别出章节时，原始书稿仍完整保留。正文清理、手工修订和导出尚未开放。EPUB、DOCX 当前只可选中，解析还未开放。候选数量不能代表最终章节正确率。单文件限 256 MiB，整本结构解析另限 4,194,304 行。编码回退只能确认字节合法，不能保证语义上没有乱码。
 
 $cliNote
 
-已验证本机 Release 构建、真实 Flutter/Rust 桥接、合成 TXT 诊断和错误提示。实际程序窗口的人工交互、其他电脑兼容性及正式安装包尚未验收。测试渲染截图只反映组件渲染效果。
+已在本机 Windows 实际窗口中导入合成 TXT，检查切卷、跨卷按章号搜索、定位与候选诊断。其他电脑兼容性、长期使用、正式安装包和用户最终验收仍待验证。
 
 项目许可证为 GPL-3.0-or-later，见 LICENSE，配套源码归档随本阶段成果提供。Flutter 及插件等第三方声明见 data/flutter_assets/NOTICES.Z。Rust 依赖许可文本与索引见 licenses/rust，注册源包未携带的官方许可补充见 licenses/supplements。本包包含 Microsoft Visual C++ x64 运行库，相关组件保留各自的许可证。
 "@ | Set-Content -LiteralPath (Join-Path $packageFolder '开始阅读.md') -Encoding utf8

@@ -113,7 +113,7 @@ function extraCounts(stats) {
   return result;
 }
 
-export function parseArguments(args) {
+export function parseArguments(args, defaultOutput = DEFAULT_OUTPUT) {
   if (args.includes('--help')) return { help: true };
   const values = {};
   const names = { '--legacy-repo': 'legacyRepo', '--dataset': 'dataset', '--output': 'output' };
@@ -126,16 +126,18 @@ export function parseArguments(args) {
     values[key] = value;
   }
   demand(values.legacyRepo && values.dataset, 'MISSING_REQUIRED_ARGUMENTS');
-  values.output ??= DEFAULT_OUTPUT;
+  values.output ??= defaultOutput;
   return values;
 }
 
-export function runBaseline(options, onProgress = () => {}) {
+// A local reporting profile can project additional anonymous fields from the
+// same parse. Input validation, legacy options and hash checks stay identical.
+export function runBaseline(options, onProgress = () => {}, profile = undefined) {
   const startedAt = new Date().toISOString();
   const started = Date.now();
   const legacyRepo = actualDirectory(options.legacyRepo, 'INVALID_LEGACY_REPOSITORY');
   const dataset = actualDirectory(options.dataset, 'INVALID_DATASET');
-  const output = path.resolve(options.output ?? DEFAULT_OUTPUT);
+  const output = path.resolve(options.output ?? profile?.defaultOutput ?? DEFAULT_OUTPUT);
   const outputReal = prospectiveRealPath(output);
   for (const root of [legacyRepo, dataset, path.resolve(options.legacyRepo), path.resolve(options.dataset)]) {
     demand(!inside(root, output) && !inside(root, outputReal), 'OUTPUT_OVERLAPS_INPUT');
@@ -179,7 +181,8 @@ export function runBaseline(options, onProgress = () => {}) {
       step = 'parse';
       const parsed = E.parse(lines, bounds, null, { keepLines: new Set(), dropLines: new Set(), joinLines: new Set() });
       demand(parsed && Array.isArray(parsed.vols) && parsed.stats, 'INVALID_ENGINE_OUTPUT');
-      E.splitSpecial(parsed.vols);
+      const lastChapter = parsed.vols.at(-1)?.chapters?.at(-1);
+      const splitSpecial = E.splitSpecial(parsed.vols);
       demand(parsed.vols.every(v => v && Array.isArray(v.chapters) && integer(v.chars)), 'INVALID_ENGINE_OUTPUT');
       const actual = {
         encoding: decoded.encoding, total_lines: lines.length, total_chars: parsed.stats.bodyChars,
@@ -197,13 +200,15 @@ export function runBaseline(options, onProgress = () => {}) {
         volumeCounts, expectedVolumeCounts,
         volumeCountsMatch: JSON.stringify(volumeCounts) === JSON.stringify(expectedVolumeCounts),
         extraCounts: extraCounts(parsed.stats),
-      });
+      }, profile?.capture({ lines, segments, bounds, parsed, lastChapter, splitSpecial }));
     } catch (error) { Object.assign(record, { step, errorCode: safeCode(error) }); }
     record.elapsedMs = Date.now() - tick;
     records.push(record);
     if (records.length % 10 === 0 || records.length === manifest.books.length) {
       const progress = { completed: records.length, total: manifest.books.length, failed: records.filter(r => !r.ok).length, statisticsDiffer: records.filter(r => r.ok && (r.fieldDifferences.length || !r.volumeCountsMatch)).length, elapsedMs: Date.now() - started };
-      writeJson(output, 'progress.json', { startedAt, ...progress, records });
+      // The per-chapter profile can be much larger than the baseline. Only
+      // serialize it once, after input verification.
+      writeJson(output, 'progress.json', { startedAt, ...progress, records: profile ? undefined : records });
       onProgress(progress);
     }
   }
@@ -237,17 +242,18 @@ export function runBaseline(options, onProgress = () => {}) {
     differences: records.filter(differs).map(r => ({ id: r.id, ok: r.ok, fieldDifferences: r.fieldDifferences, volumeCountsMatch: r.volumeCountsMatch, inputHashMatch: r.inputHashMatch, inputBytesMatch: r.inputBytesMatch, postRunHashMatch: r.postRunHashMatch, unchangedDuringRun: r.unchangedDuringRun, step: r.step, errorCode: r.errorCode })),
     notCompared: ['raw_webmark_lines (selection-script heuristic unavailable)', 'volume names and chapter titles (omitted)', 'official counts (edition and platform grouping differ)'],
   };
+  if (profile) Object.assign(summary, profile.summarize(successful));
   writeJson(output, 'results.json', { summary, records });
   writeJson(output, 'summary.json', summary);
   return { summary, exitCode: records.some(differs) ? 1 : 0 };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+export function runBaselineCli(profile = undefined) {
   try {
-    const options = parseArguments(process.argv.slice(2));
-    if (options.help) process.stdout.write(HELP);
+    const options = parseArguments(process.argv.slice(2), profile?.defaultOutput);
+    if (options.help) process.stdout.write(profile?.help ?? HELP);
     else {
-      const result = runBaseline(options, progress => console.log(JSON.stringify(progress)));
+      const result = runBaseline(options, progress => console.log(JSON.stringify(progress)), profile);
       console.log(JSON.stringify(result.summary, null, 2));
       process.exitCode = result.exitCode;
     }
@@ -256,3 +262,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     process.exitCode = 2;
   }
 }
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) runBaselineCli();

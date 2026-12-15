@@ -44,6 +44,31 @@ void main() {
       expect(presentation.candidates, hasLength(2));
       expect(presentation.candidates.first.kindLabel, '编号标题');
       expect(presentation.candidates.first.isStrict, isTrue);
+      // The trailing empty heading stays in its predecessor's source range.
+      expect(presentation.outline!.chapterCount, 1);
+      expect(
+        presentation.outline!.volumes.single.chapters.single.endLineInclusive,
+        3,
+      );
+      const multiVolume =
+          '第一卷 山\n第一章 东\n甲。\n第二章 西\n乙。\n第三章 南\n丙。\n'
+          '第二卷 海\n第一章 风\n丁。\n第二章 雨\n戊。\n第三章 雷\n己。';
+      await manuscript.writeAsString(multiVolume);
+      final book = (await inspectBookWithRust(manuscript.path)).outline!;
+      expect(book.volumeCount, 2);
+      expect(book.chapterCount, 6);
+      expect(book.loose, isFalse);
+      expect(book.volumes.last.name, '第二卷 海');
+      expect(book.volumes.last.startLine, 8);
+      expect(book.volumes.last.chapters.first.startLine, 9);
+      expect(book.volumes.last.chapters.first.number, 1);
+      expect(book.volumes.last.chapters.last.title, '雷');
+      expect(await manuscript.readAsString(), multiVolume);
+      await manuscript.writeAsString('神仙一\n甲。\n神仙二\n乙。');
+      final fallback = await inspectBookWithRust(manuscript.path);
+      expect(fallback.strictCandidateCount, 0);
+      expect(fallback.outline!.loose, isTrue);
+      expect(fallback.outline!.chapterCount, 2);
       await expectLater(
         inspectBookWithRust('${directory.path}/missing.txt'),
         throwsA(

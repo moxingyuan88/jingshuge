@@ -2,7 +2,7 @@
 
 Use from the repository root with
     python -B tool/run_txt_diagnostics.py --cli target/release/jingshuge.exe --dataset <directory>
-Candidate counts are diagnostic statistics. Final chapter segmentation is unavailable.
+This script measures line candidates only. For chapter boundaries use compare_txt_structure.py.
 Only anonymous IDs, hashes, statistics, and structured errors are persisted.
 """
 from __future__ import annotations

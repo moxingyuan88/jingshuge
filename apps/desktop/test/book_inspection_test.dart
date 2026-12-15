@@ -135,7 +135,7 @@ void main() {
     expect(find.text('预览前 2 条候选'), findsOneWidget);
     expect(find.text('第 4 行'), findsOneWidget);
     expect(find.text('山雨初晴'), findsOneWidget);
-    expect(find.textContaining('最终章节切分、卷次与清理仍在迁移'), findsOneWidget);
+    expect(find.textContaining('数量不能代表实际章节数'), findsOneWidget);
     expect(_firstReport.nulCharacterCount, 0);
     expect(find.textContaining('空字符'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -271,7 +271,7 @@ void main() {
 
     expect(inspected, isFalse);
     expect(find.text('该格式尚未开放'), findsOneWidget);
-    expect(find.textContaining('当前候选诊断仅开放 TXT'), findsOneWidget);
+    expect(find.textContaining('当前仅开放 TXT 分章与候选诊断'), findsOneWidget);
     expect(find.text('别集.epub'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
@@ -288,7 +288,7 @@ void main() {
     await tester.pumpAndSettle();
     await _showInspection(tester);
 
-    expect(find.text('Rust 引擎尚未连接，候选诊断暂不可用。'), findsOneWidget);
+    expect(find.text('Rust 引擎尚未连接，书稿解析暂不可用。'), findsOneWidget);
     expect(find.text('更换书稿'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

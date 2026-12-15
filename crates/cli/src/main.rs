@@ -1,9 +1,10 @@
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use jingshuge_engine::structure::{TxtStructure, structure_txt};
 use jingshuge_engine::txt_inspection::{
     InspectionStage, IoFailureKind, MAX_PREVIEW, PreviewMode, ReadOperation,
     TXT_INSPECTION_SCHEMA_VERSION, TxtEncoding, TxtInspection, TxtInspectionError, inspect_txt,
@@ -12,12 +13,13 @@ use jingshuge_engine::{ENGINE_API_VERSION, engine_version};
 use serde::Serialize;
 
 const USAGE: &str = "净书阁命令行工具\n\
-用法\n  jingshuge --help\n  jingshuge --version\n  jingshuge inspect [--json] [--preview N] [--] <file>...\n\
-inspect 只读检查 TXT 编码与章节候选，不修改原文件。\n\
+用法\n  jingshuge --help\n  jingshuge --version\n  jingshuge inspect [--json] [--preview N] [--] <file>...\n  jingshuge structure [--json] [--titles] [--] <file>...\n\
+inspect 检查 TXT 编码与行级章节候选，宽松候选包含严格候选。\n\
+structure 按整本上下文分章和分卷。两个命令都只读原文件，不输出正文。\n\
 --json 输出结构化 JSON。\n\
---preview N 显示至多 N 个候选标题，默认 0，上限 2000。\n\
+--preview N 仅用于 inspect，显示至多 N 个候选标题，默认 0，上限 2000。\n\
+--titles 仅用于 structure，显示默认隐藏的卷名和章节标题。\n\
 -- 后的参数均作为文件路径，可用于以连字符开头的文件名。\n\
-宽松候选包含严格候选，当前结果仅供诊断，最终分章与书稿导出尚未开放。\n\
 退出码 0 表示全部成功，1 表示文件或输出失败，2 表示参数错误。";
 
 #[derive(Debug, Eq, PartialEq)]
@@ -25,6 +27,7 @@ enum Command {
     Help,
     Version,
     Inspect(InspectOptions),
+    Structure(StructureOptions),
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -34,24 +37,31 @@ struct InspectOptions {
     files: Vec<PathBuf>,
 }
 
+#[derive(Debug, Eq, PartialEq)]
+struct StructureOptions {
+    json: bool,
+    titles: bool,
+    files: Vec<PathBuf>,
+}
+
 #[derive(Serialize)]
 struct InspectionBatch {
     schema_version: u32,
     stage: InspectionStage,
-    results: Vec<FileInspection>,
+    results: Vec<FileReport<TxtInspection>>,
 }
 
 #[derive(Serialize)]
-struct FileInspection {
+struct FileReport<T> {
     path: String,
     #[serde(flatten)]
-    outcome: FileOutcome,
+    outcome: FileOutcome<T>,
 }
 
 #[derive(Serialize)]
 #[serde(untagged)]
-enum FileOutcome {
-    Success { result: TxtInspection },
+enum FileOutcome<T> {
+    Success { result: T },
     Failure { error: TxtInspectionError },
 }
 
@@ -84,64 +94,84 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Comm
             Err("版本参数必须单独使用。")
         };
     }
-    if command != "inspect" {
+    if command != "inspect" && command != "structure" {
         return Err("未知命令，请查看用法。");
     }
     let arguments: Vec<OsString> = arguments.collect();
     if arguments.len() == 1 && matches!(arguments[0].to_str(), Some("--help" | "-h")) {
         return Ok(Command::Help);
     }
-    parse_inspect(arguments.into_iter()).map(Command::Inspect)
+    parse_files(&command, arguments.into_iter())
 }
 
-fn parse_inspect(
+fn parse_files(
+    command: &OsStr,
     mut arguments: impl Iterator<Item = OsString>,
-) -> Result<InspectOptions, &'static str> {
-    let mut options = InspectOptions {
-        json: false,
-        max_preview: 0,
-        files: Vec::new(),
-    };
-    let mut preview_seen = false;
+) -> Result<Command, &'static str> {
+    let mut files = Vec::new();
+    let mut json = false;
+    let mut titles = false;
+    let mut preview = None;
     let mut paths_only = false;
     while let Some(argument) = arguments.next() {
         if argument == OsStr::new("") {
             return Err("文件路径不能为空。");
         } else if paths_only {
-            options.files.push(PathBuf::from(argument));
+            files.push(PathBuf::from(argument));
         } else if argument == "--" {
             paths_only = true;
         } else if argument == "--json" {
-            if options.json {
+            if json {
                 return Err("--json 不能重复指定。");
             }
-            options.json = true;
-        } else if argument == "--preview" {
-            if preview_seen {
+            json = true;
+        } else if command == "structure" && argument == "--titles" {
+            if titles {
+                return Err("--titles 不能重复指定。");
+            }
+            titles = true;
+        } else if command == "inspect" && argument == "--preview" {
+            if preview.is_some() {
                 return Err("--preview 不能重复指定。");
             }
-            preview_seen = true;
             let value = arguments.next().ok_or("--preview 后需要预览数量。")?;
             let value = value.to_str().ok_or("预览数量必须是 0 到 2000 的整数。")?;
             if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
                 return Err("预览数量必须是 0 到 2000 的整数。");
             }
-            options.max_preview = value
+            let limit = value
                 .parse()
                 .map_err(|_| "预览数量必须是 0 到 2000 的整数。")?;
-            if options.max_preview > MAX_PREVIEW {
+            if limit > MAX_PREVIEW {
                 return Err("预览数量不能超过 2000。");
             }
+            preview = Some(limit);
         } else if argument.to_string_lossy().starts_with('-') {
             return Err("未知选项，以连字符开头的文件名请放在 -- 后。");
         } else {
-            options.files.push(PathBuf::from(argument));
+            files.push(PathBuf::from(argument));
         }
     }
-    if options.files.is_empty() {
-        return Err("inspect 至少需要一个 TXT 文件。");
+    if files.is_empty() {
+        return Err(if command == "structure" {
+            "structure 至少需要一个 TXT 文件。"
+        } else {
+            "inspect 至少需要一个 TXT 文件。"
+        });
     }
-    Ok(options)
+    if command == "structure" {
+        Ok(Command::Structure(StructureOptions {
+            json,
+            titles,
+            files,
+        }))
+    } else {
+        Ok(Command::Inspect(InspectOptions {
+            json,
+            max_preview: preview.unwrap_or(0),
+            files,
+        }))
+    }
 }
 
 fn run(
@@ -187,6 +217,7 @@ fn execute(command: &Command, stdout: &mut impl Write) -> io::Result<u8> {
             Ok(0)
         }
         Command::Inspect(options) => inspect_files(options, stdout),
+        Command::Structure(options) => structure_files(options, stdout),
     }
 }
 
@@ -203,7 +234,7 @@ fn inspect_files(options: &InspectOptions, stdout: &mut impl Write) -> io::Resul
                     FileOutcome::Failure { error }
                 }
             };
-            FileInspection {
+            FileReport {
                 path: path.to_string_lossy().into_owned(),
                 outcome,
             }
@@ -228,7 +259,11 @@ fn write_human_report(
     max_preview: usize,
     stdout: &mut impl Write,
 ) -> io::Result<()> {
-    writeln!(stdout, "TXT 只读候选诊断，最终分章与书稿导出尚未开放。")?;
+    writeln!(
+        stdout,
+        "TXT 只读候选诊断。候选数量仅供参考，书稿导出尚未开放。"
+    )?;
+    writeln!(stdout, "查看整本分章和分卷，请使用 structure 命令。")?;
     writeln!(stdout, "宽松候选包含严格候选，原文件保持不变。")?;
     if max_preview == 0 {
         writeln!(stdout, "候选标题预览已关闭，可使用 --preview N 开启。")?;
@@ -278,6 +313,112 @@ fn write_human_report(
     Ok(())
 }
 
+fn structure_file(path: &Path, titles: bool) -> FileReport<TxtStructure> {
+    let outcome = match structure_txt(path) {
+        Ok(mut result) => {
+            // Redact before either output path sees the outline. Empty strings
+            // are skipped by the engine's name/title serialization attributes.
+            if !titles {
+                for volume in &mut result.book.volumes {
+                    volume.name.clear();
+                    for chapter in &mut volume.chapters {
+                        chapter.title.clear();
+                    }
+                }
+            }
+            FileOutcome::Success { result }
+        }
+        Err(error) => FileOutcome::Failure { error },
+    };
+    FileReport {
+        path: path.to_string_lossy().into_owned(),
+        outcome,
+    }
+}
+
+fn structure_files(options: &StructureOptions, stdout: &mut impl Write) -> io::Result<u8> {
+    // A batch may include thousands of chapters per book. Keep only the
+    // current outline in memory and serialize each dynamic value with serde.
+    let mut out = io::BufWriter::new(stdout);
+    if options.json {
+        out.write_all(br#"{"schema_version":1,"stage":"book_structure","results":["#)?;
+    } else {
+        writeln!(out, "TXT 只读分章和分卷，原文件保持不变。")?;
+        if !options.titles {
+            writeln!(out, "卷名和章节标题已隐藏，可使用 --titles 显示。")?;
+        }
+    }
+    let mut failed = false;
+    for (index, path) in options.files.iter().enumerate() {
+        let report = structure_file(path, options.titles);
+        failed |= matches!(report.outcome, FileOutcome::Failure { .. });
+        if options.json {
+            if index > 0 {
+                out.write_all(b",")?;
+            }
+            serde_json::to_writer(&mut out, &report)?;
+        } else {
+            writeln!(out, "\n文件　{}", report.path)?;
+            match &report.outcome {
+                FileOutcome::Failure { error } => write_human_error(error, &mut out)?,
+                FileOutcome::Success { result } => {
+                    write_structure(result, options.titles, &mut out)?;
+                }
+            }
+        }
+    }
+    if options.json {
+        out.write_all(b"]}\n")?;
+    }
+    out.flush()?;
+    Ok(u8::from(failed))
+}
+
+fn write_structure(result: &TxtStructure, titles: bool, out: &mut impl Write) -> io::Result<()> {
+    let book = &result.book;
+    writeln!(out, "编码　{}", encoding_label(result.encoding))?;
+    writeln!(
+        out,
+        "输入　{} 字节，{} 行",
+        result.input_bytes, book.total_lines
+    )?;
+    let mode = if book.loose { "宽松" } else { "严格" };
+    writeln!(
+        out,
+        "结构　{} 卷，{} 章，{mode}识别",
+        book.volumes.len(),
+        book.chapter_count()
+    )?;
+    if book.total_lines > 0 && book.chapter_count() == 0 {
+        writeln!(out, "提示　未识别出可用章节，全文已保留，请复核标题格式。")?;
+    }
+    if book.nul_character_count > 0 {
+        writeln!(
+            out,
+            "警告　检测到 {} 个 NUL 字符，原文已保留，请复核编码和对应内容。",
+            book.nul_character_count
+        )?;
+    }
+    if titles {
+        for (i, volume) in book.volumes.iter().enumerate() {
+            let label = if volume.name.is_empty() {
+                "未命名卷"
+            } else {
+                &volume.name
+            };
+            writeln!(out, "卷 {}　{label}（{} 章）", i + 1, volume.chapters.len())?;
+            for chapter in &volume.chapters {
+                writeln!(
+                    out,
+                    "第 {} 行　{}",
+                    chapter.source.start_line, chapter.title
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn encoding_label(encoding: TxtEncoding) -> &'static str {
     match encoding {
         TxtEncoding::Utf8 => "UTF-8",
@@ -292,6 +433,10 @@ fn write_human_error(error: &TxtInspectionError, stdout: &mut impl Write) -> io:
     match error {
         TxtInspectionError::UnsupportedExtension => writeln!(stdout, "失败　仅支持 .txt 文件。"),
         TxtInspectionError::NotARegularFile => writeln!(stdout, "失败　路径必须指向普通文件。"),
+        TxtInspectionError::TooManyLines { limit_lines } => writeln!(
+            stdout,
+            "失败　整本分章的索引上限为 {limit_lines} 行，可使用 inspect 查看行级候选。"
+        ),
         TxtInspectionError::FileTooLarge {
             limit_bytes,
             observed_bytes,
@@ -394,6 +539,25 @@ mod tests {
     }
 
     #[test]
+    fn structure_options_are_not_reinterpreted_after_separator() {
+        assert_eq!(
+            parse(&[
+                "structure",
+                "一本.txt",
+                "--json",
+                "--",
+                "--titles",
+                "-二.txt"
+            ]),
+            Ok(Command::Structure(StructureOptions {
+                json: true,
+                titles: false,
+                files: vec!["一本.txt".into(), "--titles".into(), "-二.txt".into()],
+            }))
+        );
+    }
+
+    #[test]
     fn invalid_arguments_are_rejected_before_file_access() {
         let cases: &[&[&str]] = &[
             &["unknown"],
@@ -489,6 +653,25 @@ mod tests {
             ),
             1
         );
+    }
+
+    #[test]
+    fn buffered_structure_output_errors_reach_the_caller() {
+        for args in [
+            vec!["structure", "不支持.epub"],
+            vec!["structure", "--json", "不支持.epub"],
+        ] {
+            let mut stderr = Vec::new();
+            assert_eq!(
+                run(
+                    args.into_iter().map(OsString::from),
+                    &mut FailingWriter,
+                    &mut stderr
+                ),
+                1
+            );
+            assert!(String::from_utf8(stderr).unwrap().contains("输出写入失败"));
+        }
     }
 
     #[test]

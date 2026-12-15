@@ -7,8 +7,7 @@ import 'book_inspection.dart';
 /// Keeps bridge-generated data and errors outside the presentation widgets.
 Future<BookInspection> inspectBookWithRust(String path) async {
   try {
-    final result = await rust_api.inspectTxtBook(path: path, maxPreview: 200);
-    return mapTxtInspection(result);
+    return mapTxtWorkspace(await rust_api.analyzeTxtBook(path: path));
   } on String catch (message) {
     // Result<T, String> is decoded by flutter_rust_bridge as a thrown String.
     throw BookInspectionException(message);
@@ -19,7 +18,39 @@ Future<BookInspection> inspectBookWithRust(String path) async {
   }
 }
 
-BookInspection mapTxtInspection(rust.TxtInspection result) => BookInspection(
+BookInspection mapTxtWorkspace(rust_api.TxtWorkspace data) => mapTxtInspection(
+  data.inspection,
+  outline: BookOutline(
+    volumeCount: data.volumeCount,
+    chapterCount: data.chapterCount,
+    loose: data.loose,
+    repeatedHeaders: data.repeatedHeaders,
+    recoveredNumbers: data.recoveredNumbers,
+    volumes: [
+      for (final v in data.volumes)
+        OutlineVolume(
+          name: v.name,
+          startLine: v.startLine,
+          chapterCount: v.chapterCount,
+          chapters: [
+            for (final c in v.chapters)
+              OutlineChapter(
+                title: c.title,
+                number: c.number,
+                startLine: c.startLine,
+                endLineInclusive: c.endLineInclusive,
+              ),
+          ],
+        ),
+    ],
+  ),
+);
+
+BookInspection mapTxtInspection(
+  rust.TxtInspection result, {
+  BookOutline? outline,
+}) => BookInspection(
+  outline: outline,
   encoding: switch (result.encoding) {
     rust.TxtEncoding.utf8 => 'UTF-8',
     rust.TxtEncoding.utf8Bom => 'UTF-8 BOM',

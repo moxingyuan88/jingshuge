@@ -9,6 +9,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'txt_inspection.dart';
 
+// These functions are ignored because they are not marked as `pub`: `read_error`, `workspace`
+
 /// Confirms that the Flutter desktop client can call the shared Rust engine.
 Future<String> greeting({required String name}) =>
     RustLib.instance.api.crateApiGreeting(name: name);
@@ -24,3 +26,116 @@ Future<TxtInspection> inspectTxtBook({required String path, int? maxPreview}) =>
       path: path,
       maxPreview: maxPreview,
     );
+
+/// Analyze the same decoded snapshot for line candidates and accepted chapters.
+///
+/// # Errors
+/// Returns a reader-facing message for invalid or oversized inputs and I/O.
+Future<TxtWorkspace> analyzeTxtBook({required String path}) =>
+    RustLib.instance.api.crateApiAnalyzeTxtBook(path: path);
+
+class ChapterPreview {
+  final String title;
+  final int? number;
+  final int startLine;
+  final int endLineInclusive;
+
+  const ChapterPreview({
+    required this.title,
+    this.number,
+    required this.startLine,
+    required this.endLineInclusive,
+  });
+
+  @override
+  int get hashCode =>
+      title.hashCode ^
+      number.hashCode ^
+      startLine.hashCode ^
+      endLineInclusive.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterPreview &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          number == other.number &&
+          startLine == other.startLine &&
+          endLineInclusive == other.endLineInclusive;
+}
+
+/// Bounded projection for the desktop. Source text stays in Rust.
+class TxtWorkspace {
+  final TxtInspection inspection;
+  final int volumeCount;
+  final int chapterCount;
+  final bool loose;
+  final int repeatedHeaders;
+  final int recoveredNumbers;
+  final List<VolumePreview> volumes;
+
+  const TxtWorkspace({
+    required this.inspection,
+    required this.volumeCount,
+    required this.chapterCount,
+    required this.loose,
+    required this.repeatedHeaders,
+    required this.recoveredNumbers,
+    required this.volumes,
+  });
+
+  @override
+  int get hashCode =>
+      inspection.hashCode ^
+      volumeCount.hashCode ^
+      chapterCount.hashCode ^
+      loose.hashCode ^
+      repeatedHeaders.hashCode ^
+      recoveredNumbers.hashCode ^
+      volumes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TxtWorkspace &&
+          runtimeType == other.runtimeType &&
+          inspection == other.inspection &&
+          volumeCount == other.volumeCount &&
+          chapterCount == other.chapterCount &&
+          loose == other.loose &&
+          repeatedHeaders == other.repeatedHeaders &&
+          recoveredNumbers == other.recoveredNumbers &&
+          volumes == other.volumes;
+}
+
+class VolumePreview {
+  final String name;
+  final int startLine;
+  final int chapterCount;
+  final List<ChapterPreview> chapters;
+
+  const VolumePreview({
+    required this.name,
+    required this.startLine,
+    required this.chapterCount,
+    required this.chapters,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      startLine.hashCode ^
+      chapterCount.hashCode ^
+      chapters.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VolumePreview &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          startLine == other.startLine &&
+          chapterCount == other.chapterCount &&
+          chapters == other.chapters;
+}

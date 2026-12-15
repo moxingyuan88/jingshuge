@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -256856973;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -429450078;
 
 // Section: executor
 
@@ -47,6 +47,39 @@ flutter_rust_bridge::frb_generated_default_handler!();
 
 // Section: wire_funcs
 
+fn wire__crate__api__analyze_txt_book_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "analyze_txt_book",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::analyze_txt_book(api_path)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__greeting_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -152,6 +185,22 @@ impl SseDecode for crate::txt_inspection::CandidatePreview {
     }
 }
 
+impl SseDecode for crate::api::ChapterPreview {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_number = <Option<u32>>::sse_decode(deserializer);
+        let mut var_startLine = <usize>::sse_decode(deserializer);
+        let mut var_endLineInclusive = <usize>::sse_decode(deserializer);
+        return crate::api::ChapterPreview {
+            title: var_title,
+            number: var_number,
+            start_line: var_startLine,
+            end_line_inclusive: var_endLineInclusive,
+        };
+    }
+}
+
 impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -184,6 +233,18 @@ impl SseDecode for Vec<crate::txt_inspection::CandidatePreview> {
     }
 }
 
+impl SseDecode for Vec<crate::api::ChapterPreview> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::ChapterPreview>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -191,6 +252,18 @@ impl SseDecode for Vec<u8> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<u8>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::VolumePreview> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::VolumePreview>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -313,6 +386,28 @@ impl SseDecode for crate::txt_inspection::TxtInspection {
     }
 }
 
+impl SseDecode for crate::api::TxtWorkspace {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_inspection = <crate::txt_inspection::TxtInspection>::sse_decode(deserializer);
+        let mut var_volumeCount = <usize>::sse_decode(deserializer);
+        let mut var_chapterCount = <usize>::sse_decode(deserializer);
+        let mut var_loose = <bool>::sse_decode(deserializer);
+        let mut var_repeatedHeaders = <usize>::sse_decode(deserializer);
+        let mut var_recoveredNumbers = <usize>::sse_decode(deserializer);
+        let mut var_volumes = <Vec<crate::api::VolumePreview>>::sse_decode(deserializer);
+        return crate::api::TxtWorkspace {
+            inspection: var_inspection,
+            volume_count: var_volumeCount,
+            chapter_count: var_chapterCount,
+            loose: var_loose,
+            repeated_headers: var_repeatedHeaders,
+            recovered_numbers: var_recoveredNumbers,
+            volumes: var_volumes,
+        };
+    }
+}
+
 impl SseDecode for u32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -346,6 +441,22 @@ impl SseDecode for usize {
     }
 }
 
+impl SseDecode for crate::api::VolumePreview {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_startLine = <usize>::sse_decode(deserializer);
+        let mut var_chapterCount = <usize>::sse_decode(deserializer);
+        let mut var_chapters = <Vec<crate::api::ChapterPreview>>::sse_decode(deserializer);
+        return crate::api::VolumePreview {
+            name: var_name,
+            start_line: var_startLine,
+            chapter_count: var_chapterCount,
+            chapters: var_chapters,
+        };
+    }
+}
+
 fn pde_ffi_dispatcher_primary_impl(
     func_id: i32,
     port: flutter_rust_bridge::for_generated::MessagePort,
@@ -355,8 +466,9 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        1 => wire__crate__api__greeting_impl(port, ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__inspect_txt_book_impl(port, ptr, rust_vec_len, data_len),
+        1 => wire__crate__api__analyze_txt_book_impl(port, ptr, rust_vec_len, data_len),
+        2 => wire__crate__api__greeting_impl(port, ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__inspect_txt_book_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -397,6 +509,24 @@ impl flutter_rust_bridge::IntoIntoDart<crate::txt_inspection::CandidatePreview>
     for crate::txt_inspection::CandidatePreview
 {
     fn into_into_dart(self) -> crate::txt_inspection::CandidatePreview {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::ChapterPreview {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.title.into_into_dart().into_dart(),
+            self.number.into_into_dart().into_dart(),
+            self.start_line.into_into_dart().into_dart(),
+            self.end_line_inclusive.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::ChapterPreview {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::ChapterPreview> for crate::api::ChapterPreview {
+    fn into_into_dart(self) -> crate::api::ChapterPreview {
         self
     }
 }
@@ -559,6 +689,45 @@ impl flutter_rust_bridge::IntoIntoDart<crate::txt_inspection::TxtInspection>
         self
     }
 }
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::TxtWorkspace {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.inspection.into_into_dart().into_dart(),
+            self.volume_count.into_into_dart().into_dart(),
+            self.chapter_count.into_into_dart().into_dart(),
+            self.loose.into_into_dart().into_dart(),
+            self.repeated_headers.into_into_dart().into_dart(),
+            self.recovered_numbers.into_into_dart().into_dart(),
+            self.volumes.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::TxtWorkspace {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::TxtWorkspace> for crate::api::TxtWorkspace {
+    fn into_into_dart(self) -> crate::api::TxtWorkspace {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::VolumePreview {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.start_line.into_into_dart().into_dart(),
+            self.chapter_count.into_into_dart().into_dart(),
+            self.chapters.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::VolumePreview {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::VolumePreview> for crate::api::VolumePreview {
+    fn into_into_dart(self) -> crate::api::VolumePreview {
+        self
+    }
+}
 
 impl SseEncode for String {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -583,6 +752,16 @@ impl SseEncode for crate::txt_inspection::CandidatePreview {
         <crate::txt_inspection::TxtCandidateRule>::sse_encode(self.rule, serializer);
         <crate::txt_inspection::TxtCandidateKind>::sse_encode(self.kind, serializer);
         <crate::txt_inspection::PreviewMode>::sse_encode(self.mode, serializer);
+    }
+}
+
+impl SseEncode for crate::api::ChapterPreview {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.title, serializer);
+        <Option<u32>>::sse_encode(self.number, serializer);
+        <usize>::sse_encode(self.start_line, serializer);
+        <usize>::sse_encode(self.end_line_inclusive, serializer);
     }
 }
 
@@ -618,12 +797,32 @@ impl SseEncode for Vec<crate::txt_inspection::CandidatePreview> {
     }
 }
 
+impl SseEncode for Vec<crate::api::ChapterPreview> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::ChapterPreview>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <u8>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::VolumePreview> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::VolumePreview>::sse_encode(item, serializer);
         }
     }
 }
@@ -744,6 +943,19 @@ impl SseEncode for crate::txt_inspection::TxtInspection {
     }
 }
 
+impl SseEncode for crate::api::TxtWorkspace {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::txt_inspection::TxtInspection>::sse_encode(self.inspection, serializer);
+        <usize>::sse_encode(self.volume_count, serializer);
+        <usize>::sse_encode(self.chapter_count, serializer);
+        <bool>::sse_encode(self.loose, serializer);
+        <usize>::sse_encode(self.repeated_headers, serializer);
+        <usize>::sse_encode(self.recovered_numbers, serializer);
+        <Vec<crate::api::VolumePreview>>::sse_encode(self.volumes, serializer);
+    }
+}
+
 impl SseEncode for u32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -777,6 +989,16 @@ impl SseEncode for usize {
             .cursor
             .write_u64::<NativeEndian>(self as _)
             .unwrap();
+    }
+}
+
+impl SseEncode for crate::api::VolumePreview {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <usize>::sse_encode(self.start_line, serializer);
+        <usize>::sse_encode(self.chapter_count, serializer);
+        <Vec<crate::api::ChapterPreview>>::sse_encode(self.chapters, serializer);
     }
 }
 

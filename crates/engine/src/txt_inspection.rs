@@ -211,6 +211,10 @@ impl From<io::ErrorKind> for IoFailureKind {
 pub enum TxtInspectionError {
     UnsupportedExtension,
     NotARegularFile,
+    /// Only whole-book parsing builds a line index.
+    TooManyLines {
+        limit_lines: usize,
+    },
     /// The temporary diagnostic cap protects resources in this implementation.
     FileTooLarge {
         limit_bytes: u64,
@@ -233,6 +237,10 @@ impl fmt::Display for TxtInspectionError {
                 formatter.write_str("TXT diagnostics require a .txt file")
             }
             Self::NotARegularFile => formatter.write_str("TXT diagnostics require a regular file"),
+            Self::TooManyLines { limit_lines } => write!(
+                formatter,
+                "TXT structure exceeds the {limit_lines}-line index limit"
+            ),
             Self::FileTooLarge {
                 limit_bytes,
                 observed_bytes,
@@ -278,6 +286,16 @@ pub fn inspect_txt(
     path: &Path,
     max_preview: Option<usize>,
 ) -> Result<TxtInspection, TxtInspectionError> {
+    with_decoded(path, |text, encoding, bytes| {
+        inspect_decoded(text, encoding, bytes, max_preview)
+    })
+}
+
+/// Keep file validation, the bounded read and strict decoding identical for both paths.
+pub(crate) fn with_decoded<T>(
+    path: &Path,
+    consume: impl FnOnce(&str, TxtEncoding, u64) -> T,
+) -> Result<T, TxtInspectionError> {
     if !path
         .extension()
         .and_then(|extension| extension.to_str())
@@ -305,7 +323,7 @@ pub fn inspect_txt(
         observed_bytes: u64::MAX,
     })?;
     let (text, encoding) = decode_strict(&bytes)?;
-    Ok(inspect_decoded(&text, encoding, input_bytes, max_preview))
+    Ok(consume(&text, encoding, input_bytes))
 }
 
 fn io_failure(operation: ReadOperation, error: &io::Error) -> TxtInspectionError {
@@ -363,7 +381,7 @@ fn decode_strict(
         })
 }
 
-fn inspect_decoded(
+pub(crate) fn inspect_decoded(
     text: &str,
     encoding: TxtEncoding,
     input_bytes: u64,
@@ -415,7 +433,7 @@ fn inspect_decoded(
     report
 }
 
-fn logical_lines(mut text: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn logical_lines(mut text: &str) -> impl Iterator<Item = &str> {
     std::iter::from_fn(move || {
         if text.is_empty() {
             return None;

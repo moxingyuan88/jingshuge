@@ -4,15 +4,17 @@
 
 ## 当前阶段
 
-已建立 Windows 古典纸墨风工作台、共享 Rust 引擎和独立 CLI。GUI 一次选择或拖入一本 TXT，显示本机只读诊断，包括编码、字符与行数、严格候选、宽松补充候选及最多 200 条预览。含空字符的书稿会显示警告，原文保持不变。
+当前为 **2.0.0-alpha.2 分章预览**。Windows 桌面一次选择或拖入一本 TXT，Rust 在本机只读解析。默认显示卷章目录、章号、原文行号和部分处理统计，支持切卷、跨卷搜索章名或章号、从结果定位原卷。目录预览最多 512 卷、合计 10,000 章，截断时会提示。可切换到候选诊断，查看编码、字符与行数、严格和宽松补充候选、最多 200 条预览及空字符警告。
 
-CLI 支持多文件 TXT 候选诊断、JSON 和退出码。最终章节切分、分卷、清理、EPUB/DOCX 解析与导出仍在迁移。当前阶段预览尚不能替代旧版完整流程。
+100 本对照集中，408 卷和 91,314 章的起点、命名、卷内章数及章号均与旧版对齐。两版均有 1 本未分出章节。独立比对官方目录时，705 个可唯一定位的标题行没有对应章首，仍待复核。计数和旧版兼容性不能代替准确率验收。详见 [M1 实测记录](docs/M1_STRUCTURE_REPORT.md)。
+
+正文清理、人工修订、EPUB/DOCX 解析和导出仍待迁移。当前阶段预览尚不能替代旧版完整流程。
 
 最终计划提供 Windows 安装版与免安装版，各自含 CLI 或不含 CLI。Android 在桌面稳定后进入实施阶段，当前 Rust 核心保持平台独立。
 
 ## 代码结构
 
-- `crates/engine` 提供解码、候选规则、诊断和 Flutter 桥接 API。
+- `crates/engine` 提供解码、候选规则、整本上下文、最终分章分卷、原文范围和 Flutter 桥接 API。
 - `crates/cli` 直接依赖同一 Rust 核心。
 - `apps/desktop` 提供 Flutter 桌面界面，通过 flutter_rust_bridge 调用 Rust。
 - `tool` 提供构建、绑定生成、打包与本地回归工具。
@@ -22,12 +24,14 @@ CLI 支持多文件 TXT 候选诊断、JSON 和退出码。最终章节切分、
 
 ```powershell
 cargo run --package jingshuge-cli -- --version
+cargo run --release --package jingshuge-cli -- structure --titles "书稿一.txt"
+cargo run --release --package jingshuge-cli -- structure --json -- "书稿一.txt" "书稿二.txt"
 cargo run --release --package jingshuge-cli -- inspect --json --preview 0 "书稿一.txt" "书稿二.txt"
 ```
 
-默认预览数量为 0，可用 `--preview N` 开启标题预览，上限 2000。`--` 后全部参数作为路径。全部成功返回 0，至少一个文件或输出失败返回 1，参数错误返回 2。失败文件不影响后续文件的诊断。
+`structure` 输出卷章结构，默认隐藏卷名与章名，可用 `--titles` 开启。JSON 包含全部原文范围，行号从 1 开始，字节偏移从 0 开始，终点均不含在内。偏移对应去除编码 BOM 后的解码文本按 UTF-8 表示的字节。`inspect` 只做候选诊断，默认预览数量为 0，可用 `--preview N` 开启标题预览，上限 2000。两者均输出路径，不输出正文。`--` 后全部参数作为路径。全部成功返回 0，至少一个文件或输出失败返回 1，参数错误返回 2。失败文件不影响后续文件的诊断。
 
-诊断暂设 256 MiB 单文件资源保护限额。支持严格 UTF-8、带 BOM 的 UTF-8/UTF-16 和 GB18030 回退。字节序列合法不能保证语义上没有乱码，界面会显示本次采用的编码。NUL 被保留并计数。
+文件入口暂设 256 MiB 单文件资源保护限额，整本结构解析另限 4,194,304 行。支持严格 UTF-8、带 BOM 的 UTF-8/UTF-16 和 GB18030 回退。字节序列合法不能保证语义上没有乱码，界面会显示本次采用的编码。NUL 被保留并计数。
 
 ## Windows 构建
 
@@ -41,12 +45,13 @@ flutter test
 Pop-Location
 ./tool/build_windows.ps1 -Configuration release -FlutterExecutable "D:\DevTools\flutter\bin\flutter.bat"
 cargo build --release --package jingshuge-cli
-./tool/package_windows.ps1
+./tool/package_windows.ps1 -OutputDirectory "$PWD/target/packages/alpha2-local"
+python -B tool/verify_portable.py target/packages/alpha2-local
 ```
 
 构建脚本自动选择 Z 至 P 之间的可用临时 ASCII 盘符，规避 MSBuild 在中文路径下的编码问题。缓存路径变化时自动清理，完成后解除本脚本创建的映射。Debug/Release 均会携带同配置 Rust DLL，并执行真实 Flutter/Rust 冒烟测试。
 
-打包脚本生成两种 alpha 免安装 ZIP，包含 x64 Visual C++ 运行库、许可证和 SHA-256 清单。脚本从锁定的离线 Cargo 元数据收集 Rust 依赖许可，同时附带 `third_party/rust-license-supplements` 的官方许可补充。它们尚未签名，实际窗口交互、其他电脑兼容性和正式安装包仍待验收。
+打包脚本生成两种 alpha 免安装 ZIP，包含 x64 Visual C++ 运行库、许可证和 SHA-256 清单。脚本从锁定的离线 Cargo 元数据收集 Rust 依赖许可，同时附带 `third_party/rust-license-supplements` 的官方许可补充。每次打包使用新的输出目录。校验脚本核对两个 ZIP、同目录解包前的文件、依赖许可、运行库与 CLI 差异。本机已实测合成 TXT 导入、切卷、按中文章名和章号检索、定位和候选诊断。当前包未签名，其他电脑兼容性、正式安装包和用户最终验收仍待验证。
 
 ## 重新生成绑定
 
@@ -56,4 +61,4 @@ cargo build --release --package jingshuge-cli
 
 生成配置位于 `flutter_rust_bridge.yaml`。生成后自动按本项目格式整理 Rust 文件。业务核心与 UI 模型分离，桌面适配层负责显示文案。
 
-项目管理见 `docs/PROJECT_PLAN.md`，架构见 `docs/ARCHITECTURE.md`，语料计划见 `docs/DATASET_PLAN.md`，回归流程见 `docs/REGRESSION_GUIDE.md`，第一阶段实测见 `docs/PHASE_1_REPORT.md`。
+项目管理见 `docs/PROJECT_PLAN.md`，架构见 `docs/ARCHITECTURE.md`，语料计划见 `docs/DATASET_PLAN.md`，回归流程见 `docs/REGRESSION_GUIDE.md`，alpha.1 历史实测见 `docs/PHASE_1_REPORT.md`，当前阶段见 `docs/M1_STRUCTURE_REPORT.md`。
