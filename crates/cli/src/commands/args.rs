@@ -2,12 +2,14 @@ use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use super::{Action, Destination, Export, Mode, Options};
+use super::{Action, Destination, Export, Mode, Options, Revision};
 
 type Parsed<T> = Result<T, &'static str>;
 
 #[derive(Default)]
 struct ExportArgs {
+    progress: bool,
+    cancel_file: Option<PathBuf>,
     output: Option<PathBuf>,
     directory: Option<PathBuf>,
     format: Option<String>,
@@ -21,8 +23,8 @@ impl ExportArgs {
         if self.fingerprint.is_some() && inputs != 1 {
             return Err("--fingerprint 只能用于单个输入文件。");
         }
-        if matches!(self.mode, Mode::Lines(_)) && self.fingerprint.is_none() {
-            return Err("--accept 需要先用 review 复核，并提供 --fingerprint。");
+        if matches!(self.mode, Mode::Lines(_) | Mode::Manual(_)) && self.fingerprint.is_none() {
+            return Err("--accept 或手动编辑需要先用 review 复核，并提供 --fingerprint。");
         }
         let destination = match (self.output, self.directory, self.format) {
             (Some(_), None, None) if inputs != 1 => return Err("--out 只能用于单个输入文件。"),
@@ -40,6 +42,8 @@ impl ExportArgs {
             _ => return Err("请指定 --out 输出文件，或 --out-dir 已有目录和 --format txt|epub。"),
         };
         Ok(Export {
+            progress: self.progress,
+            cancel_file: self.cancel_file,
             destination,
             title: self.title,
             fingerprint: self.fingerprint,
@@ -80,6 +84,10 @@ fn value(args: &mut impl Iterator<Item = OsString>) -> Parsed<OsString> {
                     | "--format"
                     | "--apply-all"
                     | "--accept"
+                    | "--replace"
+                    | "--join"
+                    | "--progress"
+                    | "--cancel-file"
                     | "--fingerprint"
                     | "--title"
                     | "--help"
@@ -118,6 +126,28 @@ pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> P
             Some("--json") if !json => json = true,
             Some("--text") if !export && !text => text = true,
             Some("--protect") => protect.push(string(&mut args)?),
+            Some("--progress") if export && !config.progress => config.progress = true,
+            Some("--cancel-file") if export && config.cancel_file.is_none() => {
+                config.cancel_file = Some(value(&mut args)?.into());
+            }
+            Some("--replace" | "--join") if export => {
+                let n = string(&mut args)?;
+                let line = n
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|&v| v > 0 && n.bytes().all(|b| b.is_ascii_digit()))
+                    .ok_or("请输入有效行号。")?;
+                let edit = if arg == "--join" {
+                    Revision::JoinNext(line)
+                } else {
+                    Revision::Replace(line, string(&mut args)?)
+                };
+                match &mut config.mode {
+                    Mode::None => config.mode = Mode::Manual(vec![edit]),
+                    Mode::Manual(edits) => edits.push(edit),
+                    _ => return Err("手动编辑不能与自动采纳混用。"),
+                }
+            }
             Some("--out") if export && config.output.is_none() => {
                 config.output = Some(value(&mut args)?.into());
             }

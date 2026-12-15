@@ -29,6 +29,8 @@ review 复核 TXT、EPUB 或 DOCX 清理建议，默认隐藏正文，--text 显
 export 将上述书稿另存为 TXT 或 EPUB，默认不清理，不覆盖已有文件。--title 指定 EPUB 书名。
 --protect 可重复，保护含指定关键词的整行。--apply-all 接受全部建议，--accept 按原稿行号接受建议。
 --accept 须搭配 review 返回的 --fingerprint。--accept、--fingerprint 和 --out 仅适用于单文件。
+export 可用 --replace 行号 文字 或 --join 行号 手动改行或接下一行，需 --fingerprint。
+export 可用 --progress 显示阶段，--cancel-file 路径 在标记出现时停止，取消退出码 130。
 --out-dir 按原文件名加 -整理 后缀导出，须同时指定 --format。
 --json 输出结构化 JSON。
 --preview N 仅用于 inspect，显示至多 N 个候选标题，默认 0，上限 2000。

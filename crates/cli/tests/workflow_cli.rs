@@ -14,6 +14,94 @@ fn fingerprint(fixture: &Fixture, book: &str) -> String {
 }
 
 #[test]
+fn manual_revisions_use_source_indices_and_keep_final_terminators() {
+    let mut f = Fixture::new();
+    let source = "第一章 出门\r\n向\r东。\n第二章 归来\r\n原句。";
+    let input = f.file("a.txt", source);
+    let hash = fingerprint(&f, "a.txt");
+    let out = f.output("b.txt");
+    let result = json(
+        &f.run([
+            "export",
+            "--json",
+            "--fingerprint",
+            &hash,
+            "--replace",
+            "5",
+            "新句。",
+            "--join",
+            "2",
+            "--out",
+            "b.txt",
+            "a.txt",
+        ]),
+        0,
+    );
+    assert_eq!(result["results"][0]["result"]["applied"], 3);
+    assert_eq!(
+        fs::read_to_string(out).unwrap(),
+        "第一章 出门\r\n向东。\n第二章 归来\r\n新句。"
+    );
+    assert_eq!(fs::read_to_string(input).unwrap(), source);
+}
+
+#[test]
+fn manual_edits_fail_closed() {
+    let mut f = Fixture::new();
+    f.file("a.txt", BOOK);
+    let hash = fingerprint(&f, "a.txt");
+    let out = f.output("b.txt");
+    for edit in [
+        vec!["--replace", "1", "改名"],
+        vec!["--replace", "2", "第二章 新章"],
+        vec!["--join", "2"],
+        vec!["--join", "6"],
+        vec!["--replace", "2", "改", "--protect", "正文"],
+        vec!["--join", "5", "--replace", "6", "改"],
+        vec!["--replace", "2", "跨\n行"],
+    ] {
+        let mut args = vec![
+            "export",
+            "--json",
+            "--out",
+            "b.txt",
+            "a.txt",
+            "--fingerprint",
+            hash.as_str(),
+        ];
+        args.extend(edit);
+        json(&f.run(args), 1);
+        assert!(!out.exists());
+    }
+}
+
+#[test]
+fn cancellation_ends_batch_with_valid_json() {
+    let mut f = Fixture::new();
+    f.file("stop", "");
+    f.file("a.txt", BOOK);
+    f.file("b.txt", BOOK);
+    let result = json(
+        &f.run([
+            "export",
+            "--json",
+            "--cancel-file",
+            "stop",
+            "--out-dir",
+            ".",
+            "--format",
+            "txt",
+            "a.txt",
+            "b.txt",
+        ]),
+        130,
+    );
+    assert_eq!(result["results"].as_array().unwrap().len(), 1);
+    assert_eq!(result["results"][0]["error"]["code"], "cancelled");
+    assert_eq!(fs::read_dir(&f.directory).unwrap().count(), 3);
+}
+
+#[test]
 fn review_is_redacted_by_default_and_continues_after_failure() {
     let mut fixture = Fixture::new();
     let source = fixture.file("-书 稿.TXT", BOOK);

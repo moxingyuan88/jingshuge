@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use jingshuge_engine::api::ExportReceipt;
-use jingshuge_engine::workflow::{self, ExportOptions, Review, Selection};
+use jingshuge_engine::workflow::{self, ExportOptions, Review, Revision, Selection};
 use serde::Serialize;
 
 use super::{FileOutcome, FileReport};
@@ -27,6 +27,8 @@ enum Action {
 
 #[derive(Debug, Eq, PartialEq)]
 struct Export {
+    progress: bool,
+    cancel_file: Option<PathBuf>,
     destination: Destination,
     title: Option<String>,
     fingerprint: Option<String>,
@@ -39,6 +41,7 @@ enum Mode {
     None,
     All,
     Lines(Vec<usize>),
+    Manual(Vec<Revision>),
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -80,6 +83,7 @@ impl Export {
             Mode::None => Selection::None,
             Mode::All => Selection::All,
             Mode::Lines(lines) => Selection::Lines(lines),
+            Mode::Manual(edits) => Selection::Manual(edits),
         };
         let default_title = stem.to_string_lossy();
         let options = ExportOptions {
@@ -88,7 +92,19 @@ impl Export {
             selection,
             title: self.title.as_deref().unwrap_or(&default_title),
         };
-        let receipt = workflow::export(path, &output, &options)?;
+        let mut previous = String::new();
+        let receipt = workflow::export_with_progress(path, &output, &options, |stage| {
+            if let Some(flag) = &self.cancel_file
+                && flag.try_exists().map_err(|_| "取消标记不可访问。")?
+            {
+                return Err(CANCELLED.into());
+            }
+            if self.progress && previous != stage {
+                let _ = writeln!(io::stderr(), "{stage}");
+                stage.clone_into(&mut previous);
+            }
+            Ok(())
+        })?;
         Ok(Report::Export {
             output: output.to_string_lossy().into_owned(),
             receipt,
@@ -108,7 +124,14 @@ impl Action {
         match outcome {
             Ok(result) => FileOutcome::Success { result },
             Err(message) => FileOutcome::Failure {
-                error: Error { code, message },
+                error: Error {
+                    code: if message == CANCELLED {
+                        "cancelled"
+                    } else {
+                        code
+                    },
+                    message,
+                },
             },
         }
     }
@@ -157,6 +180,7 @@ fn human(report: &FileReport<Report, Error>, out: &mut impl Write) -> io::Result
     }
 }
 
+const CANCELLED: &str = "已取消导出。";
 pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<u8> {
     let mut out = io::BufWriter::new(stdout);
     if options.json {
@@ -180,7 +204,11 @@ pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<
                 || path.is_file()
         })
         .collect();
+    let mut cancelled = false;
     for (index, path) in options.files.iter().enumerate() {
+        if matches!(&options.action,Action::Export(e) if e.progress) {
+            let _ = writeln!(io::stderr(), "{}/{}", index + 1, options.files.len());
+        }
         let report = FileReport {
             path: path.to_string_lossy().into_owned(),
             outcome: if available[index] {
@@ -195,6 +223,8 @@ pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<
             },
         };
         failed |= matches!(report.outcome, FileOutcome::Failure { .. });
+        cancelled =
+            matches!(&report.outcome,FileOutcome::Failure{error} if error.code=="cancelled");
         if options.json {
             if index != 0 {
                 out.write_all(b",")?;
@@ -203,10 +233,13 @@ pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<
         } else {
             human(&report, &mut out)?;
         }
+        if cancelled {
+            break;
+        }
     }
     if options.json {
         out.write_all(b"]}\n")?;
     }
     out.flush()?;
-    Ok(u8::from(failed))
+    Ok(if cancelled { 130 } else { u8::from(failed) })
 }

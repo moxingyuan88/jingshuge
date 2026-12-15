@@ -59,7 +59,9 @@ pub struct Review {
     pub rows: Vec<ReviewRow>,
 }
 
+mod manual;
 mod outline_guard;
+pub use manual::Revision;
 
 fn rows(text: &str, suggestions: &[Suggestion], include_text: bool) -> Vec<ReviewRow> {
     let mut source = logical_lines(text).enumerate();
@@ -136,6 +138,7 @@ pub enum Selection<'a> {
     All,
     Lines(&'a [usize]),
     Edits(&'a [ReviewEdit]),
+    Manual(&'a [Revision]),
 }
 
 pub struct ExportOptions<'a> {
@@ -150,7 +153,7 @@ fn select(changes: &mut [Suggestion], selection: &Selection<'_>) -> Result<HashS
     let mut overrides = HashMap::new();
     match selection {
         Selection::None => return Ok(selected),
-        Selection::All => selected.extend(changes.iter().map(|s| s.line)),
+        Selection::All | Selection::Manual(_) => selected.extend(changes.iter().map(|s| s.line)),
         Selection::Lines(lines) => selected.extend(lines.iter().copied()),
         Selection::Edits(edits) => {
             for edit in *edits {
@@ -176,17 +179,33 @@ fn select(changes: &mut [Suggestion], selection: &Selection<'_>) -> Result<HashS
     Ok(selected)
 }
 
+#[cfg(test)]
 fn save_new(output: &Path, data: &[u8]) -> Result<(), String> {
+    publish(output, data, &mut |_| Ok(()))
+}
+
+fn publish(
+    output: &Path,
+    data: &[u8],
+    progress: &mut impl FnMut(&str) -> Result<(), String>,
+) -> Result<(), String> {
     let dir = output
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let mut staged =
         NamedTempFile::new_in(dir).map_err(|_| "无法在目标文件夹创建文件，请检查目录和权限。")?;
+    for chunk in data.chunks(1024 * 1024) {
+        progress("写入临时文件")?;
+        staged
+            .write_all(chunk)
+            .map_err(|_| "写入失败，请检查磁盘空间和权限。")?;
+    }
     staged
-        .write_all(data)
-        .and_then(|()| staged.as_file().sync_all())
+        .as_file()
+        .sync_all()
         .map_err(|_| "写入失败，请检查磁盘空间和权限。")?;
+    progress("发布前检查")?;
     staged.persist_noclobber(output).map_err(|e| {
         if e.error.kind() == std::io::ErrorKind::AlreadyExists {
             "目标文件已存在，请另选文件名。"
@@ -217,6 +236,19 @@ pub fn export(
     output: &Path,
     options: &ExportOptions<'_>,
 ) -> Result<ExportReceipt, String> {
+    export_with_progress(path, output, options, |_| Ok(()))
+}
+
+/// The callback may stop the export through the final pre-publication check.
+/// # Errors
+/// Propagates cancellation and all errors from [`export`].
+pub fn export_with_progress(
+    path: &Path,
+    output: &Path,
+    options: &ExportOptions<'_>,
+    mut progress: impl FnMut(&str) -> Result<(), String>,
+) -> Result<ExportReceipt, String> {
+    progress("读取书稿")?;
     let ext = output
         .extension()
         .and_then(|e| e.to_str())
@@ -229,19 +261,27 @@ pub fn export(
         return Err("目标文件已存在，请另选文件名。".into());
     }
     with_document(path, |text, _, _, _| {
+        progress("核对指纹")?;
         let source_hash = checked(text, options.expected)?;
+        progress("解析卷章")?;
         let mut book = structure::parse_book(text);
-        let mut changes = if matches!(options.selection, Selection::None) {
-            Vec::new()
-        } else {
-            outline_guard::plan(text, &book, options.allow)
+        progress("检查修订")?;
+        let mut changes = match options.selection {
+            Selection::None => Vec::new(),
+            Selection::Manual(edits) => {
+                options.expected.ok_or("手动编辑需要书稿指纹。")?;
+                manual::plan(text, &book, options.allow, edits)?
+            }
+            _ => outline_guard::plan(text, &book, options.allow),
         };
+        progress("应用修订")?;
         let selected = select(&mut changes, &options.selection)?;
         let revised;
         let content = if selected.is_empty() {
             text
         } else {
             revised = cleanup::apply(text, &changes, &selected);
+            progress("复查卷章")?;
             let after = structure::parse_book(&revised);
             if !outline_guard::preserved(&book, &after, &changes, &selected) {
                 return Err("所选修订会改变卷章目录，已停止导出。请保留分隔线或撤回影响标题和章内正文的修订。".into());
@@ -249,7 +289,9 @@ pub fn export(
             book = after;
             &revised
         };
+        progress("生成文件")?;
         let data = render(content, &book, options.title, ext == "epub")?;
+        progress("核对输出")?;
         let receipt = ExportReceipt {
             output_bytes: data.len(),
             applied: selected.len(),
@@ -258,7 +300,7 @@ pub fn export(
             source_hash,
             output_hash: format!("{:x}", Sha256::digest(&data)),
         };
-        save_new(output, &data)?;
+        publish(output, &data, &mut progress)?;
         Ok(receipt)
     })
 }

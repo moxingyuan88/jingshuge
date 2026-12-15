@@ -37,9 +37,9 @@ impl Suggestion {
 
 // Keep complete rows reviewable over the desktop bridge. Never propose a
 // destructive edit based on a shortened preview of a very long source line.
-const MAX_REVIEW_LINE_BYTES: usize = 16 * 1024;
+pub(crate) const MAX_REVIEW_LINE_BYTES: usize = 16 * 1024;
 
-fn headings(book: &BookStructure) -> HashSet<usize> {
+pub(crate) fn headings(book: &BookStructure) -> HashSet<usize> {
     let mut protected = HashSet::new();
     for volume in &book.volumes {
         // The implicit, unnamed first volume also starts at 1 when that line
@@ -52,7 +52,7 @@ fn headings(book: &BookStructure) -> HashSet<usize> {
     protected
 }
 
-fn allowlisted(raw: &str, words: &[String]) -> bool {
+pub(crate) fn allowlisted(raw: &str, words: &[String]) -> bool {
     words
         .iter()
         .any(|word| !word.trim().is_empty() && raw.contains(word.as_str()))

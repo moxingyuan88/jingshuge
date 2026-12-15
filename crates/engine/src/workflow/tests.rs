@@ -25,6 +25,28 @@ fn edit(line: usize, replacement: &str) -> ReviewEdit {
 }
 
 #[test]
+fn cancellation_drops_staging_even_after_sync() {
+    let dir = tempfile::tempdir().unwrap();
+    for stop in [2, 3] {
+        let mut checkpoints = 0;
+        let result = publish(
+            &dir.path().join("new.txt"),
+            &vec![42; 1024 * 1024 + 1],
+            &mut |_| {
+                checkpoints += 1;
+                if checkpoints == stop {
+                    Err("cancel".into())
+                } else {
+                    Ok(())
+                }
+            },
+        );
+        assert_eq!(result, Err("cancel".into()));
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+}
+
+#[test]
 fn accepts_only_chosen_edits_and_keeps_mixed_endings() {
     let (dir, path, hash) = fixture();
     let out = dir.path().join("新稿.txt");
