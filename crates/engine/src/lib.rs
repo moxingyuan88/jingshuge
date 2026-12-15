@@ -14,6 +14,8 @@ mod book_context;
 pub mod chapter_candidate;
 pub mod cleanup;
 pub mod ebook;
+#[cfg(feature = "heading-review")]
+pub mod heading_review;
 pub mod structure;
 pub mod txt_inspection;
 mod volume;
