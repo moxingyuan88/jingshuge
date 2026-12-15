@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 84414703;
+  int get rustContentHash => -1212044128;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -91,6 +91,8 @@ abstract class RustLibApi extends BaseApi {
     required String title,
     required List<String> allowlist,
     required List<ReviewEdit> edits,
+    required List<ReviewEdit> manualEdits,
+    required List<int> joins,
   });
 
   String crateApiExportTaskStage({required ExportTask that});
@@ -113,6 +115,13 @@ abstract class RustLibApi extends BaseApi {
   Future<TxtInspection> crateApiInspectTxtBook({
     required String path,
     int? maxPreview,
+  });
+
+  Future<BodyLine> crateApiPreviewBodyLine({
+    required String path,
+    required String fingerprint,
+    required List<String> allowlist,
+    required int line,
   });
 
   Future<ReviewPage> crateApiReviewBook({
@@ -174,6 +183,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String title,
     required List<String> allowlist,
     required List<ReviewEdit> edits,
+    required List<ReviewEdit> manualEdits,
+    required List<int> joins,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -189,6 +200,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(title, serializer);
           sse_encode_list_String(allowlist, serializer);
           sse_encode_list_review_edit(edits, serializer);
+          sse_encode_list_review_edit(manualEdits, serializer);
+          sse_encode_list_CastedPrimitive_u_64(joins, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -201,7 +214,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiExportTaskRunConstMeta,
-        argValues: [that, path, fingerprint, output, title, allowlist, edits],
+        argValues: [
+          that,
+          path,
+          fingerprint,
+          output,
+          title,
+          allowlist,
+          edits,
+          manualEdits,
+          joins,
+        ],
         apiImpl: this,
       ),
     );
@@ -217,6 +240,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       "title",
       "allowlist",
       "edits",
+      "manualEdits",
+      "joins",
     ],
   );
 
@@ -402,6 +427,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<BodyLine> crateApiPreviewBodyLine({
+    required String path,
+    required String fingerprint,
+    required List<String> allowlist,
+    required int line,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_String(fingerprint, serializer);
+          sse_encode_list_String(allowlist, serializer);
+          sse_encode_CastedPrimitive_usize(line, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_body_line,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPreviewBodyLineConstMeta,
+        argValues: [path, fingerprint, allowlist, line],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPreviewBodyLineConstMeta => const TaskConstMeta(
+    debugName: "preview_body_line",
+    argNames: ["path", "fingerprint", "allowlist", "line"],
+  );
+
+  @override
   Future<ReviewPage> crateApiReviewBook({
     required String path,
     required String fingerprint,
@@ -419,7 +482,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 10,
             port: port_,
           );
         },
@@ -497,6 +560,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BodyLine dco_decode_body_line(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BodyLine(
+      original: dco_decode_String(arr[0]),
+      next: dco_decode_opt_String(arr[1]),
+    );
+  }
+
+  @protected
   bool dco_decode_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
@@ -567,6 +642,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<int> dco_decode_list_CastedPrimitive_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_CastedPrimitive_u_64).toList();
+  }
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_String).toList();
@@ -606,6 +687,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<VolumePreview> dco_decode_list_volume_preview(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_volume_preview).toList();
+  }
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_String(raw);
   }
 
   @protected
@@ -822,6 +909,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BodyLine sse_decode_body_line(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_original = sse_decode_String(deserializer);
+    var var_next = sse_decode_opt_String(deserializer);
+    return BodyLine(original: var_original, next: var_next);
+  }
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
@@ -897,6 +992,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return InspectionStage.values[inner];
+  }
+
+  @protected
+  List<int> sse_decode_list_CastedPrimitive_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <int>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_CastedPrimitive_u_64(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -982,6 +1089,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       ans_.add(sse_decode_volume_preview(deserializer));
     }
     return ans_;
+  }
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
   }
 
   @protected
@@ -1221,6 +1339,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_body_line(BodyLine self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.original, serializer);
+    sse_encode_opt_String(self.next, serializer);
+  }
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self ? 1 : 0);
@@ -1282,6 +1407,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_list_CastedPrimitive_u_64(
+    List<int> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_CastedPrimitive_u_64(item, serializer);
+    }
   }
 
   @protected
@@ -1360,6 +1497,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_volume_preview(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_String(self, serializer);
     }
   }
 
@@ -1529,6 +1676,8 @@ class ExportTaskImpl extends RustOpaque implements ExportTask {
     required String title,
     required List<String> allowlist,
     required List<ReviewEdit> edits,
+    required List<ReviewEdit> manualEdits,
+    required List<int> joins,
   }) => RustLib.instance.api.crateApiExportTaskRun(
     that: this,
     path: path,
@@ -1537,6 +1686,8 @@ class ExportTaskImpl extends RustOpaque implements ExportTask {
     title: title,
     allowlist: allowlist,
     edits: edits,
+    manualEdits: manualEdits,
+    joins: joins,
   );
 
   String stage() => RustLib.instance.api.crateApiExportTaskStage(that: this);

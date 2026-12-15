@@ -156,6 +156,23 @@ pub struct ReviewEdit {
     pub replacement: String,
 }
 
+pub struct BodyLine {
+    pub original: String,
+    pub next: Option<String>,
+}
+
+/// # Errors
+/// Rejects stale manuscripts and lines excluded from manual editing.
+#[allow(clippy::needless_pass_by_value)]
+pub fn preview_body_line(
+    path: String,
+    fingerprint: String,
+    allowlist: Vec<String>,
+    line: usize,
+) -> Result<BodyLine, String> {
+    crate::workflow::preview_line(Path::new(&path), &fingerprint, &allowlist, line)
+}
+
 #[derive(Debug, serde::Serialize)]
 pub struct ExportReceipt {
     pub output_bytes: usize,
@@ -251,7 +268,7 @@ impl ExportTask {
 
     /// # Errors
     /// Returns cancellation, duplicate start or a normal export error.
-    #[allow(clippy::needless_pass_by_value)]
+    #[allow(clippy::needless_pass_by_value, clippy::too_many_arguments)]
     pub fn run(
         &self,
         path: String,
@@ -260,7 +277,10 @@ impl ExportTask {
         title: String,
         allowlist: Vec<String>,
         edits: Vec<ReviewEdit>,
+        manual_edits: Vec<ReviewEdit>,
+        joins: Vec<u64>,
     ) -> Result<ExportReceipt, String> {
+        use crate::workflow::Revision;
         {
             let mut state = self
                 .state
@@ -271,6 +291,15 @@ impl ExportTask {
             }
             state.started = true;
         }
+        let mut revisions: Vec<_> = manual_edits
+            .into_iter()
+            .map(|edit| Revision::Replace(edit.line, edit.replacement))
+            .collect();
+        for line in joins {
+            revisions.push(Revision::JoinNext(
+                usize::try_from(line).map_err(|_| "接句行号越界。")?,
+            ));
+        }
         crate::workflow::export_with_progress(
             Path::new(&path),
             Path::new(&output),
@@ -278,7 +307,7 @@ impl ExportTask {
                 expected: Some(&fingerprint),
                 title: &title,
                 allow: &allowlist,
-                selection: crate::workflow::Selection::Edits(&edits),
+                selection: crate::workflow::Selection::Combined(&edits, &revisions),
             },
             |stage| {
                 let mut state = self

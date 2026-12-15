@@ -63,6 +63,19 @@ mod manual;
 mod outline_guard;
 pub use manual::Revision;
 
+pub(crate) fn preview_line(
+    path: &Path,
+    expected: &str,
+    allow: &[String],
+    line: usize,
+) -> Result<crate::api::BodyLine, String> {
+    with_document(path, |text, _, _, _| {
+        checked(text, Some(expected))?;
+        let book = structure::parse_with_progress(text, &mut |_| Ok::<_, String>(()))?;
+        manual::preview(text, &book, allow, line)
+    })
+}
+
 fn rows(text: &str, suggestions: &[Suggestion], include_text: bool) -> Vec<ReviewRow> {
     let mut source = logical_lines(text).enumerate();
     suggestions
@@ -139,6 +152,7 @@ pub enum Selection<'a> {
     Lines(&'a [usize]),
     Edits(&'a [ReviewEdit]),
     Manual(&'a [Revision]),
+    Combined(&'a [ReviewEdit], &'a [Revision]),
 }
 
 pub struct ExportOptions<'a> {
@@ -155,7 +169,7 @@ fn select(changes: &mut [Suggestion], selection: &Selection<'_>) -> Result<HashS
         Selection::None => return Ok(selected),
         Selection::All | Selection::Manual(_) => selected.extend(changes.iter().map(|s| s.line)),
         Selection::Lines(lines) => selected.extend(lines.iter().copied()),
-        Selection::Edits(edits) => {
+        Selection::Edits(edits) | Selection::Combined(edits, _) => {
             for edit in *edits {
                 if edit.replacement.contains(['\r', '\n', '\0']) || !selected.insert(edit.line) {
                     return Err("修订内容含有换行、空字符或重复行号。".into());
@@ -273,15 +287,29 @@ pub fn export_with_progress(
         let mut book = structure::parse_with_progress(text, &mut progress)?;
         progress("检查修订")?;
         let mut changes = match options.selection {
-            Selection::None => Vec::new(),
+            Selection::None | Selection::Combined([], _) => Vec::new(),
             Selection::Manual(edits) => {
                 options.expected.ok_or("手动编辑需要书稿指纹。")?;
                 manual::plan(text, &book, options.allow, edits)?
             }
             _ => outline_guard::plan(text, &book, options.allow),
         };
+        let mut selected = select(&mut changes, &options.selection)?;
+        if let Selection::Combined(_, revisions) = options.selection {
+            options.expected.ok_or("手动编辑需要书稿指纹。")?;
+            changes.retain(|change| selected.contains(&change.line));
+            for change in manual::plan(text, &book, options.allow, revisions)? {
+                if !selected.insert(change.line) {
+                    return Err(format!(
+                        "第 {} 行同时有清理建议和手动修订，请撤销其中一项。",
+                        change.line
+                    ));
+                }
+                changes.push(change);
+            }
+            changes.sort_unstable_by_key(|change| change.line);
+        }
         progress("应用修订")?;
-        let selected = select(&mut changes, &options.selection)?;
         let revised;
         let content = if selected.is_empty() {
             text

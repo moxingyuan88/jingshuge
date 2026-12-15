@@ -25,6 +25,47 @@ fn edit(line: usize, replacement: &str) -> ReviewEdit {
 }
 
 #[test]
+fn combined_suggestion_replacement_and_manual_join_are_applied_together() {
+    let (dir, path, _hash) = fixture();
+    let source = "第一章 起\n---\n甲行\n乙行\n第二章 承\n丙行";
+    fs::write(&path, source).unwrap();
+    let hash = fingerprint(source);
+    let output = dir.path().join("combined.txt");
+    let accepted = [edit(2, "")];
+    let manual = [Revision::JoinNext(3), Revision::Replace(6, "改行".into())];
+    let options = ExportOptions {
+        expected: Some(&hash),
+        allow: &[],
+        selection: Selection::Combined(&accepted, &manual),
+        title: "",
+    };
+    export(Path::new(&path), &output, &options).unwrap();
+    let text = fs::read_to_string(output).unwrap();
+    assert_eq!(text, "第一章 起\n甲行乙行\n第二章 承\n改行");
+}
+
+#[test]
+fn combined_join_cannot_swallow_an_accepted_suggestion() {
+    let (dir, path, hash) = fixture();
+    let output = dir.path().join("conflict.txt");
+    let accepted = [edit(6, "")];
+    let manual = [Revision::JoinNext(5)];
+    let options = ExportOptions {
+        expected: Some(&hash),
+        allow: &[],
+        selection: Selection::Combined(&accepted, &manual),
+        title: "",
+    };
+    assert!(
+        export(Path::new(&path), &output, &options)
+            .unwrap_err()
+            .contains("第 6 行")
+    );
+    assert!(!output.exists());
+    assert_eq!(fs::read_to_string(path).unwrap(), MANUSCRIPT);
+}
+
+#[test]
 fn interrupt_scan_recheck_and_packaging_before_publication() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("source.txt");

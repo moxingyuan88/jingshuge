@@ -36,6 +36,20 @@ Future<TxtInspection> inspectTxtBook({required String path, int? maxPreview}) =>
 Future<TxtWorkspace> analyzeTxtBook({required String path}) =>
     RustLib.instance.api.crateApiAnalyzeTxtBook(path: path);
 
+/// # Errors
+/// Rejects stale manuscripts and lines excluded from manual editing.
+Future<BodyLine> previewBodyLine({
+  required String path,
+  required String fingerprint,
+  required List<String> allowlist,
+  required int line,
+}) => RustLib.instance.api.crateApiPreviewBodyLine(
+  path: path,
+  fingerprint: fingerprint,
+  allowlist: allowlist,
+  line: line,
+);
+
 /// Return at most 128 suggestions against the current source snapshot.
 ///
 /// # Errors
@@ -88,9 +102,29 @@ abstract class ExportTask implements RustOpaqueInterface {
     required String title,
     required List<String> allowlist,
     required List<ReviewEdit> edits,
+    required List<ReviewEdit> manualEdits,
+    required List<int> joins,
   });
 
   String stage();
+}
+
+class BodyLine {
+  final String original;
+  final String? next;
+
+  const BodyLine({required this.original, this.next});
+
+  @override
+  int get hashCode => original.hashCode ^ next.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BodyLine &&
+          runtimeType == other.runtimeType &&
+          original == other.original &&
+          next == other.next;
 }
 
 class ChapterPreview {

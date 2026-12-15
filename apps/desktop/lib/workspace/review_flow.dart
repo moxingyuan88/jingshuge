@@ -31,6 +31,8 @@ typedef BookWriter = Future<bridge.ExportReceipt> Function({
   required String title,
   required List<String> allowlist,
   required List<bridge.ReviewEdit> edits,
+  required List<bridge.ReviewEdit> manualEdits,
+  required List<int> joins,
 });
 
 Future<String?> _chooseDestination(String name, String ext) async {
@@ -52,6 +54,7 @@ class ReviewFlow extends StatefulWidget {
     required this.path,
     required this.fingerprint,
     this.load = bridge.reviewBook,
+    this.preview = bridge.previewBodyLine,
     this.write,
     this.pick = _chooseDestination,
   });
@@ -59,6 +62,13 @@ class ReviewFlow extends StatefulWidget {
   final String path;
   final String fingerprint;
   final ReviewLoader load;
+  final Future<bridge.BodyLine> Function({
+    required String path,
+    required String fingerprint,
+    required List<String> allowlist,
+    required int line,
+  })
+  preview;
   final BookWriter? write;
   final Future<String?> Function(String name, String ext) pick;
 
@@ -66,7 +76,7 @@ class ReviewFlow extends StatefulWidget {
   State<ReviewFlow> createState() => _ReviewFlowState();
 }
 
-enum _Tab { review, protect, save }
+enum _Tab { review, manual, protect, save }
 
 class _ReviewFlowState extends State<ReviewFlow> {
   static const _groupSize = 128;
@@ -78,6 +88,9 @@ class _ReviewFlowState extends State<ReviewFlow> {
   final _word = TextEditingController();
   final _edit = TextEditingController();
   final _decisions = <int, String>{};
+  final _manual = <int, String?>{};
+  final _line = TextEditingController();
+  int get _count => _decisions.length + _manual.length;
   final _protected = <String>[];
   final _draft = <String>[];
   int _wordAnchor = 0;
@@ -90,6 +103,7 @@ class _ReviewFlowState extends State<ReviewFlow> {
   Timer? _timer;
   String _stage = '';
   bool _stopping = false;
+  bool _previewingLine = false;
   bool _epub = true;
   String? _error;
   String? _saved;
@@ -109,6 +123,7 @@ class _ReviewFlowState extends State<ReviewFlow> {
     _timer?.cancel();
     _task?.cancel();
     _word.dispose();
+    _line.dispose();
     _edit.dispose();
     _title.dispose();
     super.dispose();
@@ -185,6 +200,7 @@ class _ReviewFlowState extends State<ReviewFlow> {
             ..clear()
             ..addAll(_draft);
           _decisions.clear();
+          _manual.clear();
         }
         _page = result;
         _select(last && result.rows.isNotEmpty ? result.rows.length - 1 : 0);
@@ -231,7 +247,7 @@ class _ReviewFlowState extends State<ReviewFlow> {
       if (!output.toLowerCase().endsWith('.$ext')) {
         throw '请选择扩展名为 .$ext 的新文件。';
       }
-      final write = widget.write ?? _startTask();
+      final write = widget.write ?? _startTask().run;
       final receipt = await write(
         path: widget.path,
         fingerprint: widget.fingerprint,
@@ -239,14 +255,23 @@ class _ReviewFlowState extends State<ReviewFlow> {
         title: _title.text.trim(),
         allowlist: List.of(_protected),
         edits: [
-          for (final entry in _decisions.entries)
-            bridge.ReviewEdit(line: entry.key, replacement: entry.value),
+          for (final e in _decisions.entries)
+            bridge.ReviewEdit(line: e.key, replacement: e.value),
+        ],
+        manualEdits: [
+          for (final e in _manual.entries)
+            if (e.value != null)
+              bridge.ReviewEdit(line: e.key, replacement: e.value!),
+        ],
+        joins: [
+          for (final e in _manual.entries)
+            if (e.value == null) e.key,
         ],
       );
       if (!mounted) return;
       setState(() {
         _saved =
-            '已另存 · ${receipt.volumes} 卷 ${receipt.chapters} 章 · 已应用 ${receipt.applied} 条修订\n$output';
+            '已另存 · ${receipt.volumes} 卷 ${receipt.chapters} 章 · 已应用 $_count 条修订\n$output';
       });
     } on Object catch (e) {
       if (mounted) setState(() => _notice(e));
@@ -258,7 +283,7 @@ class _ReviewFlowState extends State<ReviewFlow> {
     }
   }
 
-  BookWriter _startTask() {
+  bridge.ExportTask _startTask() {
     final task = bridge.createExportTask();
     setState(() {
       _task = task;
@@ -269,7 +294,7 @@ class _ReviewFlowState extends State<ReviewFlow> {
       final stage = task.stage();
       if (stage != _stage) setState(() => _stage = stage);
     });
-    return task.run;
+    return task;
   }
 
   void _cancelExport() {
@@ -281,12 +306,110 @@ class _ReviewFlowState extends State<ReviewFlow> {
     if (_busy) return;
     if (_pendingNavigation != null) {
       setState(() => _pendingNavigation = null);
-    } else if (!_confirmExit &&
-        (_editing || (_decisions.isNotEmpty && _saved == null))) {
+    } else if (!_confirmExit && (_editing || (_count > 0 && _saved == null))) {
       setState(() => _confirmExit = true);
     } else {
       Navigator.of(context).pop();
     }
+  }
+
+  bool _occupied(int line) =>
+      _decisions.containsKey(line) ||
+      _manual.containsKey(line) ||
+      (_manual.containsKey(line - 1) && _manual[line - 1] == null);
+
+  Future<void> _previewLine() async {
+    final line = int.tryParse(_line.text.trim());
+    if (line == null || line < 1 || line > 0xffffffff) {
+      setState(() => _error = '请输入从 1 开始的原稿行号。');
+      return;
+    }
+    if (_occupied(line)) {
+      setState(() => _error = '第 $line 行已有修订，请先撤销对应的修订。');
+      return;
+    }
+    setState(() => _previewingLine = true);
+    try {
+      final body = await widget.preview(
+        path: widget.path,
+        fingerprint: widget.fingerprint,
+        allowlist: List.of(_protected),
+        line: line,
+      );
+      if (!mounted) return;
+      final result = await showDialog<({String? replacement})>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _LineDialog(
+          line: line,
+          original: body.original,
+          next: _occupied(line + 1) ? null : body.next,
+        ),
+      );
+      if (mounted && result != null) {
+        setState(() {
+          _manual[line] = result.replacement;
+          _line.clear();
+        });
+      }
+    } on Object catch (e) {
+      if (mounted) setState(() => _notice(e));
+    } finally {
+      if (mounted) setState(() => _previewingLine = false);
+    }
+  }
+
+  Widget _bodyEditor() {
+    final rows = _manual.entries.toList().reversed.toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const ValueKey('body-line'),
+                controller: _line,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: '原稿行号（从 1 开始）'),
+                onSubmitted: (_) => _previewLine(),
+              ),
+            ),
+            FilledButton(
+              onPressed: _previewingLine ? null : _previewLine,
+              child: Text(_previewingLine ? '正在核对…' : '预览原文'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text('待导出正文修订 · ${rows.length} 条'),
+        Expanded(
+          child: rows.isEmpty
+              ? const Center(child: Text('预览后可改写本行，或与下一行直接相接。'))
+              : ListView.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (_, index) {
+                    final row = rows[index];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        row.value == null
+                            ? '第 ${row.key}–${row.key + 1} 行接句'
+                            : '第 ${row.key} 行改为 ${row.value}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: TextButton(
+                        onPressed: () =>
+                            setState(() => _manual.remove(row.key)),
+                        child: const Text('撤销'),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -296,8 +419,7 @@ class _ReviewFlowState extends State<ReviewFlow> {
     return PopScope(
       canPop:
           !_busy &&
-          (_confirmExit ||
-              (!_editing && (_decisions.isEmpty || _saved != null))),
+          (_confirmExit || (!_editing && (_count == 0 || _saved != null))),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_busy) _close();
       },
@@ -392,6 +514,7 @@ class _ReviewFlowState extends State<ReviewFlow> {
                       Row(
                         children: [
                           _tabButton(_Tab.review, '建议复核'),
+                          _tabButton(_Tab.manual, '正文'),
                           _tabButton(_Tab.protect, '白名单'),
                           _tabButton(_Tab.save, '导出'),
                           if (!small) ...[
@@ -455,6 +578,7 @@ class _ReviewFlowState extends State<ReviewFlow> {
                                   box.maxWidth >= 715,
                                   short,
                                 ),
+                                _Tab.manual => _bodyEditor(),
                                 _Tab.protect => _words(),
                                 _Tab.save => _export(short),
                               },
@@ -815,7 +939,7 @@ class _ReviewFlowState extends State<ReviewFlow> {
 
   Widget _words() {
     if (_confirm) {
-      return _message('更新白名单会重新检查书稿，并清除已采纳的 ${_decisions.length} 条修订。', [
+      return _message('更新白名单会重新检查书稿，并清除已采纳的 $_count 条修订。', [
         TextButton(
           onPressed: () => setState(() => _confirm = false),
           child: const Text('返回白名单'),
@@ -897,7 +1021,7 @@ class _ReviewFlowState extends State<ReviewFlow> {
               if (_draft.length == _protected.length &&
                   _draft.toSet().containsAll(_protected)) {
                 _switch(_Tab.review);
-              } else if (_decisions.isNotEmpty) {
+              } else if (_count > 0) {
                 setState(() => _confirm = true);
               } else {
                 _load(0, applyWords: true);
@@ -953,7 +1077,7 @@ class _ReviewFlowState extends State<ReviewFlow> {
               ),
             SizedBox(height: short ? 8 : 20),
             Text(
-              '将应用 ${_decisions.length} 条修订，其余行按原文保留。',
+              '将应用 $_count 条修订，其余行按原文保留。',
               maxLines: 2,
               style: const TextStyle(
                 color: DeskColors.ink,
@@ -985,6 +1109,82 @@ class _ReviewFlowState extends State<ReviewFlow> {
       ),
     );
   }
+}
+
+class _LineDialog extends StatefulWidget {
+  const _LineDialog({
+    required this.line,
+    required this.original,
+    required this.next,
+  });
+  final int line;
+  final String original;
+  final String? next;
+  @override
+  State<_LineDialog> createState() => _LineDialogState();
+}
+
+class _LineDialogState extends State<_LineDialog> {
+  late final TextEditingController _replacement = TextEditingController(
+    text: widget.original,
+  );
+  @override
+  void dispose() {
+    _replacement.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('原稿第 ${widget.line} 行'),
+    content: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('指纹核对后的原文'),
+            const SizedBox(height: 6),
+            SelectableText(widget.original),
+            const SizedBox(height: 14),
+            TextField(
+              key: const ValueKey('body-replacement'),
+              controller: _replacement,
+              minLines: 3,
+              maxLines: 8,
+              decoration: const InputDecoration(labelText: '修订内容（留空可删除此行）'),
+            ),
+            if (widget.next != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Text(
+                  '下一行：${widget.next}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      if (widget.next != null)
+        OutlinedButton(
+          onPressed: () => Navigator.pop(context, (replacement: null)),
+          child: const Text('与下一行接句'),
+        ),
+      FilledButton(
+        onPressed: () =>
+            Navigator.pop(context, (replacement: _replacement.text)),
+        child: const Text('加入修订'),
+      ),
+    ],
+  );
 }
 
 /// Paginate long source lines locally, without a draggable viewport.

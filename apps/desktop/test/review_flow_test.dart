@@ -16,6 +16,8 @@ class _Fake {
   String? destination;
   String? name;
   List<api.ReviewEdit> lastEdits = [];
+  List<api.ReviewEdit> lastManualEdits = [];
+  List<int> lastJoins = [];
   List<String> protected = [];
   final offsets = <int>[];
   Future<api.ReviewPage> load({
@@ -45,6 +47,18 @@ class _Fake {
     );
   }
 
+  Future<api.BodyLine> previewBodyLine({
+    required String path,
+    required String fingerprint,
+    required List<String> allowlist,
+    required int line,
+  }) async {
+    expect(path, r'C:\示例\合成.txt');
+    expect(fingerprint, 'fixed-hash');
+    if (line == 11) return api.BodyLine(original: '原稿正文11', next: '原稿正文12');
+    return api.BodyLine(original: '原稿正文$line', next: '原稿正文${line + 1}');
+  }
+
   Future<api.ExportReceipt> write({
     required String path,
     required String fingerprint,
@@ -52,6 +66,8 @@ class _Fake {
     required String title,
     required List<String> allowlist,
     required List<api.ReviewEdit> edits,
+    required List<api.ReviewEdit> manualEdits,
+    required List<int> joins,
   }) async {
     if (collision) throw '目标文件已存在，请另选文件名。';
     expect(fingerprint, 'fixed-hash');
@@ -59,10 +75,12 @@ class _Fake {
     saves++;
     destination = output;
     lastEdits = edits;
+    lastManualEdits = manualEdits;
+    lastJoins = joins;
     name = title;
     return api.ExportReceipt(
       outputBytes: 432,
-      applied: edits.length,
+      applied: edits.length + manualEdits.length + joins.length,
       volumes: 2,
       chapters: 6,
       sourceHash: 'fixed-hash',
@@ -91,6 +109,7 @@ class _Fake {
                     path: r'C:\示例\合成.txt',
                     fingerprint: 'fixed-hash',
                     load: load,
+                    preview: previewBodyLine,
                     write: write,
                     pick: (name, ext) async => cancel ? null : '新稿.$ext',
                   ),
@@ -228,6 +247,39 @@ void main() {
       expect(fake.lastEdits, [
         const api.ReviewEdit(line: 10, replacement: '未完成草稿'),
       ]);
+    },
+  );
+
+  testWidgets(
+    'manual preview queues replacement and join with accepted suggestions',
+    (tester) async {
+      final fake = _Fake();
+      await fake.open(tester);
+      await tester.tap(find.text('原文第10行'));
+      await tester.pumpAndSettle();
+      await tap(tester, '采纳修订');
+      await tap(tester, '正文');
+      await tester.enterText(find.byKey(const ValueKey('body-line')), '11');
+      await tap(tester, '预览原文');
+      await tester.pumpAndSettle();
+      expect(find.text('指纹核对后的原文'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('body-replacement')),
+        '改好的正文11',
+      );
+      await tap(tester, '加入修订');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('body-line')), '13');
+      await tap(tester, '预览原文');
+      await tester.pumpAndSettle();
+      await tap(tester, '与下一行接句');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('第 13–14 行接句'), findsOneWidget);
+      await tap(tester, '导出');
+      await tap(tester, '选择位置并导出');
+      expect(fake.lastEdits.single.line, 10);
+      expect(fake.lastManualEdits.single.replacement, '改好的正文11');
+      expect(fake.lastJoins, [13]);
     },
   );
 

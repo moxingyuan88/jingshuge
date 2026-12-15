@@ -70,7 +70,7 @@ void main() {
       expect(fallback.outline!.loose, isTrue);
       expect(fallback.outline!.chapterCount, 2);
       const source =
-          '第一章 夏天\r\n山里有蝉声。\n---\r第二章 秋天\n山里有雨声。\nhttps://example.com\n';
+          '第一章 夏天\r\n山里有蝉声。\n---\r第二章 秋天\n山里有雨声。\n雨落青石。\nhttps://example.com\n';
       await manuscript.writeAsString(source);
       final snapshot = await inspectBookWithRust(manuscript.path);
       expect(snapshot.fingerprint, hasLength(64));
@@ -84,6 +84,28 @@ void main() {
       expect(page.rows.single.line, 3);
       expect(page.rows.single.original, '---');
       expect(page.rows.single.deleteLine, isTrue);
+      final bodyLine = await rust_api.previewBodyLine(
+        path: manuscript.path,
+        fingerprint: snapshot.fingerprint,
+        allowlist: ['example'],
+        line: 2,
+      );
+      expect(bodyLine.original, '山里有蝉声。');
+      expect(bodyLine.next, isNull);
+      final joinLine = await rust_api.previewBodyLine(
+        path: manuscript.path,
+        fingerprint: snapshot.fingerprint,
+        allowlist: ['example'],
+        line: 5,
+      );
+      expect(joinLine.next, '雨落青石。');
+      final protectedNext = await rust_api.previewBodyLine(
+        path: manuscript.path,
+        fingerprint: snapshot.fingerprint,
+        allowlist: ['example'],
+        line: 6,
+      );
+      expect(protectedNext.next, isNull);
       final epub = File('${directory.path}/排版 & 复核.epub');
       final cancelled = rust_api.createExportTask();
       addTearDown(cancelled.dispose);
@@ -96,6 +118,8 @@ void main() {
           title: '山与海',
           allowlist: [],
           edits: [],
+          manualEdits: [],
+          joins: [],
         ),
         throwsA(contains('已取消另存')),
       );
@@ -112,6 +136,8 @@ void main() {
         title: '长稿',
         allowlist: [],
         edits: [],
+        manualEdits: [],
+        joins: [],
       );
       final clock = Stopwatch()..start();
       while (active.stage().isEmpty &&
@@ -131,8 +157,12 @@ void main() {
         title: '山与海',
         allowlist: ['example'],
         edits: const [rust_api.ReviewEdit(line: 3, replacement: '　　一场雨。')],
+        manualEdits: const [
+          rust_api.ReviewEdit(line: 2, replacement: '山里没蝉声。'),
+        ],
+        joins: const [5],
       );
-      expect(receipt.applied, 1);
+      expect(receipt.applied, 4);
       expect(task.stage(), '发布前检查');
       expect(receipt.chapters, 2);
       expect(receipt.sourceHash, snapshot.fingerprint);
@@ -147,7 +177,13 @@ void main() {
         allowlist: [],
         edits: [],
       );
-      expect(await txt.readAsString(), source.replaceFirst('---', '　　一场雨。'));
+      expect(
+        await txt.readAsString(),
+        source
+            .replaceFirst('---', '　　一场雨。')
+            .replaceFirst('山里有蝉声。', '山里没蝉声。')
+            .replaceFirst('山里有雨声。\n雨落青石。', '山里有雨声。雨落青石。'),
+      );
       expect(await manuscript.readAsString(), source);
       await expectLater(
         rust_api.exportBook(
