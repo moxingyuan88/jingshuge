@@ -11,6 +11,7 @@ import 'package:jingshuge_desktop/workspace/desk_home.dart';
 import 'package:jingshuge_desktop/workspace/desk_theme.dart';
 import 'package:jingshuge_desktop/workspace/desktop_data.dart';
 import 'package:jingshuge_desktop/workspace/review_flow.dart';
+import 'package:jingshuge_desktop/workspace/update_check.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _inspection = BookInspection(
@@ -104,6 +105,17 @@ final _shotInspection = BookInspection(
   suggestedAuthor: '示例作者',
   outline: _inspection.outline,
 );
+
+class _LatestUpdateChecker extends UpdateChecker {
+  const _LatestUpdateChecker();
+
+  @override
+  Future<UpdateCheckResult> check() async => const UpdateCheckResult(
+    state: UpdateCheckState.latest,
+    current: '2.0.0',
+    latest: '2.0.0',
+  );
+}
 
 String _syntheticLine(int line) {
   const lines = <String>[
@@ -492,6 +504,7 @@ void main() {
               reviewLoader: loadReview,
               reviewLargeLinesLoader: loadLines,
               reviewWriter: write,
+              updateChecker: const _LatestUpdateChecker(),
             ),
           ),
         ),
@@ -560,7 +573,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('check-update')));
     await tester.pumpAndSettle();
-    expect(find.text('更新地址还没填。'), findsOneWidget);
+    expect(find.text('已是最新版 v2.0.0。'), findsOneWidget);
     await save(lightKey, '07-settings-update.png');
 
     await tester.pumpWidget(const SizedBox.shrink());

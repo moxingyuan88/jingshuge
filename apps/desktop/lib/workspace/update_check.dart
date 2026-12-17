@@ -9,16 +9,16 @@ import 'desktop_data.dart';
 /// It only sends a GET request for a small version JSON file and compares
 /// version numbers. It never downloads, installs or writes any file.
 ///
-/// Leave these empty until the repository publishes `version.json`; while they
-/// are empty the check never makes a network request and only reports
-/// "更新地址还没填。". Example values once published:
-///   'https://raw.githubusercontent.com/moxingyuan88/jingshuge/main/version.json'
-///   'https://cdn.jsdelivr.net/gh/moxingyuan88/jingshuge@main/version.json'
-const List<String> kUpdateVersionUrls = <String>[];
+/// The repository publishes `version.json` on `main`; the jsDelivr mirror is
+/// tried when GitHub raw is unreachable. Keep both in sync with releases.
+const List<String> kUpdateVersionUrls = <String>[
+  'https://raw.githubusercontent.com/moxingyuan88/jingshuge/main/version.json',
+  'https://cdn.jsdelivr.net/gh/moxingyuan88/jingshuge@main/version.json',
+];
 
 /// Fallback download page used when `version.json` has no safe `url` field.
-/// Example: 'https://github.com/moxingyuan88/jingshuge/releases'
-const String kUpdatePageUrl = '';
+const String kUpdatePageUrl =
+    'https://github.com/moxingyuan88/jingshuge/releases';
 
 const Duration kUpdateTimeout = Duration(seconds: 3);
 
@@ -37,14 +37,11 @@ ParsedUpdateVersion? parseUpdateVersion(String? source) {
     r'^v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-([0-9A-Za-z.-]{1,20}))?$',
   ).firstMatch(source.trim());
   if (match == null) return null;
-  return ParsedUpdateVersion(
-    <int>[
-      int.parse(match.group(1)!),
-      int.parse(match.group(2)!),
-      int.parse(match.group(3)!),
-    ],
-    match.group(4) ?? '',
-  );
+  return ParsedUpdateVersion(<int>[
+    int.parse(match.group(1)!),
+    int.parse(match.group(2)!),
+    int.parse(match.group(3)!),
+  ], match.group(4) ?? '');
 }
 
 /// `a > b` returns 1, `a < b` returns -1, equal or unparseable returns 0.
@@ -133,8 +130,10 @@ class UpdateFetchResult {
   final String body;
 }
 
-typedef UpdateFetcher =
-    Future<UpdateFetchResult> Function(String url, Duration timeout);
+typedef UpdateFetcher = Future<UpdateFetchResult> Function(
+  String url,
+  Duration timeout,
+);
 
 Future<UpdateFetchResult> fetchUpdateUrl(String url, Duration timeout) async {
   final client = HttpClient()..connectionTimeout = timeout;
@@ -212,10 +211,7 @@ class UpdateChecker {
           reason: 'shape',
         );
       }
-      final comparison = compareUpdateVersions(
-        info.version,
-        currentVersion,
-      );
+      final comparison = compareUpdateVersions(info.version, currentVersion);
       if (comparison > 0) {
         return UpdateCheckResult(
           state: UpdateCheckState.newer,

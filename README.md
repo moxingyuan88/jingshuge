@@ -35,7 +35,7 @@ Windows 桌面端支持导入 TXT、EPUB、DOCX，本机解析并另存为 EPUB 
 - **书籍信息**：书名、作者、译者、出版社、ISBN、语言、分类、简介；PNG 封面与 8 款自绘版式（山河远照 `horizon`、立轴画卷 `scroll`、线装题签 `bind`、素笺朱栏 `jian`、青绿山水 `qinglv`、朱墙鎏金 `gong`、水墨寒江 `shuimo`、月下风竹 `bamboo`）× 5 套配色（宣纸 `xuan`、绢金 `silk`、黛青 `dai`、朱砂 `zhu`、墨黑 `mo`），与 1.1.9 版式一致，并兼容旧 V2 key（`label→bind`、`ruled→jian`、`mountain→qinglv`、`gold→gong`、`ink→shuimo`、`jin→silk`）。
 - **排版**：标准 / 舒朗 / 紧凑 / 自定义预设，六种字体（含随包 OFL 字体的 EPUB 嵌入）、字号、行高、边距、首行缩进、正文目录页、自定义 CSS。
 - **导出**：EPUB 3、AZW3、KFX（由随包 boko 0.6.0 从中间 EPUB 转换）、UTF-8 TXT；导出前核对书稿指纹与卷章结构，不覆盖已有目标，任务可取消。
-- **设置与更新**：设置抽屉分常用、排版与目录、正文清理、数据与更新四组；“数据与更新 → 版本与更新”提供手动“检查更新”（只 GET 版本 JSON 比较版本号，超时 3 秒，不下载、不安装、不写文件；版本地址当前留空，未配置时不发请求），“去下载”仅在新版本且地址为 http/https 时显示。
+- **设置与更新**：设置抽屉分常用、排版与目录、正文清理、数据与更新四组；“数据与更新 → 版本与更新”提供手动“检查更新”（只 GET 版本 JSON 比较版本号，超时 3 秒，不下载、不安装、不写文件）。版本地址为仓库根目录 `version.json` 的 GitHub raw 与 jsDelivr 镜像，当前 `2.0.0` 会提示“已是最新版 v2.0.0。”；有新版本且地址为 http/https 时显示“去下载”。
 - **应用图标**：与 1.1.9 原样一致（256×256 PNG 与 6 帧 ICO）。
 
 ## 代码结构
@@ -92,7 +92,7 @@ python -B tool\package_nsis.py target\packages\v2.0.0 --output target\installers
 
 - 外部 EPUB/DOCX 只提取正文文字，不保留原版式、插图、脚注；KFX 仍属实验性格式，实体设备显示与目录需另行验收。
 - 旧版“以后都保留”的广告行持久白名单通道尚未在 V2 实现；保护词与自定义条目在打开书稿时生效。
-- 检查更新的版本地址与下载页地址暂留空，待发布后填入 `apps/desktop/lib/workspace/update_check.dart` 的 `kUpdateVersionUrls` / `kUpdatePageUrl`。
+- 发布新版本时需同步更新仓库根目录 `version.json`（`version`/`url`/`notes`/`date`），并保持 `apps/desktop/lib/workspace/update_check.dart` 的地址可用。
 - Android 引擎可构建但桌面端优先，暂无 Android 应用。
 
 ## 文档

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,26 @@ UpdateChecker _checker(
 );
 
 void main() {
+  test(
+    'default endpoints and published version.json match current version',
+    () {
+      expect(kUpdateVersionUrls, isNotEmpty);
+      for (final url in kUpdateVersionUrls) {
+        expect(safeUpdateUrl(url), url);
+      }
+      expect(safeUpdateUrl(kUpdatePageUrl), kUpdatePageUrl);
+      final file = File('../../version.json');
+      expect(file.existsSync(), isTrue);
+      final release = normalizeUpdatePayload(
+        jsonDecode(file.readAsStringSync()),
+        kUpdatePageUrl,
+      );
+      expect(release, isNotNull);
+      expect(release!.version, kAppVersion);
+      expect(safeUpdateUrl(release.url), isNotEmpty);
+    },
+  );
+
   test('parses and compares versions like 1.1.9', () {
     expect(parseUpdateVersion('v0.9.3')!.nums, [0, 9, 3]);
     expect(parseUpdateVersion(' 1.2.3-beta.1 ')!.pre, 'beta.1');

@@ -1,0 +1,4 @@
+# Pinned third-party license files and manifests are checked by exact SHA-256.
+# Keep their bytes untouched on every platform.
+third_party/rust-license-supplements/** -text
+third_party/boko/** -text

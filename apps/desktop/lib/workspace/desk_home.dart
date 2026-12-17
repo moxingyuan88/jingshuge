@@ -16,6 +16,7 @@ import 'desk_theme.dart';
 import 'desktop_data.dart';
 import 'outline_workspace.dart';
 import 'review_flow.dart';
+import 'update_check.dart';
 
 const _bookTypes = XTypeGroup(
   label: '书籍文件',
@@ -39,6 +40,8 @@ class DeskHome extends StatefulWidget {
     this.reviewLoader,
     this.reviewWriter,
     this.reviewLargeLinesLoader,
+    this.updateChecker,
+    this.onOpenUpdateUrl,
   });
 
   final bool engineConnected;
@@ -50,6 +53,8 @@ class DeskHome extends StatefulWidget {
   final ReviewLoader? reviewLoader;
   final BookWriter? reviewWriter;
   final LargeLineLoader? reviewLargeLinesLoader;
+  final UpdateChecker? updateChecker;
+  final Future<bool> Function(String url)? onOpenUpdateUrl;
 
   @override
   State<DeskHome> createState() => _DeskHomeState();
@@ -677,6 +682,8 @@ class _DeskHomeState extends State<DeskHome>
                 child: DeskSettingsDrawer(
                   preferences: _prefs,
                   store: widget.store,
+                  checker: widget.updateChecker,
+                  onOpenUrl: widget.onOpenUpdateUrl,
                   onChanged: _setPreferences,
                   onClose: _closeSettings,
                   onAbout: () {
