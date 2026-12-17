@@ -20,7 +20,7 @@ NSIS_DEFAULT = Path.home() / "AppData/Local/tauri/nsis-3.13/makensis.exe"
 
 
 def create_script(folder: Path, version: str, output: Path) -> str:
-    name = f"净书阁 {version}（含命令行）"
+    name = "净书阁"
     vi_parts = version.replace("-alpha.", ".").split(".")
     vi_version = ".".join(vi_parts + ["0"] * (4 - len(vi_parts)))
     install_dir = "jingshuge"
@@ -42,6 +42,7 @@ def create_script(folder: Path, version: str, output: Path) -> str:
         f'Name "{name}"',
         f'VIProductVersion "{vi_version}"',
         f'VIAddVersionKey /LANG=2052 "FileVersion" "{version}"',
+        f'VIAddVersionKey /LANG=2052 "ProductVersion" "{version}"',
         'VIAddVersionKey /LANG=2052 "LegalCopyright" "JingShuGe contributors"',
         f'VIAddVersionKey /LANG=2052 "ProductName" "{name}"',
         f'VIAddVersionKey /LANG=2052 "FileDescription" "{name} 安装程序"',
@@ -91,9 +92,11 @@ def create_script(folder: Path, version: str, output: Path) -> str:
     lines += [
         '  SetOutPath "$INSTDIR"',
         '  CreateDirectory "$SMPROGRAMS\\净书阁"',
-        '  CreateShortcut "$SMPROGRAMS\\净书阁\\净书阁 V2 ' + version + '.lnk" "$INSTDIR\\jingshuge.exe" "" "$INSTDIR\\jingshuge.exe"',
+        '  Delete "$SMPROGRAMS\\净书阁\\净书阁 V2 *.lnk"',
+        '  Delete "$DESKTOP\\净书阁 V2 *.lnk"',
+        '  CreateShortcut "$SMPROGRAMS\\净书阁\\净书阁.lnk" "$INSTDIR\\jingshuge.exe" "" "$INSTDIR\\jingshuge.exe"',
         '  ${If} $CreateDesktopShortcut == ${BST_CHECKED}',
-        '    CreateShortcut "$DESKTOP\\净书阁 V2 ' + version + '.lnk" "$INSTDIR\\jingshuge.exe" "" "$INSTDIR\\jingshuge.exe"',
+        '    CreateShortcut "$DESKTOP\\净书阁.lnk" "$INSTDIR\\jingshuge.exe" "" "$INSTDIR\\jingshuge.exe"',
         '  ${EndIf}',
         '  WriteUninstaller "$INSTDIR\\uninstall.exe"',
         '  WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\JingShuGe-' + version + '-with-cli" "DisplayIcon" "$INSTDIR\\jingshuge.exe"',
@@ -107,8 +110,10 @@ def create_script(folder: Path, version: str, output: Path) -> str:
         '  WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\JingShuGe-' + version + '-with-cli" "NoRepair" "1"',
         'SectionEnd',
         'Section "Uninstall"',
-        f'  Delete "$SMPROGRAMS\\净书阁\\净书阁 V2 {version}.lnk"',
-        f'  Delete "$DESKTOP\\净书阁 V2 {version}.lnk"',
+        '  Delete "$SMPROGRAMS\\净书阁\\净书阁.lnk"',
+        '  Delete "$SMPROGRAMS\\净书阁\\净书阁 V2 *.lnk"',
+        '  Delete "$DESKTOP\\净书阁.lnk"',
+        '  Delete "$DESKTOP\\净书阁 V2 *.lnk"',
         '  RMDir "$SMPROGRAMS\\净书阁"',
         '  DeleteRegKey HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\JingShuGe-' + version + '-with-cli"',
         *(f'  Delete "$INSTDIR\\{p}"' for p, _ in files),

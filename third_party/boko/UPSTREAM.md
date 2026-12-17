@@ -1,6 +1,6 @@
 # boko 0.6.0（固定版本）
 
-净书阁 V2 以独立进程（sidecar）方式接入 boko 0.6.0，为桌面与命令行提供未加密的 AZW3/KFX 输出。boko 许可证为 **GPL-3.0-or-later**，与本项目同族；本目录同时保存上游源码归档与许可文本，随 Windows 包放入 `licenses/boko`。
+净书阁以独立进程（sidecar）方式接入 boko 0.6.0，为桌面与命令行提供未加密的 AZW3/KFX 输出。boko 许可证为 **GPL-3.0-or-later**，与本项目同族；本目录同时保存上游源码归档与许可文本，随 Windows 包放入 `licenses/boko`。
 
 - 上游仓库：https://github.com/zacharydenton/boko
 - 发布页：https://github.com/zacharydenton/boko/releases/tag/v0.6.0

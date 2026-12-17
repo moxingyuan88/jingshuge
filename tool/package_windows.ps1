@@ -177,7 +177,7 @@ foreach ($includeCli in $variants) {
     '本包仅含图形界面。'
   }
   @"
-# 净书阁 V2 · $Version
+# 净书阁 $Version
 
 去芜存菁，净字成书
 
