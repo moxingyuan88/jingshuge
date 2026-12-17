@@ -38,6 +38,7 @@ class DeskHome extends StatefulWidget {
     this.store,
     this.reviewLoader,
     this.reviewWriter,
+    this.reviewLargeLinesLoader,
   });
 
   final bool engineConnected;
@@ -48,6 +49,7 @@ class DeskHome extends StatefulWidget {
   final DesktopStore? store;
   final ReviewLoader? reviewLoader;
   final BookWriter? reviewWriter;
+  final LargeLineLoader? reviewLargeLinesLoader;
 
   @override
   State<DeskHome> createState() => _DeskHomeState();
@@ -576,6 +578,8 @@ class _DeskHomeState extends State<DeskHome>
           preferences: _prefs,
           store: widget.store,
           load: widget.reviewLoader ?? bridge.reviewBook,
+          loadLargeLines:
+              widget.reviewLargeLinesLoader ?? bridge.previewLargeLines,
           write: widget.reviewWriter,
           onRestoreVolumes: _setVolumeStarts,
           volumeStarts: _volumeStarts,

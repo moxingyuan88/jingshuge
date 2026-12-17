@@ -1112,7 +1112,7 @@ class ReviewFlowState extends State<ReviewFlow> {
         1,
         80,
       );
-      final range = await bridge.previewLargeLines(
+      final range = await widget.loadLargeLines(
         path: widget.path,
         fingerprint: widget.fingerprint,
         startLine: chapter.startLine,

@@ -9,6 +9,7 @@ import 'package:jingshuge_desktop/src/rust/api.dart' as api;
 import 'package:jingshuge_desktop/workspace/book_inspection.dart';
 import 'package:jingshuge_desktop/workspace/desk_home.dart';
 import 'package:jingshuge_desktop/workspace/desk_theme.dart';
+import 'package:jingshuge_desktop/workspace/desktop_data.dart';
 import 'package:jingshuge_desktop/workspace/review_flow.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -88,6 +89,49 @@ const _inspection = BookInspection(
   ),
 );
 
+final _shotInspection = BookInspection(
+  encoding: _inspection.encoding,
+  inputBytes: _inspection.inputBytes,
+  characterCount: _inspection.characterCount,
+  nulCharacterCount: _inspection.nulCharacterCount,
+  lineCount: _inspection.lineCount,
+  strictCandidateCount: _inspection.strictCandidateCount,
+  looseOnlyCandidateCount: _inspection.looseOnlyCandidateCount,
+  previewTruncated: _inspection.previewTruncated,
+  candidates: _inspection.candidates,
+  fingerprint: _inspection.fingerprint,
+  suggestedTitle: '灯影渡',
+  suggestedAuthor: '示例作者',
+  outline: _inspection.outline,
+);
+
+String _syntheticLine(int line) {
+  const lines = <String>[
+    '山雨初晴，檐下滴水，青石阶上泛起一层薄光。',
+    '他推开木门，远山在雾里若隐若现，像一幅未干的水墨。',
+    '灯影摇动，案上的书页被风轻轻翻过，露出半行旧字。',
+    '荷塘边有人撑伞走过，脚步声落在石桥上，清脆而短。',
+    '松风入墨，砚台里映出一小片天光。',
+  ];
+  return '${lines[(line - 1) % lines.length]}（第 $line 行）';
+}
+
+Future<void> _pumpUntilInspectionReady(WidgetTester tester) async {
+  for (var frame = 0; frame < 300; frame++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (find.text('检查完成，可以进入章节分卷。').evaluate().isNotEmpty) return;
+  }
+  fail('Book inspection did not finish within 30 seconds.');
+}
+
+Future<void> _pumpUntilReviewReady(WidgetTester tester) async {
+  for (var frame = 0; frame < 300; frame++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (find.text('正在本机检查书稿…').evaluate().isEmpty) return;
+  }
+  fail('Review loading did not finish within 30 seconds.');
+}
+
 Future<void> _loadFonts(WidgetTester tester) => tester.runAsync(() async {
   for (final (family, file) in <(String, String)>[
     ('Source Han Serif SC', 'assets/fonts/source-han-serif.otf'),
@@ -109,6 +153,18 @@ Future<void> _loadFonts(WidgetTester tester) => tester.runAsync(() async {
     final loader = FontLoader('Consolas')
       ..addFont(Future.value(ByteData.sublistView(bytes)));
     await loader.load();
+  }
+  for (final path in <String>[
+    r'C:\Windows\Fonts\simsun.ttc',
+    r'C:\Windows\Fonts\simsunb.ttf',
+  ]) {
+    final file = File(path);
+    if (Platform.isWindows && file.existsSync()) {
+      final bytes = await file.readAsBytes();
+      final loader = FontLoader('SimSun')
+        ..addFont(Future.value(ByteData.sublistView(bytes)));
+      await loader.load();
+    }
   }
   final flutterRoot = Platform.environment['FLUTTER_ROOT'];
   if (flutterRoot != null) {
@@ -323,4 +379,200 @@ void main() {
     expect(tester.takeException(), isNull);
     await _saveScreenshot(tester, key, reviewOutput!);
   }, skip: reviewOutput == null || !Platform.isWindows);
+
+  final docsDir = Platform.environment['JINGSHUGE_DOCS_SHOTS_DIR'];
+  testWidgets('renders README screenshots from synthetic data', (tester) async {
+    tester.view.physicalSize = const Size(2360, 1720);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await _loadFonts(tester);
+    Directory(docsDir!).createSync(recursive: true);
+
+    Future<void> save(GlobalKey key, String name) =>
+        _saveScreenshot(tester, key, '$docsDir${Platform.pathSeparator}$name');
+
+    Future<api.BodyRange> loadLines({
+      required String path,
+      required String fingerprint,
+      required int startLine,
+      required int count,
+    }) async => api.BodyRange(
+      startLine: startLine,
+      lines: <String>[
+        for (var offset = 0; offset < count; offset++)
+          switch (startLine + offset) {
+            4 => 'https://example.com',
+            11 => '--------------------',
+            19 => '山雨初晴，檐下滴水。请记住本书首发域名：https://example.com',
+            31 => '本章未完，请点击下一页继续阅读！',
+            final line => _syntheticLine(line),
+          },
+      ],
+    );
+
+    Future<api.ReviewPage> loadReview({
+      required String path,
+      required String fingerprint,
+      required List<String> allowlist,
+      required int offset,
+    }) async => const api.ReviewPage(
+      total: 4,
+      offset: 0,
+      rows: <api.ReviewRow>[
+        api.ReviewRow(
+          line: 4,
+          reason: '整行网址',
+          deleteLine: true,
+          original: 'https://example.com',
+          replacement: '',
+        ),
+        api.ReviewRow(
+          line: 11,
+          reason: '独立分隔线',
+          deleteLine: true,
+          original: '--------------------',
+          replacement: '',
+        ),
+        api.ReviewRow(
+          line: 19,
+          reason: '段尾推广水印',
+          deleteLine: false,
+          original: '山雨初晴，檐下滴水。请记住本书首发域名：https://example.com',
+          replacement: '山雨初晴，檐下滴水。',
+        ),
+        api.ReviewRow(
+          line: 31,
+          reason: '翻页提示',
+          deleteLine: true,
+          original: '本章未完，请点击下一页继续阅读！',
+          replacement: '',
+        ),
+      ],
+    );
+
+    Future<api.ExportReceipt> write({
+      required String path,
+      required String fingerprint,
+      required String output,
+      required String title,
+      required List<String> allowlist,
+      required List<api.ReviewEdit> edits,
+      required List<api.ReviewEdit> manualEdits,
+      required List<int> joins,
+      DesktopExportPlan? plan,
+    }) async => const api.ExportReceipt(
+      outputBytes: 1234,
+      applied: 0,
+      volumes: 2,
+      chapters: 5,
+      sourceHash: 'flow-hash',
+      outputHash: 'flow-output',
+    );
+
+    Future<void> pumpDesk(ThemeData theme, GlobalKey key) async {
+      final file = XFile(
+        <String>['synthetic', '灯影渡-合成书稿.txt'].join(Platform.pathSeparator),
+      );
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: theme,
+            home: DeskHome(
+              engineConnected: true,
+              bookPicker: () async => file,
+              inspectionService: (_) async => _shotInspection,
+              preferences: const DesktopPreferences(
+                outputDirectory: r'D:\净书阁导出',
+                coverStyle: 'qinglv',
+                coverPalette: 'dai',
+              ),
+              reviewLoader: loadReview,
+              reviewLargeLinesLoader: loadLines,
+              reviewWriter: write,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> settleImages() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 40)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> nextStep(int number) async {
+      await tester.tap(find.widgetWithText(FilledButton, '下一步'));
+      if (number >= 3) {
+        await _pumpUntilReviewReady(tester);
+      } else {
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('第 $number 步 / 共 6 步'), findsOneWidget);
+      await tester.pumpAndSettle();
+    }
+
+    final lightKey = GlobalKey();
+    await pumpDesk(DeskTheme.light, lightKey);
+    await save(lightKey, '01-home.png');
+    await tester.tap(find.text('把 TXT、EPUB 或 DOCX 拖到这里'));
+    await _pumpUntilInspectionReady(tester);
+    await tester.pumpAndSettle();
+    await nextStep(2);
+    await save(lightKey, '02-outline.png');
+    await nextStep(3);
+    await save(lightKey, '03-cleanup.png');
+    await nextStep(4);
+    await tester.tap(find.text('生成并使用此封面'));
+    await tester.pump();
+    for (
+      var i = 0;
+      i < 100 && find.byKey(const ValueKey('cover-preview')).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    expect(find.byKey(const ValueKey('cover-preview')), findsOneWidget);
+    await settleImages();
+    await save(lightKey, '04-book-info.png');
+    await nextStep(5);
+    await save(lightKey, '05-layout.png');
+    await nextStep(6);
+    await settleImages();
+    await save(lightKey, '06-export.png');
+
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('数据与更新'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('check-update')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('check-update')));
+    await tester.pumpAndSettle();
+    expect(find.text('更新地址还没填。'), findsOneWidget);
+    await save(lightKey, '07-settings-update.png');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    final darkKey = GlobalKey();
+    await pumpDesk(DeskTheme.dark, darkKey);
+    await tester.tap(find.text('把 TXT、EPUB 或 DOCX 拖到这里'));
+    await _pumpUntilInspectionReady(tester);
+    await tester.pumpAndSettle();
+    await nextStep(2);
+    await nextStep(3);
+    await save(darkKey, '08-dark-cleanup.png');
+    expect(tester.takeException(), isNull);
+  }, skip: docsDir == null || !Platform.isWindows);
 }

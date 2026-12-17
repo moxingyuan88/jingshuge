@@ -4,6 +4,28 @@
 
 净书阁的 Flutter 桌面 + Rust 引擎重构版，当前版本 **2.0.0**（桌面 `2.0.0+12`，引擎与 CLI `2.0.0`）。
 
+![净书阁 V2 主界面](docs/screenshots/01-home.png)
+
+> 截图由合成书稿在组件测试中渲染，不含真实语料。
+
+## 界面预览
+
+| 章节分卷 | 清理正文（三栏复核） |
+| --- | --- |
+| ![章节分卷](docs/screenshots/02-outline.png) | ![清理正文](docs/screenshots/03-cleanup.png) |
+
+| 书籍信息与封面 | 排版 |
+| --- | --- |
+| ![书籍信息与封面](docs/screenshots/04-book-info.png) | ![排版](docs/screenshots/05-layout.png) |
+
+| 导出 | 设置 · 检查更新 |
+| --- | --- |
+| ![导出](docs/screenshots/06-export.png) | ![设置与检查更新](docs/screenshots/07-settings-update.png) |
+
+| 深色主题 |
+| --- |
+| ![深色主题](docs/screenshots/08-dark-cleanup.png) |
+
 ## 功能概览
 
 Windows 桌面端支持导入 TXT、EPUB、DOCX，本机解析并另存为 EPUB 3、AZW3、KFX 或 UTF-8 TXT。界面为六步工作流：**选择文件 → 章节分卷 → 清理正文 → 书籍信息 → 排版 → 导出**，初始窗口 1180 × 860、最小 940 × 640，支持浅色 / 深色 / 跟随系统。
@@ -82,3 +104,4 @@ python -B tool\package_nsis.py target\packages\v2.0.0 --output target\installers
 - [回归指南](docs/REGRESSION_GUIDE.md)
 - [Windows 安装包与打包说明](docs/WINDOWS_INSTALLERS.md)
 - [引擎规则覆盖表](crates/engine/ENGINE_RULE_COVERAGE.md)
+- [界面截图说明](docs/screenshots/README.md)
