@@ -615,6 +615,66 @@ void main() {
     expect(fake.lastManualEdits.single.replacement, '甲段\n乙段');
   });
 
+  testWidgets('manual revisions can be undone and do not conflict with accept', (
+    tester,
+  ) async {
+    final fake = _Fake();
+    await fake.open(tester);
+    Future<void> addManual() async {
+      await tap(tester, '按行号修订');
+      await tester.enterText(find.byKey(const ValueKey('body-line')), '10');
+      await tap(tester, '预览原文');
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('body-replacement')),
+        '手工修订10',
+      );
+      await tap(tester, '加入修订');
+      await tester.pumpAndSettle();
+    }
+
+    await addManual();
+    expect(find.byKey(const ValueKey('review-undo-manual-10')), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('review-undo-manual-10')).first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('review-undo-manual-10')), findsNothing);
+
+    await addManual();
+    await tester.enterText(find.byKey(const ValueKey('revision')), '改写10');
+    await tester.pump();
+    await tap(tester, '采纳修订');
+    await tap(tester, '导出');
+    await tap(tester, '开始导出');
+    expect(fake.lastEdits.single.line, 10);
+    expect(fake.lastEdits.single.replacement, '改写10');
+    expect(fake.lastManualEdits.where((edit) => edit.line == 10), isEmpty);
+    expect(fake.lastJoins, isEmpty);
+  });
+
+  testWidgets('a keep choice clears a manual revision on the same line', (
+    tester,
+  ) async {
+    final fake = _Fake();
+    await fake.open(tester);
+    await tap(tester, '按行号修订');
+    await tester.enterText(find.byKey(const ValueKey('body-line')), '10');
+    await tap(tester, '预览原文');
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('body-replacement')),
+      '手工修订10',
+    );
+    await tap(tester, '加入修订');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('review-keep-original')));
+    await tester.pumpAndSettle();
+    await tap(tester, '导出');
+    await tap(tester, '开始导出');
+    expect(fake.lastPlan!.keepLines, contains(10));
+    expect(fake.lastManualEdits.where((edit) => edit.line == 10), isEmpty);
+    expect(fake.lastJoins, isEmpty);
+  });
+
   testWidgets('editing is protected on selection, paging, tabs and exit', (
     tester,
   ) async {

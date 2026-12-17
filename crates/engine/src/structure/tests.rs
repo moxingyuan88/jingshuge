@@ -455,3 +455,31 @@ fn dense_volume_labels_keep_the_initial_merge_and_final_named_volume() {
     assert_eq!(parsed.volumes[1].name, "第三卷 远行");
     assert_eq!(parsed.volumes[1].chapters.len(), 3);
 }
+
+#[test]
+fn repeated_block_separator_still_enables_later_chapters() {
+    let text = "001 开始\n甲段。\n乙段。\n001 开始\n甲段。\n乙段。\n---\n018 跳号\n丙段。\n019 归途\n丁段。\n";
+    let parsed = check_partition(text);
+    assert_eq!(parsed.decisions.repeated_blocks, 1);
+    assert_eq!(parsed.decisions.rejected_candidates, 0);
+    assert_eq!(parsed.chapter_count(), 3);
+    assert_eq!(numbers(&parsed), [Some(1), Some(18), Some(19)]);
+}
+
+#[test]
+fn first_body_after_a_repeated_header_clears_the_join_state() {
+    let text = "第一章 开篇\n\n\n\n\n第一章 开篇\n正文一。\n感言\n正文二。\n";
+    let parsed = check_partition(text);
+    assert_eq!(parsed.decisions.repeated_headers, 1);
+    assert_eq!(parsed.decisions.joined_headers, 0);
+    assert_eq!(parsed.chapter_count(), 2);
+    assert_eq!(
+        parsed
+            .volumes
+            .iter()
+            .flat_map(|volume| volume.chapters.iter())
+            .map(|chapter| chapter.title.as_str())
+            .collect::<Vec<_>>(),
+        ["开篇", "感言"]
+    );
+}

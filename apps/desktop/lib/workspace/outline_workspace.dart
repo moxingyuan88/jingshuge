@@ -267,28 +267,45 @@ class _OutlineWorkspaceState extends State<OutlineWorkspace> {
   }
 
   void _goToChapter(int chapterIndex) {
-    final row = _flat.indexWhere((chapter) => chapter.index == chapterIndex);
-    if (row < 0) return;
-    final volume = _volumes.firstWhere(
-      (slice) => slice.chapters.any((chapter) => chapter.index == chapterIndex),
-    );
+    final volume = _volumes
+        .where(
+          (slice) =>
+              slice.chapters.any((chapter) => chapter.index == chapterIndex),
+        )
+        .firstOrNull;
+    if (volume == null) return;
     setState(() {
       _selected = chapterIndex;
       _expandedVolumes.add(volume.startIndex ?? -1);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_chapterScroll.hasClients) return;
-      final rowHeight = _rowHeight(context);
-      final target = (row * rowHeight).clamp(
-        0.0,
-        _chapterScroll.position.maxScrollExtent,
-      );
+      final chapterHeight = _rowHeight(context);
+      var offset = 0.0;
+      for (final item in _visibleRows()) {
+        if (item.chapter?.index == chapterIndex) break;
+        offset += item.chapter == null ? 42 : chapterHeight;
+      }
+      final target = offset.clamp(0.0, _chapterScroll.position.maxScrollExtent);
       _chapterScroll.animateTo(
         target,
         duration: const Duration(milliseconds: 240),
         curve: Curves.easeOutCubic,
       );
     });
+  }
+
+  List<_VisibleOutlineRow> _visibleRows() {
+    final rows = <_VisibleOutlineRow>[];
+    for (final volume in _volumes) {
+      rows.add(_VisibleOutlineRow.volume(volume));
+      if (_expandedVolumes.contains(volume.startIndex ?? -1)) {
+        for (final chapter in volume.chapters) {
+          rows.add(_VisibleOutlineRow.chapter(volume, chapter));
+        }
+      }
+    }
+    return rows;
   }
 
   void _search() {
@@ -442,15 +459,7 @@ class _OutlineWorkspaceState extends State<OutlineWorkspace> {
       34 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.55);
 
   Widget _chapterCard(BuildContext context, {double? height}) {
-    final visibleRows = <_VisibleOutlineRow>[];
-    for (final volume in _volumes) {
-      visibleRows.add(_VisibleOutlineRow.volume(volume));
-      if (_expandedVolumes.contains(volume.startIndex ?? -1)) {
-        for (final chapter in volume.chapters) {
-          visibleRows.add(_VisibleOutlineRow.chapter(volume, chapter));
-        }
-      }
-    }
+    final visibleRows = _visibleRows();
     final card = DeskCard(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       child: Column(
@@ -597,6 +606,7 @@ class _OutlineWorkspaceState extends State<OutlineWorkspace> {
       child: InkWell(
         onTap: () => setState(() => _selected = flat.index),
         child: Container(
+          height: _rowHeight(context),
           padding: EdgeInsets.only(left: indented ? 32 : 4, right: 4),
           decoration: BoxDecoration(
             border: Border(

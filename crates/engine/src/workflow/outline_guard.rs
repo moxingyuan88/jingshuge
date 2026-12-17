@@ -197,5 +197,35 @@ pub(super) fn plan(text: &str, book: &BookStructure, allow: &[String]) -> Vec<Su
             changes.retain(|edit| !edit.is_separator());
         }
     }
+    if !keeps_outline(text, book, &changes) {
+        // Non-separator edits (for example removing an ad line that exposed a
+        // loose heading) can also change the outline. Try to isolate a single
+        // culprit first; if several edits interact, fall back to withholding
+        // every non-separator edit and then separators until the outline stays.
+        let mut fixed = false;
+        let candidates: Vec<usize> = changes
+            .iter()
+            .filter(|edit| !edit.is_separator())
+            .map(|edit| edit.line)
+            .collect();
+        for line in candidates {
+            let candidate: Vec<_> = changes
+                .iter()
+                .filter(|edit| edit.line != line)
+                .cloned()
+                .collect();
+            if keeps_outline(text, book, &candidate) {
+                changes = candidate;
+                fixed = true;
+                break;
+            }
+        }
+        if !fixed {
+            changes.retain(Suggestion::is_separator);
+            if !keeps_outline(text, book, &changes) {
+                changes.clear();
+            }
+        }
+    }
     changes
 }

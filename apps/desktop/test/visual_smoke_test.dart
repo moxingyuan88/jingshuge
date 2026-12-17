@@ -112,8 +112,8 @@ class _LatestUpdateChecker extends UpdateChecker {
   @override
   Future<UpdateCheckResult> check() async => const UpdateCheckResult(
     state: UpdateCheckState.latest,
-    current: '2.0.1',
-    latest: '2.0.1',
+    current: '2.0.2',
+    latest: '2.0.2',
   );
 }
 
@@ -573,7 +573,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('check-update')));
     await tester.pumpAndSettle();
-    expect(find.text('已是最新版 v2.0.1。'), findsOneWidget);
+    expect(find.text('已是最新版 v2.0.2。'), findsOneWidget);
     await save(lightKey, '07-settings-update.png');
 
     await tester.pumpWidget(const SizedBox.shrink());

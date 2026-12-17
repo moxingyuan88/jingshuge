@@ -56,6 +56,10 @@ void main() {
     expect(compareUpdateVersions('2.0.0', '2.0.0-beta.1'), 1);
     expect(compareUpdateVersions('2.0.0-beta.1', '2.0.0'), -1);
     expect(compareUpdateVersions('2.0.0-alpha.1', '2.0.0-beta.1'), -1);
+    expect(compareUpdateVersions('2.0.0-alpha.9', '2.0.0-alpha.10'), -1);
+    expect(compareUpdateVersions('2.0.0-alpha.10', '2.0.0-alpha.9'), 1);
+    expect(compareUpdateVersions('2.0.0-alpha.1', '2.0.0-alpha.beta'), -1);
+    expect(compareUpdateVersions('2.0.0-alpha', '2.0.0-alpha.1'), -1);
     expect(compareUpdateVersions('bad', '2.0.0'), 0);
     expect(safeUpdateUrl(' https://example.test/a '), 'https://example.test/a');
     expect(safeUpdateUrl('http://example.test/a'), 'http://example.test/a');
@@ -336,6 +340,29 @@ void main() {
       expect(find.byKey(const ValueKey('update-download')), findsNothing);
     },
   );
+
+  test('update response reader enforces the body size limit', () async {
+    final tooLarge = List<int>.filled(kUpdateMaxBodyBytes + 1, 0x20);
+    await expectLater(
+      readLimitedUpdateBody(Stream<List<int>>.value(tooLarge)),
+      throwsA(isA<FormatException>()),
+    );
+    await expectLater(
+      readLimitedUpdateBody(
+        const Stream<List<int>>.empty(),
+        contentLength: kUpdateMaxBodyBytes + 1,
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    final chunks = await readLimitedUpdateBody(
+      Stream<List<int>>.fromIterable(<List<int>>[
+        <int>[1, 2],
+        <int>[3],
+      ]),
+      contentLength: 3,
+    );
+    expect(chunks, [1, 2, 3]);
+  });
 }
 
 Widget _drawer({

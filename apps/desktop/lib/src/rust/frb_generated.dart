@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -2085435610;
+  int get rustContentHash => -1601950469;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -166,6 +166,8 @@ abstract class RustLibApi extends BaseApi {
     required List<String> allowlist,
     required int offset,
   });
+
+  Future<bool> crateApiValidateCustomCleanup({required List<String> entries});
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_ExportTask;
@@ -786,6 +788,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     debugName: "review_book",
     argNames: ["path", "fingerprint", "allowlist", "offset"],
   );
+
+  @override
+  Future<bool> crateApiValidateCustomCleanup({required List<String> entries}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_String(entries, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 18,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiValidateCustomCleanupConstMeta,
+        argValues: [entries],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiValidateCustomCleanupConstMeta =>
+      const TaskConstMeta(
+        debugName: "validate_custom_cleanup",
+        argNames: ["entries"],
+      );
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_ExportTask => wire

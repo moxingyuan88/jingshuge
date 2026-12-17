@@ -49,20 +49,130 @@ struct Rule {
     replacement: String,
 }
 
+fn push_limited(out: &mut String, text: &str, limit: usize) -> bool {
+    if out.len().saturating_add(text.len()) > limit {
+        return false;
+    }
+    out.push_str(text);
+    true
+}
+
+fn append_capture(caps: &regex::Captures<'_>, name: &str, out: &mut String, limit: usize) -> bool {
+    let text = if let Ok(index) = name.parse::<usize>() {
+        caps.get(index).map(|matched| matched.as_str())
+    } else {
+        caps.name(name).map(|matched| matched.as_str())
+    };
+    text.is_none_or(|value| push_limited(out, value, limit))
+}
+
+/// Expand the regex replacement syntax accepted by the `regex` crate while
+/// enforcing a hard output limit before any large string is allocated.
+fn expand_limited(
+    caps: &regex::Captures<'_>,
+    replacement: &str,
+    out: &mut String,
+    limit: usize,
+) -> bool {
+    let bytes = replacement.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] != b'$' {
+            let ch = replacement[at..].chars().next().unwrap_or('\u{fffd}');
+            if !push_limited(out, &replacement[at..at + ch.len_utf8()], limit) {
+                return false;
+            }
+            at += ch.len_utf8();
+            continue;
+        }
+        if at + 1 >= bytes.len() {
+            return push_limited(out, "$", limit);
+        }
+        if bytes[at + 1] == b'$' {
+            if !push_limited(out, "$", limit) {
+                return false;
+            }
+            at += 2;
+            continue;
+        }
+        if bytes[at + 1] == b'{' {
+            if let Some(close) = replacement[at + 2..].find('}') {
+                let name = &replacement[at + 2..at + 2 + close];
+                if !append_capture(caps, name, out, limit) {
+                    return false;
+                }
+                at += 2 + close + 1;
+                continue;
+            }
+            if !push_limited(out, "$", limit) {
+                return false;
+            }
+            at += 1;
+            continue;
+        }
+        let mut end = at + 1;
+        while end < bytes.len() && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_') {
+            end += 1;
+        }
+        if end == at + 1 {
+            if !push_limited(out, "$", limit) {
+                return false;
+            }
+            at += 1;
+            continue;
+        }
+        if !append_capture(caps, &replacement[at + 1..end], out, limit) {
+            return false;
+        }
+        at = end;
+    }
+    true
+}
+
 impl Rule {
-    fn apply(&self, text: &str) -> Option<String> {
+    /// Returns `Err(())` as soon as this rule would grow the line past `limit`.
+    fn apply(&self, text: &str, limit: usize) -> Result<Option<String>, ()> {
         match &self.kind {
-            RuleKind::Plain(find) => text
-                .contains(find)
-                .then(|| text.replace(find, &self.replacement)),
+            RuleKind::Plain(find) => {
+                if !text.contains(find) {
+                    return Ok(None);
+                }
+                let mut out = String::new();
+                let mut last = 0;
+                for (position, _) in text.match_indices(find) {
+                    if !push_limited(&mut out, &text[last..position], limit)
+                        || !push_limited(&mut out, &self.replacement, limit)
+                    {
+                        return Err(());
+                    }
+                    last = position + find.len();
+                }
+                if !push_limited(&mut out, &text[last..], limit) {
+                    return Err(());
+                }
+                Ok((out != text).then_some(out))
+            }
             RuleKind::Regex(regex) => {
                 if !regex.is_match(text) {
-                    return None;
+                    return Ok(None);
                 }
-                let next = regex
-                    .replace_all(text, self.replacement.as_str())
-                    .into_owned();
-                (next != text).then_some(next)
+                let mut out = String::new();
+                let mut last = 0;
+                for caps in regex.captures_iter(text) {
+                    let Some(matched) = caps.get(0) else {
+                        return Err(());
+                    };
+                    if !push_limited(&mut out, &text[last..matched.start()], limit)
+                        || !expand_limited(&caps, &self.replacement, &mut out, limit)
+                    {
+                        return Err(());
+                    }
+                    last = matched.end();
+                }
+                if !push_limited(&mut out, &text[last..], limit) {
+                    return Err(());
+                }
+                Ok((out != text).then_some(out))
             }
         }
     }
@@ -100,12 +210,21 @@ impl CustomConfig {
         }
         let leading_len = raw.len() - raw.trim_start().len();
         let leading = &raw[..leading_len];
+        let limit = super::MAX_REVIEW_LINE_BYTES.saturating_sub(leading_len);
+        if trimmed.len() > limit {
+            return None;
+        }
         let mut text = trimmed.to_owned();
         let mut changed = false;
         for rule in &self.rules {
-            if let Some(next) = rule.apply(&text) {
-                text = next;
-                changed = true;
+            match rule.apply(&text, limit) {
+                Ok(Some(next)) => {
+                    text = next;
+                    changed = true;
+                }
+                Ok(None) => {}
+                // Never keep expanding a line past the review-line limit.
+                Err(()) => return None,
             }
         }
         if !changed {
@@ -349,5 +468,23 @@ mod tests {
             };
             assert!(error.contains(expected), "{error} <- {raw}");
         }
+    }
+
+    #[test]
+    fn chained_rule_expansion_stops_at_the_line_limit() {
+        let line = "a".repeat(100);
+        let allowed = 100 * 100; // 10,000 bytes with one rule: still reviewable.
+        let first = format!("\u{1f}rule:/^(.+)$/ => {}", "${1}".repeat(100));
+        let (_, config) = parse(&entries(&[first.as_str()])).unwrap();
+        let applied = config.apply_rules(&line).unwrap();
+        assert_eq!(applied.len(), allowed);
+
+        let twice = format!("\u{1f}rule:/^(.+)$/ => {}", "${1}".repeat(200));
+        let (_, config) = parse(&entries(&[twice.as_str(), twice.as_str()])).unwrap();
+        assert_eq!(config.apply_rules(&line), None);
+
+        let plain = format!("\u{1f}rule:aa => {}", "b".repeat(4096));
+        let (_, config) = parse(&entries(&[plain.as_str()])).unwrap();
+        assert_eq!(config.apply_rules(&"aa".repeat(10)), None);
     }
 }

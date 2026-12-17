@@ -13,9 +13,10 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::api::{SplitCut, SplitPlan};
+use crate::book_context::is_separator;
 use crate::chapter_candidate::utf16_len;
 use crate::cleanup;
-use crate::structure::{BookStructure, Chapter, OVERSIZED_BODY_UNITS};
+use crate::structure::{BookStructure, Chapter, OVERSIZED_BODY_UNITS, is_heading_ad};
 use crate::txt_inspection::logical_lines;
 
 use super::{Revision, checked, manual, outline_guard, with_document};
@@ -149,6 +150,9 @@ struct Atom {
     start_idx: usize,
     weight: usize,
     natural: bool,
+    /// An overlong natural section begins here; the cut must land on this atom
+    /// so the section title is never stranded at the end of the previous part.
+    hard_start: bool,
 }
 
 #[derive(Default)]
@@ -179,20 +183,20 @@ fn round_scale(weight: usize, total: usize, target: usize) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
 
-fn body_lines<'a>(text: &'a str, chapter: &Chapter) -> Vec<(usize, &'a str)> {
+fn body_from_lines<'a>(lines: &[&'a str], chapter: &Chapter) -> Vec<(usize, &'a str)> {
     let start = chapter.source.start_line;
     let end = chapter.source.end_line_exclusive;
-    let count = end.saturating_sub(start + 1);
-    logical_lines(text)
-        .skip(start)
-        .take(count)
+    if start >= end || end - 1 > lines.len() {
+        return Vec::new();
+    }
+    lines[start..end - 1]
+        .iter()
         .enumerate()
-        .map(|(index, raw)| (start + 1 + index, raw))
+        .map(|(index, raw)| (start + 1 + index, *raw))
         .collect()
 }
 
-fn analyse<'a>(text: &'a str, chapter: &Chapter, is_last: bool) -> Analysis<'a> {
-    let body = body_lines(text, chapter);
+fn analyse_body<'a>(body: Vec<(usize, &'a str)>, chapter: &Chapter, is_last: bool) -> Analysis<'a> {
     let mut metrics = Metrics::default();
     let mut natural = Vec::new();
     let mut raw_weights = Vec::with_capacity(body.len());
@@ -203,7 +207,7 @@ fn analyse<'a>(text: &'a str, chapter: &Chapter, is_last: bool) -> Analysis<'a> 
             raw_weights.push(0);
             continue;
         }
-        if crate::book_context::is_separator(trimmed) {
+        if is_separator(trimmed) || is_heading_ad(trimmed) {
             raw_weights.push(0);
             continue;
         }
@@ -287,6 +291,10 @@ fn analyse<'a>(text: &'a str, chapter: &Chapter, is_last: bool) -> Analysis<'a> 
     }
 }
 
+fn analyse_lines<'a>(lines: &[&'a str], chapter: &Chapter, is_last: bool) -> Analysis<'a> {
+    analyse_body(body_from_lines(lines, chapter), chapter, is_last)
+}
+
 fn residual_over(weights: &[usize], markers: &[(usize, Kind)]) -> usize {
     if markers.is_empty() {
         return 0;
@@ -310,20 +318,86 @@ fn residual_over(weights: &[usize], markers: &[(usize, Kind)]) -> usize {
     residual
 }
 
+fn is_prose_line(trimmed: &str) -> bool {
+    !trimmed.is_empty() && !is_separator(trimmed) && !is_heading_ad(trimmed)
+}
+
+/// Split a line range into physical paragraphs: blank lines, separators and
+/// structural ad lines end a paragraph; otherwise contiguous lines stay bound.
+fn paragraph_ranges(body: &[(usize, &str)], start: usize, end: usize) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut index = start;
+    while index < end {
+        if !is_prose_line(body[index].1.trim()) {
+            index += 1;
+            continue;
+        }
+        let first = index;
+        index += 1;
+        while index < end && is_prose_line(body[index].1.trim()) {
+            index += 1;
+        }
+        ranges.push((first, index));
+    }
+    ranges
+}
+
+fn push_range_atoms(
+    atoms: &mut Vec<Atom>,
+    weights: &[usize],
+    (start, end): (usize, usize),
+    natural_start: bool,
+    hard_start: bool,
+    force_lines: bool,
+) {
+    let weight: usize = weights[start..end].iter().sum();
+    if weight <= CAP_UNITS && !force_lines {
+        atoms.push(Atom {
+            start_idx: start,
+            weight,
+            natural: natural_start,
+            hard_start,
+        });
+        return;
+    }
+    let mut first = true;
+    for (offset, weight) in weights[start..end].iter().copied().enumerate() {
+        atoms.push(Atom {
+            start_idx: start + offset,
+            weight,
+            natural: natural_start && first,
+            hard_start: hard_start && first,
+        });
+        first = false;
+    }
+}
+
+fn atoms_from_paragraphs(body: &[(usize, &str)], weights: &[usize]) -> Vec<Atom> {
+    let mut atoms = Vec::new();
+    for range in paragraph_ranges(body, 0, body.len()) {
+        push_range_atoms(&mut atoms, weights, range, false, false, false);
+    }
+    atoms
+}
+
 fn atoms_from_natural(
     body: &[(usize, &str)],
     weights: &[usize],
     natural: &[(usize, Kind)],
 ) -> Vec<Atom> {
-    let mut markers: Vec<usize> = natural.iter().map(|(index, _)| *index).collect();
+    let mut markers: Vec<usize> = natural
+        .iter()
+        .map(|(index, _)| *index)
+        .filter(|index| *index < body.len())
+        .collect();
     markers.sort_unstable();
     markers.dedup();
     let mut starts = vec![0usize];
-    starts.extend(markers.into_iter().filter(|index| *index > 0));
+    starts.extend(markers.iter().copied().filter(|index| *index > 0));
     starts.sort_unstable();
     starts.dedup();
     starts.push(body.len());
-    let natural_set: HashSet<usize> = natural.iter().map(|(index, _)| *index).collect();
+    let natural_set: HashSet<usize> = markers.into_iter().collect();
     let mut atoms = Vec::new();
     for pair in starts.windows(2) {
         let (start, end) = (pair[0], pair[1]);
@@ -334,64 +408,44 @@ fn atoms_from_natural(
         if weight == 0 {
             continue;
         }
+        let natural_here = natural_set.contains(&start);
         if weight <= CAP_UNITS {
             atoms.push(Atom {
                 start_idx: start,
                 weight,
-                natural: natural_set.contains(&start),
+                natural: natural_here,
+                hard_start: false,
             });
-        } else {
-            let mut first = true;
-            for (index, weight) in weights.iter().enumerate().take(end).skip(start) {
-                if *weight == 0 {
-                    continue;
-                }
-                atoms.push(Atom {
-                    start_idx: index,
-                    weight: *weight,
-                    natural: first && natural_set.contains(&start) && index == start,
-                });
-                first = false;
-            }
+            continue;
+        }
+        // An overlong natural section is split at paragraph boundaries; its
+        // opening atom starts a new segment so the title stays with the body.
+        let ranges = paragraph_ranges(body, start, end);
+        let force_split_second = natural_here
+            && matches!(ranges.as_slice(), [first, second, ..]
+                if weights[first.0..first.1].iter().sum::<usize>()
+                    + weights[second.0..second.1].iter().sum::<usize>()
+                    > CAP_UNITS);
+        for (position, range) in ranges.into_iter().enumerate() {
+            let opening = position == 0 && natural_here;
+            let force_lines = position == 1 && force_split_second;
+            push_range_atoms(&mut atoms, weights, range, opening, opening, force_lines);
         }
     }
     atoms
 }
 
-fn atoms_from_paragraphs(weights: &[usize], natural: &[(usize, Kind)]) -> Vec<Atom> {
-    let natural_set: HashSet<usize> = natural.iter().map(|(index, _)| *index).collect();
-    let mut atoms = Vec::new();
-    let mut current: Option<Atom> = None;
-    for (index, weight) in weights.iter().enumerate() {
-        if *weight == 0 {
-            continue;
-        }
-        if current.is_none() {
-            current = Some(Atom {
-                start_idx: index,
-                weight: *weight,
-                natural: false,
-            });
-            continue;
-        }
-        let boundary = !natural_set.contains(&index);
-        if boundary {
-            if let Some(atom) = current.take() {
-                atoms.push(atom);
-            }
-            current = Some(Atom {
-                start_idx: index,
-                weight: *weight,
-                natural: false,
-            });
-        } else if let Some(atom) = current.as_mut() {
-            atom.weight = atom.weight.saturating_add(*weight);
-        }
+fn build_atoms(
+    body: &[(usize, &str)],
+    weights: &[usize],
+    natural: &[(usize, Kind)],
+    use_natural: bool,
+) -> Vec<Atom> {
+    if use_natural && !natural.is_empty() {
+        atoms_from_natural(body, weights, natural)
+    } else {
+        atoms_from_paragraphs(body, weights)
     }
-    if let Some(atom) = current {
-        atoms.push(atom);
-    }
-    atoms
 }
 
 fn greedy_segments(atoms: &[Atom], limit: usize) -> Option<Vec<(usize, usize, usize)>> {
@@ -402,7 +456,7 @@ fn greedy_segments(atoms: &[Atom], limit: usize) -> Option<Vec<(usize, usize, us
     let mut start = 0usize;
     let mut weight = 0usize;
     for (index, atom) in atoms.iter().enumerate() {
-        if weight > 0 && weight.saturating_add(atom.weight) > limit {
+        if weight > 0 && (atom.hard_start || weight.saturating_add(atom.weight) > limit) {
             segments.push((start, index, weight));
             start = index;
             weight = 0;
@@ -528,6 +582,15 @@ fn validate_cuts(
     if cuts.is_empty() {
         return None;
     }
+    let lines: Vec<&str> = logical_lines(text).collect();
+    if cuts.iter().any(|cut| {
+        lines.get(cut.line.saturating_sub(1)).is_none_or(|raw| {
+            let trimmed = raw.trim();
+            trimmed.is_empty() || is_separator(trimmed) || is_heading_ad(trimmed)
+        })
+    }) {
+        return None;
+    }
     let revisions: Vec<_> = cuts
         .iter()
         .map(|cut| Revision::Replace(cut.line, cut.replacement.clone()))
@@ -570,6 +633,12 @@ fn validate_cuts(
     for extra in &extras {
         segments.push(after_chapters.get(*extra)?.body_units);
     }
+    if segments
+        .iter()
+        .any(|&units| units == 0 || units > OVERSIZED_BODY_UNITS)
+    {
+        return None;
+    }
     for (index, cut) in cuts.iter_mut().enumerate() {
         cut.units = segments.get(index + 1).copied().unwrap_or(0);
     }
@@ -585,11 +654,12 @@ fn try_plan(
     analysis: &Analysis<'_>,
     use_natural: bool,
 ) -> Option<(Vec<SplitCut>, Vec<usize>)> {
-    let atoms = if use_natural && !analysis.natural.is_empty() {
-        atoms_from_natural(&analysis.body, &analysis.weights, &analysis.natural)
-    } else {
-        atoms_from_paragraphs(&analysis.weights, &analysis.natural)
-    };
+    let atoms = build_atoms(
+        &analysis.body,
+        &analysis.weights,
+        &analysis.natural,
+        use_natural,
+    );
     let segments = balanced_segments(&atoms)?;
     let mut cuts = cut_for(&analysis.body, &atoms, &segments, chapter, chapter_index);
     let segments = validate_cuts(text, book, allow, chapter_index, &mut cuts)?;
@@ -657,8 +727,12 @@ fn effective_plan(
     }
 }
 
-pub(super) fn oversized_summary(text: &str, chapter: &Chapter, is_last: bool) -> (String, String) {
-    let analysis = analyse(text, chapter, is_last);
+pub(super) fn oversized_summary_lines(
+    lines: &[&str],
+    chapter: &Chapter,
+    is_last: bool,
+) -> (String, String) {
+    let analysis = analyse_lines(lines, chapter, is_last);
     (analysis.mode.to_owned(), analysis.reason)
 }
 
@@ -683,7 +757,8 @@ pub(super) fn plan(
         if chapter.body_units <= OVERSIZED_BODY_UNITS {
             return Err("只有超过 2 万字的章节需要人工切分。".into());
         }
-        let analysis = analyse(text, chapter, chapter_index + 1 == chapters.len());
+        let lines: Vec<_> = logical_lines(text).collect();
+        let analysis = analyse_lines(&lines, chapter, chapter_index + 1 == chapters.len());
         Ok(effective_plan(
             text,
             &book,

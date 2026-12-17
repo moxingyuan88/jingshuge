@@ -417,6 +417,130 @@ fn split_plan_keeps_finale_without_structure_and_reports_the_hint() {
     assert!(chapter.oversized_reason.contains("确认保留"));
 }
 
+#[test]
+fn oversized_summary_uses_the_total_chapter_count_for_the_last_chapter() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("两卷末章.txt");
+    let text = format!(
+        "第一卷 上\n第一章 甲\n短。\n第二章 乙\n短。\n第三章 丙\n短。\n第二卷 下\n第一章 丁\n短。\n第二章 戊\n短。\n第三章 己\n{}\n",
+        "甲".repeat(110_000)
+    );
+    fs::write(&path, &text).unwrap();
+    let hash = fingerprint(&text);
+    let workspace = analyze_txt_book(path.display().to_string()).unwrap();
+    let chapters: Vec<_> = workspace
+        .volumes
+        .iter()
+        .flat_map(|volume| volume.chapters.iter())
+        .collect();
+    assert_eq!(chapters.len(), 6);
+    let summary = &chapters[5];
+    assert!(summary.body_units > 100_000);
+    let plan = large_chapter_split_plan(&path, &hash, &[], 5).unwrap();
+    assert_eq!(summary.oversized_mode, plan.mode);
+    assert_eq!(summary.oversized_mode, "both");
+}
+
+#[test]
+fn split_plan_ignores_heading_ads_and_never_cuts_on_them() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("广告间隔长章.txt");
+    let fill = "甲".repeat(500);
+    let mut text = String::from("第一章 长章\n");
+    for _ in 0..20 {
+        for _ in 0..250 {
+            text.push_str("更新时间2025-1-2 字数：3000\n");
+        }
+        text.push_str(&fill);
+        text.push('\n');
+    }
+    for _ in 0..180 {
+        text.push_str(&fill);
+        text.push('\n');
+    }
+    text.push_str("第二章 短章\n尾段。\n");
+    fs::write(&path, &text).unwrap();
+    let hash = fingerprint(&text);
+    let plan = large_chapter_split_plan(&path, &hash, &[], 0).unwrap();
+    assert!(plan.batch_valid, "{}", plan.reason);
+    assert!(!plan.cuts.is_empty());
+    assert!(
+        plan.segments
+            .iter()
+            .all(|units| *units > 0 && *units <= 20_000)
+    );
+    for cut in &plan.cuts {
+        let raw = text.lines().nth(cut.line - 1).unwrap();
+        assert!(
+            !raw.starts_with("更新时间"),
+            "cut landed on heading ad line"
+        );
+    }
+}
+
+#[test]
+fn split_plan_keeps_multiline_paragraphs_and_oversized_natural_titles_together() {
+    let dir = tempdir().unwrap();
+    // (a) A paragraph spans several physical lines; cuts must be between paragraphs.
+    let path = dir.path().join("多行段落.txt");
+    let mut text = String::from("第一章 长章\n");
+    for _ in 0..49 {
+        text.push_str(&"甲".repeat(500));
+        text.push('\n');
+        for _ in 0..4 {
+            text.push_str(&"乙".repeat(10));
+            text.push('\n');
+        }
+        text.push('\n');
+    }
+    text.push_str("第二章 短章\n尾段。\n");
+    fs::write(&path, &text).unwrap();
+    let hash = fingerprint(&text);
+    let plan = large_chapter_split_plan(&path, &hash, &[], 0).unwrap();
+    assert!(plan.batch_valid, "{}", plan.reason);
+    assert_eq!(plan.cuts.len(), 1);
+    for cut in &plan.cuts {
+        assert_eq!((cut.line - 2) % 6, 0, "cut {} split a paragraph", cut.line);
+    }
+    assert!(
+        plan.segments
+            .iter()
+            .all(|units| *units > 0 && *units <= 20_000)
+    );
+
+    // (b) An oversized natural section keeps its title at the start of a part.
+    let path = dir.path().join("自然节超长.txt");
+    let mut text = String::from("第一章 长章\nSection 1\n");
+    for _ in 0..29 {
+        text.push_str(&"甲".repeat(500));
+        text.push('\n');
+    }
+    text.push_str(&"甲".repeat(491));
+    text.push_str("\nSection 2\n");
+    for _ in 0..60 {
+        text.push_str(&"乙".repeat(500));
+        text.push('\n');
+    }
+    text.push_str("第二章 短章\n尾段。\n");
+    fs::write(&path, &text).unwrap();
+    let hash = fingerprint(&text);
+    let plan = large_chapter_split_plan(&path, &hash, &[], 0).unwrap();
+    assert!(plan.batch_valid, "{}", plan.reason);
+    let cut = plan
+        .cuts
+        .iter()
+        .find(|cut| cut.line == 33)
+        .expect("cut before Section 2");
+    assert!(cut.natural);
+    assert!(cut.replacement.starts_with("第1章 长章（续）\nSection 2"));
+    assert!(plan.cuts.iter().all(|cut| cut.line != 34));
+    assert!(
+        plan.segments
+            .iter()
+            .all(|units| *units > 0 && *units <= 20_000)
+    );
+}
+
 #[cfg(windows)]
 fn sidecar_options<'a>(hash: &'a str, title: &'a str) -> ExportOptions<'a> {
     ExportOptions {
@@ -1133,6 +1257,37 @@ fn desktop_defaults_to_cleaning_reviewable_scene_separators() {
         fs::read_to_string(output).unwrap(),
         "001 开始\n正文。\n场景转换。\n后记。"
     );
+}
+
+#[test]
+fn review_withholds_non_separator_edits_that_would_change_the_outline() {
+    let text = "远方\n笔趣阁\n　　这是普通正文，请继续往后阅读。\n　　这是普通正文，请继续往后阅读。\n　　这是普通正文，请继续往后阅读。\n　　这是普通正文，请继续往后阅读。\n";
+    let book = structure::parse_book(text);
+    assert_eq!(book.chapter_count(), 0);
+    let changes = outline_guard::plan(text, &book, &[]);
+    assert!(
+        !changes.iter().any(|edit| edit.line == 2),
+        "removing the ad line would expose a heading, so it must not be suggested"
+    );
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("outline-guard.txt");
+    fs::write(&path, text).unwrap();
+    let review = review(&path, None, &[], false, 0, 128).unwrap();
+    assert_eq!(review.total, changes.len());
+    let output = dir.path().join("outline-guard-clean.txt");
+    let receipt = export(
+        &path,
+        &output,
+        &ExportOptions {
+            expected: Some(&review.fingerprint),
+            allow: &[],
+            selection: Selection::Desktop(&[], &[], &crate::api::DesktopPlan::default()),
+            title: "",
+        },
+    )
+    .unwrap();
+    assert_eq!(receipt.chapters, 0);
+    assert_eq!(fs::read_to_string(output).unwrap(), text);
 }
 
 #[test]

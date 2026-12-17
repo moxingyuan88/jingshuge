@@ -43,6 +43,7 @@ class DeskHome extends StatefulWidget {
     this.updateChecker,
     this.onOpenUpdateUrl,
     this.initialSession,
+    this.customCleanupValidator,
   });
 
   final bool engineConnected;
@@ -59,6 +60,10 @@ class DeskHome extends StatefulWidget {
 
   /// Workflow snapshot supplied by the installer's `--resume-session` launch.
   final Map<String, dynamic>? initialSession;
+
+  /// Optional Rust-backed validation for custom cleanup rules.
+  final Future<String?> Function(DesktopPreferences preferences)?
+  customCleanupValidator;
 
   @override
   State<DeskHome> createState() => DeskHomeState();
@@ -391,9 +396,18 @@ class DeskHomeState extends State<DeskHome>
         if (onConvert)
           _DeskStepper(step: _step, ready: stepperEnabled, onSelect: _goToStep),
         Expanded(
-          child: _view == _DeskView.convert
-              ? _convertBody(book, result)
-              : _pageBody(),
+          child: IndexedStack(
+            index: _view == _DeskView.convert ? 0 : 1,
+            sizing: StackFit.expand,
+            children: [
+              // Keep the six-step workspace mounted while browsing history or
+              // about so review selections and running exports are not lost.
+              _convertBody(book, result),
+              _view == _DeskView.convert
+                  ? const SizedBox.shrink()
+                  : _pageBody(),
+            ],
+          ),
         ),
         if (onConvert)
           _DeskFooter(
@@ -875,6 +889,7 @@ class DeskHomeState extends State<DeskHome>
                   store: widget.store,
                   checker: widget.updateChecker,
                   onOpenUrl: widget.onOpenUpdateUrl,
+                  customCleanupValidator: widget.customCleanupValidator,
                   onChanged: _setPreferences,
                   onClose: _closeSettings,
                   onAbout: () {

@@ -23,6 +23,7 @@ class DeskHistoryView extends StatefulWidget {
 class _DeskHistoryViewState extends State<DeskHistoryView> {
   List<Map<String, dynamic>> _entries = const <Map<String, dynamic>>[];
   bool _loading = true;
+  int _loadRequest = 0;
 
   @override
   void initState() {
@@ -37,7 +38,8 @@ class _DeskHistoryViewState extends State<DeskHistoryView> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    final request = ++_loadRequest;
+    if (mounted) setState(() => _loading = true);
     final store = widget.store;
     List<Map<String, dynamic>> entries = const [];
     if (store != null) {
@@ -47,7 +49,7 @@ class _DeskHistoryViewState extends State<DeskHistoryView> {
         entries = const [];
       }
     }
-    if (!mounted) return;
+    if (!mounted || request != _loadRequest) return;
     setState(() {
       _entries = entries;
       _loading = false;
@@ -97,9 +99,10 @@ class _DeskHistoryViewState extends State<DeskHistoryView> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
     try {
       await store.clearHistory();
+      if (!mounted) return;
       await _load();
     } on Object {
       if (mounted) {

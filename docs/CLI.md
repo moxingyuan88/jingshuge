@@ -2,7 +2,7 @@
 
 ## 批次状态与恢复
 
-`export` 多文件批次可用 `--state-file <路径>` 持久化状态，重启时使用相同参数和完整有序输入清单并添加 `--resume`。状态协议 v1 包含阶段 `book_export`、导出参数规范化序列、按输入顺序排列的路径与 SHA-256、逐项完成的 JSON 结果。状态文件创建采用独占写入；每项完成后写临时文件、同步后原子替换。恢复前校验 schema、阶段、参数、输入路径顺序和全部输入散列；状态损坏或不匹配时失败关闭。
+`export` 多文件批次可用 `--state-file <路径>` 持久化状态（必须同时使用 `--json`，否则在参数阶段拒绝）。重启时使用相同参数和完整有序输入清单并添加 `--resume`。状态协议 v2 包含阶段 `book_export`、当前工作目录、导出参数规范化序列、按输入顺序排列的路径与 SHA-256（开始时缺失的输入记为未读取并按单本失败继续）、逐项完成的 JSON 结果。状态文件创建采用独占写入；每项完成后写临时文件、同步后原子替换。恢复前校验 schema、阶段、工作目录、参数、输入路径顺序和全部输入散列，并核对已记账成功输出存在且 SHA-256 匹配；状态损坏、工作目录变化、输出缺失或被改动或不匹配时失败关闭，不会把其他目录的报告当作成功。
 
 取消项不记为完成；带状态文件的取消运行返回退出码 130，不输出半截 JSON。恢复后已记账的成功项不再导出，成功完成时 `--json` 返回包含历史和本次结果的完整批次 JSON。已记账的失败项也保留在结果中，恢复从下一项继续。导出发布后若进程在状态更新前崩溃，重启遇到已存在目标会失败关闭，不覆盖也不重复发布。状态文件不应手工编辑。此协议不提供状态文件与输出文件的跨文件事务。
 
@@ -11,7 +11,7 @@ jingshuge export --json --state-file batch-state.json --out-dir out --format txt
 jingshuge export --json --state-file batch-state.json --resume --out-dir out --format txt a.txt b.txt
 ```
 
-Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 `.\jingshuge-cli.exe --help`。在源码仓库也可以将下文的 `.\jingshuge-cli.exe` 换为 `cargo run -q -p jingshuge-cli --`。`export` 的 AZW3/KFX 输出需要与 `jingshuge-cli.exe` 同目录的 `boko.exe`；源码树中的调试构建会自动查找 `third_party/boko/windows-x64/boko.exe`，也可用环境变量 `JINGSHUGE_BOKO` 指定。
+Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 `.\jingshuge-cli.exe --help`。在源码仓库也可以将下文的 `.\jingshuge-cli.exe` 换为 `cargo run -q -p jingshuge-cli --`。`export` 的 AZW3/KFX 输出需要与 `jingshuge-cli.exe` 同目录的 `boko.exe`；源码树中的调试构建会自动查找 `third_party/boko/windows-x64/boko.exe`，正式构建只接受同目录或环境变量 `JINGSHUGE_BOKO` 指定的路径。运行前会校验 boko 0.6.0 的固定字节数与 SHA-256，校验失败拒绝执行。
 
 ## 命令一览
 

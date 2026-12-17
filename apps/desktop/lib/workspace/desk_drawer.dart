@@ -30,6 +30,7 @@ class DeskSettingsDrawer extends StatefulWidget {
     this.store,
     this.checker,
     this.onOpenUrl,
+    this.customCleanupValidator,
   });
 
   final DesktopPreferences preferences;
@@ -39,6 +40,8 @@ class DeskSettingsDrawer extends StatefulWidget {
   final DesktopStore? store;
   final UpdateChecker? checker;
   final Future<bool> Function(String url)? onOpenUrl;
+  final Future<String?> Function(DesktopPreferences preferences)?
+  customCleanupValidator;
 
   @override
   State<DeskSettingsDrawer> createState() => _DeskSettingsDrawerState();
@@ -63,11 +66,24 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
   );
   bool _clearing = false;
   bool _checkingUpdate = false;
+  bool _wordsDirty = false;
+  bool _adWordsDirty = false;
+  bool _allowLinesDirty = false;
+  bool _cleanupRulesDirty = false;
   UpdateCheckResult? _updateResult;
   String _downloadStatus = '';
   String _downloadUrl = '';
 
   DesktopPreferences get prefs => widget.preferences;
+
+  @override
+  void initState() {
+    super.initState();
+    _words.addListener(() => _wordsDirty = true);
+    _adWords.addListener(() => _adWordsDirty = true);
+    _allowLines.addListener(() => _allowLinesDirty = true);
+    _cleanupRules.addListener(() => _cleanupRulesDirty = true);
+  }
 
   Future<void> _checkUpdate() async {
     if (_checkingUpdate) return;
@@ -135,21 +151,33 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
     if (_output.text.trim() != output) {
       _output.text = output;
     }
-    final words = widget.preferences.protectedWords.join('\n');
-    if (_words.text.trim() != words.trim()) {
-      _words.text = words;
+    if (!_wordsDirty) {
+      final words = widget.preferences.protectedWords.join('\n');
+      if (_words.text.trim() != words.trim()) {
+        _words.text = words;
+      }
+      _wordsDirty = false;
     }
-    final adWords = widget.preferences.customAdWords.join('\n');
-    if (_adWords.text.trim() != adWords.trim()) {
-      _adWords.text = adWords;
+    if (!_adWordsDirty) {
+      final adWords = widget.preferences.customAdWords.join('\n');
+      if (_adWords.text.trim() != adWords.trim()) {
+        _adWords.text = adWords;
+      }
+      _adWordsDirty = false;
     }
-    final allowLines = widget.preferences.customAllowLines.join('\n');
-    if (_allowLines.text.trim() != allowLines.trim()) {
-      _allowLines.text = allowLines;
+    if (!_allowLinesDirty) {
+      final allowLines = widget.preferences.customAllowLines.join('\n');
+      if (_allowLines.text.trim() != allowLines.trim()) {
+        _allowLines.text = allowLines;
+      }
+      _allowLinesDirty = false;
     }
-    final rules = widget.preferences.customRules.join('\n');
-    if (_cleanupRules.text.trim() != rules.trim()) {
-      _cleanupRules.text = rules;
+    if (!_cleanupRulesDirty) {
+      final rules = widget.preferences.customRules.join('\n');
+      if (_cleanupRules.text.trim() != rules.trim()) {
+        _cleanupRules.text = rules;
+      }
+      _cleanupRulesDirty = false;
     }
   }
 
@@ -274,6 +302,7 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
       return;
     }
     _change(prefs.copyWith(protectedWords: words));
+    _wordsDirty = false;
     _notify('保护词已保存。');
   }
 
@@ -283,7 +312,102 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
       .where((line) => line.isNotEmpty)
       .toList(growable: false);
 
-  void _saveCustomCleanup() {
+  String? _localCustomCleanupError(DesktopPreferences preferences) {
+    for (var index = 0; index < preferences.customRules.length; index++) {
+      final raw = preferences.customRules[index];
+      final number = index + 1;
+      final arrow = raw.indexOf('=>');
+      if (arrow < 0) {
+        return '自定义规则第 $number 条需使用“查找 => 替换”格式。';
+      }
+      final pattern = raw.substring(0, arrow).trim();
+      final replacement = raw.substring(arrow + 2).trim();
+      if (pattern.isEmpty) {
+        return '自定义规则第 $number 条缺少查找内容。';
+      }
+      if (replacement.runes.length > 4096 ||
+          replacement.contains(RegExp(r'[\r\n\x00]'))) {
+        return '自定义规则第 $number 条替换文本不能含换行或空字符，且不超过 4096 个字符。';
+      }
+      if (pattern.startsWith('/')) {
+        var escaped = false;
+        int? close;
+        final units = pattern.codeUnits;
+        for (var i = 1; i < units.length; i++) {
+          final code = units[i];
+          if (escaped) {
+            escaped = false;
+            continue;
+          }
+          if (code == 0x5c) {
+            escaped = true;
+            continue;
+          }
+          if (code == 0x2f) close = i;
+        }
+        if (close == null) {
+          return '自定义规则第 $number 条缺少结束斜杠“/”。';
+        }
+        final inner = pattern.substring(1, close);
+        final flags = pattern.substring(close + 1);
+        if (inner.isEmpty) {
+          return '自定义规则第 $number 条缺少查找内容。';
+        }
+        if (inner.runes.length > 2000) {
+          return '自定义规则第 $number 条查找内容不能超过 2000 个字符。';
+        }
+        var ci = false, multi = false, dot = false, unicode = true;
+        for (final flag in flags.split('')) {
+          switch (flag) {
+            case 'g':
+              break;
+            case 'i':
+              ci = true;
+              break;
+            case 'm':
+              multi = true;
+              break;
+            case 's':
+              dot = true;
+              break;
+            case 'x':
+              break;
+            case 'u':
+              unicode = true;
+              break;
+            default:
+              return '自定义规则第 $number 条包含不支持的正则标志“$flag”；支持 g、i、m、s、u、x。';
+          }
+        }
+        final RegExp regex;
+        try {
+          regex = RegExp(
+            inner,
+            caseSensitive: !ci,
+            multiLine: multi,
+            dotAll: dot,
+            unicode: unicode,
+          );
+        } on FormatException {
+          return '自定义规则第 $number 条正则无效。';
+        }
+        if (regex.hasMatch('')) {
+          return '自定义规则第 $number 条能匹配空文本，已拒绝；请加上必要的边界。';
+        }
+      } else if (pattern.runes.length > 2000) {
+        return '自定义规则第 $number 条查找内容不能超过 2000 个字符。';
+      }
+    }
+    return null;
+  }
+
+  Future<String?> _customCleanupError(DesktopPreferences preferences) async {
+    final validator = widget.customCleanupValidator;
+    if (validator != null) return validator(preferences);
+    return _localCustomCleanupError(preferences);
+  }
+
+  Future<void> _saveCustomCleanup() async {
     final adWords = _lines(_adWords);
     if (adWords.any((word) => word.length < 2 || word.length > 30)) {
       _notify('自定义广告词需为 2–30 个字符。');
@@ -317,13 +441,21 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
       _notify('自定义规则需使用“查找 => 替换”格式。');
       return;
     }
-    _change(
-      prefs.copyWith(
-        customAdWords: uniqueWords,
-        customAllowLines: uniqueAllow,
-        customRules: rules,
-      ),
+    final next = prefs.copyWith(
+      customAdWords: uniqueWords,
+      customAllowLines: uniqueAllow,
+      customRules: rules,
     );
+    final error = await _customCleanupError(next);
+    if (!mounted) return;
+    if (error != null && error.isNotEmpty) {
+      _notify(error);
+      return;
+    }
+    _adWordsDirty = false;
+    _allowLinesDirty = false;
+    _cleanupRulesDirty = false;
+    _change(next);
     _notify('自定义清理已保存；重新打开书稿后生效。');
   }
 

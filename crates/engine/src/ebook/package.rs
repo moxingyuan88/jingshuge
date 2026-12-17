@@ -355,6 +355,103 @@ fn layout_font(layout: &LayoutPlan) -> Result<(Option<String>, Option<FontAsset>
     ))
 }
 
+/// Decode CSS backslash escapes so obfuscated `@import` or `url(...)` spellings
+/// cannot bypass the offline/self-contained check.
+fn decode_css_escapes(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut chars = css.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        let Some(&next) = chars.peek() else {
+            break;
+        };
+        if next == '\r' || next == '\n' || next == '\u{c}' {
+            chars.next();
+            if next == '\r' && chars.peek() == Some(&'\n') {
+                chars.next();
+            }
+            continue;
+        }
+        let mut hex = String::new();
+        while hex.len() < 6
+            && let Some(&c) = chars.peek()
+            && c.is_ascii_hexdigit()
+        {
+            hex.push(c);
+            chars.next();
+        }
+        if hex.is_empty() {
+            out.push(next);
+            chars.next();
+        } else {
+            if matches!(chars.peek(), Some(' ' | '\t' | '\n' | '\r' | '\u{c}')) {
+                let white = chars.next();
+                if white == Some('\r') && chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+            }
+            let code = u32::from_str_radix(&hex, 16).unwrap_or(0);
+            out.push(
+                char::from_u32(code)
+                    .filter(|&c| c != '\0')
+                    .unwrap_or('\u{fffd}'),
+            );
+        }
+    }
+    out
+}
+
+fn strip_css_comments(css: &str) -> String {
+    let bytes = css.as_bytes();
+    let mut out = String::with_capacity(css.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'/' && bytes.get(at + 1) == Some(&b'*') {
+            at += 2;
+            while at + 1 < bytes.len() && !(bytes[at] == b'*' && bytes[at + 1] == b'/') {
+                at += 1;
+            }
+            at = (at + 2).min(bytes.len());
+            out.push(' ');
+        } else {
+            let ch = css[at..].chars().next().unwrap_or('\u{fffd}');
+            out.push(ch);
+            at += ch.len_utf8();
+        }
+    }
+    out
+}
+
+fn external_css_url(target: &str) -> bool {
+    let target = target
+        .trim_start()
+        .trim_start_matches(['"', '\''])
+        .trim_start();
+    if target.starts_with("data:") || target.starts_with('#') {
+        return false;
+    }
+    if target.starts_with("//") {
+        return true;
+    }
+    let mut chars = target.chars();
+    if let Some(first) = chars.next()
+        && first.is_ascii_alphabetic()
+    {
+        for c in chars {
+            if c == ':' {
+                return true;
+            }
+            if !(c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')) {
+                return false;
+            }
+        }
+    }
+    false
+}
+
 /// The generated EPUB is offline and self-contained: custom CSS may not import
 /// or link external resources.
 fn validate_custom_css(css: &str) -> Result<(), String> {
@@ -369,34 +466,106 @@ fn validate_custom_css(css: &str) -> Result<(), String> {
             u32::from(c)
         ));
     }
-    let lower = css.to_ascii_lowercase();
-    if lower.contains("@import") {
+    let normalized = strip_css_comments(&decode_css_escapes(css)).to_ascii_lowercase();
+    if normalized.contains("@import") {
         return Err("自定义 CSS 不支持 @import，请使用嵌入字体或本地样式。".into());
     }
-    let mut rest = lower.as_str();
+    let mut rest = normalized.as_str();
     while let Some(position) = rest.find("url(") {
         let after = &rest[position + 4..];
-        let target = after
-            .trim_start()
-            .trim_start_matches(['"', '\''])
-            .trim_start();
-        if [
-            "http:",
-            "https:",
-            "//",
-            "ftp:",
-            "file:",
-            "javascript:",
-            "vbscript:",
-        ]
-        .iter()
-        .any(|scheme| target.starts_with(scheme))
-        {
+        if external_css_url(after) {
             return Err("自定义 CSS 不能引用外部链接。".into());
         }
         rest = after;
     }
     Ok(())
+}
+
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffff_u32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 0 {
+                crc >> 1
+            } else {
+                (crc >> 1) ^ 0xedb8_8320
+            };
+        }
+    }
+    !crc
+}
+
+/// Validate PNG signature, chunk layout, CRCs, IHDR fields and pixel bounds.
+fn valid_png(bytes: &[u8]) -> bool {
+    if bytes.len() < 8 + 25 + 12 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return false;
+    }
+    let mut offset = 8usize;
+    let mut first = true;
+    let mut saw_idat = false;
+    let mut saw_iend = false;
+    while offset + 12 <= bytes.len() {
+        let Some(length_bytes) = bytes.get(offset..offset + 4) else {
+            return false;
+        };
+        let Ok(length) = <[u8; 4]>::try_from(length_bytes) else {
+            return false;
+        };
+        let length = u32::from_be_bytes(length) as usize;
+        let Some(chunk_end) = offset
+            .checked_add(12)
+            .and_then(|base| base.checked_add(length))
+        else {
+            return false;
+        };
+        if chunk_end > bytes.len() {
+            return false;
+        }
+        let kind = &bytes[offset + 4..offset + 8];
+        let data = &bytes[offset + 8..offset + 8 + length];
+        let stored =
+            u32::from_be_bytes(bytes[chunk_end - 4..chunk_end].try_into().unwrap_or([0; 4]));
+        if crc32(&bytes[offset + 4..chunk_end - 4]) != stored {
+            return false;
+        }
+        if first {
+            if kind != b"IHDR" || length != 13 {
+                return false;
+            }
+            let width = u32::from_be_bytes(data[0..4].try_into().unwrap_or([0; 4]));
+            let height = u32::from_be_bytes(data[4..8].try_into().unwrap_or([0; 4]));
+            let depth = data[8];
+            let color = data[9];
+            if width == 0
+                || height == 0
+                || width > 16_384
+                || height > 16_384
+                || u64::from(width) * u64::from(height) > 64_000_000
+                || !matches!(depth, 1 | 2 | 4 | 8 | 16)
+                || !matches!(color, 0 | 2 | 3 | 4 | 6)
+                || data[10] != 0
+                || data[11] != 0
+                || !matches!(data[12], 0 | 1)
+            {
+                return false;
+            }
+            first = false;
+        } else if kind == b"IHDR" {
+            return false;
+        } else if kind == b"IDAT" {
+            saw_idat = true;
+        } else if kind == b"IEND" {
+            if length != 0 {
+                return false;
+            }
+            saw_iend = true;
+            offset = chunk_end;
+            break;
+        }
+        offset = chunk_end;
+    }
+    !first && saw_idat && saw_iend && offset == bytes.len()
 }
 
 fn validate_layout(layout: &LayoutPlan) -> Result<(), String> {
@@ -504,9 +673,7 @@ impl Presentation {
         let cover_png = if plan.cover_png.is_empty() {
             Vec::new()
         } else {
-            if plan.cover_png.len() > COVER_LIMIT
-                || !plan.cover_png.starts_with(b"\x89PNG\r\n\x1a\n")
-            {
+            if plan.cover_png.len() > COVER_LIMIT || !valid_png(&plan.cover_png) {
                 return Err("封面必须是有效 PNG，且不超过 16 MiB。".into());
             }
             plan.cover_png.clone()

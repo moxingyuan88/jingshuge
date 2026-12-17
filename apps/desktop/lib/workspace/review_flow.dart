@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 
@@ -1082,8 +1084,7 @@ class ReviewFlowState extends State<ReviewFlow> {
       setState(() {
         final clean = !_keptLines.contains(row.line);
         if (clean) {
-          _keptLines.add(row.line);
-          _decisions.remove(row.line);
+          _keepLine(row.line);
         } else {
           _keptLines.remove(row.line);
         }
@@ -1093,6 +1094,19 @@ class ReviewFlowState extends State<ReviewFlow> {
     });
   }
 
+  void _clearManualAt(int line) {
+    _manual.remove(line);
+    if (_manual[line - 1] == null) _manual.remove(line - 1);
+  }
+
+  /// Keep one row original and drop any conflicting per-line override.
+  void _keepLine(int line) {
+    _keptLines.add(line);
+    _decisions.remove(line);
+    _clearManualAt(line);
+    _splits.remove(line);
+  }
+
   void _setCategoryClean(bool keep) {
     final rows = _categoryRows;
     if (rows.isEmpty) return;
@@ -1100,11 +1114,12 @@ class ReviewFlowState extends State<ReviewFlow> {
       setState(() {
         for (final row in rows) {
           if (keep) {
-            _keptLines.add(row.line);
-            _decisions.remove(row.line);
+            _keepLine(row.line);
           } else {
             _keptLines.remove(row.line);
             _decisions.remove(row.line);
+            _clearManualAt(row.line);
+            _splits.remove(row.line);
           }
         }
         final row = _current;
@@ -1253,13 +1268,6 @@ class ReviewFlowState extends State<ReviewFlow> {
       ? row.original
       : _decisions[row.line] ?? row.replacement;
 
-  bool _occupied(int line) =>
-      _keptLines.contains(line) ||
-      _decisions.containsKey(line) ||
-      _manual.containsKey(line) ||
-      _splits.containsKey(line) ||
-      (_manual.containsKey(line - 1) && _manual[line - 1] == null);
-
   Future<void> _previewLine() async {
     if (_line.text.trim().isEmpty) {
       final confirmed = await showDialog<bool>(
@@ -1297,8 +1305,14 @@ class ReviewFlowState extends State<ReviewFlow> {
       setState(() => _error = '请输入从 1 开始的原稿行号。');
       return;
     }
-    if (_occupied(line)) {
-      setState(() => _error = '第 $line 行已有修订，请先撤销对应的行操作。');
+    final hasManual = _manual.containsKey(line);
+    final conflict =
+        _keptLines.contains(line) ||
+        _decisions.containsKey(line) ||
+        _splits.containsKey(line) ||
+        (_manual.containsKey(line - 1) && _manual[line - 1] == null);
+    if (conflict) {
+      setState(() => _error = '第 $line 行已有保留、采纳或切分，请先撤销对应的行操作。');
       return;
     }
     setState(() => _previewingLine = true);
@@ -1310,18 +1324,30 @@ class ReviewFlowState extends State<ReviewFlow> {
         line: line,
       );
       if (!mounted) return;
-      final result = await showDialog<({String? replacement})>(
+      final nextLine = line + 1;
+      final nextFree =
+          !_keptLines.contains(nextLine) &&
+          !_decisions.containsKey(nextLine) &&
+          !_manual.containsKey(nextLine) &&
+          !_splits.containsKey(nextLine);
+      final result = await showDialog<({String? replacement, bool remove})>(
         context: context,
         barrierDismissible: false,
         builder: (_) => _LineDialog(
           line: line,
           original: body.original,
-          next: _occupied(line + 1) ? null : body.next,
+          next: nextFree ? body.next : null,
+          canRemove: hasManual,
+          initialReplacement: hasManual ? _manual[line] : null,
         ),
       );
       if (mounted && result != null) {
         setState(() {
-          _manual[line] = result.replacement;
+          if (result.remove) {
+            _manual.remove(line);
+          } else {
+            _manual[line] = result.replacement;
+          }
           _line.clear();
         });
       }
@@ -1334,6 +1360,8 @@ class ReviewFlowState extends State<ReviewFlow> {
 
   void _accept(bridge.ReviewRow row) {
     _keptLines.remove(row.line);
+    _clearManualAt(row.line);
+    _splits.remove(row.line);
     if (_edit.text == row.replacement) {
       _decisions.remove(row.line);
     } else {
@@ -2193,11 +2221,29 @@ class ReviewFlowState extends State<ReviewFlow> {
     if (file == null || !mounted) return;
     final bytes = await file.readAsBytes();
     if (bytes.length > 16 * 1024 * 1024 ||
-        bytes.length < 8 ||
-        bytes.sublist(0, 8).toString() != '[137, 80, 78, 71, 13, 10, 26, 10]') {
-      setState(() => _error = '请选择不超过 16 MiB 的 PNG 图片。');
+        bytes.length < 45 ||
+        bytes.sublist(0, 8).toString() != '[137, 80, 78, 71, 13, 10, 26, 10]' ||
+        _pngDimensions(bytes) == null) {
+      setState(() => _error = '请选择不超过 16 MiB 的有效 PNG 图片。');
       return;
     }
+    try {
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      final width = frame.image.width;
+      final height = frame.image.height;
+      frame.image.dispose();
+      codec.dispose();
+      if (width <= 0 || height <= 0 || width * height > 64000000) {
+        throw const FormatException();
+      }
+    } on Object {
+      if (mounted) {
+        setState(() => _error = '请选择有效且不超过 64 百万像素的 PNG 图片。');
+      }
+      return;
+    }
+    if (!mounted) return;
     setState(() => _coverPng = bytes);
   }
 
@@ -3274,17 +3320,60 @@ class ReviewFlowState extends State<ReviewFlow> {
                         ),
                       ),
                     if (_manual.containsKey(line))
-                      Text(
-                        '已修订',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: palette.jade,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '已修订',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: palette.jade,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          TextButton(
+                            key: ValueKey('review-undo-manual-$line'),
+                            onPressed: () =>
+                                setState(() => _manual.remove(line)),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 24),
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            child: const Text(
+                              '撤销修订',
+                              style: TextStyle(fontSize: 10),
+                            ),
+                          ),
+                        ],
                       ),
                   ],
                 ),
               ),
+            if (!hit)
+              if (_manual.containsKey(line))
+                Padding(
+                  padding: EdgeInsets.only(left: (compact ? 40 : 48) + 7),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      key: ValueKey('review-undo-manual-$line'),
+                      onPressed: () => setState(() => _manual.remove(line)),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 24),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: const Text(
+                        '已修订 · 撤销修订',
+                        style: TextStyle(fontSize: 10),
+                      ),
+                    ),
+                  ),
+                ),
           ],
         ),
       );
@@ -3367,8 +3456,8 @@ class ReviewFlowState extends State<ReviewFlow> {
       if (_manual.containsKey(line)) {
         final manual = _manual[line];
         if (manual == null) {
-          final next = (lines[line + 1] ?? '').trim();
-          final joined = '$trimmed$next'.trim();
+          final nextRaw = lines[line + 1] ?? '';
+          final joined = '$raw$nextRaw'.trim();
           if (joined.isNotEmpty) result.add(joined);
           line += 2;
           continue;
@@ -4128,8 +4217,7 @@ class ReviewFlowState extends State<ReviewFlow> {
       final keepButton = OutlinedButton(
         key: const ValueKey('review-keep-original'),
         onPressed: () => setState(() {
-          _keptLines.add(row.line);
-          _decisions.remove(row.line);
+          _keepLine(row.line);
           _edit.text = row.original;
           _draftLine = null;
         }),
@@ -6946,12 +7034,62 @@ class _LineDialog extends StatefulWidget {
     required this.line,
     required this.original,
     required this.next,
+    this.canRemove = false,
+    this.initialReplacement,
   });
   final int line;
   final String original;
   final String? next;
+  final bool canRemove;
+  final String? initialReplacement;
   @override
   State<_LineDialog> createState() => _LineDialogState();
+}
+
+({int width, int height})? _pngDimensions(Uint8List bytes) {
+  if (bytes.length < 45) return null;
+  final data = ByteData.sublistView(bytes);
+  var offset = 8;
+  int? width;
+  int? height;
+  var sawIdat = false;
+  var sawIend = false;
+  while (offset + 12 <= bytes.length) {
+    final length = data.getUint32(offset, Endian.big);
+    final end = offset + 12 + length;
+    if (end > bytes.length) return null;
+    final type = String.fromCharCodes(bytes, offset + 4, offset + 8);
+    if (offset == 8) {
+      if (type != 'IHDR' || length != 13) return null;
+      width = data.getUint32(offset + 8, Endian.big);
+      height = data.getUint32(offset + 12, Endian.big);
+      if (width == 0 ||
+          height == 0 ||
+          width > 16384 ||
+          height > 16384 ||
+          width * height > 64000000) {
+        return null;
+      }
+    } else if (type == 'IHDR') {
+      return null;
+    } else if (type == 'IDAT') {
+      sawIdat = true;
+    } else if (type == 'IEND') {
+      if (length != 0) return null;
+      sawIend = true;
+      offset = end;
+      break;
+    }
+    offset = end;
+  }
+  if (width == null ||
+      height == null ||
+      !sawIdat ||
+      !sawIend ||
+      offset != bytes.length) {
+    return null;
+  }
+  return (width: width, height: height);
 }
 
 bool _validBodyEdit(String value) {
@@ -6979,11 +7117,11 @@ class _LineDialogState extends State<_LineDialog> {
       setState(() => _invalid = '最多 64 个非空行，每行 16 KiB，合计 256 KiB。');
       return;
     }
-    Navigator.pop(context, (replacement: replacement));
+    Navigator.pop(context, (replacement: replacement, remove: false));
   }
 
   late final TextEditingController _replacement = TextEditingController(
-    text: widget.original,
+    text: widget.initialReplacement ?? widget.original,
   );
   @override
   void dispose() {
@@ -7035,9 +7173,17 @@ class _LineDialogState extends State<_LineDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('取消'),
       ),
+      if (widget.canRemove)
+        OutlinedButton(
+          key: const ValueKey('body-remove-manual'),
+          onPressed: () =>
+              Navigator.pop(context, (replacement: null, remove: true)),
+          child: const Text('撤销该行修订'),
+        ),
       if (widget.next != null)
         OutlinedButton(
-          onPressed: () => Navigator.pop(context, (replacement: null)),
+          onPressed: () =>
+              Navigator.pop(context, (replacement: null, remove: false)),
           child: const Text('与下一行接句'),
         ),
       FilledButton(onPressed: _submit, child: const Text('加入修订')),

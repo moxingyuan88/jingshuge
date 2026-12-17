@@ -106,19 +106,22 @@ pub fn suggest(text: &str, book: &BookStructure, allowlist: &[String]) -> Vec<Su
         if raw.len() > MAX_REVIEW_LINE_BYTES {
             continue;
         }
-        if custom.exact_allowed(raw) {
+        let trimmed = raw.trim();
+        if trimmed.is_empty()
+            || protected.contains(&total)
+            || raw.contains('\0')
+            || custom.exact_allowed(raw)
+            || allowlisted(raw, &plain_allow)
+            || is_separator(trimmed)
+        {
             continue;
         }
         if let Some(watermark) = tail::find(raw) {
             let count = tail_counts.entry(watermark.core).or_default();
             *count = (*count + 1).min(tail::REPEAT_THRESHOLD);
         }
-        let line = raw.trim();
-        if rules::repeat_threshold(line).is_some()
-            && !protected.contains(&total)
-            && !allowlisted(raw, &plain_allow)
-        {
-            let count = counts.entry(line).or_default();
+        if rules::repeat_threshold(trimmed).is_some() {
+            let count = counts.entry(trimmed).or_default();
             *count = (*count + 1).min(3);
         }
     }

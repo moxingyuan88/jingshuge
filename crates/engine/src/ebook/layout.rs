@@ -85,10 +85,12 @@ pub(super) fn styles(
         .filter_map(|i| note_number(lines[i]))
         .collect();
     let consecutive = numbers.iter().copied().eq(1..=expected);
-    let note_mask = (1u64 << (expected + 1)) - 2;
-    if first_note < lines.len() && consecutive && references & note_mask == note_mask {
-        for style in &mut result[first_note..] {
-            *style = Style::Note;
+    if first_note < lines.len() && consecutive && expected <= 35 {
+        let note_mask = (1u64 << (expected + 1)) - 2;
+        if references & note_mask == note_mask {
+            for style in &mut result[first_note..] {
+                *style = Style::Note;
+            }
         }
     }
 

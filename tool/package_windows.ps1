@@ -6,7 +6,7 @@
   [string]$BokoDirectory,
   [string]$OutputDirectory,
   [switch]$WithCliOnly,
-[string]$Version = '2.0.1'
+[string]$Version = '2.0.2'
 )
 
 $ErrorActionPreference = 'Stop'

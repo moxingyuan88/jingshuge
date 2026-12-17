@@ -1,7 +1,7 @@
 """Recheck whole-line catalog gaps against an aligned structure report.
 
-Offline and read-only. Print only aggregate figures and digests. See
-docs/CATALOG_REVIEW.md for the evidence thresholds and interpretation.
+Offline and read-only. Print only aggregate figures and digests. See the
+evidence thresholds and interpretation documented in the tool tests.
 """
 from __future__ import annotations
 

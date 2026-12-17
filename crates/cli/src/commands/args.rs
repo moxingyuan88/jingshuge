@@ -209,6 +209,9 @@ pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> P
     if files.is_empty() {
         return Err("至少需要一个 TXT、EPUB 或 DOCX 文件。");
     }
+    if export && !json && config.state_file.is_some() {
+        return Err("--state-file 需要同时使用 --json，以便显示批次报告。");
+    }
     let action = if export {
         Action::Export(config.finish(files.len())?)
     } else {

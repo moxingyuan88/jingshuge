@@ -22,6 +22,10 @@ const String kUpdatePageUrl =
 
 const Duration kUpdateTimeout = Duration(seconds: 3);
 
+/// Version JSON is tiny; cap the response body so a broken or malicious server
+/// cannot exhaust memory in the main isolate.
+const int kUpdateMaxBodyBytes = 64 * 1024;
+
 enum UpdateCheckState { unconfigured, latest, older, newer, error }
 
 class ParsedUpdateVersion {
@@ -52,10 +56,31 @@ int compareUpdateVersions(String a, String b) {
   for (var i = 0; i < 3; i++) {
     if (x.nums[i] != y.nums[i]) return x.nums[i] > y.nums[i] ? 1 : -1;
   }
-  if (x.pre == y.pre) return 0;
-  if (x.pre.isEmpty) return 1;
-  if (y.pre.isEmpty) return -1;
-  return x.pre.compareTo(y.pre) > 0 ? 1 : -1;
+  return _comparePrerelease(x.pre, y.pre);
+}
+
+int _comparePrerelease(String a, String b) {
+  if (a == b) return 0;
+  if (a.isEmpty) return 1;
+  if (b.isEmpty) return -1;
+  final left = a.split('.');
+  final right = b.split('.');
+  final shared = left.length < right.length ? left.length : right.length;
+  for (var i = 0; i < shared; i++) {
+    final x = int.tryParse(left[i]);
+    final y = int.tryParse(right[i]);
+    if (x != null && y != null) {
+      if (x != y) return x > y ? 1 : -1;
+    } else if (x != null) {
+      return -1;
+    } else if (y != null) {
+      return 1;
+    } else {
+      final order = left[i].compareTo(right[i]);
+      if (order != 0) return order > 0 ? 1 : -1;
+    }
+  }
+  return left.length.compareTo(right.length);
 }
 
 /// Only http / https links may ever be handed to the browser.
@@ -135,15 +160,36 @@ typedef UpdateFetcher = Future<UpdateFetchResult> Function(
   Duration timeout,
 );
 
+Future<List<int>> readLimitedUpdateBody(
+  Stream<List<int>> stream, {
+  int? contentLength,
+  int limit = kUpdateMaxBodyBytes,
+}) async {
+  if (contentLength != null && contentLength > limit) {
+    throw const FormatException('update response too large');
+  }
+  final bytes = <int>[];
+  await for (final chunk in stream) {
+    if (bytes.length + chunk.length > limit) {
+      throw const FormatException('update response too large');
+    }
+    bytes.addAll(chunk);
+  }
+  return bytes;
+}
+
 Future<UpdateFetchResult> fetchUpdateUrl(String url, Duration timeout) async {
   final client = HttpClient()..connectionTimeout = timeout;
   try {
     final request = await client.getUrl(Uri.parse(url)).timeout(timeout);
     request.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
     final response = await request.close().timeout(timeout);
-    final bytes = await response
-        .fold<List<int>>(<int>[], (all, chunk) => all..addAll(chunk))
-        .timeout(timeout);
+    final bytes = await readLimitedUpdateBody(
+      response,
+      contentLength: response.contentLength >= 0
+          ? response.contentLength
+          : null,
+    ).timeout(timeout);
     return UpdateFetchResult(
       statusCode: response.statusCode,
       body: const Utf8Decoder(allowMalformed: true).convert(bytes),

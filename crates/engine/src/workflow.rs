@@ -115,12 +115,12 @@ pub(crate) fn large_chapter_split_plan(
     split_plan::plan(path, expected, allow, chapter_index)
 }
 
-pub(crate) fn oversized_summary(
-    text: &str,
+pub(crate) fn oversized_summary_lines(
+    lines: &[&str],
     chapter: &structure::Chapter,
     is_last: bool,
 ) -> (String, String) {
-    split_plan::oversized_summary(text, chapter, is_last)
+    split_plan::oversized_summary_lines(lines, chapter, is_last)
 }
 
 fn rows(text: &str, suggestions: &[Suggestion], include_text: bool) -> Vec<ReviewRow> {

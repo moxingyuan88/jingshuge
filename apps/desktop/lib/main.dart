@@ -46,9 +46,29 @@ Future<void> main(List<String> args) async {
       engineConnected: engineConnected,
       inspectionService: engineConnected ? inspectBookWithRust : null,
       initialSession: session,
+      customCleanupValidator: engineConnected
+          ? _validateCustomCleanup
+          : null,
     ),
   );
   _watchUpdateStop(homeKey);
+}
+
+Future<String?> _validateCustomCleanup(DesktopPreferences preferences) async {
+  try {
+    await rust_api.validateCustomCleanup(
+      entries: preferences.customCleanupEntries,
+    );
+    return null;
+  } on Object catch (error) {
+    if (error is String) return error;
+    final text = '$error';
+    if (text.startsWith('AnyhowException(') && text.endsWith(')')) {
+      return text.substring('AnyhowException('.length, text.length - 1);
+    }
+    if (text.startsWith('Exception: ')) return text.substring(11);
+    return text;
+  }
 }
 
 bool _updateStopping = false;
@@ -80,6 +100,7 @@ class JingShuGeApp extends StatelessWidget {
     this.bookPicker,
     this.inspectionService,
     this.initialSession,
+    this.customCleanupValidator,
   });
 
   final GlobalKey<DeskHomeState>? homeKey;
@@ -87,6 +108,8 @@ class JingShuGeApp extends StatelessWidget {
   final BookPicker? bookPicker;
   final BookInspectionService? inspectionService;
   final Map<String, dynamic>? initialSession;
+  final Future<String?> Function(DesktopPreferences preferences)?
+  customCleanupValidator;
 
   @override
   Widget build(BuildContext context) {
@@ -127,6 +150,7 @@ class JingShuGeApp extends StatelessWidget {
             onPreferencesChanged: _setPreferences,
             store: _desktopStore,
             initialSession: initialSession,
+            customCleanupValidator: customCleanupValidator,
           ),
         );
       },

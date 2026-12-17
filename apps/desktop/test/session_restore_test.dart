@@ -111,6 +111,10 @@ class _MemoryStore extends DesktopStore {
 
   @override
   Future<void> addHistory(Map<String, Object?> entry) async {}
+
+  @override
+  Future<List<Map<String, dynamic>>> history() async =>
+      const <Map<String, dynamic>>[];
 }
 
 Future<api.ReviewPage> _load({
@@ -260,6 +264,41 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('switching top-bar views keeps review selections alive', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1180, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = _MemoryStore();
+    final key = GlobalKey<DeskHomeState>();
+    await tester.pumpWidget(_app(key, store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('把 TXT、EPUB 或 DOCX 拖到这里'));
+    await _pumpUntil(
+      tester,
+      () => find.text('检查完成，可以进入章节分卷。').evaluate().isNotEmpty,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '下一步'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '下一步'));
+    await _pumpUntil(tester, () => find.text('正在本机检查书稿…').evaluate().isEmpty);
+    await tester.tap(find.text('保留原文').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('历史记录'));
+    await tester.pumpAndSettle();
+    expect(find.text('第 3 步 / 共 6 步'), findsNothing);
+    await tester.tap(find.text('关于'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('转换'));
+    await tester.pumpAndSettle();
+    expect(find.text('第 3 步 / 共 6 步'), findsOneWidget);
+    final review = tester.state<ReviewFlowState>(find.byType(ReviewFlow));
+    expect(review.exportSession()!['keepLines'], [11]);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a corrupted review session falls back to a fresh manuscript', (
     tester,

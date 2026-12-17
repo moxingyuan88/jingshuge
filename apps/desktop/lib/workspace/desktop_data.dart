@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-const kAppVersion = '2.0.1';
+const kAppVersion = '2.0.2';
 
 /// Export formats shared by settings, saved review plans and the export step.
 /// AZW3 and KFX are generated from the formatted EPUB through the bundled boko.

@@ -120,14 +120,43 @@ impl Export {
 struct BatchState {
     schema_version: u32,
     stage: String,
+    cwd: String,
     parameters: String,
-    inputs: Vec<(String, String)>,
+    inputs: Vec<(String, Option<String>)>,
     results: Vec<serde_json::Value>,
 }
 
 fn digest(path: &Path) -> Result<String, String> {
     let bytes = fs::read(path).map_err(|_| "批次输入不可读取。")?;
     Ok(format!("{:x}", Sha256::digest(bytes)))
+}
+
+fn verify_recorded_outputs(cwd: &Path, results: &[serde_json::Value]) -> Result<(), String> {
+    for record in results {
+        if record.get("error").is_some() {
+            continue;
+        }
+        let result = record.get("result").ok_or("批次状态记录无效。")?;
+        let output = result
+            .get("output")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("批次状态记录无效。")?;
+        let expected = result
+            .get("output_hash")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("批次状态记录无效。")?;
+        let path = Path::new(output);
+        let path = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            cwd.join(path)
+        };
+        let bytes = fs::read(&path).map_err(|_| "状态记录的输出文件缺失，无法恢复批次。")?;
+        if format!("{:x}", Sha256::digest(&bytes)) != expected {
+            return Err("状态记录的输出文件已变化，无法恢复批次。".into());
+        }
+    }
+    Ok(())
 }
 
 fn persist(path: &Path, state: &BatchState) -> io::Result<()> {
@@ -253,6 +282,9 @@ pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<
         Action::Review { .. } => None,
     };
     let mut state = if let Some(path) = state_path {
+        let cwd = std::env::current_dir()
+            .map_err(|_| io::Error::other("无法读取当前工作目录，批次状态未建立。"))?;
+        let cwd_text = cwd.to_string_lossy().into_owned();
         let parameters = match &options.action {
             Action::Export(e) => serde_json::to_string(&(
                 &options.protect,
@@ -267,29 +299,27 @@ pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<
         let inputs = options
             .files
             .iter()
-            .map(|path| {
-                Ok((
-                    path.to_string_lossy().into_owned(),
-                    digest(path).map_err(io::Error::other)?,
-                ))
-            })
-            .collect::<io::Result<Vec<_>>>()?;
+            .map(|path| (path.to_string_lossy().into_owned(), digest(path).ok()))
+            .collect::<Vec<_>>();
         if let Action::Export(export) = &options.action {
             if export.resume {
                 let loaded: BatchState =
                     serde_json::from_slice(&fs::read(path).map_err(io::Error::other)?)
                         .map_err(io::Error::other)?;
-                if loaded.schema_version != 1
+                if loaded.schema_version != 2
                     || loaded.stage != "book_export"
+                    || loaded.cwd != cwd_text
                     || loaded.parameters != parameters
                     || loaded.inputs != inputs
                     || loaded.results.len() > inputs.len()
                 {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
-                        "批次状态、参数或输入指纹不匹配。",
+                        "批次状态、参数、工作目录或输入指纹不匹配。",
                     ));
                 }
+                verify_recorded_outputs(&cwd, &loaded.results)
+                    .map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;
                 Some(loaded)
             } else {
                 if path.exists() {
@@ -299,8 +329,9 @@ pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<
                     ));
                 }
                 let state = BatchState {
-                    schema_version: 1,
+                    schema_version: 2,
                     stage: "book_export".into(),
+                    cwd: cwd_text,
                     parameters,
                     inputs,
                     results: Vec::new(),

@@ -98,13 +98,14 @@ fn workspace(
 ) -> TxtWorkspace {
     let volume_count = book.volumes.len();
     let chapter_count = book.chapter_count();
+    let lines: Vec<&str> = txt_inspection::logical_lines(text).collect();
     let mut chapter_index = 0usize;
     let volumes = book
         .volumes
         .into_iter()
         .take(max_volumes)
         .map(|v| {
-            let chapter_count = v.chapters.len();
+            let volume_chapter_count = v.chapters.len();
             let chapters: Vec<_> = v
                 .chapters
                 .into_iter()
@@ -112,8 +113,8 @@ fn workspace(
                 .map(|ch| {
                     let (oversized_mode, oversized_reason) =
                         if ch.body_units > crate::structure::OVERSIZED_BODY_UNITS {
-                            crate::workflow::oversized_summary(
-                                text,
+                            crate::workflow::oversized_summary_lines(
+                                &lines,
                                 &ch,
                                 chapter_index + 1 == chapter_count,
                             )
@@ -137,7 +138,7 @@ fn workspace(
             VolumePreview {
                 name: v.name,
                 start_line: v.start_line,
-                chapter_count,
+                chapter_count: volume_chapter_count,
                 chapters,
             }
         })
@@ -368,6 +369,15 @@ pub struct ExportReceipt {
     pub chapters: usize,
     pub source_hash: String,
     pub output_hash: String,
+}
+
+/// Validate custom cleanup entries before the desktop saves them.
+///
+/// # Errors
+/// Returns the same reader-facing message used by review and export.
+#[allow(clippy::needless_pass_by_value)]
+pub fn validate_custom_cleanup(entries: Vec<String>) -> Result<bool, String> {
+    crate::cleanup::validate_custom(&entries).map(|()| true)
 }
 
 /// Return at most 128 suggestions against the current source snapshot.

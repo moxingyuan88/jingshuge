@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 Widget _host(
   ValueNotifier<DesktopPreferences> preferences, {
   DesktopStore? store,
+  Future<String?> Function(DesktopPreferences preferences)? validator,
 }) => ValueListenableBuilder<DesktopPreferences>(
   valueListenable: preferences,
   builder: (context, value, _) => MaterialApp(
@@ -23,6 +24,7 @@ Widget _host(
       preferences: value,
       onPreferencesChanged: (next) => preferences.value = next,
       store: store,
+      customCleanupValidator: validator,
     ),
   ),
 );
@@ -118,6 +120,117 @@ void main() {
     await tester.tap(find.byTooltip('关闭设置'));
     await tester.pumpAndSettle();
     expect(find.text('设置'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('invalid custom rules are rejected before preferences change', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1180, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final preferences = ValueNotifier<DesktopPreferences>(
+      const DesktopPreferences(),
+    );
+    addTearDown(preferences.dispose);
+    await tester.pumpWidget(_host(preferences));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('正文清理'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('settings-cleanup-rules')),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('settings-cleanup-rules')),
+      '/[/ => 修复',
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('settings-save-custom')),
+    );
+    await tester.tap(find.byKey(const ValueKey('settings-save-custom')));
+    await tester.pumpAndSettle();
+    expect(preferences.value.customRules, isEmpty);
+    expect(find.textContaining('正则无效'), findsOneWidget);
+
+    var calls = 0;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      _host(
+        preferences,
+        validator: (next) async {
+          calls++;
+          expect(next.customRules, ['广告 => 推广']);
+          return '自定义规则第 1 条正则无效：模拟错误';
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('正文清理'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('settings-cleanup-rules')),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('settings-cleanup-rules')),
+      '广告 => 推广',
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('settings-save-custom')),
+    );
+    await tester.tap(find.byKey(const ValueKey('settings-save-custom')));
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+    expect(preferences.value.customRules, isEmpty);
+    expect(find.text('自定义规则第 1 条正则无效：模拟错误'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('unrelated preference changes keep unsaved cleanup drafts', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1180, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final preferences = ValueNotifier<DesktopPreferences>(
+      const DesktopPreferences(
+        protectedWords: ['旧保护词'],
+        themeMode: DeskThemeMode.light,
+      ),
+    );
+    addTearDown(preferences.dispose);
+    await tester.pumpWidget(_host(preferences));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('正文清理'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('settings-words')));
+    await tester.enterText(
+      find.byKey(const ValueKey('settings-words')),
+      '未保存的新保护词',
+    );
+    await tester.tap(find.text('常用'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('KFX'));
+    await tester.pumpAndSettle();
+    expect(preferences.value.defaultFormat, 'kfx');
+    await tester.tap(find.text('正文清理'));
+    await tester.pumpAndSettle();
+    final words = tester.widget<TextField>(
+      find.byKey(const ValueKey('settings-words')),
+    );
+    expect(words.controller!.text, '未保存的新保护词');
+    await tester.ensureVisible(find.text('保存词表'));
+    await tester.tap(find.text('保存词表'));
+    await tester.pumpAndSettle();
+    expect(preferences.value.protectedWords, ['未保存的新保护词']);
     expect(tester.takeException(), isNull);
   });
 }

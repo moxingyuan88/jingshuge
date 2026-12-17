@@ -118,6 +118,13 @@ Future<SplitPlan> largeChapterSplitPlan({
   chapterIndex: chapterIndex,
 );
 
+/// Validate custom cleanup entries before the desktop saves them.
+///
+/// # Errors
+/// Returns the same reader-facing message used by review and export.
+Future<bool> validateCustomCleanup({required List<String> entries}) =>
+    RustLib.instance.api.crateApiValidateCustomCleanup(entries: entries);
+
 /// Return at most 128 suggestions against the current source snapshot.
 ///
 /// # Errors

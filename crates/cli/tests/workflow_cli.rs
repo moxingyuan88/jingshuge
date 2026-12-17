@@ -307,6 +307,135 @@ fn resume_fails_closed_when_output_was_published_before_state_update() {
 }
 
 #[test]
+fn state_file_requires_json_and_reports_missing_inputs_per_file() {
+    let mut f = Fixture::new();
+    f.file("a.txt", BOOK);
+    let rejected = f.run([
+        "export",
+        "--state-file",
+        "batch.json",
+        "--out-dir",
+        ".",
+        "--format",
+        "txt",
+        "a.txt",
+        "missing.txt",
+    ]);
+    assert_eq!(rejected.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("--state-file 需要同时使用 --json"));
+    assert!(!f.directory.join("batch.json").exists());
+
+    let partial = f.run([
+        "export",
+        "--json",
+        "--state-file",
+        "batch.json",
+        "--out-dir",
+        ".",
+        "--format",
+        "txt",
+        "a.txt",
+        "missing.txt",
+    ]);
+    let report = json(&partial, 1);
+    assert_eq!(report["results"].as_array().unwrap().len(), 2);
+    assert!(report["results"][0]["result"]["output"].is_string());
+    assert_eq!(report["results"][1]["error"]["code"], "export_failed");
+    assert!(f.directory.join("a-整理.txt").exists());
+    assert!(f.directory.join("batch.json").exists());
+}
+
+#[test]
+fn resume_is_bound_to_the_working_directory_and_checks_recorded_outputs() {
+    use std::path::Path;
+    use std::process::Command;
+
+    let mut f = Fixture::new();
+    let root = f.directory.clone();
+    let first_dir = root.join("A");
+    let second_dir = root.join("B");
+    fs::create_dir_all(first_dir.join("out")).unwrap();
+    fs::create_dir_all(second_dir.join("out")).unwrap();
+    f.file("A/a.txt", BOOK);
+    f.file("A/b.txt", BOOK);
+    f.file("B/a.txt", BOOK);
+    f.file("B/b.txt", BOOK);
+    let state = f.output("resume-state.json");
+
+    let run_in = |directory: &Path, arguments: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_jingshuge"))
+            .current_dir(directory)
+            .args(arguments)
+            .output()
+            .expect("run CLI process")
+    };
+    let initial = run_in(
+        &first_dir,
+        &[
+            "export",
+            "--json",
+            "--state-file",
+            "../resume-state.json",
+            "--out-dir",
+            "out",
+            "--format",
+            "txt",
+            "a.txt",
+            "b.txt",
+        ],
+    );
+    json(&initial, 0);
+    assert!(first_dir.join("out/a-整理.txt").exists());
+
+    let elsewhere = run_in(
+        &second_dir,
+        &[
+            "export",
+            "--json",
+            "--state-file",
+            "../resume-state.json",
+            "--resume",
+            "--out-dir",
+            "out",
+            "--format",
+            "txt",
+            "a.txt",
+            "b.txt",
+        ],
+    );
+    assert_eq!(elsewhere.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&elsewhere.stderr).contains("不匹配"));
+    assert!(!second_dir.join("out/a-整理.txt").exists());
+
+    fs::remove_file(first_dir.join("out/a-整理.txt")).unwrap();
+    let missing_output = run_in(
+        &first_dir,
+        &[
+            "export",
+            "--json",
+            "--state-file",
+            "../resume-state.json",
+            "--resume",
+            "--out-dir",
+            "out",
+            "--format",
+            "txt",
+            "a.txt",
+            "b.txt",
+        ],
+    );
+    assert_eq!(missing_output.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&missing_output.stderr).contains("缺失"),
+        "stderr: {}",
+        String::from_utf8_lossy(&missing_output.stderr)
+    );
+    assert!(state.exists());
+    let _ = fs::remove_dir_all(&first_dir);
+    let _ = fs::remove_dir_all(&second_dir);
+}
+
+#[test]
 fn review_is_redacted_by_default_and_continues_after_failure() {
     let mut fixture = Fixture::new();
     let source = fixture.file("-书 稿.TXT", BOOK);

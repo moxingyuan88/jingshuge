@@ -11,12 +11,29 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use sha2::{Digest, Sha256};
+
 const CONVERSION_TIMEOUT: Duration = Duration::from_secs(300);
 const POLL_INTERVAL: Duration = Duration::from_millis(80);
 const MAX_OUTPUT_BYTES: u64 = 512 * 1024 * 1024;
+/// Pinned boko 0.6.0 executable identity from `third_party/boko/manifest.json`.
+const PINNED_BYTES: u64 = 7_138_304;
+const PINNED_SHA256: &str = "7474ee0dfa5b2c5acc39f2b7ec46eae8331694e87056b0b294a0ac15cd1a92d5";
 
 fn binary_name() -> &'static str {
     if cfg!(windows) { "boko.exe" } else { "boko" }
+}
+
+fn verify_binary(path: &Path) -> Result<(), String> {
+    let metadata = fs::metadata(path).map_err(|_| "无法读取 boko 组件信息。")?;
+    if !metadata.is_file() || metadata.len() != PINNED_BYTES {
+        return Err("boko 转换组件校验失败，请重新安装净书阁。".into());
+    }
+    let bytes = fs::read(path).map_err(|_| "无法读取 boko 转换组件。")?;
+    if format!("{:x}", Sha256::digest(&bytes)) != PINNED_SHA256 {
+        return Err("boko 转换组件校验失败，请重新安装净书阁。".into());
+    }
+    Ok(())
 }
 
 fn explicit_binary(path: PathBuf) -> Result<PathBuf, String> {
@@ -32,10 +49,13 @@ fn explicit_binary(path: PathBuf) -> Result<PathBuf, String> {
     Err("JINGSHUGE_BOKO 指向的 boko 组件不存在。".into())
 }
 
-/// Locate the pinned sidecar next to the application or in a development tree.
+/// Locate the pinned sidecar next to the application (or via `JINGSHUGE_BOKO`).
+/// Development tree fallbacks are compiled in debug builds only.
 pub(crate) fn executable() -> Result<PathBuf, String> {
     if let Some(path) = env::var_os("JINGSHUGE_BOKO") {
-        return explicit_binary(PathBuf::from(path));
+        let path = explicit_binary(PathBuf::from(path))?;
+        verify_binary(&path)?;
+        return Ok(path);
     }
     let name = binary_name();
     let mut candidates = Vec::new();
@@ -44,29 +64,33 @@ pub(crate) fn executable() -> Result<PathBuf, String> {
         .and_then(|path| path.parent().map(Path::to_path_buf))
     {
         candidates.push(directory.join(name));
-        candidates.push(directory.join("boko").join(name));
     }
-    if let Ok(executable) = env::current_exe() {
-        for ancestor in executable.ancestors().skip(1).take(6) {
-            candidates.push(ancestor.join("third_party/boko/windows-x64").join(name));
+    #[cfg(debug_assertions)]
+    {
+        if let Ok(executable) = env::current_exe() {
+            for ancestor in executable.ancestors().skip(1).take(6) {
+                candidates.push(ancestor.join("third_party/boko/windows-x64").join(name));
+            }
+        }
+        if let Ok(directory) = env::current_dir() {
+            for relative in [
+                "third_party/boko/windows-x64",
+                "../../third_party/boko/windows-x64",
+                "../third_party/boko/windows-x64",
+            ] {
+                candidates.push(directory.join(relative).join(name));
+            }
         }
     }
-    if let Ok(directory) = env::current_dir() {
-        for relative in [
-            "third_party/boko/windows-x64",
-            "../../third_party/boko/windows-x64",
-            "../third_party/boko/windows-x64",
-        ] {
-            candidates.push(directory.join(relative).join(name));
-        }
-    }
-    candidates
+    let path = candidates
         .into_iter()
         .find(|path| path.is_file())
         .ok_or_else(|| {
             "未找到 boko 转换组件。请确认它和净书阁程序位于同一目录，或通过 JINGSHUGE_BOKO 指定路径。"
-                .into()
-        })
+                .to_owned()
+        })?;
+    verify_binary(&path)?;
+    Ok(path)
 }
 
 fn stop(child: &mut Child) {
@@ -174,4 +198,36 @@ pub(crate) fn convert(
         return Err("转换结果不是有效的 AZW3/KFX 容器，已停止导出。".into());
     }
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pinned_binary_constants_match_the_manifest() {
+        let manifest =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/boko/manifest.json");
+        let value: serde_json::Value =
+            serde_json::from_slice(&fs::read(manifest).unwrap()).unwrap();
+        let entry = value["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["path"] == "boko.exe")
+            .expect("boko.exe manifest entry");
+        assert_eq!(entry["bytes"].as_u64(), Some(PINNED_BYTES));
+        assert_eq!(entry["sha256"].as_str(), Some(PINNED_SHA256));
+    }
+
+    #[test]
+    fn tampered_or_short_binaries_are_rejected() {
+        let directory = tempfile::tempdir().unwrap();
+        let fake = directory.path().join("boko.exe");
+        fs::write(&fake, b"not boko").unwrap();
+        assert!(verify_binary(&fake).unwrap_err().contains("校验失败"));
+        let padded = directory.path().join("padded.exe");
+        fs::write(&padded, vec![0_u8; usize::try_from(PINNED_BYTES).unwrap()]).unwrap();
+        assert!(verify_binary(&padded).unwrap_err().contains("校验失败"));
+    }
 }

@@ -510,6 +510,28 @@ fn trailing_site_watermarks_respect_allowlist_and_existing_suggestions() {
 }
 
 #[test]
+fn trailing_site_watermark_threshold_ignores_protected_heading_and_whitelisted_lines() {
+    let normal = "河流很长。www.example.com\n夜空很亮。www.example.com\n风声很轻。www.example.com\n湖面很静。www.example.com\n";
+    let protected = format!("第一章 开篇\n请保留原文。www.example.com\n{normal}");
+    let plan = suggest(
+        &protected,
+        &parse_book(&protected),
+        &["请保留原文".to_owned()],
+    );
+    assert!(
+        !plan.iter().any(|s| s.reason == "段尾站点网址"),
+        "protected line must not supply the fifth occurrence"
+    );
+    let heading = format!("第一章 开篇 www.example.com\n{normal}");
+    let plan = suggest(&heading, &parse_book(&heading), &[]);
+    assert!(!plan.iter().any(|s| s.reason == "段尾站点网址"));
+    let whitelisted = format!("请保留原文。www.example.com\n{normal}");
+    let allow = [encode_custom_allow_line("请保留原文。www.example.com")];
+    let plan = suggest(&whitelisted, &parse_book(&whitelisted), &allow);
+    assert!(!plan.iter().any(|s| s.reason == "段尾站点网址"));
+}
+
+#[test]
 fn custom_ad_words_use_whole_line_and_leading_watermark_guards() {
     let text = "\
 示例书坊

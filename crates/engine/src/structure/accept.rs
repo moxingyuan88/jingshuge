@@ -205,8 +205,10 @@ impl State {
             self.lost = Some(n);
         }
         if let Some(ch) = &mut self.chapter {
-            if self.join && ch.body_units > 0 {
-                self.plan.continuations.push(i);
+            if self.join {
+                if ch.body_units > 0 {
+                    self.plan.continuations.push(i);
+                }
                 self.join = false;
             }
             ch.body_units += utf16_len(text);
@@ -237,14 +239,19 @@ pub(super) fn volume<E>(
             progress("确认章界")?;
         }
         let mark = events.next_if(|m| m.at == i);
+        let s = book.lines[i].trim();
         while repeated.next_if(|r| r.end <= i).is_some() {}
         if let Some(range) = repeated.peek().filter(|r| r.contains(&i)) {
             if range.start == i {
                 parser.plan.skipped.push(range.clone());
             }
+            // Dropped duplicate blocks may still contain structural separators.
+            // Keep their parser side effect so later chapters are not rejected.
+            if is_separator(s) {
+                parser.separated = true;
+            }
             continue;
         }
-        let s = book.lines[i].trim();
         // Standalone volume labels only need special treatment at a boundary.
         // Do not allocate a chapter event for each one in a dense contents list.
         if i == start {

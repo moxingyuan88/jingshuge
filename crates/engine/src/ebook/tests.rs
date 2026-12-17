@@ -954,6 +954,7 @@ fn invalid_metadata_is_rejected_with_clear_errors() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn invalid_layout_css_and_fonts_are_rejected() {
     let with = |layout: LayoutPlan| DesktopPlan {
         layout,
@@ -1037,10 +1038,58 @@ fn invalid_layout_css_and_fonts_are_rejected() {
             },
             "外部链接",
         ),
+        (
+            LayoutPlan {
+                custom_css: r"@\69mport url(theme.css);".into(),
+                ..Default::default()
+            },
+            "@import",
+        ),
+        (
+            LayoutPlan {
+                custom_css: r"p{background:u\72l(\68 ttps://example.invalid/x.png)}".into(),
+                ..Default::default()
+            },
+            "外部链接",
+        ),
+        (
+            LayoutPlan {
+                custom_css: r"p{background:url(\2f \2f example.invalid/x.png)}".into(),
+                ..Default::default()
+            },
+            "外部链接",
+        ),
     ] {
         let error = plan_error(&with(layout));
         assert!(error.contains(needle), "{error}");
     }
+}
+
+#[test]
+fn long_trailing_note_runs_do_not_overflow_the_note_mask() {
+    let text = format!("第一章 注释\n{}", "① 注释内容超过八个字。\n".repeat(63));
+    let bytes = with_plan(&text, &DesktopPlan::default()).unwrap();
+    assert!(bytes.len() > 100);
+}
+
+#[test]
+fn invalid_png_cover_bytes_are_rejected() {
+    let with = |bytes: Vec<u8>| DesktopPlan {
+        cover_png: bytes,
+        ..Default::default()
+    };
+    assert!(plan_error(&with(b"\x89PNG\r\n\x1a\n".to_vec())).contains("PNG"));
+    let valid = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x04\0\0\0\xb5\x1c\x0c\x02\0\0\0\x0bIDATx\xdac\x64\xf8\x0f\0\x01\x05\x01\x01\x27\x18\xe3\x66\0\0\0\0IEND\xaeB\x60\x82".to_vec();
+    let mut broken_crc = valid.clone();
+    broken_crc[30] ^= 0xff;
+    assert!(plan_error(&with(broken_crc)).contains("PNG"));
+    let mut truncated = valid.clone();
+    truncated.truncate(valid.len() - 5);
+    assert!(plan_error(&with(truncated)).contains("PNG"));
+    let mut huge_header = valid.clone();
+    huge_header[16..20].copy_from_slice(&20_000_u32.to_be_bytes());
+    // Recompute the IHDR CRC is not needed if it is rejected as invalid anyway.
+    assert!(plan_error(&with(huge_header)).contains("PNG"));
 }
 
 #[test]

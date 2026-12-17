@@ -255,11 +255,20 @@ fn run(
         }
     };
     let result = execute(&command, stdout).and_then(|exit_code| stdout.flush().map(|()| exit_code));
-    if let Ok(exit_code) = result {
-        exit_code
-    } else {
-        let _ = writeln!(stderr, "输出写入失败。");
-        1
+    match result {
+        Ok(exit_code) => exit_code,
+        Err(error) => {
+            let message = if matches!(
+                error.kind(),
+                io::ErrorKind::BrokenPipe | io::ErrorKind::WriteZero
+            ) {
+                "输出写入失败。".to_owned()
+            } else {
+                error.to_string()
+            };
+            let _ = writeln!(stderr, "{message}");
+            1
+        }
     }
 }
 

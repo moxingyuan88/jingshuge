@@ -70,6 +70,13 @@ class InstallerScriptTests(unittest.TestCase):
         self.assertIn("EnableWindow $0 0", script)
         self.assertIn("EnableWindow $0 1", script)
 
+    def test_architecture_and_uninstall_key_cleanup(self):
+        script = self.script()
+        self.assertIn("${IfNot} ${RunningX64}", script)
+        self.assertIn("Function un.CleanupUninstallKeys", script)
+        self.assertIn("Call un.CleanupUninstallKeys", script)
+        self.assertIn('DeleteRegKey HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$1"', script)
+
     def test_stopped_app_is_relaunched_with_resume_session(self):
         script = self.script()
         self.assertIn("Function .onInstSuccess", script)
