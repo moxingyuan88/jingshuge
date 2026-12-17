@@ -53,6 +53,13 @@ Start-Process -FilePath "$dest\uninstall.exe" -ArgumentList '/S' -Wait
 
 卸载后应清理安装目录、开始菜单快捷方式、桌面快捷方式（若安装时勾选）与 HKCU `Software\Microsoft\Windows\CurrentVersion\Uninstall\JingShuGe-2.0.0-with-cli`。
 
+## 覆盖安装与升级
+
+- 同版本（如 2.0.0 重新打包）可直接运行新安装包覆盖安装：安装目录固定为 `%LOCALAPPDATA%\Programs\jingshuge`，安装器逐文件删除并替换清单内文件，同名快捷方式与卸载项会被重写，不会产生重复快捷方式（已实测）。
+- 覆盖安装前请退出正在运行的净书阁；`jingshuge.exe` 或 DLL 被占用时文件替换可能失败。
+- 安装目录中不属于安装清单的文件不会被删除；卸载器也只删除安装清单内文件，若目录仍有额外文件则保留目录。
+- 从旧 alpha 预览版升级：安装目录相同，但旧版卸载注册项与快捷方式名称带旧版本号，不会自动移除；建议先在 Windows“设置 → 应用”卸载旧预览版，再安装 2.0.0。
+
 ## 使用与卸载
 
 - 安装器默认安装到 `%LOCALAPPDATA%\Programs\jingshuge`，不修改 PATH，不创建文件关联，不添加开机启动项。
