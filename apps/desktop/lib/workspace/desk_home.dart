@@ -42,6 +42,7 @@ class DeskHome extends StatefulWidget {
     this.reviewLargeLinesLoader,
     this.updateChecker,
     this.onOpenUpdateUrl,
+    this.initialSession,
   });
 
   final bool engineConnected;
@@ -56,11 +57,14 @@ class DeskHome extends StatefulWidget {
   final UpdateChecker? updateChecker;
   final Future<bool> Function(String url)? onOpenUpdateUrl;
 
+  /// Workflow snapshot supplied by the installer's `--resume-session` launch.
+  final Map<String, dynamic>? initialSession;
+
   @override
-  State<DeskHome> createState() => _DeskHomeState();
+  State<DeskHome> createState() => DeskHomeState();
 }
 
-class _DeskHomeState extends State<DeskHome>
+class DeskHomeState extends State<DeskHome>
     with SingleTickerProviderStateMixin {
   XFile? _book;
   bool _isDragging = false;
@@ -76,6 +80,9 @@ class _DeskHomeState extends State<DeskHome>
   String? _toastMessage;
   String? _toastOutput;
   Timer? _toastTimer;
+  Timer? _sessionTimer;
+  bool _sessionRestoring = false;
+  Map<String, dynamic>? _restoreReview;
 
   late final AnimationController _settingsController = AnimationController(
     vsync: this,
@@ -84,6 +91,15 @@ class _DeskHomeState extends State<DeskHome>
   bool _settingsMounted = false;
 
   DesktopPreferences get _prefs => _localPreferences ?? widget.preferences;
+
+  @override
+  void initState() {
+    super.initState();
+    final session = widget.initialSession;
+    if (session != null) {
+      unawaited(_restoreSession(session));
+    }
+  }
 
   @override
   void didUpdateWidget(covariant DeskHome oldWidget) {
@@ -96,6 +112,7 @@ class _DeskHomeState extends State<DeskHome>
   @override
   void dispose() {
     _toastTimer?.cancel();
+    _sessionTimer?.cancel();
     _settingsController.dispose();
     super.dispose();
   }
@@ -136,6 +153,7 @@ class _DeskHomeState extends State<DeskHome>
         return;
       }
       setState(() => _step = step);
+      _scheduleSessionSave();
       return;
     }
     if (result == null) return;
@@ -144,6 +162,7 @@ class _DeskHomeState extends State<DeskHome>
         _reviewStarted = true;
         _step = step;
       });
+      _scheduleSessionSave();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _review.currentState?.selectWorkflowStep(step);
@@ -164,6 +183,7 @@ class _DeskHomeState extends State<DeskHome>
   void _reviewStepChanged(int step) {
     if (!mounted || step < 0 || step >= _stepLabels.length) return;
     setState(() => _step = step);
+    _scheduleSessionSave();
   }
 
   void _exportComplete(String message) {
@@ -171,8 +191,10 @@ class _DeskHomeState extends State<DeskHome>
     setState(() {
       _step = 0;
       _reviewStarted = false;
+      _restoreReview = null;
       _review = GlobalKey<ReviewFlowState>();
     });
+    _scheduleSessionSave();
     _showNotice(message);
   }
 
@@ -246,6 +268,8 @@ class _DeskHomeState extends State<DeskHome>
       _step = 0;
       _view = _DeskView.convert;
       _reviewStarted = false;
+      _restoreReview = null;
+      _sessionRestoring = false;
       _review = GlobalKey<ReviewFlowState>();
       _volumeStarts = <int, String>{};
       _inspection = service == null
@@ -262,6 +286,7 @@ class _DeskHomeState extends State<DeskHome>
       final result = await service(selected.path);
       if (!mounted || request != _inspectionRequest) return;
       setState(() => _inspection = BookInspectionState.ready(result));
+      _scheduleSessionSave();
     } on Object catch (error) {
       if (!mounted || request != _inspectionRequest) return;
       debugPrint('Book inspection failed: ${error.runtimeType}');
@@ -272,6 +297,7 @@ class _DeskHomeState extends State<DeskHome>
               : '书稿解析未完成。请检查文件是否可读取，然后重新选择书稿。',
         );
       });
+      _scheduleSessionSave();
     }
   }
 
@@ -592,6 +618,8 @@ class _DeskHomeState extends State<DeskHome>
           chapterCount: outline?.chapterCount,
           initialTabIndex: _step <= 2 ? 0 : _step - 2,
           startOnExport: _step == 5,
+          initialSession: _restoreReview,
+          onStateChanged: _scheduleSessionSave,
           onStepChanged: _reviewStepChanged,
           onExportComplete: _exportComplete,
           onExportLocation: _exportLocation,
@@ -619,6 +647,169 @@ class _DeskHomeState extends State<DeskHome>
     if (!mounted) return;
     setState(() => _volumeStarts = Map<int, String>.of(starts));
     _review.currentState?.updateVolumeStarts(starts);
+    _scheduleSessionSave();
+  }
+
+  void _scheduleSessionSave() {
+    if (_sessionRestoring || widget.store == null) return;
+    _sessionTimer?.cancel();
+    _sessionTimer = Timer(const Duration(milliseconds: 400), () {
+      _sessionTimer = null;
+      unawaited(_saveSession());
+    });
+  }
+
+  Map<String, Object?>? _sessionSnapshot() {
+    final book = _book;
+    final result = _inspection.inspection;
+    if (book == null || result == null) return null;
+    final review = _reviewStarted
+        ? _review.currentState?.exportSession()
+        : null;
+    final step = review != null || _step < 2 ? _step : math.min(_step, 1);
+    return <String, Object?>{
+      'version': 1,
+      'savedAt': DateTime.now().toUtc().toIso8601String(),
+      'path': book.path,
+      'fingerprint': result.fingerprint,
+      'step': step,
+      'volumeStarts': {
+        for (final entry in _volumeStarts.entries) '${entry.key}': entry.value,
+      },
+      'review': ?review,
+    };
+  }
+
+  Future<void> _saveSession() async {
+    final store = widget.store;
+    if (store == null || _sessionRestoring) return;
+    final session = _sessionSnapshot();
+    try {
+      if (session == null) {
+        await store.clearSession();
+      } else {
+        await store.writeSession(session);
+      }
+    } on FileSystemException catch (error) {
+      debugPrint('无法保存工作流程：$error');
+    }
+  }
+
+  /// Writes the current workflow immediately so the installer can stop the app
+  /// without losing progress.
+  Future<void> flushSession() async {
+    _sessionTimer?.cancel();
+    _sessionTimer = null;
+    try {
+      await _saveSession();
+    } on Object catch (error) {
+      debugPrint('无法保存工作流程：$error');
+    }
+    await widget.store?.flush();
+  }
+
+  Map<int, String> _decodeVolumeStarts(Object? raw) {
+    if (raw is! Map) return <int, String>{};
+    final result = <int, String>{};
+    for (final entry in raw.entries) {
+      final index = int.tryParse('${entry.key}');
+      final value = entry.value;
+      if (index != null &&
+          index >= 0 &&
+          index <= 0xffffffff &&
+          value is String &&
+          value.trim().isNotEmpty) {
+        result[index] = value;
+      }
+    }
+    return result;
+  }
+
+  Future<void> _restoreSession(Map<String, dynamic> session) async {
+    final path = session['path'];
+    final fingerprint = session['fingerprint'];
+    if (path is! String ||
+        path.isEmpty ||
+        !_isSupported(path) ||
+        fingerprint is! String ||
+        fingerprint.isEmpty) {
+      await widget.store?.clearSession();
+      return;
+    }
+    final savedStep = session['step'] is int
+        ? (session['step'] as int).clamp(0, 5).toInt()
+        : 0;
+    final volumes = _decodeVolumeStarts(session['volumeStarts']);
+    final review = session['review'] is Map
+        ? Map<String, dynamic>.from(session['review'] as Map)
+        : null;
+    final service = widget.inspectionService;
+    final request = ++_inspectionRequest;
+    _sessionRestoring = true;
+    setState(() {
+      _book = XFile(path);
+      _step = 0;
+      _view = _DeskView.convert;
+      _reviewStarted = false;
+      _restoreReview = null;
+      _review = GlobalKey<ReviewFlowState>();
+      _volumeStarts = volumes;
+      _inspection = service == null
+          ? BookInspectionState.notice(
+              BookInspectionStatus.unavailable,
+              widget.engineConnected
+                  ? '书稿解析接口尚未接入，书稿已保留在当前案卷。'
+                  : 'Rust 引擎尚未连接，书稿解析暂不可用。',
+            )
+          : const BookInspectionState.loading();
+    });
+    if (service == null) {
+      _sessionRestoring = false;
+      _showNotice('未能恢复更新前的工作流程：Rust 引擎尚未连接。');
+      return;
+    }
+    try {
+      final result = await service(path);
+      if (!mounted || request != _inspectionRequest) return;
+      final matches = result.fingerprint == fingerprint;
+      final canReview = matches && review != null && savedStep >= 2;
+      setState(() {
+        _inspection = BookInspectionState.ready(result);
+        if (matches) {
+          _step = canReview ? savedStep : math.min(savedStep, 1);
+          _restoreReview = canReview ? review : null;
+          _reviewStarted = canReview;
+        } else {
+          _step = 0;
+          _reviewStarted = false;
+          _restoreReview = null;
+          _volumeStarts = <int, String>{};
+        }
+      });
+      _sessionRestoring = false;
+      if (!matches) {
+        _showNotice('书稿内容已变化，未能恢复更新前的工作流程。');
+      }
+      _scheduleSessionSave();
+    } on Object catch (error) {
+      if (!mounted || request != _inspectionRequest) return;
+      debugPrint('Session restore failed: ${error.runtimeType}');
+      setState(() {
+        _book = null;
+        _step = 0;
+        _reviewStarted = false;
+        _restoreReview = null;
+        _volumeStarts = <int, String>{};
+        _inspection = BookInspectionState.failed(
+          error is BookInspectionException
+              ? error.message
+              : '上次的书稿无法读取，请检查文件后重新选择书稿。',
+        );
+      });
+      _sessionRestoring = false;
+      _showNotice('未能恢复更新前的工作流程，请重新选择书稿。');
+      await widget.store?.clearSession();
+    }
   }
 
   Widget _pageBody() {

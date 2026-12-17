@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -11,9 +12,19 @@ import 'workspace/desktop_data.dart';
 import 'workspace/desk_theme.dart';
 import 'workspace/rust_book_inspection.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  final resumeSession = args.contains('--resume-session');
   await _loadAppearance();
+
+  Map<String, dynamic>? session;
+  if (resumeSession) {
+    session = await _desktopStore?.readSession();
+  } else {
+    // Only the installer's restart resumes a workflow; a normal launch starts
+    // fresh and drops any leftover session from an earlier run.
+    await _desktopStore?.clearSession();
+  }
 
   var engineConnected = false;
   try {
@@ -28,25 +39,54 @@ Future<void> main() async {
     debugPrint('Rust engine connection failed: $error\n$stackTrace');
   }
 
+  final homeKey = GlobalKey<DeskHomeState>();
   runApp(
     JingShuGeApp(
+      homeKey: homeKey,
       engineConnected: engineConnected,
       inspectionService: engineConnected ? inspectBookWithRust : null,
+      initialSession: session,
     ),
   );
+  _watchUpdateStop(homeKey);
+}
+
+bool _updateStopping = false;
+
+void _watchUpdateStop(GlobalKey<DeskHomeState> homeKey) {
+  final store = _desktopStore;
+  if (store == null || !Platform.isWindows) return;
+  Timer.periodic(const Duration(milliseconds: 250), (timer) async {
+    if (_updateStopping || !store.updateStopRequestFile.existsSync()) return;
+    _updateStopping = true;
+    timer.cancel();
+    try {
+      await handleUpdateStopRequest(store, () async {
+        await homeKey.currentState?.flushSession();
+      });
+    } on Object catch (error) {
+      debugPrint('Update stop request failed: $error');
+    } finally {
+      exit(0);
+    }
+  });
 }
 
 class JingShuGeApp extends StatelessWidget {
   const JingShuGeApp({
     super.key,
+    this.homeKey,
     this.engineConnected = false,
     this.bookPicker,
     this.inspectionService,
+    this.initialSession,
   });
 
+  final GlobalKey<DeskHomeState>? homeKey;
   final bool engineConnected;
   final BookPicker? bookPicker;
   final BookInspectionService? inspectionService;
+  final Map<String, dynamic>? initialSession;
 
   @override
   Widget build(BuildContext context) {
@@ -79,12 +119,14 @@ class JingShuGeApp extends StatelessWidget {
             );
           },
           home: DeskHome(
+            key: homeKey,
             engineConnected: engineConnected,
             bookPicker: bookPicker,
             inspectionService: inspectionService,
             preferences: preferences,
             onPreferencesChanged: _setPreferences,
             store: _desktopStore,
+            initialSession: initialSession,
           ),
         );
       },

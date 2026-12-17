@@ -2,7 +2,7 @@
 
 **去芜存菁，净字成书**
 
-净书阁的 Flutter 桌面 + Rust 引擎重构版，当前版本 **2.0.0**（桌面 `2.0.0+12`，引擎与 CLI `2.0.0`）。
+净书阁的 Flutter 桌面 + Rust 引擎重构版，当前版本 **2.0.1**（桌面 `2.0.1+13`，引擎与 CLI `2.0.1`）。
 
 ![净书阁主界面](docs/screenshots/01-home.png)
 
@@ -35,7 +35,7 @@ Windows 桌面端支持导入 TXT、EPUB、DOCX，本机解析并另存为 EPUB 
 - **书籍信息**：书名、作者、译者、出版社、ISBN、语言、分类、简介；PNG 封面与 8 款自绘版式（山河远照 `horizon`、立轴画卷 `scroll`、线装题签 `bind`、素笺朱栏 `jian`、青绿山水 `qinglv`、朱墙鎏金 `gong`、水墨寒江 `shuimo`、月下风竹 `bamboo`）× 5 套配色（宣纸 `xuan`、绢金 `silk`、黛青 `dai`、朱砂 `zhu`、墨黑 `mo`），与 1.1.9 版式一致，并兼容旧版 key（`label→bind`、`ruled→jian`、`mountain→qinglv`、`gold→gong`、`ink→shuimo`、`jin→silk`）。
 - **排版**：标准 / 舒朗 / 紧凑 / 自定义预设，六种字体（含随包 OFL 字体的 EPUB 嵌入）、字号、行高、边距、首行缩进、正文目录页、自定义 CSS。
 - **导出**：EPUB 3、AZW3、KFX（由随包 boko 0.6.0 从中间 EPUB 转换）、UTF-8 TXT；导出前核对书稿指纹与卷章结构，不覆盖已有目标，任务可取消。
-- **设置与更新**：设置抽屉分常用、排版与目录、正文清理、数据与更新四组；“数据与更新 → 版本与更新”提供手动“检查更新”（只 GET 版本 JSON 比较版本号，超时 3 秒，不下载、不安装、不写文件）。版本地址为仓库根目录 `version.json` 的 GitHub raw 与 jsDelivr 镜像，当前 `2.0.0` 会提示“已是最新版 v2.0.0。”；有新版本且地址为 http/https 时显示“去下载”。
+- **设置与更新**：设置抽屉分常用、排版与目录、正文清理、数据与更新四组；“数据与更新 → 版本与更新”提供手动“检查更新”（只 GET 版本 JSON 比较版本号，超时 3 秒，不下载、不安装、不写文件）。版本地址为仓库根目录 `version.json` 的 GitHub raw 与 jsDelivr 镜像，当前 `2.0.1` 会提示“已是最新版 v2.0.1。”；有新版本且地址为 http/https 时显示“去下载”。
 - **应用图标**：与 1.1.9 原样一致（256×256 PNG 与 6 帧 ICO）。
 
 ## 代码结构
@@ -78,15 +78,15 @@ Pop-Location
 # 构建 Release（同时编译 engine 与 CLI、Flutter 桌面端，并跑真实桥接冒烟测试）
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_windows.ps1 -Configuration release
 
-# 打包 GUI+CLI 免安装 ZIP（默认版本 2.0.0；不加 -WithCliOnly 时同时生成 GUI 版）
-powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.0 -WithCliOnly -OutputDirectory "$PWD\target\packages\v2.0.0"
-python -B tool\verify_portable.py target\packages\v2.0.0
+# 打包 GUI+CLI 免安装 ZIP（默认版本 2.0.1；不加 -WithCliOnly 时同时生成 GUI 版）
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.1 -WithCliOnly -OutputDirectory "$PWD\target\packages\v2.0.1"
+python -B tool\verify_portable.py target\packages\v2.0.1
 
 # 从已校验的 GUI+CLI 便携包生成单文件 NSIS 安装器（输出必须是不存在的新路径）
-python -B tool\package_nsis.py target\packages\v2.0.0 --output target\installers\v2.0.0\jingshuge-2.0.0-windows-x64-setup-with-cli.exe
+python -B tool\package_nsis.py target\packages\v2.0.1 --output target\installers\v2.0.1\jingshuge-2.0.1-windows-x64-setup-with-cli.exe
 ```
 
-`build_windows.ps1` 会自动选择临时 ASCII 盘符规避 MSBuild 中文路径问题。`package_windows.ps1` 保留 UTF-8 BOM，版本正则接受 `N.N.N` 与 `N.N.N-alpha.N`，并校验 boko 固定文件、收集 Rust 依赖许可。安装器与免安装包均未代码签名。详细校验流程见[Windows 安装包与打包说明](docs/WINDOWS_INSTALLERS.md)，回归与测试入口见[回归指南](docs/REGRESSION_GUIDE.md)。
+`build_windows.ps1` 会自动选择临时 ASCII 盘符规避 MSBuild 中文路径问题。`package_windows.ps1` 保留 UTF-8 BOM，版本正则接受 `N.N.N` 与 `N.N.N-alpha.N`，并校验 boko 固定文件、收集 Rust 依赖许可。安装器使用与桌面应用相同的图标，会自动识别已安装目录；检测到净书阁正在运行时提供“中止正在运行的净书阁”按钮，程序先保存当前工作流程再退出，安装完成后自动重新打开并恢复该流程。安装器与免安装包均未代码签名。详细校验流程见[Windows 安装包与打包说明](docs/WINDOWS_INSTALLERS.md)，回归与测试入口见[回归指南](docs/REGRESSION_GUIDE.md)。
 
 ## 已知限制
 

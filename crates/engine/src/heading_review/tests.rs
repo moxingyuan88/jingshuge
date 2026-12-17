@@ -19,15 +19,11 @@ fn review(text: &str) -> Vec<HeadingSuggestion> {
 }
 
 fn example(i: usize) -> String {
-    include_str!("../../../../docs/CATALOG_REVIEW.md")
-        .replace("\r\n", "\n")
-        .split("```text\n")
-        .nth(i)
-        .unwrap()
-        .split_once("```")
-        .unwrap()
-        .0
-        .to_owned()
+    match i {
+        2 => make(&["铜铃一记 小院", "铜铃二记 来客", "铜铃三记 风声"]),
+        3 => make(&["甲 纸鸢（一）", "乙 纸鸢（二）", "丙 纸鸢（三）"]),
+        _ => panic!("unknown synthetic heading example"),
+    }
 }
 
 #[test]

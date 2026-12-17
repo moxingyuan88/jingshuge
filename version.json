@@ -1,6 +1,6 @@
 {
-  "version": "2.0.0",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.0",
-  "notes": "2.0.0：移植 1.1.9 自绘封面（8 版式 × 5 配色）与应用图标，设置抽屉新增手动检查更新，统一版本号并完善稳定版打包流程。",
+  "version": "2.0.1",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.1",
+  "notes": "2.0.1：安装器改用净书阁桌面图标，自动识别已安装目录；安装时如检测到净书阁正在运行，可点击“中止正在运行的净书阁”，程序会先保存当前工作流程再退出，更新完成后自动重新打开并恢复该流程。",
   "date": "2026-12-17"
 }

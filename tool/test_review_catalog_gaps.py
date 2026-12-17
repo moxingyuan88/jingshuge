@@ -4,8 +4,6 @@ from __future__ import annotations
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
-from pathlib import Path
-import re
 import unittest
 from unittest.mock import patch
 
@@ -25,9 +23,21 @@ def analyze(text, headings, starts=(), volumes=()):
 class GapEvidenceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # Exercise the two published examples verbatim, including empty lines.
-        doc = Path(__file__).resolve().parents[1] / "docs" / "CATALOG_REVIEW.md"
-        cls.examples = re.findall(r"\x60\x60\x60text\n(.*?)\n\x60\x60\x60", doc.read_text(encoding="utf8"), re.S)[-2:]
+        # Two synthetic examples with the two recurring heading layouts.
+        paragraph = "\n".join([
+            "修缮员照着纸条走到东墙，砖缝里却只露出一颗木钉。",
+            "木钉后面牵着一根红细线，沿着天花板一直通往北屋。",
+            "两个人搬来了梯子。",
+        ])
+
+        def make(heads):
+            return "器物馆夜班交接单。" + "".join(
+                f"\n\n\n{head}\n{paragraph}" for head in heads)
+
+        cls.examples = [
+            make(["铜铃一记 小院", "铜铃二记 来客", "铜铃三记 风声"]),
+            make(["甲 纸鸢（一）", "乙 纸鸢（二）", "丙 纸鸢（三）"]),
+        ]
 
     def test_both_documented_examples_have_three_ordered_headings_and_prose(self):
         self.assertEqual(len(self.examples), 2)

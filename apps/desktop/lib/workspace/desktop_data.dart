@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-const kAppVersion = '2.0.0';
+const kAppVersion = '2.0.1';
 
 /// Export formats shared by settings, saved review plans and the export step.
 /// AZW3 and KFX are generated from the formatted EPUB through the bundled boko.
@@ -368,6 +368,13 @@ class DesktopStore {
       File('${directory.path}${Platform.pathSeparator}history.json');
   File get _plans =>
       File('${directory.path}${Platform.pathSeparator}plans.json');
+  File get _session =>
+      File('${directory.path}${Platform.pathSeparator}session.json');
+
+  /// Written by the installer right before it stops a running app, so the app
+  /// can flush the current workflow and exit cleanly before files are replaced.
+  File get updateStopRequestFile =>
+      File('${directory.path}${Platform.pathSeparator}update-stop.request');
 
   Future<DesktopPreferences> readPreferences() async {
     try {
@@ -422,6 +429,31 @@ class DesktopStore {
 
   Future<void> clearPlans() => _enqueue(() => _atomicWrite(_plans, '[]'));
 
+  Future<Map<String, dynamic>?> readSession() async {
+    try {
+      final decoded = jsonDecode(await _session.readAsString());
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      return null;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> writeSession(Map<String, Object?> session) =>
+      _enqueue(() => _atomicWrite(_session, jsonEncode(session)));
+
+  Future<void> clearSession() => _enqueue(() async {
+    try {
+      if (await _session.exists()) await _session.delete();
+    } on Object {
+      // A missing or locked session file must not block app start or export.
+    }
+  });
+
+  /// Waits until every queued write has finished.
+  Future<void> flush() => _tail;
+
   Future<List<dynamic>> _readList(File file) async {
     try {
       final decoded = jsonDecode(await file.readAsString());
@@ -437,4 +469,22 @@ class DesktopStore {
     await temporary.writeAsString(contents, flush: true);
     await temporary.rename(target.path);
   }
+}
+
+/// Saves the workflow and removes the installer's stop request if one exists.
+/// Returns true when the caller should exit the app for an update.
+Future<bool> handleUpdateStopRequest(
+  DesktopStore store,
+  Future<void> Function() flushSession,
+) async {
+  final request = store.updateStopRequestFile;
+  if (!request.existsSync()) return false;
+  await flushSession();
+  await store.flush();
+  try {
+    if (request.existsSync()) await request.delete();
+  } on FileSystemException {
+    // The installer also removes the request file after stopping the app.
+  }
+  return true;
 }

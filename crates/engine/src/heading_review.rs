@@ -10,7 +10,7 @@ use crate::chapter_candidate::parse_number;
 use crate::structure::{BookStructure, check_line_budget, parse_book};
 use crate::txt_inspection::{TxtInspectionError, logical_lines, with_decoded};
 
-/// Layout names follow the evidence table in `docs/CATALOG_REVIEW.md`.
+/// Layout names describe the two recurring heading shapes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub enum HeadingKind {
     /// Two fixed Han characters, a Chinese ordinal and a fixed Han suffix.

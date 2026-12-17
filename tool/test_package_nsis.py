@@ -1,0 +1,89 @@
+"""Script-level checks for the NSIS installer generator (no compiler required)."""
+from __future__ import annotations
+
+from pathlib import Path
+import tempfile
+import unittest
+
+if __package__:
+    from . import package_nsis
+else:
+    import package_nsis
+
+
+class InstallerScriptTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(prefix="nsis-script-")
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        self.folder = self.root / "payload"
+        (self.folder / "data").mkdir(parents=True)
+        (self.folder / "LICENSE").write_text("license", encoding="utf-8")
+        (self.folder / "jingshuge.exe").write_bytes(b"gui")
+        (self.folder / "data" / "app.so").write_bytes(b"asset")
+        self.output = self.root / "setup.exe"
+
+    def script(self, version="2.0.1", **kwargs):
+        return package_nsis.create_script(
+            self.folder, version, self.output, **kwargs)
+
+    def test_installer_uses_the_desktop_icon(self):
+        script = self.script()
+        icon = package_nsis.APP_ICON.resolve().as_posix()
+        self.assertTrue(package_nsis.APP_ICON.is_file())
+        self.assertIn(f'!define MUI_ICON "{icon}"', script)
+        self.assertIn(f'!define MUI_UNICON "{icon}"', script)
+        with self.assertRaisesRegex(ValueError, "missing_installer_icon"):
+            self.script(icon=self.root / "missing.ico")
+
+    def test_version_metadata_and_registry_key(self):
+        script = self.script("2.0.1")
+        self.assertIn('VIProductVersion "2.0.1.0"', script)
+        self.assertIn('VIAddVersionKey /LANG=2052 "FileVersion" "2.0.1"', script)
+        self.assertIn('VIAddVersionKey /LANG=2052 "ProductVersion" "2.0.1"', script)
+        self.assertIn('"DisplayName" "净书阁"', script)
+        self.assertIn('"DisplayVersion" "2.0.1"', script)
+        self.assertIn("JingShuGe-2.0.1-with-cli", script)
+        self.assertIn("Call CleanupOldUninstallKeys", script)
+        alpha = self.script("2.0.2-alpha.3")
+        self.assertIn('VIProductVersion "2.0.2.3"', alpha)
+
+    def test_installer_detects_an_existing_install_directory(self):
+        script = self.script()
+        self.assertIn("Function DetectInstalledDir", script)
+        self.assertIn('ReadRegStr $3 HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$1" "InstallLocation"', script)
+        self.assertIn('IfFileExists "$3\\jingshuge.exe" 0 detect_loop', script)
+        self.assertIn('${If} $INSTDIR == "$LOCALAPPDATA\\Programs\\jingshuge"', script)
+        self.assertIn("StrCpy $INSTDIR $DetectedInstallDir", script)
+        self.assertIn("Call DetectInstalledDir", script)
+
+    def test_running_app_page_stops_app_and_saves_workflow(self):
+        script = self.script()
+        self.assertIn("Page custom RunningPageCreate RunningPageLeave", script)
+        self.assertIn("Function RunningPageCreate", script)
+        self.assertIn("中止正在运行的净书阁", script)
+        self.assertIn("OnStopRunningClick", script)
+        self.assertIn("Function StopJingShuGe", script)
+        self.assertIn("$APPDATA\\JingShuGe\\update-stop.request", script)
+        self.assertIn('tasklist /FI "IMAGENAME eq jingshuge.exe" /NH | find /I "jingshuge.exe" >nul', script)
+        self.assertIn("taskkill /F /IM jingshuge.exe", script)
+        self.assertIn("EnableWindow $0 0", script)
+        self.assertIn("EnableWindow $0 1", script)
+
+    def test_stopped_app_is_relaunched_with_resume_session(self):
+        script = self.script()
+        self.assertIn("Function .onInstSuccess", script)
+        self.assertIn("${If} $StoppedRunning == 1", script)
+        self.assertIn("${IfNot} ${Silent}", script)
+        self.assertIn("Exec '\"$INSTDIR\\jingshuge.exe\" --resume-session'", script)
+        self.assertIn("StrCpy $StoppedRunning 1", script)
+
+    def test_unsafe_paths_are_rejected(self):
+        bad = self.root / "bad$name"
+        bad.mkdir()
+        with self.assertRaisesRegex(ValueError, "unsupported_nsis_path"):
+            package_nsis.create_script(bad, "2.0.1", self.output)
+
+
+if __name__ == "__main__":
+    unittest.main()
