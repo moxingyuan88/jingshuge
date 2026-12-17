@@ -91,6 +91,8 @@ class BookEvidence:
     catalog: dict
     counts: Counter
     formats: dict[str, Counter]
+    inversions: list[tuple[int, int]]
+    groups: dict[int, str]
 
 
 def _series(items: list[tuple[int, int, str, int, bool]]) -> Counter:
@@ -134,6 +136,7 @@ def analyze_book(text: str, titles: list[str], starts: set[int], volumes: set[in
     matches = [(i, unique[t]) for i, t in enumerate(titles) if unique.get(t)]
     missing = [line for _, line in matches if line not in starts]
     reverse = [(a[1], b[1]) for a, b in zip(matches, matches[1:]) if a[1] > b[1]]
+    groups = {}
     endpoints = {line for pair in reverse for line in pair}
     catalog = {
         "official_chapters": len(titles), "unique_catalog_titles": len(unique),
@@ -175,6 +178,7 @@ def analyze_book(text: str, titles: list[str], starts: set[int], volumes: set[in
             category = "unclear"
             counts["sparse"] += 1
         counts[category] += 1
+        groups[line] = category
         raw = lines[line].strip()
         counts["two_fields"] += bool(re.fullmatch(r"\S+ +\S+", raw))
         counts["blank_layout"] += (line >= 3 and (not k or nonempty[k - 1] <= line - 3)
@@ -184,7 +188,7 @@ def analyze_book(text: str, titles: list[str], starts: set[int], volumes: set[in
         counts["neither"] += not shapes
         for kind, (key, number) in shapes.items():
             patterns[kind].append((line, ordinal, key, number, category == "paragraph"))
-    return BookEvidence(catalog, counts, {name: _series(items) for name, items in patterns.items()})
+    return BookEvidence(catalog, counts, {name: _series(items) for name, items in patterns.items()}, reverse, groups)
 
 
 def _aggregate(books: list[BookEvidence]) -> dict:
@@ -257,7 +261,7 @@ def _validate_book(raw: bytes, old: dict, result: dict, titles: list[str]) -> Bo
     return book
 
 
-def _review(dataset: Path, comparison: Path, legacy: Path, expected_count: int) -> dict:
+def _review(dataset: Path, comparison: Path, legacy: Path, expected_count: int, *, collect=None) -> dict:
     dataset = dataset.resolve(strict=True)
     index, legacy_sha = structure._load_legacy(legacy)
     check(type(expected_count) is int and len(index) == expected_count > 0, "unexpected_book_count")
@@ -272,6 +276,8 @@ def _review(dataset: Path, comparison: Path, legacy: Path, expected_count: int) 
         check(sha not in sources and sha in index, "unexpected_or_duplicate_input")
         sources[sha] = path
         books.append(_validate_book(raw, index[sha], records[sha], catalogs[sha]))
+        if collect is not None:
+            collect(path, sha, raw, books[-1], records[sha]["counts"]["rust_chapters"])
         del raw
 
     # Verify every input again after the last book, including those processed first.

@@ -3,7 +3,10 @@
   [string]$CliExecutable,
   [string]$CrtDirectory,
   [string]$RustNoticesDirectory,
-  [string]$OutputDirectory
+  [string]$BokoDirectory,
+  [string]$OutputDirectory,
+  [switch]$WithCliOnly,
+[string]$Version = '2.0.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,11 +17,15 @@ if (-not $BundleDirectory) {
 if (-not $CliExecutable) {
   $CliExecutable = Join-Path $repositoryRoot 'target\release\jingshuge.exe'
 }
+if (-not $BokoDirectory) {
+  $BokoDirectory = Join-Path $repositoryRoot 'third_party\boko'
+}
 if (-not $OutputDirectory) {
   $OutputDirectory = Join-Path $repositoryRoot "target\packages\$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 }
 $BundleDirectory = [System.IO.Path]::GetFullPath($BundleDirectory)
 $CliExecutable = [System.IO.Path]::GetFullPath($CliExecutable)
+$BokoDirectory = [System.IO.Path]::GetFullPath($BokoDirectory)
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 
 foreach ($required in @('jingshuge_desktop.exe', 'jingshuge_engine.dll', 'flutter_windows.dll', 'data\flutter_assets\NOTICES.Z')) {
@@ -76,23 +83,70 @@ if (-not $RustNoticesDirectory) {
 if (-not (Test-Path -LiteralPath (Join-Path $RustNoticesDirectory 'index.json') -PathType Leaf)) {
   throw 'Rust dependency license index is missing.'
 }
+if ($Version -notmatch '^\d+\.\d+\.\d+(?:-alpha\.\d+)?$') {
+  throw 'Version must use the N.N.N or N.N.N-alpha.N format.'
+}
+
+$bokoManifestPath = Join-Path $BokoDirectory 'manifest.json'
+foreach ($required in @(
+  'windows-x64\boko.exe',
+  'LICENSE',
+  'README.md',
+  'CHANGELOG.md',
+  'UPSTREAM.md',
+  'manifest.json',
+  'source\boko-0.6.0-source.tar.gz',
+  'licenses\README.md',
+  'licenses\rust\index.json',
+  'licenses\supplements\index.json'
+)) {
+  if (-not (Test-Path -LiteralPath (Join-Path $BokoDirectory $required) -PathType Leaf)) {
+    throw "Required boko file is missing: $required"
+  }
+}
+$bokoManifest = Get-Content -LiteralPath $bokoManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($bokoManifest.schema_version -ne 1 -or $bokoManifest.name -ne 'boko' -or $bokoManifest.version -ne '0.6.0' -or $bokoManifest.license -ne 'GPL-3.0-or-later') {
+  throw 'The boko manifest does not describe the pinned 0.6.0 GPL release.'
+}
+$bokoPinnedSources = @{
+  'boko.exe' = Join-Path $BokoDirectory 'windows-x64\boko.exe'
+  'licenses/boko/LICENSE' = Join-Path $BokoDirectory 'LICENSE'
+  'licenses/boko/source/boko-0.6.0-source.tar.gz' = Join-Path $BokoDirectory 'source\boko-0.6.0-source.tar.gz'
+}
+foreach ($entry in @($bokoManifest.files)) {
+  $sourcePath = $bokoPinnedSources[[string]$entry.path]
+  if (-not $sourcePath -or -not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
+    throw "The boko manifest lists an unsupported file: $($entry.path)"
+  }
+  $sourceItem = Get-Item -LiteralPath $sourcePath
+  $sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($sourceItem.Length -ne [int64]$entry.bytes -or $sourceHash -ne [string]$entry.sha256) {
+    throw "Pinned boko file hash mismatch: $($entry.path)"
+  }
+}
+if (@($bokoManifest.files).Count -ne $bokoPinnedSources.Count) {
+  throw 'The boko manifest must pin the executable, license and source archive.'
+}
 
 # Each run uses a fresh directory so existing packages are kept intact.
 if (Test-Path -LiteralPath $OutputDirectory) {
   throw 'The output directory already exists. Choose a fresh output directory.'
 }
 New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
-$manifest = @()
-foreach ($includeCli in @($false, $true)) {
-  $packageName = if ($includeCli) { 'jingshuge-2.0.0-alpha.3-windows-x64-portable-with-cli' } else { 'jingshuge-2.0.0-alpha.3-windows-x64-portable-gui' }
+$manifest = [System.Collections.Generic.List[object]]::new()
+if ($WithCliOnly) { $variants = @($true) } else { $variants = @($false, $true) }
+foreach ($includeCli in $variants) {
+  $packageName = if ($includeCli) { "jingshuge-$Version-windows-x64-portable-with-cli" } else { "jingshuge-$Version-windows-x64-portable-gui" }
   $packageFolder = Join-Path $OutputDirectory $packageName
   New-Item -ItemType Directory -Path $packageFolder | Out-Null
   Get-ChildItem -LiteralPath $BundleDirectory -File |
-    Where-Object { $_.Extension -in @('.exe', '.dll') -and $_.Name -ne 'jingshuge.exe' } |
+    Where-Object { $_.Extension -eq '.dll' } |
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $packageFolder }
+  Copy-Item -LiteralPath (Join-Path $BundleDirectory 'jingshuge_desktop.exe') -Destination (Join-Path $packageFolder 'jingshuge.exe')
   Copy-Item -LiteralPath (Join-Path $BundleDirectory 'data') -Destination $packageFolder -Recurse
   Get-ChildItem -LiteralPath $CrtDirectory -Filter '*.dll' -File |
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $packageFolder }
+  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'windows-x64\boko.exe') -Destination (Join-Path $packageFolder 'boko.exe')
   Copy-Item -LiteralPath (Join-Path $repositoryRoot 'LICENSE') -Destination $packageFolder
   $licenseFolder = Join-Path $packageFolder 'licenses'
   New-Item -ItemType Directory -Path $licenseFolder | Out-Null
@@ -101,31 +155,48 @@ foreach ($includeCli in @($false, $true)) {
   if (Test-Path -LiteralPath $supplementalLicenses -PathType Container) {
     Copy-Item -LiteralPath $supplementalLicenses -Destination (Join-Path $licenseFolder 'supplements') -Recurse
   }
+  $bokoLicenseFolder = Join-Path $licenseFolder 'boko'
+  New-Item -ItemType Directory -Path $bokoLicenseFolder | Out-Null
+  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'LICENSE') -Destination (Join-Path $bokoLicenseFolder 'LICENSE')
+  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'UPSTREAM.md') -Destination (Join-Path $bokoLicenseFolder 'UPSTREAM.md')
+  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'manifest.json') -Destination (Join-Path $bokoLicenseFolder 'manifest.json')
+  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'licenses\README.md') -Destination (Join-Path $bokoLicenseFolder 'README.md')
+  $bokoUpstreamFolder = Join-Path $bokoLicenseFolder 'upstream'
+  New-Item -ItemType Directory -Path $bokoUpstreamFolder | Out-Null
+  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'README.md') -Destination (Join-Path $bokoUpstreamFolder 'README.md')
+  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'CHANGELOG.md') -Destination (Join-Path $bokoUpstreamFolder 'CHANGELOG.md')
+  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'source') -Destination (Join-Path $bokoLicenseFolder 'source') -Recurse
+  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'licenses\rust') -Destination (Join-Path $bokoLicenseFolder 'rust') -Recurse
+  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'licenses\supplements') -Destination (Join-Path $bokoLicenseFolder 'supplements') -Recurse
   if ($includeCli) {
-    Copy-Item -LiteralPath $CliExecutable -Destination (Join-Path $packageFolder 'jingshuge.exe')
+    Copy-Item -LiteralPath $CliExecutable -Destination (Join-Path $packageFolder 'jingshuge-cli.exe')
   }
   $cliNote = if ($includeCli) {
-    '本包还含独立命令行工具。运行 jingshuge.exe --help 查看说明。先用 jingshuge.exe review --text "书稿.txt" 复核建议，再用 jingshuge.exe export --out "新书.epub" "书稿.txt" 原样转换。只有明确指定 --accept 或 --apply-all 才会应用建议。多本另存请用 --out-dir 和 --format。'
+    '本包还含独立命令行工具 jingshuge-cli.exe。请从 PowerShell 或命令提示符运行，不要双击它；双击后控制台会在命令结束时关闭，看起来像窗口闪退。先运行 .\jingshuge-cli.exe --help 查看说明。可先用 .\jingshuge-cli.exe review --text "书稿.txt" 复核建议，再用 .\jingshuge-cli.exe export --out "新书.epub" "书稿.txt" 原样转换；--out 和 --format 支持 txt、epub、azw3、kfx。只有明确指定 --accept 或 --apply-all 才会应用建议。多本另存请用 --out-dir 和 --format。图形界面请双击 jingshuge.exe。'
   } else {
     '本包仅含图形界面。'
   }
   @"
-# 净书阁 V2 · 2.0.0-alpha.3
+# 净书阁 V2 · $Version
 
 去芜存菁，净字成书
 
-完整解压文件夹后双击 jingshuge_desktop.exe。请保留旁边的 DLL 和 data 文件夹。此包适用于 Windows x64，属于未经签名的阶段预览。
+完整解压文件夹后双击 jingshuge.exe 启动图形界面。请保留旁边的 DLL、boko.exe 和 data 文件夹。此包适用于 Windows x64，未经代码签名。
 
-1. 选择或拖入一本 TXT、EPUB 或 DOCX。书稿只在本机处理。目录和候选使用固定分页，可切卷、搜索和定位。目录最多预览 512 卷、合计 10,000 章，全书统计不受预览上限影响。
-2. 打开“清理与导出”。按原稿行号核对建议，可保留、采纳或手工修改建议行。白名单按关键词保护整行，重新应用前请留意对已有选择的影响。修订与保护词只在本次复核有效。
-3. 切到“导出”选择 EPUB 或 UTF-8 TXT，指定全新的文件名。未采纳的行保持原样。已有目标不会被覆盖，书稿内容变化会中止导出。遇到 XML 禁用字符时，请先核对原稿，或另存为 TXT。
-4. 另存期间可查看处理阶段并点击“取消另存”。等待结果后再操作。取消成功时，本次复核中的修订仍可继续使用。文件发布后无法撤回。
+1. “选择文件”：选择或拖入一本 TXT、EPUB 或 DOCX，书稿只在本机处理；已载入后仍可直接拖入新书稿更换，也可点击“更换书稿”。
+2. “章节分卷”：查看编码、行数、卷数、章节数、平均字数和每章字数；可按章名或章号查找，并将章节设为卷首。
+3. “清理正文”：左侧按广告、分隔线、章尾等类别查看建议，右侧并排对照原稿与清理结果；广告和分隔线默认清理，逐项检查后可保留原文或修改。按原稿行号可预览并编辑正文。超大章可查看正文并人工切分，或明确确认保留原文；导出前也会检查未确认项目。
+4. “书籍信息”：填写书名、作者、译者、出版社、ISBN、语言、分类和简介；可选择自己的 PNG 封面，也可生成古风封面并应用到封面预览。
+5. “排版”：选择标准、舒朗、紧凑或自定义预设，调整字号、行高、边距和首行缩进；可嵌入随包字体、加入正文目录页，并追加自定义 CSS。原稿行首已有的空白会保留，首行缩进会在其上追加。
+6. “导出”：选择保存目录并导出 EPUB 3、AZW3、KFX 或 UTF-8 TXT。AZW3/KFX 会先生成 EPUB，再由随包 boko 0.6.0 转换为未加密文件。未采纳的行保持原样，已有目标不会被覆盖；书稿内容变化会中止导出，另存期间可以取消。遇到 XML 禁用字符时，请先核对原稿，或另存为 TXT。文件发布后无法撤回。
+
+顶部“转换/历史记录/关于”和设置抽屉用于全局操作；设置会记住输出目录、默认格式、主题、默认字体与排版、封面默认版式和默认保护词。浅色为宣纸朱砂，深色为墨砚纸墨，也可跟随系统。AZW3 为未加密 KF8；KFX 的显示与目录支持仍取决于目标阅读设备，建议先在设备上核对。
 
 电子书只提取正文文字，未保留原排版、封面、插图或独立脚注。标题和清理建议都可能误判，分隔线可能是作者有意保留的内容。请保留原件，先用副本试读。输入限 256 MiB 和 4,194,304 行，电子书另有解压和文本限额。
 
 $cliNote
 
-项目许可证为 GPL-3.0-or-later，见 LICENSE，配套源码归档随本阶段成果提供。Flutter 及插件等第三方声明见 data/flutter_assets/NOTICES.Z。Rust 依赖许可文本与索引见 licenses/rust，注册源包未携带的官方许可补充见 licenses/supplements。本包包含 Microsoft Visual C++ x64 运行库，相关组件保留各自的许可证。
+项目许可证为 GPL-3.0-or-later，见 LICENSE，配套源码归档随本阶段成果提供。Flutter 及插件等第三方声明见 data/flutter_assets/NOTICES.Z；内置五款字体的 SIL OFL 许可说明见 data/flutter_assets/assets/fonts/OFL.txt。Rust 依赖许可文本与索引见 licenses/rust，注册源包未携带的官方许可补充见 licenses/supplements。AZW3/KFX 转换使用 boko 0.6.0（GPL-3.0-or-later）：其许可、官方源码归档、依赖许可与来源记录见 licenses/boko；请保留同目录的 boko.exe，无需另外安装 Kindle 工具。本包包含 Microsoft Visual C++ x64 运行库，相关组件保留各自的许可证。
 "@ | Set-Content -LiteralPath (Join-Path $packageFolder '开始阅读.md') -Encoding utf8
 
   $files = @(Get-ChildItem -LiteralPath $packageFolder -Recurse -File | ForEach-Object {
@@ -140,12 +211,13 @@ $cliNote
   # Windows PowerShell 5 Compress-Archive uses backslashes in ZIP member names.
   & python -B -m zipfile -c $zipPath $packageFolder
   if ($LASTEXITCODE -ne 0) { throw 'Portable ZIP creation failed.' }
-  $manifest += [ordered]@{
+  $manifest.Add([ordered]@{
     file = [System.IO.Path]::GetFileName($zipPath)
     includes_cli = $includeCli
     bytes = (Get-Item -LiteralPath $zipPath).Length
     sha256 = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-  }
+  })
 }
-$manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'packages.json') -Encoding utf8
-Write-Output "Alpha portable packages created at $OutputDirectory"
+$manifestJson = '[' + (($manifest | ForEach-Object { ConvertTo-Json -InputObject $_ -Depth 4 -Compress }) -join ',') + ']'
+Set-Content -LiteralPath (Join-Path $OutputDirectory 'packages.json') -Value $manifestJson -Encoding utf8
+Write-Output "Portable packages created at $OutputDirectory"

@@ -30,9 +30,11 @@ TARGET = Path(__file__).resolve().parents[1] / "target"
 REASONS = frozenset("""
 整行网址 站名与网址 推广语与网址 翻页提示 阅读应用推广 社群或推广账号 整理上传声明
 拆字水印 独立站点提示 站点记忆提示 站点导航栏 免费阅读广告标题 更新时间与字数记录
-浏览器推广提示 独立阅读站名 独立分隔线 同书重复水印
+浏览器推广提示 独立阅读站名 独立分隔线 同书重复水印 多条水印拼行 多条话术拼行
+整行话术 方括号水印块 秒记住水印 行首站名
 段尾推广与分页残片 段尾推广水印 段内分页残片
-""".split())
+段尾站点网址 自定义广告词 自定义规则
+""".split()) | {"话术 + 水印特征"}
 INVALID_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
 NS = {
     "oc": "urn:oasis:names:tc:opendocument:xmlns:container",

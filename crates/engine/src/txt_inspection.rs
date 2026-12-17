@@ -393,7 +393,7 @@ pub(crate) fn inspect_decoded(
         stage: InspectionStage::LineCandidatesOnly,
         encoding,
         input_bytes,
-        decoded_characters: text.chars().map(|_| 1_u64).sum(),
+        decoded_characters: u64::try_from(text.chars().count()).unwrap_or(u64::MAX),
         nul_character_count: text.bytes().map(|byte| u64::from(byte == 0)).sum(),
         total_lines: 0,
         strict_candidate_count: 0,

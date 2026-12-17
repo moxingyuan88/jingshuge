@@ -97,6 +97,46 @@ pub struct BookStructure {
     pub volumes: Vec<Volume>,
 }
 
+/// A chapter whose working body exceeds the user-facing large-chapter
+/// threshold. This is diagnostic metadata only: it never changes the parsed
+/// outline or chapter boundaries.
+pub const OVERSIZED_BODY_UNITS: usize = 20_000;
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct OversizedChapter {
+    /// One-based volume index.
+    pub volume: usize,
+    /// One-based chapter index within its volume.
+    pub chapter: usize,
+    pub number: Option<u32>,
+    pub start_line: usize,
+    pub end_line_exclusive: usize,
+    pub body_units: usize,
+}
+
+/// List chapters whose working body is strictly above `threshold` UTF-16
+/// units. The comparison preserves the existing strict `>` boundary used by
+/// the 20,000-unit audit.
+#[must_use]
+pub fn oversized_chapters(book: &BookStructure, threshold: usize) -> Vec<OversizedChapter> {
+    let mut found = Vec::new();
+    for (volume_index, volume) in book.volumes.iter().enumerate() {
+        for (chapter_index, chapter) in volume.chapters.iter().enumerate() {
+            if chapter.body_units > threshold {
+                found.push(OversizedChapter {
+                    volume: volume_index + 1,
+                    chapter: chapter_index + 1,
+                    number: chapter.number,
+                    start_line: chapter.source.start_line,
+                    end_line_exclusive: chapter.source.end_line_exclusive,
+                    body_units: chapter.body_units,
+                });
+            }
+        }
+    }
+    found
+}
+
 impl BookStructure {
     #[must_use]
     pub fn chapter_count(&self) -> usize {
@@ -148,6 +188,8 @@ pub struct TxtStructure {
     pub input_bytes: u64,
     pub encoding: TxtEncoding,
     pub book: BookStructure,
+    pub oversized_threshold: usize,
+    pub oversized_chapters: Vec<OversizedChapter>,
 }
 
 /// Bound the per-line index before allocating it. At the 256 MiB input
@@ -170,10 +212,14 @@ pub(crate) fn check_line_budget(text: &str) -> Result<(), TxtInspectionError> {
 pub fn structure_txt(path: &Path) -> Result<TxtStructure, TxtInspectionError> {
     with_decoded(path, |text, encoding, input_bytes| {
         check_line_budget(text)?;
+        let book = parse_book(text);
+        let oversized = oversized_chapters(&book, OVERSIZED_BODY_UNITS);
         Ok(TxtStructure {
             input_bytes,
             encoding,
-            book: parse_book(text),
+            book,
+            oversized_threshold: OVERSIZED_BODY_UNITS,
+            oversized_chapters: oversized,
         })
     })?
 }

@@ -18,44 +18,65 @@ Future<BookInspection> inspectBookWithRust(String path) async {
   }
 }
 
-BookInspection mapTxtWorkspace(rust_api.TxtWorkspace data) => mapTxtInspection(
-  data.inspection,
-  fingerprint: data.fingerprint,
-  sourceFormat: data.sourceFormat,
-  outline: BookOutline(
-    volumeCount: data.volumeCount,
-    chapterCount: data.chapterCount,
-    loose: data.loose,
-    repeatedHeaders: data.repeatedHeaders,
-    recoveredNumbers: data.recoveredNumbers,
-    volumes: [
-      for (final v in data.volumes)
-        OutlineVolume(
-          name: v.name,
-          startLine: v.startLine,
-          chapterCount: v.chapterCount,
-          chapters: [
-            for (final c in v.chapters)
-              OutlineChapter(
-                title: c.title,
-                number: c.number,
-                startLine: c.startLine,
-                endLineInclusive: c.endLineInclusive,
-              ),
-          ],
+BookInspection mapTxtWorkspace(rust_api.TxtWorkspace data) {
+  var chapterOffset = 0;
+  final volumes = <OutlineVolume>[];
+  for (final volume in data.volumes) {
+    final chapters = <OutlineChapter>[];
+    for (final (chapterIndex, chapter) in volume.chapters.indexed) {
+      chapters.add(
+        OutlineChapter(
+          index: chapterOffset + chapterIndex,
+          title: chapter.title,
+          number: chapter.number,
+          startLine: chapter.startLine,
+          endLineInclusive: chapter.endLineInclusive,
+          characterCount: chapter.characterCount,
+          bodyUnits: chapter.bodyUnits,
+          oversizedMode: chapter.oversizedMode,
+          oversizedReason: chapter.oversizedReason,
         ),
-    ],
-  ),
-);
+      );
+    }
+    chapterOffset += volume.chapters.length;
+    volumes.add(
+      OutlineVolume(
+        name: volume.name,
+        startLine: volume.startLine,
+        chapterCount: volume.chapterCount,
+        chapters: chapters,
+      ),
+    );
+  }
+  return mapTxtInspection(
+    data.inspection,
+    fingerprint: data.fingerprint,
+    sourceFormat: data.sourceFormat,
+    suggestedTitle: data.suggestedTitle,
+    suggestedAuthor: data.suggestedAuthor,
+    outline: BookOutline(
+      volumeCount: data.volumeCount,
+      chapterCount: data.chapterCount,
+      loose: data.loose,
+      repeatedHeaders: data.repeatedHeaders,
+      recoveredNumbers: data.recoveredNumbers,
+      volumes: volumes,
+    ),
+  );
+}
 
 BookInspection mapTxtInspection(
   rust.TxtInspection result, {
   BookOutline? outline,
   String fingerprint = '',
   String sourceFormat = 'txt',
+  String? suggestedTitle,
+  String? suggestedAuthor,
 }) => BookInspection(
   outline: outline,
   fingerprint: fingerprint,
+  suggestedTitle: suggestedTitle,
+  suggestedAuthor: suggestedAuthor,
   encoding: sourceFormat == 'txt'
       ? switch (result.encoding) {
           rust.TxtEncoding.utf8 => 'UTF-8',

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::structure::{self, BookStructure};
+use crate::structure::{self, BookStructure, SourceSpan};
 use crate::txt_inspection::{self, IoFailureKind, TxtInspection, TxtInspectionError};
 
 /// Confirms that the Flutter desktop client can call the shared Rust engine.
@@ -47,6 +47,8 @@ pub(crate) fn read_error(error: &TxtInspectionError) -> String {
 
 /// Bounded projection for the desktop. Source text stays in Rust.
 pub struct TxtWorkspace {
+    pub suggested_title: Option<String>,
+    pub suggested_author: Option<String>,
     pub fingerprint: String,
     pub source_format: String,
     pub inspection: TxtInspection,
@@ -70,9 +72,25 @@ pub struct ChapterPreview {
     pub number: Option<u32>,
     pub start_line: usize,
     pub end_line_inclusive: usize,
+    /// Non-whitespace characters inside the chapter's source byte range.
+    pub character_count: usize,
+    /// Working body length used by the oversized-chapter warning (UTF-16 units).
+    pub body_units: usize,
+    /// Advisory handling for oversized chapters: suggest / both / keep.
+    pub oversized_mode: String,
+    /// Short reader-facing reason for `oversized_mode`.
+    pub oversized_reason: String,
+}
+
+fn character_count(text: &str, span: &SourceSpan) -> usize {
+    text.get(span.start_byte..span.end_byte_exclusive)
+        .map_or(0, |source| {
+            source.chars().filter(|c| !c.is_whitespace()).count()
+        })
 }
 
 fn workspace(
+    text: &str,
     inspection: TxtInspection,
     book: BookStructure,
     max_volumes: usize,
@@ -80,6 +98,7 @@ fn workspace(
 ) -> TxtWorkspace {
     let volume_count = book.volumes.len();
     let chapter_count = book.chapter_count();
+    let mut chapter_index = 0usize;
     let volumes = book
         .volumes
         .into_iter()
@@ -90,11 +109,28 @@ fn workspace(
                 .chapters
                 .into_iter()
                 .take(remaining)
-                .map(|ch| ChapterPreview {
-                    title: ch.title,
-                    number: ch.number,
-                    start_line: ch.source.start_line,
-                    end_line_inclusive: ch.source.end_line_exclusive - 1,
+                .map(|ch| {
+                    let (oversized_mode, oversized_reason) =
+                        if ch.body_units > crate::structure::OVERSIZED_BODY_UNITS {
+                            crate::workflow::oversized_summary(
+                                text,
+                                &ch,
+                                chapter_index + 1 == chapter_count,
+                            )
+                        } else {
+                            (String::new(), String::new())
+                        };
+                    chapter_index += 1;
+                    ChapterPreview {
+                        title: ch.title,
+                        number: ch.number,
+                        start_line: ch.source.start_line,
+                        end_line_inclusive: ch.source.end_line_exclusive - 1,
+                        character_count: character_count(text, &ch.source),
+                        body_units: ch.body_units,
+                        oversized_mode,
+                        oversized_reason,
+                    }
                 })
                 .collect();
             remaining -= chapters.len();
@@ -107,6 +143,8 @@ fn workspace(
         })
         .collect();
     TxtWorkspace {
+        suggested_title: None,
+        suggested_author: None,
         fingerprint: String::new(),
         source_format: "txt".into(),
         inspection,
@@ -127,9 +165,34 @@ fn workspace(
 pub fn analyze_txt_book(path: String) -> Result<TxtWorkspace, String> {
     crate::workflow::with_document(Path::new(&path), |text, encoding, bytes, format| {
         let inspection = txt_inspection::inspect_decoded(text, encoding, bytes, None);
-        let mut result = workspace(inspection, structure::parse_book(text), 512, 10_000);
+        let mut result = workspace(text, inspection, structure::parse_book(text), 512, 10_000);
         result.fingerprint = crate::workflow::fingerprint(text);
         result.source_format = format.into();
+        for raw in txt_inspection::logical_lines(text).take(40) {
+            let line = raw.trim();
+            if line.starts_with('第') {
+                break;
+            }
+            if let Some((key, value)) = line.split_once(['：', ':']) {
+                let value = value.trim();
+                if value.is_empty() || value.len() > 384 {
+                    continue;
+                }
+                match key.trim() {
+                    "书名" => {
+                        result
+                            .suggested_title
+                            .get_or_insert_with(|| value.to_owned());
+                    }
+                    "作者" => {
+                        result
+                            .suggested_author
+                            .get_or_insert_with(|| value.to_owned());
+                    }
+                    _ => {}
+                }
+            }
+        }
         Ok(result)
     })
 }
@@ -161,6 +224,59 @@ pub struct BodyLine {
     pub next: Option<String>,
 }
 
+/// A bounded, read-only page of body lines for the manual-split viewer.
+#[derive(Debug)]
+pub struct BodyRange {
+    pub start_line: usize,
+    pub lines: Vec<String>,
+}
+
+/// Result of validating one manual chapter split against the current snapshot.
+#[derive(Debug)]
+pub struct SplitPreview {
+    pub line: usize,
+    pub heading: String,
+    pub replacement: String,
+    pub first_units: usize,
+    pub second_units: usize,
+}
+
+/// A suggested balanced split point inside an oversized chapter.
+#[derive(Debug)]
+pub struct SplitSuggestion {
+    pub line: usize,
+    pub before_units: usize,
+    pub after_units: usize,
+    pub preview: String,
+}
+
+/// One validated cut of a batch manual-split proposal.
+#[derive(Debug)]
+pub struct SplitCut {
+    pub line: usize,
+    pub heading: String,
+    pub replacement: String,
+    pub preview: String,
+    pub natural: bool,
+    pub units: usize,
+}
+
+/// Minimal balanced batch split proposal for an oversized chapter.
+#[derive(Debug)]
+pub struct SplitPlan {
+    /// `suggest`, `both`, or `keep`.
+    pub mode: String,
+    pub reason: String,
+    pub cuts: Vec<SplitCut>,
+    /// Predicted sizes of the resulting segments (original first, then new).
+    pub segments: Vec<usize>,
+    pub natural_candidates: usize,
+    pub natural_residual_over_20k: usize,
+    pub natural_cuts: usize,
+    pub paragraph_cuts: usize,
+    pub batch_valid: bool,
+}
+
 /// # Errors
 /// Rejects stale manuscripts and lines excluded from manual editing.
 #[allow(clippy::needless_pass_by_value)]
@@ -171,6 +287,77 @@ pub fn preview_body_line(
     line: usize,
 ) -> Result<BodyLine, String> {
     crate::workflow::preview_line(Path::new(&path), &fingerprint, &allowlist, line)
+}
+
+/// Read at most 200 raw lines for the manual oversized-chapter split viewer.
+///
+/// # Errors
+/// Rejects stale manuscripts and out-of-range or oversized requests.
+#[allow(clippy::needless_pass_by_value)]
+pub fn preview_large_lines(
+    path: String,
+    fingerprint: String,
+    start_line: usize,
+    count: usize,
+) -> Result<BodyRange, String> {
+    crate::workflow::preview_large_lines(Path::new(&path), &fingerprint, start_line, count)
+}
+
+/// Validate a heading line that a manual split would insert before `line`.
+///
+/// # Errors
+/// Rejects stale manuscripts, invalid lines or headings, and splits that would
+/// change the original volume/chapter order beyond one inserted chapter.
+#[allow(clippy::needless_pass_by_value)]
+pub fn preview_chapter_split(
+    path: String,
+    fingerprint: String,
+    allowlist: Vec<String>,
+    chapter_index: usize,
+    line: usize,
+    heading: String,
+) -> Result<SplitPreview, String> {
+    crate::workflow::preview_chapter_split(
+        Path::new(&path),
+        &fingerprint,
+        &allowlist,
+        chapter_index,
+        line,
+        &heading,
+    )
+}
+
+/// Suggest a few balanced paragraph-boundary split lines for an oversized chapter.
+///
+/// # Errors
+/// Rejects stale manuscripts, unknown chapters and chapters that are not oversized.
+#[allow(clippy::needless_pass_by_value)]
+pub fn large_chapter_suggestions(
+    path: String,
+    fingerprint: String,
+    chapter_index: usize,
+) -> Result<Vec<SplitSuggestion>, String> {
+    crate::workflow::large_chapter_suggestions(Path::new(&path), &fingerprint, chapter_index)
+}
+
+/// Build a minimal balanced split plan, preferring natural boundaries and
+/// avoiding internal bracket/list subsection splits.
+///
+/// # Errors
+/// Rejects stale manuscripts, unknown chapters and non-oversized chapters.
+#[allow(clippy::needless_pass_by_value)]
+pub fn large_chapter_split_plan(
+    path: String,
+    fingerprint: String,
+    allowlist: Vec<String>,
+    chapter_index: usize,
+) -> Result<SplitPlan, String> {
+    crate::workflow::large_chapter_split_plan(
+        Path::new(&path),
+        &fingerprint,
+        &allowlist,
+        chapter_index,
+    )
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -197,7 +384,7 @@ pub fn review_book(
     crate::workflow::page(Path::new(&path), &fingerprint, &allowlist, offset)
 }
 
-/// Apply only the approved edits and create a new TXT or EPUB.
+/// Apply only the approved edits and create a new TXT, EPUB, AZW3 or KFX.
 ///
 /// # Errors
 /// Rejects stale or invalid edits and never replaces an existing file.
@@ -247,6 +434,64 @@ pub fn create_export_task() -> ExportTask {
     }
 }
 
+/// Bibliographic metadata supplied by the desktop export step.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct BookMetadata {
+    pub translator: String,
+    pub publisher: String,
+    pub isbn: String,
+    pub language: String,
+    pub subjects: Vec<String>,
+    pub description: String,
+}
+
+/// Optional presentation settings for EPUB and the AZW3/KFX exports generated
+/// from it. Zero values and empty strings keep the built-in layout and metadata
+/// behaviour.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct LayoutPlan {
+    /// Body font size in percent; 0 keeps the default. Allowed: 50-300.
+    pub font_size_percent: u32,
+    /// Line height in percent; 0 keeps the default. Allowed: 100-300.
+    pub line_height_percent: u32,
+    /// Page margin in tenths of an em; 0 keeps the default. Allowed: 0-200.
+    pub page_margin_tenths: u32,
+    /// First-line indent in tenths of an em; 0 keeps the default. Allowed: 0-100.
+    pub first_line_indent_tenths: u32,
+    /// CSS font-family name, optionally paired with embedded font bytes.
+    pub font_name: String,
+    /// TTF or OTF font bytes to embed; at most 32 MiB.
+    pub font_bytes: Vec<u8>,
+    /// Font file extension: `ttf` or `otf` (required with `font_bytes`).
+    pub font_extension: String,
+    /// Add a readable table of contents page at the front of the spine.
+    pub toc_page: bool,
+    /// CSS appended after the built-in rules; at most 64 KiB.
+    pub custom_css: String,
+}
+
+#[derive(Default)]
+pub struct DesktopPlan {
+    pub keep_lines: Vec<u64>,
+    pub author: String,
+    pub cover_png: Vec<u8>,
+    pub volume_starts: Vec<VolumeStart>,
+    pub metadata: BookMetadata,
+    pub layout: LayoutPlan,
+}
+
+pub struct VolumeStart {
+    pub chapter_index: usize,
+    pub name: String,
+}
+
+impl DesktopPlan {
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn default() -> Self {
+        <Self as Default>::default()
+    }
+}
+
 impl ExportTask {
     #[flutter_rust_bridge::frb(sync)]
     pub fn cancel(&self) {
@@ -279,6 +524,7 @@ impl ExportTask {
         edits: Vec<ReviewEdit>,
         manual_edits: Vec<ReviewEdit>,
         joins: Vec<u64>,
+        plan: Option<DesktopPlan>,
     ) -> Result<ExportReceipt, String> {
         use crate::workflow::Revision;
         {
@@ -307,7 +553,12 @@ impl ExportTask {
                 expected: Some(&fingerprint),
                 title: &title,
                 allow: &allowlist,
-                selection: crate::workflow::Selection::Combined(&edits, &revisions),
+                selection: match plan.as_ref() {
+                    Some(settings) => {
+                        crate::workflow::Selection::Desktop(&edits, &revisions, settings)
+                    }
+                    None => crate::workflow::Selection::Combined(&edits, &revisions),
+                },
             },
             |stage| {
                 let mut state = self
@@ -336,15 +587,47 @@ mod tests {
     fn preview_limits_preserve_counts_and_apply_across_volumes() {
         let text = "第一卷 山\n第一章 东\n甲。\n第二章 西\n乙。\n第三章 南\n丙。\n第二卷 海\n第一章 风\n丁。\n第二章 雨\n戊。\n第三章 雷\n己。";
         let inspect = || inspect_decoded(text, TxtEncoding::Utf8, text.len() as u64, None);
-        let record = workspace(inspect(), parse_book(text), 2, 4);
+        let record = workspace(text, inspect(), parse_book(text), 2, 4);
         assert_eq!((record.volume_count, record.chapter_count), (2, 6));
         assert_eq!(record.volumes[1].chapter_count, 3);
         assert_eq!(record.volumes[1].chapters.len(), 1);
         assert_eq!(record.volumes[1].chapters[0].end_line_inclusive, 10);
-        let limited = workspace(inspect(), parse_book(text), 1, 0);
+        assert_eq!(record.volumes[1].chapters[0].character_count, 6);
+        let limited = workspace(text, inspect(), parse_book(text), 1, 0);
         assert_eq!(limited.volume_count, 2);
         assert_eq!(limited.volumes.len(), 1);
         assert!(limited.volumes[0].chapters.is_empty());
+    }
+
+    #[test]
+    fn chapter_character_count_excludes_whitespace_in_the_source_span() {
+        let text = "第一卷 海\n第一章 东\n甲 　乙\t丙。\r\n第二章 西\n丁\u{a0}戊。\n";
+        let inspect = inspect_decoded(text, TxtEncoding::Utf8, text.len() as u64, None);
+        let record = workspace(text, inspect, parse_book(text), 512, 10_000);
+        let chapters = &record.volumes[0].chapters;
+        assert_eq!(chapters.len(), 2);
+        assert_eq!(chapters[0].character_count, 8);
+        assert_eq!(chapters[1].character_count, 7);
+        let truncated = workspace(
+            text,
+            inspect_decoded(text, TxtEncoding::Utf8, text.len() as u64, None),
+            parse_book(text),
+            512,
+            1,
+        );
+        assert_eq!(truncated.volumes[0].chapters.len(), 1);
+        assert_eq!(truncated.volumes[0].chapters[0].character_count, 8);
+    }
+
+    #[test]
+    fn default_metadata_and_layout_keep_empty_values() {
+        use super::{BookMetadata, DesktopPlan, LayoutPlan};
+        let plan = DesktopPlan::default();
+        assert_eq!(plan.metadata, BookMetadata::default());
+        assert_eq!(plan.layout, LayoutPlan::default());
+        assert_eq!(plan.keep_lines, Vec::<u64>::new());
+        assert_eq!(plan.author, "");
+        assert_eq!(plan.cover_png, Vec::<u8>::new());
     }
 
     #[test]

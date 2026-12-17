@@ -11,9 +11,11 @@ use crate::book_context::is_separator;
 use crate::structure::BookStructure;
 use crate::txt_inspection::logical_lines;
 
+mod custom;
 mod inline;
 mod lexicon;
 mod rules;
+mod tail;
 #[cfg(test)]
 mod tests;
 
@@ -58,6 +60,30 @@ pub(crate) fn allowlisted(raw: &str, words: &[String]) -> bool {
         .any(|word| !word.trim().is_empty() && raw.contains(word.as_str()))
 }
 
+/// Encode a literal custom ad phrase for the existing allow-list channel.
+#[must_use]
+pub fn encode_custom_ad_word(word: &str) -> String {
+    custom::encode(custom::AD_TAG, word)
+}
+
+/// Encode an exact trimmed whole-line whitelist entry.
+#[must_use]
+pub fn encode_custom_allow_line(line: &str) -> String {
+    custom::encode(custom::ALLOW_TAG, line)
+}
+
+/// Encode one `find => replace` or `/regex/flags => replace` custom rule.
+#[must_use]
+pub fn encode_custom_rule(rule: &str) -> String {
+    custom::encode(custom::RULE_TAG, rule)
+}
+
+/// Validate all custom entries before a review or export starts. Plain
+/// protection words are left untouched.
+pub(crate) fn validate_custom(allowlist: &[String]) -> Result<(), String> {
+    custom::parse(allowlist).map(|_| ())
+}
+
 /// Propose at most one edit per source line, in ascending order. A nonblank
 /// allow-list entry protects any raw line containing that literal substring.
 /// Pass the same source snapshot that was used to produce `book`.
@@ -66,20 +92,31 @@ pub fn suggest(text: &str, book: &BookStructure, allowlist: &[String]) -> Vec<Su
     if text.len() != book.decoded_utf8_bytes {
         return Vec::new();
     }
+    let Ok((plain_allow, custom)) = custom::parse(allowlist) else {
+        return Vec::new();
+    };
     let protected = headings(book);
     // Only count short, structurally plausible watermark fragments. Repeated
     // ordinary prose must never become deletion evidence by frequency alone.
     let mut counts = HashMap::<&str, u8>::new();
+    let mut tail_counts = HashMap::<String, u8>::new();
     let mut total = 0;
     for raw in logical_lines(text) {
         total += 1;
         if raw.len() > MAX_REVIEW_LINE_BYTES {
             continue;
         }
+        if custom.exact_allowed(raw) {
+            continue;
+        }
+        if let Some(watermark) = tail::find(raw) {
+            let count = tail_counts.entry(watermark.core).or_default();
+            *count = (*count + 1).min(tail::REPEAT_THRESHOLD);
+        }
         let line = raw.trim();
         if rules::repeat_threshold(line).is_some()
             && !protected.contains(&total)
-            && !allowlisted(raw, allowlist)
+            && !allowlisted(raw, &plain_allow)
         {
             let count = counts.entry(line).or_default();
             *count = (*count + 1).min(3);
@@ -96,27 +133,57 @@ pub fn suggest(text: &str, book: &BookStructure, allowlist: &[String]) -> Vec<Su
             continue;
         }
         let trimmed = raw.trim();
-        if trimmed.is_empty() || protected.contains(&line) || raw.contains('\0') {
+        if trimmed.is_empty()
+            || protected.contains(&line)
+            || raw.contains('\0')
+            || custom.exact_allowed(raw)
+        {
             continue;
         }
-        let (reason, replacement) = if is_separator(trimmed) {
-            (SEPARATOR_REASON, String::new())
+        let standard = if is_separator(trimmed) {
+            Some((SEPARATOR_REASON.to_owned(), String::new()))
         } else if let Some(reason) = rules::whole(trimmed) {
-            (reason, String::new())
+            Some((reason.to_owned(), String::new()))
         } else if !counts.is_empty()
             && rules::repeat_threshold(trimmed)
                 .is_some_and(|required| counts.get(trimmed).is_some_and(|&n| n >= required))
         {
-            ("同书重复水印", String::new())
-        } else if let Some(edit) = inline::replacement(raw) {
-            edit
+            Some(("同书重复水印".to_owned(), String::new()))
+        } else if let Some((reason, replacement)) = inline::replacement(raw) {
+            Some((reason.to_owned(), replacement))
+        } else if let Some((reason, replacement)) = tail::replacement(raw, &tail_counts) {
+            Some((reason.to_owned(), replacement))
         } else {
-            continue;
+            None
         };
-        if !allowlisted(raw, allowlist) {
+        let chosen = match standard {
+            Some((reason, replacement)) if replacement.is_empty() => Some((reason, replacement)),
+            Some((reason, replacement)) => {
+                if custom.ad_word_hit(raw) {
+                    Some((custom::AD_REASON.to_owned(), String::new()))
+                } else if let Some(updated) = custom.apply_rules(&replacement) {
+                    Some((custom::RULE_REASON.to_owned(), updated))
+                } else {
+                    Some((reason, replacement))
+                }
+            }
+            None => {
+                if custom.ad_word_hit(raw) {
+                    Some((custom::AD_REASON.to_owned(), String::new()))
+                } else {
+                    custom
+                        .apply_rules(raw)
+                        .map(|updated| (custom::RULE_REASON.to_owned(), updated))
+                }
+            }
+        };
+        if let Some((reason, replacement)) = chosen
+            && (replacement.is_empty() || replacement != raw)
+            && !allowlisted(raw, &plain_allow)
+        {
             plan.push(Suggestion {
                 line,
-                reason: reason.to_owned(),
+                reason,
                 replacement,
             });
         }
@@ -126,18 +193,27 @@ pub fn suggest(text: &str, book: &BookStructure, allowlist: &[String]) -> Vec<Su
 
 /// Return a new string with only explicitly accepted edits. Every other byte,
 /// including indentation, blank lines and CR/LF/CRLF endings, is copied as-is.
-/// Duplicate edits for one line or replacements that inject lines are ignored.
+/// Duplicate edits and multi-line replacements are ignored.
 #[must_use]
 pub fn apply<S: std::hash::BuildHasher>(
     text: &str,
     suggestions: &[Suggestion],
     accepted: &HashSet<usize, S>,
 ) -> String {
+    apply_edits(text, suggestions, accepted, false)
+}
+
+pub(crate) fn apply_edits<S: std::hash::BuildHasher>(
+    text: &str,
+    suggestions: &[Suggestion],
+    accepted: &HashSet<usize, S>,
+    multiline: bool,
+) -> String {
     let mut edits = HashMap::new();
     for edit in suggestions {
         if accepted.contains(&edit.line) {
-            let replacement =
-                (!edit.replacement.contains(['\r', '\n'])).then_some(edit.replacement.as_str());
+            let valid = multiline || !edit.replacement.contains(['\r', '\n']);
+            let replacement = valid.then_some(edit.replacement.as_str());
             edits
                 .entry(edit.line)
                 .and_modify(|entry| *entry = None)

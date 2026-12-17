@@ -7,9 +7,16 @@ import 'paged_rows.dart';
 typedef _Match = ({int volume, int index, OutlineChapter chapter});
 
 class BookOutlineView extends StatefulWidget {
-  const BookOutlineView({super.key, required this.outline});
+  const BookOutlineView({
+    super.key,
+    required this.outline,
+    this.onVolumeStartsChanged,
+    this.initialVolumeStarts = const {},
+  });
 
   final BookOutline outline;
+  final ValueChanged<Map<int, String>>? onVolumeStartsChanged;
+  final Map<int, String> initialVolumeStarts;
 
   @override
   State<BookOutlineView> createState() => _BookOutlineViewState();
@@ -22,6 +29,7 @@ class _BookOutlineViewState extends State<BookOutlineView> {
   int _selected = 0;
   List<_Match>? _matches;
   int? _highlight;
+  late final Map<int, String> _volumeNames = {...widget.initialVolumeStarts};
 
   BookOutline get outline => widget.outline;
   OutlineVolume get volume => outline.volumes[_selected];
@@ -32,7 +40,23 @@ class _BookOutlineViewState extends State<BookOutlineView> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant BookOutlineView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialVolumeStarts != widget.initialVolumeStarts) {
+      _volumeNames
+        ..clear()
+        ..addAll(widget.initialVolumeStarts);
+    }
+  }
+
   String _volumeName(int index) {
+    final chapters = outline.volumes[index].chapters;
+    final startIndex = chapters.isEmpty ? -1 : chapters.first.index;
+    final edited = _volumeNames[startIndex];
+    if (edited != null && edited.trim().isNotEmpty) {
+      return edited.trim();
+    }
     final name = outline.volumes[index].name.trim();
     if (name.isNotEmpty) return name;
     return outline.volumeCount == 1 ? '全书' : '第 ${index + 1} 卷';
@@ -109,8 +133,131 @@ class _BookOutlineViewState extends State<BookOutlineView> {
               },
             ),
           ),
+        if (widget.onVolumeStartsChanged != null && outline.volumes.isNotEmpty)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              key: const ValueKey('edit-volume-start'),
+              onPressed: _editVolumeStart,
+              icon: const Icon(Icons.edit_outlined, size: 17),
+              label: const Text('调整当前卷名与卷首'),
+            ),
+          ),
       ],
     );
+  }
+
+  Future<void> _editVolumeStart() async {
+    final chapters = <OutlineChapter>[
+      for (final outlineVolume in outline.volumes) ...outlineVolume.chapters,
+    ]..sort((a, b) => a.index.compareTo(b.index));
+    if (chapters.isEmpty) return;
+    final startIndex = volume.chapters.isEmpty
+        ? chapters.first.index
+        : volume.chapters.first.index;
+    final existing = _volumeNames.entries
+        .where((entry) => entry.key <= startIndex)
+        .fold<MapEntry<int, String>?>(
+          null,
+          (best, entry) => best == null || entry.key > best.key ? entry : best,
+        );
+    final nameController = TextEditingController(
+      text:
+          _volumeNames[startIndex] ??
+          (existing?.value.trim().isNotEmpty == true
+              ? existing!.value
+              : volume.name),
+    );
+    final initialPosition = chapters.indexWhere(
+      (chapter) => chapter.index == startIndex,
+    );
+    var selectedPosition = initialPosition < 0 ? 0 : initialPosition;
+    final selected = await showDialog<({int index, String name})>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('调整当前卷名与卷首'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(labelText: '卷名'),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  key: const ValueKey('volume-start-picker'),
+                  initialValue: selectedPosition,
+                  decoration: const InputDecoration(labelText: '从哪一章开始本卷'),
+                  items: [
+                    for (var i = 0; i < chapters.length; i++)
+                      DropdownMenuItem(
+                        value: i,
+                        child: Text(
+                          '第 ${chapters[i].index + 1} 章 · ${chapters[i].title}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      update(() => selectedPosition = value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 8),
+                const Text('只提交目录中实际章节的全书序号，导出时从该章拆分新卷。'),
+                if (_volumeNames.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text('当前手动卷首：${_volumeNames.keys.toList()..sort()}'),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () {
+                        update(() {
+                          _volumeNames.clear();
+                          selectedPosition = initialPosition < 0
+                              ? 0
+                              : initialPosition;
+                          nameController.text = volume.name;
+                        });
+                      },
+                      child: const Text('重置所有分卷调整'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, (
+                index: chapters[selectedPosition].index,
+                name: nameController.text.trim(),
+              )),
+              child: const Text('应用调整'),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameController.dispose();
+    if (!mounted || selected == null) return;
+    setState(() {
+      if (selected.index != startIndex) {
+        _volumeNames.remove(startIndex);
+      }
+      _volumeNames[selected.index] = selected.name;
+    });
+    widget.onVolumeStartsChanged?.call(Map.unmodifiable(_volumeNames));
   }
 
   Widget _volumeList() {
@@ -261,8 +408,11 @@ class _BookOutlineViewState extends State<BookOutlineView> {
                           backgroundColor: i == _selected
                               ? DeskColors.paper
                               : null,
-                          textStyle: const TextStyle(
-                            fontFamily: 'Microsoft YaHei UI',
+                          textStyle: TextStyle(
+                            fontFamily: Theme.of(context)
+                                .textTheme
+                                .bodyLarge
+                                ?.fontFamily,
                             fontSize: 13,
                           ),
                         ),

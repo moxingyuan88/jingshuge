@@ -1,8 +1,8 @@
-# 电子书导入与 EPUB 3 导出
+# 电子书导入与 EPUB 3 / AZW3 / KFX 导出
 
 ## 处理范围
 
-`crates/engine/src/ebook.rs` 提供两个 Rust 入口。调用方负责选择文件、复核与清理、重新解析最终文本，以及安全写出成品。
+`crates/engine/src/ebook.rs` 提供电子书导入与 EPUB 生成；`crates/engine/src/boko.rs` 提供 AZW3/KFX 的 sidecar 转换。调用方负责选择文件、复核与清理、重新解析最终文本，以及安全写出成品。
 
 - `ebook::import(path)` 只读打开 EPUB 或 DOCX，返回可直接传给 `structure::parse_book` 的纯文本。扩展名不区分大小写，路径可含中文和空格。
 - `ebook::epub(text, book, title)` 接受书稿、由这份书稿生成的 `BookStructure` 和书名，返回内存中的 EPUB 3 字节。编辑正文后必须用新文本重新分章。导出会检查行号、UTF-8 字节边界及范围连续性，无法单靠范围识别所有等长改字。
@@ -26,9 +26,20 @@
 ## EPUB 3 输出
 
 - ZIP 首条为不压缩的 `mimetype`，内容为 `application/epub+zip`。其余条目使用 Deflate，包含 OCF 容器、OPF 3.0、XHTML 阅读顺序、EPUB 3 导航、兼容旧阅读器的 NCX 和基础样式表。包内标注中文语言、书名、基于正文 SHA-256 的标识和 UTC 修改时间。
+- 桌面导出计划可以额外提供书名作者以外的书目信息、ISBN、语言、分类、简介、PNG 封面、译者角色、卷首调整、字号、行高、页边距、首行缩进、嵌入字体、正文目录页和自定义 CSS。未提供或全零的默认计划保持旧导出行为；CLI 默认不携带该计划。
 - 卷、章有独立导航目标。初卷之前的材料单列入口。卷章同行时，两级目标指向同页的不同锚点。没有识别出章节但含正文的书稿仍能按全文导出。长段在行间分页，分页不会新增目录章。
 - 正文来自各卷前导区间和每章完整原文范围，按源顺序写入。标题行使用原始文本，导航标签使用结构中的卷名和章名。所有原文只在可见 XHTML 中写入一份。空行、制表符和缩进可保留，行末的 `data-eol` 属性区分 CR、LF、CRLF 和无尾换行。本程序回读自己生成且未被外部工具改写的 EPUB 时，按这些标记恢复换行。
 - XML 特殊符号会转义。书名、卷章名或正文含 NUL 等 XML 1.0 禁止字符时，导出报出首个发现的码位并中止，由用户复核。导出本身不清理或删改正文。空书名、空白书稿、区间断裂或结构与书稿长度不符也会报错。
+
+## AZW3 与 KFX 输出
+
+- 两种格式都先生成当前书稿与导出计划对应的 EPUB，再调用固定版本 boko 0.6.0（`third_party/boko/windows-x64/boko.exe`）转换。AZW3 是未加密的独立 KF8；KFX 是未加密的单文件 KDF/Ion KFX。输出不会伪装扩展名，也不包含 Amazon DRM。
+- 为兼容 boko 0.6.0 的 KFX 导航解析，送给 boko 的中间 EPUB 将卷前、卷和章目录目标改到首个正文元素锚点（`#chapter`），nav 与 NCX 同步修改；正常 EPUB 输出仍使用 `<body id="start">` / `#start`。合成两卷六章样例实测 KFX 目录从 6 项恢复为 9 项（卷前、卷、章两级）。
+- 转换在私有临时目录（`input.epub`、`output.azw3|kfx`）进行，标准输出与标准错误被抑制，Windows 下不创建控制台窗口。宿主每 80 毫秒轮询子进程并检查取消回调，默认超时 300 秒；取消、超时、boko 非零退出、未生成文件或签名不合法都会终止并清理。
+- 只有以 `BOOKMOBI`（偏移 60）或 `CONT` 开头的非空结果才会被接受，且限制 512 MiB。成功后由现有 `persist_noclobber` 发布；boko 自身会覆盖目标，因此绝不会直接调用最终目标路径。已有目标、源稿变化、修订守卫失败或发布冲突都不会留下半成品。
+- 转换依赖 `boko.exe` 与净书阁程序位于同一目录；源码树测试可自动搜索固定路径，其他情况可用 `JINGSHUGE_BOKO` 指定。缺少组件时返回中文错误。
+- boko 0.6.0 为 GPL-3.0-or-later；Windows 包在 `licenses/boko` 放入其许可、官方源码归档、固定文件清单、上游说明和依赖许可。boko 的 AZW3 写入时间戳会变化，不能用输出 SHA-256 要求逐字节可复现；KFX 在相同源 EPUB 下字节稳定。
+- 外部格式兼容性仍有限：合成测试验证了文本与目录，未验证实体 Kindle、Fire、移动应用、旧固件和 KFX 长中文书冻结场景。KFX 仍属实验性格式，界面和说明均不应承诺所有设备表现一致；评估背景与待测矩阵见历史归档的 AZW3/KFX 输出评估报告。
 
 ## 资源与路径保护
 
@@ -40,7 +51,9 @@ ZIP 条目只在内存中读取，不解压到用户目录。正文引用越出�
 | ZIP 条目及输入阅读顺序项 | 各 20,000 项 |
 | 单个被读取或写出的包内文件 | 64 MiB |
 | 累计解压读取量或写出前各条目大小总和 | 256 MiB，重复读取仍计入 |
+| 嵌入字体 / 自定义 CSS | 字体 32 MiB；CSS 64 KiB |
 | 纯文本 | 128 MiB UTF-8，最多 4,194,304 行 |
+| AZW3/KFX 中间 EPUB 与转换输出 | 中间 EPUB 沿用 128 MiB 正文上限；boko 输出 512 MiB，默认转换超时 300 秒 |
 | 单个 XML 文档 | 1,500,000 个节点，非空元素嵌套最多 32 层 |
 | 导出单行及单个标题 | 正文单行 8 MiB，书名、卷名或章名各 4096 个 UTF-8 字节 |
 
@@ -48,11 +61,25 @@ ZIP 条目只在内存中读取，不解压到用户目录。正文引用越出�
 
 ## 合成验证
 
-在仓库根目录运行以下命令。测试仅使用内存中的合成 ZIP 和临时目录，不依赖真实小说、联网服务或外部阅读器。
+## 独立来源核验与 sidecar 盘点（2026-12-16）
+
+从仓库父目录发现此前已登记的 `EPUB电子书` 和 `EPUB电子书（测试）` 两个数据目录实际存在，共有 4 个 EPUB、合计 10,979,567 字节（分别约 7.9 MB、其余三个合计约 3.0 MB）。以 SHA-256 排序映射为 `EXT-EPUB-01..04`，本地只读读取且未复制源文件。输入集合 SHA-256 为 `dd578577fb47c3258c6ca684a17447e623ee62d064b3da9641aac17809452be4`；导出文本与独立 ZIP/XML spine 顺序抽取的非空白文本逐本完全匹配，4/4；导出前后源文件散列均未变化。匿名逐项摘要保存在 Git 忽略目录 `target/local-baseline/external-epub-check-dec16.json`，报告 SHA-256 为 `4d9b6db4129f58132972392056fea5a24e061d3305f37acd806dd27f86fc3b6c`。
+
+四本 spine 项数分别为 30、30、31、1,414；各本都有 EPUB 3 nav 和 NCX，合计识别到 4 个 `linear="no"` 项。长 spine 案例也完成导出文本一致性核验。该检查比较阅读顺序中的可见文本，忽略空白差异；不核验 CSS 视觉布局、图片位置、脚注呈现或实体阅读器渲染。当前 4 本均为 EPUB，独立 DOCX 仍不可用；桌面候选 DOCX 属项目生成预览样例，未用作外部来源。
+
+本次上游盘点确认 boko 0.6.0 为 Rust crate/CLI（Rust edition 2024、最低 Rust 1.91），支持 EPUB、KFX、AZW3、MOBI 输入，输出 KFX、AZW3、EPUB、Markdown，不再必须调用 Kindle Previewer。上游 Cargo.toml 与 LICENSE 均为 GPL-3.0-or-later。基于评估结论，净书阁现已固定接入 boko 0.6.0 Windows x64 sidecar：仓库 `third_party/boko` 保存官方二进制、官方 `source.tar.gz`、许可、上游说明和固定哈希清单；Windows 包在 `licenses/boko` 一并分发这些材料及自动收集的依赖许可。接入使用二进制 sidecar 而非 Rust 库，不改变项目的 Cargo 依赖；GPL 源码提供和依赖通知仍须随每次发布保持。完整的两条路线对比、自研工作量、许可与验证矩阵见历史归档的 AZW3/KFX 输出评估报告。参考：[上游 README](https://github.com/zacharydenton/boko/blob/master/README.md)、[Cargo.toml](https://github.com/zacharydenton/boko/blob/master/Cargo.toml)、[LICENSE](https://github.com/zacharydenton/boko/blob/master/LICENSE)。
+
+代码级边界已由合成测试覆盖 spine 阅读顺序、EPUB 导航锚点限制、DOCX 段落/表格和公式拒绝等；独立来源 EPUB 文本顺序已有上述抽样证据。boko sidecar 接入新增真实 AZW3/KFX 合成输出测试，核对容器签名、KFX 卷前/卷/章目录与已有目标不覆盖；但仍未验证实体阅读器、设备上 KFX 显示/冻结、长中文书压力、取消/超时的人工演练和外机兼容。
+
+在仓库根目录运行以下命令。测试仅使用内存中的合成 ZIP 和临时目录，不依赖真实小说、联网服务或外部阅读器。独立 EPUB 只读对照可复跑：
+
+```powershell
+python -B tool/check_external_text.py --cli target/release/jingshuge.exe "<EPUB 文件路径>"...
+```
 
 ```powershell
 cargo test -p jingshuge-engine ebook
 cargo clippy -p jingshuge-engine --all-targets -- -D warnings
 ```
 
-本轮 17 项电子书测试通过。覆盖中文路径、DOCX 关系和表格、正文制表符与格式制表位、兼容内容回退、线性公式保留与复杂公式拒绝、外部 XHTML 行内空白、EPUB 阅读顺序、XML 深度、坏包及外部引用、解压预算、首条压缩方式、OPF 资源、nav/NCX 锚点、卷前材料、卷章同行、零章书稿、混合换行、非法字符和 21,000 行长书分页。测试逐字回读生成的书稿并复核结构，包括缩进、连续空格和仅含空白的行。另用 W3C EPUBCheck 5.4.0 核验七份合成 EPUB，覆盖两种卷章结构、零章、特殊符号、命令行和真实界面导出。实体阅读器及多来源 EPUB/DOCX 的兼容性仍需单独验收。
+共享引擎现有 148 项测试（含 1 项 Windows boko sidecar 导出测试），CLI 现有 42 项测试。电子书测试覆盖默认兼容、元数据转义/角色/ISBN、布局单位与覆盖规则、TTF/OTF 内嵌、非法字体、自定义 CSS、正文目录页回读与默认兼容；工作流测试核对元数据、排版、字体和目录页穿透导出链路，并验证 AZW3/KFX 输出签名、KFX 两级目录以及已有目标拒绝覆盖。原有中文路径、DOCX 关系与表格、兼容内容、EPUB 顺序、解压预算、导航锚点、混合换行和长书分页等用例继续保留。另用 W3C EPUBCheck 5.4.0 核验七份合成 EPUB；实体阅读器及多来源 EPUB/DOCX 的兼容性仍需单独验收。

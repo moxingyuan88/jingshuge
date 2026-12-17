@@ -1,71 +1,65 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_desktop/main.dart';
 import 'package:jingshuge_desktop/workspace/book_inspection.dart';
-import 'package:jingshuge_desktop/workspace/book_inspection_panel.dart';
+import 'package:material_ui/material_ui.dart';
 
-const _firstReport = BookInspection(
-  encoding: 'UTF-8',
+const _outline = BookOutline(
+  volumeCount: 1,
+  chapterCount: 2,
+  loose: false,
+  repeatedHeaders: 0,
+  recoveredNumbers: 0,
+  volumes: <OutlineVolume>[
+    OutlineVolume(
+      name: '第一卷',
+      startLine: 2,
+      chapterCount: 2,
+      chapters: <OutlineChapter>[
+        OutlineChapter(
+          index: 0,
+          title: '山雨初晴',
+          number: 1,
+          startLine: 4,
+          endLineInclusive: 40,
+          characterCount: 200,
+        ),
+        OutlineChapter(
+          index: 1,
+          title: '灯下归人',
+          number: 2,
+          startLine: 41,
+          endLineInclusive: 80,
+          characterCount: 200,
+        ),
+      ],
+    ),
+  ],
+);
+
+BookInspection _report({
+  String encoding = 'UTF-8',
+  int lineCount = 80,
+  int characterCount = 400,
+  int nulCharacterCount = 0,
+  String? suggestedTitle,
+}) => BookInspection(
+  encoding: encoding,
   inputBytes: 1240,
-  characterCount: 400,
-  lineCount: 80,
-  strictCandidateCount: 12,
-  looseOnlyCandidateCount: 3,
-  previewTruncated: true,
-  candidates: <HeadingCandidatePreview>[
-    HeadingCandidatePreview(
-      lineNumber: 4,
-      title: '山雨初晴',
-      number: 1,
-      kindLabel: '编号标题',
-      ruleLabel: '中文章节单位',
-      isStrict: true,
-    ),
-    HeadingCandidatePreview(
-      lineNumber: 40,
-      title: '灯下归人',
-      number: 2,
-      kindLabel: '编号标题',
-      ruleLabel: '中文数字加分隔符',
-      isStrict: false,
-    ),
-  ],
-);
-
-const _secondReport = BookInspection(
-  encoding: 'GB18030',
-  inputBytes: 2048,
-  characterCount: 800,
-  lineCount: 160,
-  strictCandidateCount: 20,
+  characterCount: characterCount,
+  nulCharacterCount: nulCharacterCount,
+  lineCount: lineCount,
+  strictCandidateCount: 2,
   looseOnlyCandidateCount: 0,
   previewTruncated: false,
-  candidates: <HeadingCandidatePreview>[
-    HeadingCandidatePreview(
-      lineNumber: 6,
-      title: '松风入墨',
-      number: 1,
-      kindLabel: '编号标题',
-      ruleLabel: '中文章节单位',
-      isStrict: true,
-    ),
-  ],
-);
-
-const _nulReport = BookInspection(
-  encoding: 'UTF-8',
-  inputBytes: 1752,
-  characterCount: 912,
-  nulCharacterCount: 512,
-  lineCount: 80,
-  strictCandidateCount: 0,
-  looseOnlyCandidateCount: 0,
-  previewTruncated: false,
-  candidates: <HeadingCandidatePreview>[],
+  candidates: const <HeadingCandidatePreview>[],
+  fingerprint: 'preview',
+  suggestedTitle: suggestedTitle,
+  outline: _outline,
 );
 
 XFile _syntheticBook(String name) =>
@@ -81,19 +75,14 @@ void _setWindow(WidgetTester tester, {bool narrow = false}) {
 }
 
 Future<void> _chooseBook(WidgetTester tester) async {
-  final choose = find.text('选择书籍文件');
+  final choose = find.text('把 TXT、EPUB 或 DOCX 拖到这里');
   await tester.ensureVisible(choose);
   await tester.tap(choose);
   await tester.pump();
 }
 
-Future<void> _showInspection(WidgetTester tester) async {
-  await tester.ensureVisible(find.byType(BookInspectionPanel).last);
-  await tester.pump();
-}
-
 void main() {
-  testWidgets('shows real candidate statistics and a bounded preview', (
+  testWidgets('shows the loading state and bounded inspection statistics', (
     tester,
   ) async {
     _setWindow(tester);
@@ -112,32 +101,21 @@ void main() {
 
     await _chooseBook(tester);
     expect(inspectedPath, _syntheticBook('山雨.txt').path);
-    expect(find.text('正在本机检查书稿，可随时更换文件。'), findsOneWidget);
+    expect(find.text('正在本机检查书稿…'), findsOneWidget);
     expect(find.text('更换书稿'), findsOneWidget);
 
-    result.complete(_firstReport);
+    result.complete(_report());
     await tester.pumpAndSettle();
-    await _showInspection(tester);
 
     expect(find.text('UTF-8'), findsOneWidget);
-    expect(find.text('400'), findsOneWidget);
     expect(find.text('80'), findsOneWidget);
-    expect(find.text('严格候选'), findsOneWidget);
-    expect(find.text('宽松补充候选'), findsOneWidget);
-    expect(find.text('12'), findsOneWidget);
+    expect(find.text('400'), findsOneWidget);
+    expect(find.text('检查完成，可以进入章节分卷。'), findsOneWidget);
+    expect(find.textContaining('空字符'), findsNothing);
     expect(
-      find.descendant(
-        of: find.byType(BookInspectionPanel),
-        matching: find.text('3'),
-      ),
+      find.byKey(const ValueKey('workflow-step-2')).hitTestable(),
       findsOneWidget,
     );
-    expect(find.text('预览前 2 条候选'), findsOneWidget);
-    expect(find.text('第 4 行'), findsOneWidget);
-    expect(find.text('山雨初晴'), findsOneWidget);
-    expect(find.textContaining('数量不能代表实际章节数'), findsOneWidget);
-    expect(_firstReport.nulCharacterCount, 0);
-    expect(find.textContaining('空字符'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -150,20 +128,18 @@ void main() {
           JingShuGeApp(
             engineConnected: true,
             bookPicker: () async => _syntheticBook('合成空字符.txt'),
-            inspectionService: (_) async => _nulReport,
+            inspectionService: (_) async => _report(nulCharacterCount: 512),
           ),
         );
 
         await _chooseBook(tester);
         await tester.pumpAndSettle();
-        await _showInspection(tester);
 
         expect(
           find.text('发现 512 个空字符，已计入字符数。原文未改写，请核查编码或是否混入控制字符。'),
           findsOneWidget,
         );
         expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
-        expect(find.text('912'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -184,11 +160,10 @@ void main() {
 
     await _chooseBook(tester);
     await tester.pumpAndSettle();
-    await _showInspection(tester);
 
     expect(find.text('书稿编码无法读取，请换一份 TXT。'), findsOneWidget);
-    expect(find.text('检测未完成'), findsOneWidget);
-    expect(find.text('候选检测完成'), findsNothing);
+    expect(find.text('尚不能进入后续步骤。'), findsOneWidget);
+    expect(find.text('检查完成，可以进入章节分卷。'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -211,46 +186,23 @@ void main() {
 
     await _chooseBook(tester);
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.ensureVisible(find.text('更换书稿'));
     await tester.tap(find.text('更换书稿'));
     await tester.pump();
 
-    secondResult.complete(_secondReport);
+    secondResult.complete(_report(encoding: 'GB18030', lineCount: 160));
     await tester.pumpAndSettle();
-    firstResult.complete(_firstReport);
+    firstResult.complete(_report(suggestedTitle: '不应出现的旧稿'));
     await tester.pumpAndSettle();
-    await _showInspection(tester);
 
-    expect(find.text('松风入墨'), findsOneWidget);
-    expect(find.text('山雨初晴'), findsNothing);
     expect(find.text('GB18030'), findsOneWidget);
-    expect(find.text('新稿.txt'), findsWidgets);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('keeps candidate diagnostics usable in a narrow window', (
-    tester,
-  ) async {
-    _setWindow(tester, narrow: true);
-    await tester.pumpWidget(
-      JingShuGeApp(
-        engineConnected: true,
-        bookPicker: () async => _syntheticBook('窄窗.txt'),
-        inspectionService: (_) async => _firstReport,
-      ),
-    );
-
-    await _chooseBook(tester);
-    await tester.pumpAndSettle();
-    await _showInspection(tester);
-
-    expect(find.text('山雨初晴'), findsOneWidget);
-    expect(find.text('宽松补充候选'), findsOneWidget);
+    expect(find.text('160'), findsOneWidget);
+    expect(find.text('新稿.txt'), findsOneWidget);
+    expect(find.text('旧稿.txt'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
   for (final extension in ['epub', 'DOCX']) {
-    testWidgets('routes $extension to the service and enables review', (
+    testWidgets('routes $extension to the service and enables the next step', (
       tester,
     ) async {
       _setWindow(tester);
@@ -262,7 +214,7 @@ void main() {
           bookPicker: () async => file,
           inspectionService: (path) async {
             inspected = path;
-            return _firstReport;
+            return _report();
           },
         ),
       );
@@ -271,8 +223,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(inspected, file.path);
       expect(find.text(file.name), findsOneWidget);
-      expect(find.text('山雨初晴'), findsOneWidget);
-      expect(find.text('清理与导出').hitTestable(), findsOneWidget);
+      expect(find.text('检查完成，可以进入章节分卷。'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('workflow-step-2')).hitTestable(),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   }
@@ -287,10 +242,68 @@ void main() {
 
     await _chooseBook(tester);
     await tester.pumpAndSettle();
-    await _showInspection(tester);
 
     expect(find.text('Rust 引擎尚未连接，书稿解析暂不可用。'), findsOneWidget);
     expect(find.text('更换书稿'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('keeps drag-to-replace available after a book is loaded', (
+    tester,
+  ) async {
+    _setWindow(tester);
+    final paths = <String>[];
+    final choices = <XFile>[
+      _syntheticBook('初稿.txt'),
+      _syntheticBook('再换稿.epub'),
+    ];
+    var pickerCalls = 0;
+    await tester.pumpWidget(
+      JingShuGeApp(
+        engineConnected: true,
+        bookPicker: () async => choices[pickerCalls++],
+        inspectionService: (path) async {
+          paths.add(path);
+          return _report();
+        },
+      ),
+    );
+
+    await _chooseBook(tester);
+    await tester.pumpAndSettle();
+    expect(paths, [choices.first.path]);
+    expect(find.byType(DropTarget), findsOneWidget);
+    expect(find.text('把新书稿拖到这里更换'), findsOneWidget);
+
+    final target = tester.widget<DropTarget>(find.byType(DropTarget));
+    target.onDragEntered?.call(
+      DropEventDetails(localPosition: Offset.zero, globalPosition: Offset.zero),
+    );
+    await tester.pump();
+    expect(find.text('松开即可更换这本书'), findsWidgets);
+    expect(find.text('松开鼠标后载入新书稿；原有选择不会改写源稿。'), findsOneWidget);
+
+    final replacement = DropItemFile(r'C:\synthetic\新稿.txt');
+    target.onDragDone?.call(
+      DropDoneDetails(
+        files: <DropItem>[replacement],
+        localPosition: Offset.zero,
+        globalPosition: Offset.zero,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(paths, [choices.first.path, replacement.path]);
+    expect(find.text('新稿.txt'), findsOneWidget);
+    expect(find.text('把新书稿拖到这里更换'), findsOneWidget);
+    expect(find.text('松开即可更换这本书'), findsNothing);
+    expect(pickerCalls, 1);
+
+    await tester.tap(find.text('把新书稿拖到这里更换'));
+    await tester.pumpAndSettle();
+    expect(pickerCalls, 2);
+    expect(paths, [choices.first.path, replacement.path, choices.last.path]);
+    expect(find.text('再换稿.epub'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -309,7 +322,7 @@ void main() {
 
     await _chooseBook(tester);
     await tester.pumpWidget(const SizedBox.shrink());
-    result.complete(_firstReport);
+    result.complete(_report());
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);

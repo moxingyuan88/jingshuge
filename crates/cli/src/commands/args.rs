@@ -2,6 +2,10 @@ use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use jingshuge_engine::cleanup::{
+    encode_custom_ad_word, encode_custom_allow_line, encode_custom_rule,
+};
+
 use super::{Action, Destination, Export, Mode, Options, Revision};
 
 type Parsed<T> = Result<T, &'static str>;
@@ -16,39 +20,54 @@ struct ExportArgs {
     title: Option<String>,
     fingerprint: Option<String>,
     mode: Mode,
+    state_file: Option<PathBuf>,
+    resume: bool,
 }
 
 impl ExportArgs {
-    fn finish(self, inputs: usize) -> Parsed<Export> {
+    fn finish(self, inputs: usize) -> Parsed<Box<Export>> {
         if self.fingerprint.is_some() && inputs != 1 {
             return Err("--fingerprint 只能用于单个输入文件。");
         }
         if matches!(self.mode, Mode::Lines(_) | Mode::Manual(_)) && self.fingerprint.is_none() {
             return Err("--accept 或手动编辑需要先用 review 复核，并提供 --fingerprint。");
         }
+        if (self.resume || self.state_file.is_some()) && (inputs < 2 || self.state_file.is_none()) {
+            return Err("批次状态需要多文件批次，并提供 --state-file。");
+        }
         let destination = match (self.output, self.directory, self.format) {
             (Some(_), None, None) if inputs != 1 => return Err("--out 只能用于单个输入文件。"),
             (Some(file), None, None) => {
                 if !file.extension().is_some_and(|ext| {
-                    ext.eq_ignore_ascii_case("txt") || ext.eq_ignore_ascii_case("epub")
+                    ["txt", "epub", "azw3", "kfx"]
+                        .iter()
+                        .any(|allowed| ext.eq_ignore_ascii_case(allowed))
                 }) {
-                    return Err("--out 需要扩展名为 .txt 或 .epub 的输出文件。");
+                    return Err("--out 需要扩展名为 .txt、.epub、.azw3 或 .kfx 的输出文件。");
                 }
                 Destination::File(file)
             }
-            (None, Some(dir), Some(format)) if matches!(format.as_str(), "txt" | "epub") => {
+            (None, Some(dir), Some(format))
+                if matches!(format.as_str(), "txt" | "epub" | "azw3" | "kfx") =>
+            {
                 Destination::Directory { dir, format }
             }
-            _ => return Err("请指定 --out 输出文件，或 --out-dir 已有目录和 --format txt|epub。"),
+            _ => {
+                return Err(
+                    "请指定 --out 输出文件，或 --out-dir 已有目录和 --format txt|epub|azw3|kfx。",
+                );
+            }
         };
-        Ok(Export {
+        Ok(Box::new(Export {
             progress: self.progress,
             cancel_file: self.cancel_file,
             destination,
             title: self.title,
             fingerprint: self.fingerprint,
             mode: self.mode,
-        })
+            state_file: self.state_file,
+            resume: self.resume,
+        }))
     }
 }
 
@@ -79,6 +98,9 @@ fn value(args: &mut impl Iterator<Item = OsString>) -> Parsed<OsString> {
                 "--" | "--json"
                     | "--text"
                     | "--protect"
+                    | "--ad-word"
+                    | "--allow-line"
+                    | "--cleanup-rule"
                     | "--out"
                     | "--out-dir"
                     | "--format"
@@ -90,6 +112,8 @@ fn value(args: &mut impl Iterator<Item = OsString>) -> Parsed<OsString> {
                     | "--cancel-file"
                     | "--fingerprint"
                     | "--title"
+                    | "--state-file"
+                    | "--resume"
                     | "--help"
                     | "-h"
             )
@@ -126,10 +150,18 @@ pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> P
             Some("--json") if !json => json = true,
             Some("--text") if !export && !text => text = true,
             Some("--protect") => protect.push(string(&mut args)?),
+            Some("--ad-word") => protect.push(encode_custom_ad_word(&string(&mut args)?)),
+            Some("--allow-line") => protect.push(encode_custom_allow_line(&string(&mut args)?)),
+            Some("--cleanup-rule") => protect.push(encode_custom_rule(&string(&mut args)?)),
             Some("--progress") if export && !config.progress => config.progress = true,
             Some("--cancel-file") if export && config.cancel_file.is_none() => {
                 config.cancel_file = Some(value(&mut args)?.into());
             }
+            Some("--state-file") if export && config.state_file.is_none() => {
+                config.state_file = Some(value(&mut args)?.into());
+            }
+            Some("--resume") if export && !config.resume => config.resume = true,
+            Some("--resume") if export && config.resume => return Err("--resume 不能重复指定。"),
             Some("--replace" | "--join") if export => {
                 let n = string(&mut args)?;
                 let line = n

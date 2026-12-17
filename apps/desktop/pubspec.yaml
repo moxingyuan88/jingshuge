@@ -1,7 +1,7 @@
 name: jingshuge_desktop
 description: "Windows desktop workspace for JingShuGe."
 publish_to: 'none'
-version: 2.0.0-alpha.3+3
+version: 2.0.0+12
 
 environment:
   sdk: ^3.14.3
@@ -21,5 +21,24 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/app_icon.png
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: Source Han Serif SC
+      fonts:
+        - asset: assets/fonts/source-han-serif.otf
+    - family: Source Han Sans SC
+      fonts:
+        - asset: assets/fonts/source-han-sans.otf
+    - family: LXGW WenKai
+      fonts:
+        - asset: assets/fonts/lxgw-wenkai.ttf
+    - family: Zhuque Fangsong
+      fonts:
+        - asset: assets/fonts/zhuque-fangsong.ttf
+    - family: 975Maru SC
+      fonts:
+        - asset: assets/fonts/975maru-sc.ttf
   shaders:
     - packages/material_ui/shaders/ink_sparkle.frag

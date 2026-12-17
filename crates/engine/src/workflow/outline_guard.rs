@@ -5,31 +5,147 @@ use std::collections::HashSet;
 use crate::cleanup::{self, Suggestion};
 use crate::structure::{BookStructure, parse_book};
 
-/// The edit plan is sorted by original line. A replacement keeps its terminator
-/// and one logical line. Only accepted whole-line deletions shift a heading.
+/// Index cumulative shifts once so each heading only needs a binary search.
 pub(super) fn preserved(
     before: &BookStructure,
     after: &BookStructure,
     changes: &[Suggestion],
     selected: &HashSet<usize>,
 ) -> bool {
-    let removed: Vec<_> = changes
-        .iter()
-        .filter(|edit| edit.replacement.is_empty() && selected.contains(&edit.line))
-        .map(|edit| edit.line)
-        .collect();
-    let project = |line| line - removed.partition_point(|&n| n < line);
+    let mut shifts = Vec::new();
+    let (mut removed, mut added) = (0, 0);
+    for edit in changes.iter().filter(|e| selected.contains(&e.line)) {
+        if edit.replacement.is_empty() {
+            removed += 1;
+        } else {
+            added += edit.replacement.matches('\n').count();
+        }
+        shifts.push((edit.line, removed, added));
+    }
     before.volumes.len() == after.volumes.len()
         && before.volumes.iter().zip(&after.volumes).all(|(a, b)| {
-            project(a.start_line) == b.start_line
-                && a.name == b.name
+            a.name == b.name
                 && a.chapters.len() == b.chapters.len()
-                && a.chapters.iter().zip(&b.chapters).all(|(left, right)| {
-                    project(left.source.start_line) == right.source.start_line
-                        && left.title == right.title
-                        && left.number == right.number
-                })
+                && a.chapters
+                    .iter()
+                    .zip(&b.chapters)
+                    .all(|(left, right)| left.title == right.title && left.number == right.number)
         })
+        && before.volumes.iter().zip(&after.volumes).all(|(a, b)| {
+            let shift = |line: usize| {
+                let n = shifts.partition_point(|s| s.0 < line);
+                shifts[..n].last().map_or(line, |s| line - s.1 + s.2)
+            };
+            shift(a.start_line) == b.start_line
+                && a.chapters
+                    .iter()
+                    .zip(&b.chapters)
+                    .all(|(left, right)| shift(left.source.start_line) == right.source.start_line)
+        })
+}
+
+fn shifts(changes: &[Suggestion], selected: &HashSet<usize>) -> Vec<(usize, usize, usize)> {
+    let mut shifts = Vec::new();
+    let (mut removed, mut added) = (0, 0);
+    for edit in changes.iter().filter(|e| selected.contains(&e.line)) {
+        if edit.replacement.is_empty() {
+            removed += 1;
+        } else {
+            added += edit.replacement.matches('\n').count();
+        }
+        shifts.push((edit.line, removed, added));
+    }
+    shifts
+}
+
+fn shifted(shifts: &[(usize, usize, usize)], line: usize) -> usize {
+    let n = shifts.partition_point(|s| s.0 < line);
+    shifts[..n].last().map_or(line, |s| line - s.1 + s.2)
+}
+
+/// Output line numbers newly created by selected manual edits that insert lines.
+/// Only selected manual revisions are considered; cleanup suggestions alone can
+/// never create chapters through this path.
+pub(super) fn inserted_line_starts(
+    changes: &[Suggestion],
+    selected: &HashSet<usize>,
+    manual_lines: &HashSet<usize>,
+) -> HashSet<usize> {
+    let mut inserted = HashSet::new();
+    let (mut removed, mut added) = (0, 0);
+    for edit in changes.iter().filter(|e| selected.contains(&e.line)) {
+        if edit.replacement.is_empty() {
+            removed += 1;
+            continue;
+        }
+        let extra = edit.replacement.matches('\n').count();
+        if manual_lines.contains(&edit.line) && extra > 0 {
+            let start = edit.line - removed + added;
+            for offset in 0..=extra {
+                inserted.insert(start + offset);
+            }
+        }
+        added += extra;
+    }
+    inserted
+}
+
+/// Map each original chapter (flattened) to its chapter in the revised book.
+///
+/// Extra chapters are allowed only when their start line is one of the lines
+/// inserted by a selected manual revision. Original volume names, volume order,
+/// chapter titles, chapter numbers and shifted chapter starts must all remain.
+pub(super) fn map_outline(
+    before: &BookStructure,
+    after: &BookStructure,
+    changes: &[Suggestion],
+    selected: &HashSet<usize>,
+    allowed_extra_starts: &HashSet<usize>,
+) -> Option<Vec<usize>> {
+    let shifts = shifts(changes, selected);
+    if before.volumes.len() != after.volumes.len() {
+        return None;
+    }
+    let mut mapping = Vec::new();
+    let mut after_base = 0;
+    for (left, right) in before.volumes.iter().zip(&after.volumes) {
+        if left.name != right.name || shifted(&shifts, left.start_line) != right.start_line {
+            return None;
+        }
+        let mut at = 0;
+        for chapter in &left.chapters {
+            let wanted = shifted(&shifts, chapter.source.start_line);
+            let mut matched = false;
+            while at < right.chapters.len() {
+                let candidate = &right.chapters[at];
+                if candidate.title == chapter.title
+                    && candidate.number == chapter.number
+                    && candidate.source.start_line == wanted
+                {
+                    mapping.push(after_base + at);
+                    at += 1;
+                    matched = true;
+                    break;
+                }
+                if allowed_extra_starts.contains(&candidate.source.start_line) {
+                    at += 1;
+                    continue;
+                }
+                return None;
+            }
+            if !matched {
+                return None;
+            }
+        }
+        while at < right.chapters.len() {
+            if !allowed_extra_starts.contains(&right.chapters[at].source.start_line) {
+                return None;
+            }
+            at += 1;
+        }
+        after_base += right.chapters.len();
+    }
+    Some(mapping)
 }
 
 fn keeps_outline(text: &str, book: &BookStructure, changes: &[Suggestion]) -> bool {
@@ -38,9 +154,11 @@ fn keeps_outline(text: &str, book: &BookStructure, changes: &[Suggestion]) -> bo
     preserved(book, &parse_book(&revised), changes, &all)
 }
 
-/// When removing all separators would change the structure, withhold runs
-/// immediately preceding an accepted heading, even across blank lines.
-/// Only mark the runs in affected books. Normal scene breaks stay reviewable.
+/// When removing all separators would change the structure, withhold the last
+/// separator immediately preceding an accepted heading, even across blank
+/// lines. The parser only needs one separator to set its "separated" context;
+/// earlier members of the same run are redundant and stay reviewable. Normal
+/// scene breaks also stay reviewable.
 fn anchor_separators(text: &str, book: &BookStructure) -> HashSet<usize> {
     let mut anchors = HashSet::new();
     for volume in &book.volumes {
@@ -57,7 +175,10 @@ fn anchor_separators(text: &str, book: &BookStructure) -> HashSet<usize> {
         if crate::book_context::is_separator(line) {
             pending.push(i + 1);
         } else if anchors.contains(&(i + 1)) {
-            protected.extend(pending.drain(..));
+            if let Some(last) = pending.last().copied() {
+                protected.insert(last);
+            }
+            pending.clear();
         } else {
             pending.clear();
         }

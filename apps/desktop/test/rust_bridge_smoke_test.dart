@@ -84,6 +84,27 @@ void main() {
       expect(page.rows.single.line, 3);
       expect(page.rows.single.original, '---');
       expect(page.rows.single.deleteLine, isTrue);
+      final largeManuscript = File('${directory.path}/synthetic-large.txt');
+      await largeManuscript.writeAsString(
+        '第一章 Synthetic\n'
+        '${List<String>.filled(150000, 'Synthetic manuscript body line.\n').join()}'
+        '---\n第二章 Synthetic\n正文结束。\n',
+      );
+      final inspectWatch = Stopwatch()..start();
+      final largeSnapshot = await inspectBookWithRust(largeManuscript.path);
+      inspectWatch.stop();
+      final reviewWatch = Stopwatch()..start();
+      final reviewLargePage = await rust_api.reviewBook(
+        path: largeManuscript.path,
+        fingerprint: largeSnapshot.fingerprint,
+        allowlist: [],
+        offset: 0,
+      );
+      reviewWatch.stop();
+      expect(reviewLargePage.total, greaterThan(0));
+      expect(reviewLargePage.rows, hasLength(lessThanOrEqualTo(128)));
+      expect(inspectWatch.elapsed, lessThan(const Duration(seconds: 10)));
+      expect(reviewWatch.elapsed, lessThan(const Duration(seconds: 10)));
       final bodyLine = await rust_api.previewBodyLine(
         path: manuscript.path,
         fingerprint: snapshot.fingerprint,
@@ -99,6 +120,71 @@ void main() {
         line: 5,
       );
       expect(joinLine.next, '雨落青石。');
+      final multilineTxt = File('${directory.path}/多行.txt');
+      final combinedTask = rust_api.createExportTask();
+      addTearDown(combinedTask.dispose);
+      await combinedTask.run(
+        path: manuscript.path,
+        fingerprint: snapshot.fingerprint,
+        output: multilineTxt.path,
+        title: '',
+        allowlist: ['example'],
+        edits: const [],
+        manualEdits: const [
+          rust_api.ReviewEdit(line: 2, replacement: '山中第一句。\n山中第二句。'),
+        ],
+        joins: [5],
+      );
+      final desktopTxt = File('${directory.path}/桌面编辑.txt');
+      final desktopTask = rust_api.createExportTask();
+      addTearDown(desktopTask.dispose);
+      await desktopTask.run(
+        path: manuscript.path,
+        fingerprint: snapshot.fingerprint,
+        output: desktopTxt.path,
+        title: '',
+        allowlist: ['example'],
+        edits: const [],
+        manualEdits: const [
+          rust_api.ReviewEdit(line: 2, replacement: '山中第一句。\n山中第二句。'),
+          rust_api.ReviewEdit(line: 6, replacement: ''),
+        ],
+        joins: [],
+        plan: rust_api.DesktopPlan(
+          keepLines: [3],
+          author: '',
+          coverPng: Uint8List(0),
+          volumeStarts: [],
+          metadata: const rust_api.BookMetadata(
+            translator: '',
+            publisher: '',
+            isbn: '',
+            language: 'zh-CN',
+            subjects: [],
+            description: '',
+          ),
+          layout: rust_api.LayoutPlan(
+            fontSizePercent: 0,
+            lineHeightPercent: 0,
+            pageMarginTenths: 0,
+            firstLineIndentTenths: 0,
+            fontName: '',
+            fontBytes: Uint8List(0),
+            fontExtension: '',
+            tocPage: false,
+            customCss: '',
+          ),
+        ),
+      );
+      expect(
+        await desktopTxt.readAsString(),
+        '第一章 夏天\r\n山中第一句。\n山中第二句。\n---\r第二章 秋天\n山里有雨声。\nhttps://example.com\n',
+      );
+      expect(
+        await multilineTxt.readAsString(),
+        '第一章 夏天\r\n山中第一句。\n山中第二句。\n---\r第二章 秋天\n山里有雨声。雨落青石。\nhttps://example.com\n',
+      );
+      expect(await manuscript.readAsString(), source);
       final protectedNext = await rust_api.previewBodyLine(
         path: manuscript.path,
         fingerprint: snapshot.fingerprint,
@@ -185,6 +271,38 @@ void main() {
             .replaceFirst('山里有雨声。\n雨落青石。', '山里有雨声。雨落青石。'),
       );
       expect(await manuscript.readAsString(), source);
+      final azw3 = File('${directory.path}/转换.azw3');
+      final azw3Task = rust_api.createExportTask();
+      addTearDown(azw3Task.dispose);
+      await azw3Task.run(
+        path: manuscript.path,
+        fingerprint: snapshot.fingerprint,
+        output: azw3.path,
+        title: '山与海',
+        allowlist: [],
+        edits: [],
+        manualEdits: [],
+        joins: [],
+      );
+      final azw3Bytes = await azw3.readAsBytes();
+      expect(azw3Bytes.length, greaterThan(68));
+      expect(String.fromCharCodes(azw3Bytes.sublist(60, 68)), 'BOOKMOBI');
+      final kfx = File('${directory.path}/转换.kfx');
+      final kfxTask = rust_api.createExportTask();
+      addTearDown(kfxTask.dispose);
+      await kfxTask.run(
+        path: manuscript.path,
+        fingerprint: snapshot.fingerprint,
+        output: kfx.path,
+        title: '山与海',
+        allowlist: [],
+        edits: [],
+        manualEdits: [],
+        joins: [],
+      );
+      final kfxBytes = await kfx.readAsBytes();
+      expect(kfxBytes.length, greaterThan(4));
+      expect(String.fromCharCodes(kfxBytes.sublist(0, 4)), 'CONT');
       await expectLater(
         rust_api.exportBook(
           path: manuscript.path,

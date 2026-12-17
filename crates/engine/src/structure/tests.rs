@@ -388,6 +388,40 @@ fn very_long_chapter_retries_loose_without_changing_volume_detection() {
 }
 
 #[test]
+fn oversized_chapters_are_reported_without_changing_the_outline() {
+    let mut text = synthetic(&["第一章 短章", "第二章 长章"]);
+    text.push_str(&"云".repeat(20_001));
+    text.push('\n');
+    let parsed = check_partition(&text);
+    let flagged = super::oversized_chapters(&parsed, super::OVERSIZED_BODY_UNITS);
+    assert_eq!(flagged.len(), 1);
+    assert_eq!(flagged[0].volume, 1);
+    assert_eq!(flagged[0].chapter, 2);
+    assert_eq!(flagged[0].number, Some(2));
+    assert_eq!(flagged[0].start_line, 4);
+    assert_eq!(flagged[0].end_line_exclusive, 8);
+    assert!(flagged[0].body_units > super::OVERSIZED_BODY_UNITS);
+    assert_eq!(parsed.chapter_count(), 2);
+    assert_eq!(super::oversized_chapters(&parsed, 30_000).len(), 0);
+}
+
+#[test]
+fn loose_mode_keeps_an_afterword_date_inside_the_previous_chapter() {
+    let mut text = synthetic(&["一、灯市", "二、渡口", "三、春耕", "四、秋收"]);
+    text.push_str("后记\n合成后记正文。\n2011.11\n");
+    let parsed = check_partition(&text);
+    assert!(parsed.loose);
+    assert_eq!(parsed.chapter_count(), 5);
+    let last = parsed
+        .volumes
+        .last()
+        .and_then(|volume| volume.chapters.last())
+        .expect("afterword chapter");
+    assert_eq!(last.title, "后记");
+    assert!(last.body_units > 0);
+}
+
+#[test]
 fn structural_ad_stamps_do_not_turn_empty_headings_into_chapters() {
     let text = "第一章 目录\n更新时间2025-1-2 字数：3000\n第二章 正文\n合成正文。\n第三章 尾页免费阅读：。\n";
     let parsed = check_partition(text);

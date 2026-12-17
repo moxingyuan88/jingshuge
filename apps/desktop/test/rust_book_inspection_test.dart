@@ -61,12 +61,20 @@ void main() {
                 title: '序章',
                 startLine: 5,
                 endLineInclusive: 40,
+                characterCount: 700,
+                bodyUnits: 650,
+                oversizedMode: '',
+                oversizedReason: '',
               ),
               api.ChapterPreview(
                 title: '晨起',
                 number: 1,
                 startLine: 41,
                 endLineInclusive: 99,
+                characterCount: 1200,
+                bodyUnits: 1100,
+                oversizedMode: 'suggest',
+                oversizedReason: '按自然边界或段落补齐切分。',
               ),
             ],
           ),
@@ -91,6 +99,11 @@ void main() {
     expect(volume.chapters.last.number, 1);
     expect(volume.chapters.last.startLine, 41);
     expect(volume.chapters.last.endLineInclusive, 99);
+    expect(volume.chapters.first.characterCount, 700);
+    expect(volume.chapters.first.bodyUnits, 650);
+    expect(volume.chapters.last.bodyUnits, 1100);
+    expect(volume.chapters.last.oversizedMode, 'suggest');
+    expect(volume.chapters.last.oversizedReason, '按自然边界或段落补齐切分。');
   });
 
   test(

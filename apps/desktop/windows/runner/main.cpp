@@ -26,11 +26,32 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
+  Win32Window::Size size(1180, 860);
   if (!window.Create(L"净书阁", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
+
+  // Center the 1180x860 window in the work area of its monitor while keeping
+  // the proportion of the old desktop workspace.
+  if (HWND handle = window.GetHandle()) {
+    RECT outer{};
+    if (GetWindowRect(handle, &outer)) {
+      HMONITOR monitor = MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST);
+      MONITORINFO info{};
+      info.cbSize = sizeof(info);
+      if (monitor != nullptr && GetMonitorInfo(monitor, &info)) {
+        const int width = outer.right - outer.left;
+        const int height = outer.bottom - outer.top;
+        const int work_width = info.rcWork.right - info.rcWork.left;
+        const int work_height = info.rcWork.bottom - info.rcWork.top;
+        const int x = info.rcWork.left + (work_width > width ? (work_width - width) / 2 : 0);
+        const int y = info.rcWork.top + (work_height > height ? (work_height - height) / 2 : 0);
+        SetWindowPos(handle, nullptr, x, y, 0, 0,
+                     SWP_NOZORDER | SWP_NOSIZE | SWP_NOACTIVATE);
+      }
+    }
+  }
 
   ::MSG msg;
   while (::GetMessage(&msg, nullptr, 0, 0)) {

@@ -1,4 +1,7 @@
-use super::{Suggestion, apply, suggest};
+use super::{
+    Suggestion, apply, encode_custom_ad_word, encode_custom_allow_line, encode_custom_rule,
+    suggest, validate_custom,
+};
 use crate::structure::parse_book;
 use std::collections::HashSet;
 
@@ -30,6 +33,19 @@ fn malformed_edits_do_not_move_or_inject_lines() {
     assert_eq!(
         apply("首行\r\n中间\r结尾", &plan, &HashSet::from([1, 2, 3])),
         "首行\r\n中间\r最终行"
+    );
+}
+
+#[test]
+fn manual_edits_can_replace_a_line_with_multiple_lines_and_keep_endings() {
+    let plan = [Suggestion {
+        line: 2,
+        reason: "手动".into(),
+        replacement: "新甲\n新乙".into(),
+    }];
+    assert_eq!(
+        super::apply_edits("首行\r\n旧行\r末行", &plan, &HashSet::from([2]), true),
+        "首行\r\n新甲\n新乙\r末行"
     );
 }
 
@@ -207,6 +223,24 @@ fn repeated_watermarks_require_evidence_and_ordinary_repetition_never_qualifies(
 }
 
 #[test]
+fn paging_keeps_ambiguous_fragments_and_short_prose_intact() {
+    let cases = [
+        "他转身（本章未完】就走了。",
+        "他转身[本章未完）就走了。",
+        "编辑批注：本章未完，请翻页",
+        "走。（本章未完）最新网址：example.org",
+        "走。（本章未完） 最新网址：example.org",
+        "风起。（本章未完，请翻页） 7017k",
+        "山风（本章未完）起。（本章未完） 最新网址：example.org",
+    ];
+    let hits: Vec<_> = cases
+        .into_iter()
+        .filter(|line| !plans(line).is_empty())
+        .collect();
+    assert!(hits.is_empty(), "unexpected edits: {hits:?}");
+}
+
+#[test]
 fn inline_cleanup_preserves_all_other_text_indentation_and_punctuation() {
     for (original, expected) in [
         (
@@ -214,6 +248,12 @@ fn inline_cleanup_preserves_all_other_text_indentation_and_punctuation() {
             "　　他转身就走。  ",
         ),
         ("他转身就走。（本章未完！）", "他转身就走。"),
+        ("他转身就走。本章未完，请翻页", "他转身就走。"),
+        ("春风【本章未完】又起。", "春风又起。"),
+        (
+            "他转身就走。（本章未完）最新网址：example.org",
+            "他转身就走。最新网址：example.org",
+        ),
         ("他转身（本章未完，请翻页）就走了。", "他转身就走了。"),
         ("他转身（本章未完）就走了。（本章未完！）", "他转身就走了。"),
         ("　他转身就走。7017k", "　他转身就走。"),
@@ -305,4 +345,259 @@ fn oversized_review_lines_are_preserved_in_full_without_losing_row_numbers() {
     assert_eq!(plan.iter().map(|s| s.line).collect::<Vec<_>>(), [2, 4]);
     let revised = apply(&text, &plan, &HashSet::from([1, 2, 4, 5]));
     assert_eq!(revised, format!("{long}\r\n正文\n{long}"));
+}
+
+#[test]
+fn legacy_ad_rule_families_are_covered_without_obvious_prose_regressions() {
+    use super::rules;
+    for (text, reason) in [
+        ("。手机版更新最快网址：", "整行话术"),
+        ("『』，请记住本站！", "整行话术"),
+        ("。手机版更新最快网址：m.", "话术 + 水印特征"),
+        (
+            "看《合成书名》最快更新请浏览器输入--到精华书阁进行查看",
+            "浏览器推广提示",
+        ),
+        (
+            "为您提供大神示例作者的《合成书名》最快更新，！",
+            "多条话术拼行",
+        ),
+        (
+            "上一章目录下一章先看到这段(加入书签)|加入书架|推荐本书|我的书架|错误报告",
+            "多条话术拼行",
+        ),
+        (
+            "实习合成作者。网站即将关闭，下载爱阅app为您提供大神合成作者的",
+            "多条水印拼行",
+        ),
+        ("1秒记住顶点：。", "秒记住水印"),
+        (
+            "【稳定运行多年的小说app，媲美老版追书神器，老书虫都在用的换源App，huanyuanapp.com】",
+            "方括号水印块",
+        ),
+        ("@精华书阁：。示例标题：", "行首站名"),
+        ("【起点中文网：请记住本站】", "行首站名"),
+        ("www.example.comtxt小说-示例站", "整行网址"),
+    ] {
+        assert_eq!(rules::whole(text), Some(reason), "{text}");
+    }
+    for keep in [
+        "本站域名备案信息如下。",
+        "请记住本书首发域名这事很重要。",
+        "3秒记住这个公式",
+        "10秒记住这段话",
+        "3秒记住！",
+        "换源 app 之后",
+        "“你下载爱阅app了吗？”他问。",
+        "他在应用商店下载爱阅app，准备看小说。",
+        "本站域名是www.example.com，别忘了。",
+        "他读到请记住本书首发域名www.example.com这句话。",
+        "更多精彩小说尽在www.example.com，他记下了。",
+        "他走。天才一秒记住本站地址：www.example.com",
+        "“一秒记住。”他说。",
+        "「顶点小说」",
+        "《合成书名》",
+        "【起点中文网：角色甲，这段剧情还没写完，下一章再更新吧。】",
+        "www.example.com小说频道",
+    ] {
+        assert!(
+            rules::whole(keep).is_none(),
+            "unexpected whole-line edit: {keep}"
+        );
+        assert!(plans(keep).is_empty(), "unexpected suggestion: {keep}");
+    }
+}
+
+#[test]
+fn legacy_repeated_watermarks_are_flagged_but_copyright_notices_are_not() {
+    for line in [
+        "请记住本书首发域名：。示例手机版阅读网址：",
+        "看更新最快的合成书名最新章节.",
+        "先定个小目标，比如1秒记住：书客居",
+        "更新不易，记得分享示例看书网",
+        "看《合成书名》最快更新，为了您下次还能查看到本书的最快更新，请务必保存好书签！",
+    ] {
+        let text = format!("{line}\n正文段落。\n{line}\n正文段落。\n{line}\n");
+        let result = plans(&text);
+        assert_eq!(
+            result.iter().map(|s| s.line).collect::<Vec<_>>(),
+            [1, 3, 5],
+            "{line}"
+        );
+        assert!(result.iter().all(|s| s.reason == "同书重复水印"), "{line}");
+    }
+    for line in [
+        "他停下了脚步。",
+        "书友群里很热闹",
+        "请收藏这幅画",
+        "顶点小说是他的新书",
+        "今天又加入书签了吗",
+        "转载请保留：本文为读写网（）独家作品试阅文章ww.example.com",
+    ] {
+        let text = format!("{line}\n正文。\n{line}\n正文。\n{line}\n{line}\n");
+        assert_eq!(plans(&text), [], "{line}");
+    }
+}
+
+#[test]
+fn trailing_site_watermarks_need_a_boundary_repetition_and_keep_the_prose() {
+    let lines = [
+        "他合上书。www.example.com",
+        "“我明天再来。”www.example.com",
+        "他停下脚步。（本章完）www.example.com",
+        "他合上书。ｗｗｗ．exa mple．ｃｏｍ",
+        "他合上书。 www.example.com",
+    ];
+    let text = format!("{}\n", lines.join("\n"));
+    let plan = plans(&text);
+    assert_eq!(
+        plan.iter().map(|s| s.line).collect::<Vec<_>>(),
+        [1, 2, 3, 4, 5]
+    );
+    assert!(plan.iter().all(|s| s.reason == "段尾站点网址"));
+    let revised = apply(&text, &plan, &HashSet::from([1, 2, 3, 4, 5]));
+    assert_eq!(
+        revised,
+        "他合上书。\n“我明天再来。”\n他停下脚步。（本章完）\n他合上书。\n他合上书。\n"
+    );
+
+    let only_four = "他合上书。www.example.com\n".repeat(4);
+    assert_eq!(plans(&only_four).len(), 0);
+    let five_good = "他合上书。www.example.com\n".repeat(5);
+    for bad in [
+        "小心“他说。www.example.com",
+        "他。www.example.com",
+        "他打开电脑，输入www.example.com看了看。",
+        "本书网址是www.example.com",
+        "他记下了“www.example.com”这个地址。",
+        "他走。天才一秒记住本站地址：www.example.com",
+        "第一章 启程 www.example.com",
+        "ｗｗｗ．．",
+    ] {
+        let text = format!("{bad}\n{five_good}");
+        let plan = plans(&text);
+        assert!(
+            !plan.iter().any(|s| s.line == 1),
+            "unexpected trailing-watermark suggestion for: {bad}"
+        );
+    }
+}
+
+#[test]
+fn trailing_site_watermarks_respect_allowlist_and_existing_suggestions() {
+    let text = "他合上书。www.example.com\n他合上书。www.example.com\n他合上书。www.example.com\n他合上书。www.example.com\n他合上书。www.example.com\n";
+    let plan = suggest(text, &parse_book(text), &["不存在的保护词".to_owned()]);
+    assert_eq!(
+        plan.len(),
+        5,
+        "unrelated allowlist entries do not block the rule"
+    );
+    let plan = suggest(
+        text,
+        &parse_book(text),
+        &["他合上书。www.example.com".to_owned()],
+    );
+    assert_eq!(plan.len(), 0);
+    let inline = "他转身就走。（本章未完！）www.example.com\n".to_owned()
+        + "他合上书。www.example.com\n".repeat(4).as_str();
+    let plan = plans(&inline);
+    let first = plan
+        .iter()
+        .find(|s| s.line == 1)
+        .expect("existing inline rule wins");
+    assert_ne!(first.reason, "段尾站点网址");
+    assert!(!first.replacement.contains("本章未完"));
+}
+
+#[test]
+fn custom_ad_words_use_whole_line_and_leading_watermark_guards() {
+    let text = "\
+示例书坊
+示例书坊！
+示例书坊【本站】
+示例书坊，www.example.com
+示例书坊今天很热闹
+示例书坊——今天很热闹
+正文里提到示例书坊。
+示例书坊，请支持正版
+示例书坊，看更多精彩
+示例书坊 www.example.com
+";
+    let allow = [encode_custom_ad_word("示例书坊")];
+    let plan = suggest(text, &parse_book(text), &allow);
+    assert_eq!(
+        plan.iter().map(|s| s.line).collect::<Vec<_>>(),
+        [1, 2, 3, 4, 10]
+    );
+    assert!(plan.iter().all(|s| s.reason == "自定义广告词"));
+    assert!(plan.iter().all(|s| s.replacement.is_empty()));
+}
+
+#[test]
+fn custom_whitelist_and_rules_are_ordered_preserve_protocol_and_captures() {
+    let text = "\
+广告：今天更新
+这是广告正文。
+广告
+保留行
+章节广告123结束
+ABC
+第一章 广告
+请记住本书首发域名：www.example.com
+";
+    let allow = [
+        encode_custom_allow_line("这是广告正文。"),
+        encode_custom_allow_line("请记住本书首发域名：www.example.com"),
+        encode_custom_ad_word("广告"),
+        encode_custom_rule("广告 => 推广"),
+        encode_custom_rule(r"/推广(\d+)/ => 内容$1"),
+        encode_custom_rule("/abc/i => 英文"),
+        encode_custom_rule("/^第.*$/ =>"),
+    ];
+    let plan = suggest(text, &parse_book(text), &allow);
+    assert_eq!(
+        plan.iter().map(|s| s.line).collect::<Vec<_>>(),
+        [1, 3, 5, 6]
+    );
+    assert_eq!(plan[0].reason, "自定义规则");
+    assert_eq!(plan[0].replacement, "推广：今天更新");
+    assert_eq!(plan[1].reason, "自定义广告词");
+    assert_eq!(plan[1].replacement, "");
+    assert_eq!(plan[2].reason, "自定义规则");
+    assert_eq!(plan[2].replacement, "章节内容123结束");
+    assert_eq!(plan[3].reason, "自定义规则");
+    assert_eq!(plan[3].replacement, "英文");
+}
+
+#[test]
+fn custom_rules_apply_after_standard_inline_cleanup() {
+    let text = "他合上书。（本章未完！）提示\n";
+    let allow = [encode_custom_rule("提示 =>")];
+    let plan = suggest(text, &parse_book(text), &allow);
+    assert_eq!(plan.len(), 1);
+    assert_eq!(plan[0].reason, "自定义规则");
+    assert_eq!(plan[0].replacement, "他合上书。");
+}
+
+#[test]
+fn custom_whitelist_is_exact_and_invalid_custom_entries_are_reported() {
+    let text = "保留广告\n";
+    let allow = [
+        encode_custom_allow_line("广告"),
+        encode_custom_rule("广告 => 改写"),
+    ];
+    let plan = suggest(text, &parse_book(text), &allow);
+    assert_eq!(plan.len(), 1);
+    assert_eq!(plan[0].replacement, "保留改写");
+
+    for (entry, expected) in [
+        (encode_custom_ad_word("x"), "2–30"),
+        (encode_custom_rule("没有箭头"), "缺少“=>”"),
+        (encode_custom_rule("/.*/ =>"), "空文本"),
+        (encode_custom_rule("/广告/y =>"), "正则标志"),
+        (encode_custom_rule("/[/ =>"), "正则无效"),
+    ] {
+        let error = validate_custom(&[entry]).expect_err("invalid custom entry");
+        assert!(error.contains(expected), "{error}");
+    }
 }

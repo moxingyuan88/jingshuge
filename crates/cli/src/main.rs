@@ -4,6 +4,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use jingshuge_engine::heading_review::{HeadingKind, HeadingSuggestion, review_txt};
 use jingshuge_engine::structure::{TxtStructure, structure_txt};
 use jingshuge_engine::txt_inspection::{
     InspectionStage, IoFailureKind, MAX_PREVIEW, PreviewMode, ReadOperation,
@@ -20,18 +21,23 @@ const USAGE: &str = "净书阁命令行工具
   jingshuge --version
   jingshuge inspect [--json] [--preview N] [--] <file>...
   jingshuge structure [--json] [--titles] [--] <file>...
-  jingshuge review [--json] [--text] [--protect 关键词]... [--] <file>...
-  jingshuge export [--json] [--apply-all | --accept 1,3] [--protect 关键词]...
-    [--fingerprint 哈希] [--title 书名] (--out 输出文件 | --out-dir 已有目录 --format txt|epub) [--] <file>...
+  jingshuge headings [--json] [--] <file>...
+  jingshuge review [--json] [--text] [--protect 关键词]... [--ad-word 词组]... [--allow-line 整行]... [--cleanup-rule 规则]... [--] <file>...
+  jingshuge export [--json] [--apply-all | --accept 1,3] [--protect 关键词]... [--ad-word 词组]... [--allow-line 整行]... [--cleanup-rule 规则]...
+[--fingerprint 哈希] [--title 书名] (--out 输出文件 | --out-dir 已有目录 --format txt|epub|azw3|kfx) [--] <file>...
 inspect 检查 TXT 编码与行级章节候选，宽松候选包含严格候选。
 structure 按整本上下文对 TXT 分章和分卷。
+headings 只读列出两类非标准章首复核候选；不改变默认分章和分卷。
 review 复核 TXT、EPUB 或 DOCX 清理建议，默认隐藏正文，--text 显示建议涉及的原文和替换内容。
-export 将上述书稿另存为 TXT 或 EPUB，默认不清理，不覆盖已有文件。--title 指定 EPUB 书名。
+export 将上述书稿另存为 TXT、EPUB、AZW3 或 KFX，默认不清理，不覆盖已有文件。--title 指定电子书书名。
 --protect 可重复，保护含指定关键词的整行。--apply-all 接受全部建议，--accept 按原稿行号接受建议。
+--ad-word 可重复，添加 2–30 字的自定义广告词（整行或行首水印形态）；--allow-line 可重复，整行白名单（去首尾空白精确匹配）；--cleanup-rule 可重复，逐行自定义规则，格式“查找 => 替换”或“/正则/标志 => 替换”，正则支持 g/i/m/s/u/x，替换可留空，整行清空则删除该行。
 --accept 须搭配 review 返回的 --fingerprint。--accept、--fingerprint 和 --out 仅适用于单文件。
 export 可用 --replace 行号 文字 或 --join 行号 手动改行或接下一行，需 --fingerprint。
 export 可用 --progress 显示阶段，--cancel-file 路径 在标记出现时停止，取消退出码 130。
+多文件 export 可用 --state-file 路径保存批次状态，重启时加 --resume。
 --out-dir 按原文件名加 -整理 后缀导出，须同时指定 --format。
+AZW3/KFX 由随包 boko 0.6.0 转换，输出未加密文件；boko.exe 须与程序同目录，或通过 JINGSHUGE_BOKO 指定。
 --json 输出结构化 JSON。
 --preview N 仅用于 inspect，显示至多 N 个候选标题，默认 0，上限 2000。
 --titles 仅用于 structure，显示默认隐藏的卷名和章节标题。
@@ -44,7 +50,8 @@ enum Command {
     Version,
     Inspect(InspectOptions),
     Structure(StructureOptions),
-    Workflow(commands::Options),
+    Headings(HeadingOptions),
+    Workflow(Box<commands::Options>),
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -61,6 +68,12 @@ struct StructureOptions {
     files: Vec<PathBuf>,
 }
 
+#[derive(Debug, Eq, PartialEq)]
+struct HeadingOptions {
+    json: bool,
+    files: Vec<PathBuf>,
+}
+
 #[derive(Serialize)]
 struct InspectionBatch {
     schema_version: u32,
@@ -73,6 +86,13 @@ struct FileReport<T, E = TxtInspectionError> {
     path: String,
     #[serde(flatten)]
     outcome: FileOutcome<T, E>,
+}
+
+#[derive(Serialize)]
+struct HeadingBatch {
+    schema_version: u8,
+    stage: &'static str,
+    results: Vec<FileReport<Vec<HeadingSuggestion>>>,
 }
 
 #[derive(Serialize)]
@@ -113,7 +133,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Comm
     }
     if !matches!(
         command.to_str(),
-        Some("inspect" | "structure" | "review" | "export")
+        Some("inspect" | "structure" | "headings" | "review" | "export")
     ) {
         return Err("未知命令，请查看用法。");
     }
@@ -122,7 +142,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Comm
         return Ok(Command::Help);
     }
     if command == "review" || command == "export" {
-        commands::parse(command == "export", arguments.into_iter()).map(Command::Workflow)
+        commands::parse(command == "export", arguments.into_iter())
+            .map(|options| Command::Workflow(Box::new(options)))
     } else {
         parse_files(&command, arguments.into_iter())
     }
@@ -179,6 +200,8 @@ fn parse_files(
     if files.is_empty() {
         return Err(if command == "structure" {
             "structure 至少需要一个 TXT 文件。"
+        } else if command == "headings" {
+            "headings 至少需要一个 TXT 文件。"
         } else {
             "inspect 至少需要一个 TXT 文件。"
         });
@@ -189,12 +212,27 @@ fn parse_files(
             titles,
             files,
         }))
+    } else if command == "headings" {
+        Ok(Command::Headings(HeadingOptions { json, files }))
     } else {
         Ok(Command::Inspect(InspectOptions {
             json,
             max_preview: preview.unwrap_or(0),
             files,
         }))
+    }
+}
+
+fn usage() -> std::borrow::Cow<'static, str> {
+    if std::env::current_exe()
+        .ok()
+        .as_deref()
+        .and_then(std::path::Path::file_stem)
+        == Some(std::ffi::OsStr::new("jingshuge-cli"))
+    {
+        USAGE.replace("  jingshuge ", "  jingshuge-cli ").into()
+    } else {
+        USAGE.into()
     }
 }
 
@@ -206,7 +244,7 @@ fn run(
     let command = match parse_arguments(arguments) {
         Ok(command) => command,
         Err(message) => {
-            return if writeln!(stderr, "参数错误。{message}\n{USAGE}")
+            return if writeln!(stderr, "参数错误。{message}\n{}", usage())
                 .and_then(|()| stderr.flush())
                 .is_ok()
             {
@@ -228,7 +266,7 @@ fn run(
 fn execute(command: &Command, stdout: &mut impl Write) -> io::Result<u8> {
     match command {
         Command::Help => {
-            writeln!(stdout, "{USAGE}")?;
+            writeln!(stdout, "{}", usage())?;
             Ok(0)
         }
         Command::Version => {
@@ -242,6 +280,7 @@ fn execute(command: &Command, stdout: &mut impl Write) -> io::Result<u8> {
         }
         Command::Inspect(options) => inspect_files(options, stdout),
         Command::Structure(options) => structure_files(options, stdout),
+        Command::Headings(options) => heading_files(options, stdout),
         Command::Workflow(options) => commands::execute(options, stdout),
     }
 }
@@ -399,6 +438,58 @@ fn structure_files(options: &StructureOptions, stdout: &mut impl Write) -> io::R
     Ok(u8::from(failed))
 }
 
+fn heading_files(options: &HeadingOptions, stdout: &mut impl Write) -> io::Result<u8> {
+    let mut results = Vec::with_capacity(options.files.len());
+    let mut failed = false;
+    for path in &options.files {
+        let outcome = match review_txt(path) {
+            Ok(suggestions) => FileOutcome::Success {
+                result: suggestions,
+            },
+            Err(error) => {
+                failed = true;
+                FileOutcome::Failure { error }
+            }
+        };
+        results.push(FileReport {
+            path: path.to_string_lossy().into_owned(),
+            outcome,
+        });
+    }
+    let batch = HeadingBatch {
+        schema_version: 1,
+        stage: "heading_candidates",
+        results,
+    };
+    if options.json {
+        serde_json::to_writer_pretty(&mut *stdout, &batch)?;
+        writeln!(stdout)?;
+    } else {
+        writeln!(stdout, "非标准章首只读复核候选；不改变默认分章和分卷。")?;
+        for file in &batch.results {
+            writeln!(stdout, "\n文件　{}", file.path)?;
+            match &file.outcome {
+                FileOutcome::Failure { error } => write_human_error(error, stdout)?,
+                FileOutcome::Success { result } => {
+                    writeln!(stdout, "候选　{} 条", result.len())?;
+                    for suggestion in result {
+                        let kind = match suggestion.kind {
+                            HeadingKind::A => "A · 固定前后缀中的中文序号",
+                            HeadingKind::B => "B · 固定题干后的括号分节号",
+                        };
+                        writeln!(
+                            stdout,
+                            "第 {} 行　{}　编号 {}",
+                            suggestion.line, kind, suggestion.number
+                        )?;
+                    }
+                }
+            }
+        }
+    }
+    Ok(u8::from(failed))
+}
+
 fn write_structure(result: &TxtStructure, titles: bool, out: &mut impl Write) -> io::Result<()> {
     let book = &result.book;
     writeln!(out, "编码　{}", encoding_label(result.encoding))?;
@@ -423,6 +514,26 @@ fn write_structure(result: &TxtStructure, titles: bool, out: &mut impl Write) ->
             "警告　检测到 {} 个 NUL 字符，原文已保留，请复核编码和对应内容。",
             book.nul_character_count
         )?;
+    }
+    if !result.oversized_chapters.is_empty() {
+        writeln!(
+            out,
+            "警告　存在 {} 个超过 {} 个 UTF-16 单元的章节（约 {} 字），建议复核分章：",
+            result.oversized_chapters.len(),
+            result.oversized_threshold,
+            result.oversized_threshold
+        )?;
+        for chapter in &result.oversized_chapters {
+            writeln!(
+                out,
+                "　卷 {} 第 {} 章　第 {}-{} 行　约 {} 单元",
+                chapter.volume,
+                chapter.chapter,
+                chapter.start_line,
+                chapter.end_line_exclusive - 1,
+                chapter.body_units
+            )?;
+        }
     }
     if titles {
         for (i, volume) in book.volumes.iter().enumerate() {

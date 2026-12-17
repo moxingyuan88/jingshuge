@@ -1,6 +1,7 @@
 //! Remove only identified fragments. Untouched whitespace, punctuation and
 //! line endings are not normalized as a side effect of editing a paragraph.
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -33,12 +34,12 @@ fn suffix(text: &str) -> Option<usize> {
         PROMO.find(&text[..domain])?.start()
     };
     let prefix = &text[..start];
-    (prefix.ends_with(|c: char| c.is_whitespace() || "。！？.!?、".contains(c))
-        && enough_text(prefix))
-    .then_some(start)
+    prefix
+        .ends_with(|c: char| c.is_whitespace() || "。！？.!?、".contains(c))
+        .then_some(start)
 }
 
-fn remove_paging(text: &str) -> Option<String> {
+fn remove_paging(text: &str) -> Option<Cow<'_, str>> {
     static PAGE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
         r"[（(【\[]\s*本章未完\s*[，,、！!。.]?\s*(?:请翻页|请?点击下一页(?:继续阅读)?)?\s*[）)】\]]",
@@ -46,14 +47,23 @@ fn remove_paging(text: &str) -> Option<String> {
     )).expect("valid inline paging marker")
     });
     if !text.contains("本章未完") {
-        return None;
+        return Some(Cow::Borrowed(text));
     }
-    let first = PAGE.find(text)?;
-    if first.start() == 0 {
-        return None;
+    for marker in PAGE.find_iter(text) {
+        let token = marker.as_str();
+        let valid = match token.chars().next()? {
+            '（' => token.ends_with('）'),
+            '(' => token.ends_with(')'),
+            '【' => token.ends_with('】'),
+            '[' => token.ends_with(']'),
+            '本' => text[..marker.start()].ends_with(['。', '！', '？', '.', '!', '?']),
+            _ => false,
+        };
+        if marker.start() == 0 || !valid {
+            return None;
+        }
     }
-    let result = PAGE.replace_all(text, "");
-    enough_text(&result).then(|| result.into_owned())
+    Some(PAGE.replace_all(text, ""))
 }
 
 pub(super) fn replacement(raw: &str) -> Option<(&'static str, String)> {
@@ -79,20 +89,20 @@ pub(super) fn replacement(raw: &str) -> Option<(&'static str, String)> {
     let end = start + text.len();
     let stop = suffix(text);
     let body = &text[..stop.unwrap_or(text.len())];
-    let cleaned = remove_paging(body);
-    let reason = match (stop, cleaned.is_some()) {
+    let cleaned = remove_paging(body)?;
+    // Removing a marker can expose a promotion immediately after punctuation.
+    // Keep it for review, but do not count it as retained prose.
+    let retained = if cleaned == body {
+        &cleaned
+    } else {
+        &cleaned[..suffix(&cleaned).unwrap_or(cleaned.len())]
+    };
+    let reason = match (stop, cleaned != body) {
         (Some(_), true) => "段尾推广与分页残片",
         (Some(_), false) => "段尾推广水印",
         (None, true) => "段内分页残片",
         (None, false) => return None,
     };
-    Some((
-        reason,
-        format!(
-            "{}{}{}",
-            &raw[..start],
-            cleaned.as_deref().unwrap_or(body),
-            &raw[end..]
-        ),
-    ))
+    // Paging markers must not count toward the minimum retained prose.
+    enough_text(retained).then(|| (reason, format!("{}{cleaned}{}", &raw[..start], &raw[end..])))
 }

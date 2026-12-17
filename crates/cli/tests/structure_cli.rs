@@ -139,6 +139,32 @@ fn human_output_warns_for_nul_and_shows_titles_only_on_request() {
 }
 
 #[test]
+fn oversized_chapters_are_reported_without_exposing_hidden_titles() {
+    let mut fixture = Fixture::new();
+    let long = "云".repeat(20_001);
+    let source = format!("第一章 短章\n合成正文甲。\n\n第二章 独有长章\n{long}\n");
+    fixture.file("书稿.txt", &source);
+    let report = json(&fixture.run(["structure", "--json", "书稿.txt"]), 0);
+    let result = &report["results"][0]["result"];
+    assert_eq!(result["oversized_threshold"], 20_000);
+    let flagged = result["oversized_chapters"].as_array().unwrap();
+    assert_eq!(flagged.len(), 1);
+    assert_eq!(flagged[0]["volume"], 1);
+    assert_eq!(flagged[0]["chapter"], 2);
+    assert_eq!(flagged[0]["number"], 2);
+    assert_eq!(flagged[0]["start_line"], 4);
+    assert_eq!(flagged[0]["end_line_exclusive"], 6);
+    assert!(flagged[0]["body_units"].as_u64().unwrap() > 20_000);
+    assert!(!report.to_string().contains("独有长章"));
+    let output = fixture.run(["structure", "书稿.txt"]);
+    assert_eq!(output.status.code(), Some(0));
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("警告　存在 1 个超过 20000 个 UTF-16 单元的章节"));
+    assert!(text.contains("卷 1 第 2 章　第 4-5 行"));
+    assert!(!text.contains("独有长章"));
+}
+
+#[test]
 fn options_are_command_specific_and_invalid_arguments_do_not_read_files() {
     let fixture = Fixture::new();
     for args in [

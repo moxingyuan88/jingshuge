@@ -1,12 +1,22 @@
 use std::fs;
 use std::io::{BufReader, Cursor, Read, Write};
 
-use super::{Archive, epub, import, part, xml};
+use super::{Archive, epub, epub_with_progress, import, part, xml};
+use crate::api::{BookMetadata, DesktopPlan, LayoutPlan};
 use crate::structure::parse_book;
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const CONTAINER: &str = r#"<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
     <rootfiles><rootfile full-path="OEBPS/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+
+const BASE_CSS: &str = r"body{line-height:1.75;margin:5%;font-family:serif}
+h1{font-size:1.35em;margin:1.5em 0;text-align:center}
+p,h1{white-space:pre-wrap;overflow-wrap:anywhere}p{margin:.2em 0}
+.verse{text-align:center;font-style:italic}.note{font-size:.9em;margin-left:1em}
+nav li{margin:.4em 0}nav a{text-decoration:none}";
+
+const TTF_BYTES: &[u8] = b"\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00synthetic-truetype-font";
+const OTF_BYTES: &[u8] = b"OTTO\x00\x01\x00\x00\x00\x00\x00\x00synthetic-opentype-font";
 
 fn make_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));
@@ -41,6 +51,42 @@ fn read(archive: &mut ZipArchive<Cursor<&[u8]>>, path: &str) -> String {
     s
 }
 
+fn read_bytes(archive: &mut ZipArchive<Cursor<&[u8]>>, path: &str) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    archive
+        .by_name(path)
+        .unwrap()
+        .read_to_end(&mut bytes)
+        .unwrap();
+    bytes
+}
+
+fn zip_names(bytes: &[u8]) -> Vec<String> {
+    let zip = ZipArchive::new(Cursor::new(bytes)).unwrap();
+    zip.file_names()
+        .map(|name| name.unwrap().into_owned())
+        .collect()
+}
+
+fn with_plan(text: &str, plan: &DesktopPlan) -> Result<Vec<u8>, String> {
+    epub_with_progress(
+        text,
+        &parse_book(text),
+        "版式测试",
+        Some(plan),
+        &mut |_| Ok(()),
+    )
+}
+
+fn links(text: &str, tag: &str, attribute: &str) -> Vec<String> {
+    let doc = xml(text).unwrap();
+    doc.descendants()
+        .filter(|node| node.has_tag_name(tag))
+        .filter_map(|node| node.attribute(attribute))
+        .map(str::to_owned)
+        .collect()
+}
+
 #[test]
 fn epub_uses_spine_instead_of_zip_or_manifest_order() {
     let opf = r#"<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
@@ -67,6 +113,33 @@ fn epub_uses_spine_instead_of_zip_or_manifest_order() {
         "第一章 初遇\n甲乙&丙\n丁\u{a0}戊\n&nbsp;\n图注\n第二章 重逢\n末段。"
     );
     assert_eq!(parse_book(&text).chapter_count(), 2);
+}
+
+#[test]
+fn epub_styles_verified_endnotes_and_regular_verse_without_changing_text() {
+    let source = concat!(
+        "第一章 旧书\n正文有标记①和②。\n",
+        "　　春风吹绿柳，\n　　细雨润新芽。\n",
+        "　　远山含暮色，\n　　归鸟入云霞。\n",
+        "①第一条注文内容说明文字\n②第二条注文内容说明文字\n",
+    );
+    let book = parse_book(source);
+    let bytes = epub(source, &book, "版式测试").unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    let page = read(&mut zip, "EPUB/p1.xhtml");
+    let dom = xml(&page).unwrap();
+    let verse = dom
+        .descendants()
+        .filter(|n| n.attribute("class") == Some("verse"))
+        .count();
+    let notes = dom
+        .descendants()
+        .filter(|n| n.attribute("class") == Some("note"))
+        .count();
+    assert_eq!(verse, 4);
+    assert_eq!(notes, 2);
+    assert!(page.contains("正文有标记①和②。"));
+    assert!(page.contains("①第一条注文内容说明文字"));
 }
 
 #[test]
@@ -410,4 +483,597 @@ fn epub_inline_volume_and_chapter_share_a_page_with_distinct_targets() {
         "p6.xhtml#chapter"
     ]));
     assert_eq!(imported("卷章同行.epub", &bytes).unwrap(), text);
+}
+
+#[test]
+fn default_plan_keeps_builtin_css_entries_and_metadata() {
+    let text = "第一章 甲\n正文。\n第二章 乙\n下文。";
+    let book = parse_book(text);
+    let plain = epub(text, &book, "默认").unwrap();
+    let explicit = with_plan(text, &DesktopPlan::default()).unwrap();
+    assert_eq!(zip_names(&plain), zip_names(&explicit));
+    let mut zip = ZipArchive::new(Cursor::new(explicit.as_slice())).unwrap();
+    assert_eq!(read(&mut zip, "EPUB/style.css"), BASE_CSS);
+    let opf = read(&mut zip, "EPUB/package.opf");
+    for absent in [
+        "<dc:contributor",
+        "<dc:publisher",
+        "<dc:subject",
+        "<dc:description",
+        "urn:isbn:",
+    ] {
+        assert!(!opf.contains(absent), "{absent}");
+    }
+    assert!(opf.contains("<dc:language>zh</dc:language>"));
+    assert!(opf.contains("xml:lang=\"zh\""));
+    assert!(!opf.contains("id=\"isbn\""));
+    assert_eq!(imported("默认.epub", &explicit).unwrap(), text);
+}
+
+#[test]
+fn metadata_is_escaped_and_written_in_epub3_opf() {
+    let text = "第一章 甲\n正文。\n第二章 乙\n下文。";
+    let plan = DesktopPlan {
+        metadata: BookMetadata {
+            translator: "李 & <译>".into(),
+            publisher: "出版社 \"甲\"".into(),
+            isbn: "978-0-306-40615-7".into(),
+            language: "zh-Hans".into(),
+            subjects: vec![
+                "小说 & 武侠".into(),
+                "  历史  ".into(),
+                String::new(),
+                "小说 & 武侠".into(),
+            ],
+            description: "简介 <b>不解析</b> & 引号 \"。".into(),
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &plan).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    let opf = read(&mut zip, "EPUB/package.opf");
+    let doc = xml(&opf).unwrap();
+    assert_eq!(doc.root_element().attribute("version"), Some("3.0"));
+    assert!(opf.contains("xml:lang=\"zh-Hans\""));
+    assert!(opf.contains("李 &amp; &lt;译&gt;"));
+    assert!(opf.contains("出版社 &quot;甲&quot;"));
+    assert!(opf.contains("简介 &lt;b&gt;不解析&lt;/b&gt; &amp; 引号 &quot;。"));
+    let values = |name: &str| -> Vec<String> {
+        doc.descendants()
+            .filter(|node| node.has_tag_name(name))
+            .filter_map(|node| node.text().map(str::to_owned))
+            .collect()
+    };
+    assert_eq!(values("contributor"), ["李 & <译>"]);
+    assert_eq!(values("publisher"), ["出版社 \"甲\""]);
+    assert_eq!(values("subject"), ["小说 & 武侠", "历史"]);
+    assert_eq!(values("description"), ["简介 <b>不解析</b> & 引号 \"。"]);
+    assert_eq!(values("language"), ["zh-Hans"]);
+    let isbn = doc
+        .descendants()
+        .find(|node| node.has_tag_name("identifier") && node.attribute("id") == Some("isbn"))
+        .unwrap();
+    assert_eq!(isbn.text(), Some("urn:isbn:9780306406157"));
+    let uid = doc
+        .descendants()
+        .find(|node| node.has_tag_name("identifier") && node.attribute("id") == Some("uid"))
+        .unwrap();
+    assert!(
+        uid.text()
+            .is_some_and(|value| value.starts_with("urn:sha256:"))
+    );
+    let role = doc
+        .descendants()
+        .find(|node| node.has_tag_name("meta") && node.attribute("property") == Some("role"))
+        .unwrap();
+    assert_eq!(role.attribute("refines"), Some("#translator"));
+    assert_eq!(role.attribute("scheme"), Some("marc:relators"));
+    assert_eq!(role.text(), Some("trl"));
+    for page in ["EPUB/p1.xhtml", "EPUB/p2.xhtml", "EPUB/nav.xhtml"] {
+        assert!(
+            read(&mut zip, page).contains("xml:lang=\"zh-Hans\" lang=\"zh-Hans\""),
+            "{page}"
+        );
+    }
+    assert!(read(&mut zip, "EPUB/toc.ncx").contains("xml:lang=\"zh-Hans\""));
+    assert_eq!(imported("元数据.epub", &bytes).unwrap(), text);
+}
+
+#[test]
+fn isbn_10_and_13_checksums_are_accepted_and_normalized() {
+    let text = "第一章 甲\n正文。\n第二章 乙\n下文。";
+    for (isbn, expected) in [
+        ("0-306-40615-2", "urn:isbn:0306406152"),
+        ("978 0 306 40615 7", "urn:isbn:9780306406157"),
+    ] {
+        let plan = DesktopPlan {
+            metadata: BookMetadata {
+                isbn: isbn.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let bytes = with_plan(text, &plan).unwrap();
+        let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+        let opf = read(&mut zip, "EPUB/package.opf");
+        assert!(opf.contains(&format!(
+            "<dc:identifier id=\"isbn\">{expected}</dc:identifier>"
+        )));
+    }
+}
+
+#[test]
+fn layout_options_append_overrides_after_the_builtin_css() {
+    let text = "第一章 甲\n正文段落。\n第二章 乙\n下文。";
+    let plan = DesktopPlan {
+        layout: LayoutPlan {
+            font_size_percent: 120,
+            line_height_percent: 175,
+            page_margin_tenths: 80,
+            first_line_indent_tenths: 20,
+            custom_css: "p{color:#222}".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &plan).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    assert_eq!(
+        read(&mut zip, "EPUB/style.css"),
+        format!(
+            "{BASE_CSS}\nbody{{font-size:120%;line-height:1.75;margin:8em}}\np{{text-indent:2em}}\np{{color:#222}}"
+        )
+    );
+    assert_eq!(imported("版式.epub", &bytes).unwrap(), text);
+}
+
+#[test]
+fn layout_values_accept_partial_settings_and_format_units() {
+    let text = "第一章 甲\n正文。\n第二章 乙\n下文。";
+    let cases = [
+        (
+            LayoutPlan {
+                font_size_percent: 90,
+                ..Default::default()
+            },
+            "body{font-size:90%}",
+        ),
+        (
+            LayoutPlan {
+                line_height_percent: 200,
+                ..Default::default()
+            },
+            "body{line-height:2}",
+        ),
+        (
+            LayoutPlan {
+                line_height_percent: 125,
+                ..Default::default()
+            },
+            "body{line-height:1.25}",
+        ),
+        (
+            LayoutPlan {
+                page_margin_tenths: 5,
+                ..Default::default()
+            },
+            "body{margin:0.5em}",
+        ),
+        (
+            LayoutPlan {
+                first_line_indent_tenths: 25,
+                ..Default::default()
+            },
+            "p{text-indent:2.5em}",
+        ),
+        (
+            LayoutPlan {
+                custom_css: "p{background:url(data:image/png;base64,AA==)}".into(),
+                ..Default::default()
+            },
+            "p{background:url(data:image/png;base64,AA==)}",
+        ),
+    ];
+    for (layout, expected) in cases {
+        let plan = DesktopPlan {
+            layout,
+            ..Default::default()
+        };
+        let bytes = with_plan(text, &plan).unwrap();
+        let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+        assert_eq!(
+            read(&mut zip, "EPUB/style.css"),
+            format!("{BASE_CSS}\n{expected}")
+        );
+    }
+    let bounds = DesktopPlan {
+        layout: LayoutPlan {
+            font_size_percent: 300,
+            line_height_percent: 100,
+            page_margin_tenths: 200,
+            first_line_indent_tenths: 100,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &bounds).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    assert_eq!(
+        read(&mut zip, "EPUB/style.css"),
+        format!(
+            "{BASE_CSS}\nbody{{font-size:300%;line-height:1;margin:20em}}\np{{text-indent:10em}}"
+        )
+    );
+}
+
+#[test]
+fn embedded_fonts_are_checked_embedded_and_referenced_from_css() {
+    let text = "第一章 甲\n正文。\n第二章 乙\n下文。";
+    for (name, input_extension, file_extension, bytes, media, format) in [
+        ("思源宋体", "TTF", "ttf", TTF_BYTES, "font/ttf", "truetype"),
+        (
+            "Source Han Serif SC",
+            ".otf",
+            "otf",
+            OTF_BYTES,
+            "font/otf",
+            "opentype",
+        ),
+    ] {
+        let plan = DesktopPlan {
+            layout: LayoutPlan {
+                font_name: name.into(),
+                font_bytes: bytes.to_vec(),
+                font_extension: input_extension.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let epub_bytes = with_plan(text, &plan).unwrap();
+        let mut zip = ZipArchive::new(Cursor::new(epub_bytes.as_slice())).unwrap();
+        assert_eq!(
+            read(&mut zip, "EPUB/style.css"),
+            format!(
+                "{BASE_CSS}\n@font-face{{font-family:\"{name}\";src:url(\"fonts/font.{file_extension}\") format(\"{format}\");font-weight:normal;font-style:normal}}\nbody{{font-family:\"{name}\",serif}}"
+            )
+        );
+        let opf = read(&mut zip, "EPUB/package.opf");
+        assert!(opf.contains(&format!(
+            "<item id=\"font\" href=\"fonts/font.{file_extension}\" media-type=\"{media}\"/>"
+        )));
+        assert_eq!(
+            read_bytes(&mut zip, &format!("EPUB/fonts/font.{file_extension}")),
+            bytes
+        );
+        assert_eq!(imported("字体.epub", &epub_bytes).unwrap(), text);
+    }
+}
+
+#[test]
+fn font_name_without_bytes_only_selects_a_family() {
+    let text = "第一章 甲\n正文。\n第二章 乙\n下文。";
+    let plan = DesktopPlan {
+        layout: LayoutPlan {
+            font_name: "Microsoft YaHei UI".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &plan).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    assert_eq!(
+        read(&mut zip, "EPUB/style.css"),
+        format!("{BASE_CSS}\nbody{{font-family:\"Microsoft YaHei UI\",serif}}")
+    );
+    assert!(zip.index_for_name("EPUB/fonts/font.ttf").is_none());
+    assert!(zip.index_for_name("EPUB/fonts/font.otf").is_none());
+    assert!(!read(&mut zip, "EPUB/package.opf").contains("id=\"font\""));
+}
+
+#[test]
+fn toc_page_leads_the_spine_and_keeps_nav_and_roundtrip_intact() {
+    let text = "卷前资料。\n第一卷 初开\n第一章 甲\n文甲。\n第二章 乙\n文乙。\n第三章 丙\n文丙。\n第二卷 再始\n第一章 丁\n文丁。\n第二章 戊\n文戊。\n第三章 己\n文己。";
+    let plan = DesktopPlan {
+        layout: LayoutPlan {
+            toc_page: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &plan).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    assert_eq!(read(&mut zip, "EPUB/style.css"), BASE_CSS);
+    let toc = read(&mut zip, "EPUB/p1.xhtml");
+    assert!(toc.contains("<h1>目录</h1>"));
+    assert!(toc.contains("<nav class=\"toc-page\">"));
+    assert!(toc.contains("第一卷 初开"));
+    assert!(toc.contains("第二卷 再始"));
+    assert!(toc.contains("1　甲"));
+    let toc_links = links(&toc, "a", "href");
+    let nav = read(&mut zip, "EPUB/nav.xhtml");
+    let nav_links = links(&nav, "a", "href");
+    let ncx = read(&mut zip, "EPUB/toc.ncx");
+    let ncx_links = links(&ncx, "content", "src");
+    assert_eq!(toc_links, nav_links);
+    assert_eq!(toc_links, ncx_links);
+    assert_eq!(
+        toc_links.first().map(String::as_str),
+        Some("p2.xhtml#start")
+    );
+    assert!(
+        toc_links.iter().all(|link| !link.starts_with("p1.xhtml")),
+        "the body table of contents is not one of its own targets"
+    );
+    for link in &toc_links {
+        let (page, id) = link.split_once('#').unwrap();
+        let body = read(&mut zip, &format!("EPUB/{page}"));
+        assert!(
+            xml(&body)
+                .unwrap()
+                .descendants()
+                .any(|node| node.attribute("id") == Some(id)),
+            "{link}"
+        );
+    }
+    let opf = read(&mut zip, "EPUB/package.opf");
+    let opf_doc = xml(&opf).unwrap();
+    let spine: Vec<String> = opf_doc
+        .descendants()
+        .filter(|node| node.has_tag_name("itemref"))
+        .filter_map(|node| node.attribute("idref"))
+        .map(str::to_owned)
+        .collect();
+    let manifest: Vec<(String, String)> = opf_doc
+        .descendants()
+        .filter(|node| node.has_tag_name("item"))
+        .filter_map(|node| {
+            Some((
+                node.attribute("id")?.to_owned(),
+                node.attribute("href")?.to_owned(),
+            ))
+        })
+        .collect();
+    assert_eq!(spine.first().map(String::as_str), Some("p1"));
+    assert!(spine.len() > 1);
+    assert!(
+        manifest
+            .iter()
+            .any(|(id, href)| id == "p1" && href == "p1.xhtml")
+    );
+    for idref in &spine {
+        assert!(
+            manifest.iter().any(|(id, _)| id == idref),
+            "spine idref {idref}"
+        );
+    }
+    for (_, href) in &manifest {
+        assert!(
+            zip.index_for_name(&format!("EPUB/{href}")).is_some(),
+            "missing manifest item {href}"
+        );
+    }
+}
+
+#[test]
+fn toc_page_keeps_body_roundtrip_and_stays_opt_in() {
+    let text = "卷前资料。\n第一卷 初开\n第一章 甲\n文甲。\n第二章 乙\n文乙。\n第三章 丙\n文丙。\n第二卷 再始\n第一章 丁\n文丁。\n第二章 戊\n文戊。\n第三章 己\n文己。";
+    let plan = DesktopPlan {
+        layout: LayoutPlan {
+            toc_page: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &plan).unwrap();
+    // The importer skips navigation markup, so the readable TOC page does not
+    // change the extracted body text on reimport.
+    assert_eq!(imported("目录页.epub", &bytes).unwrap(), text);
+    let default_bytes = with_plan(text, &DesktopPlan::default()).unwrap();
+    let mut default_zip = ZipArchive::new(Cursor::new(default_bytes.as_slice())).unwrap();
+    assert!(!read(&mut default_zip, "EPUB/p1.xhtml").contains("目录"));
+}
+
+fn plan_error(plan: &DesktopPlan) -> String {
+    let text = "第一章 甲\n正文。\n第二章 乙\n下文。";
+    let error = with_plan(text, plan).unwrap_err();
+    assert!(
+        !error.contains("正文。") && !error.contains("第一章"),
+        "manuscript text leaked into error: {error}"
+    );
+    error
+}
+
+#[test]
+fn invalid_metadata_is_rejected_with_clear_errors() {
+    let with = |metadata: BookMetadata| DesktopPlan {
+        metadata,
+        ..Default::default()
+    };
+    assert!(
+        plan_error(&with(BookMetadata {
+            translator: "甲\u{1}乙".into(),
+            ..Default::default()
+        }))
+        .contains("XML")
+    );
+    assert!(
+        plan_error(&with(BookMetadata {
+            publisher: "a".repeat(1025),
+            ..Default::default()
+        }))
+        .contains("1024")
+    );
+    assert!(
+        plan_error(&with(BookMetadata {
+            description: "字".repeat(2731),
+            ..Default::default()
+        }))
+        .contains("8192")
+    );
+    assert!(
+        plan_error(&with(BookMetadata {
+            subjects: vec!["a".repeat(257)],
+            ..Default::default()
+        }))
+        .contains("256")
+    );
+    assert!(
+        plan_error(&with(BookMetadata {
+            subjects: (0..65).map(|i| format!("分类{i}")).collect(),
+            ..Default::default()
+        }))
+        .contains("64")
+    );
+    for language in ["zh_CN", "中文", "a", "zh-cn-"] {
+        assert!(
+            plan_error(&with(BookMetadata {
+                language: language.into(),
+                ..Default::default()
+            }))
+            .contains("BCP 47"),
+            "{language}"
+        );
+    }
+    for isbn in ["9780306406158", "0306406153", "12345", "978-0-306-40615-7X"] {
+        assert!(
+            plan_error(&with(BookMetadata {
+                isbn: isbn.into(),
+                ..Default::default()
+            }))
+            .contains("ISBN"),
+            "{isbn}"
+        );
+    }
+    assert!(
+        plan_error(&with(BookMetadata {
+            isbn: "978O306406157".into(),
+            ..Default::default()
+        }))
+        .contains("ISBN")
+    );
+}
+
+#[test]
+fn invalid_layout_css_and_fonts_are_rejected() {
+    let with = |layout: LayoutPlan| DesktopPlan {
+        layout,
+        ..Default::default()
+    };
+    for (layout, needle) in [
+        (
+            LayoutPlan {
+                font_size_percent: 49,
+                ..Default::default()
+            },
+            "字号",
+        ),
+        (
+            LayoutPlan {
+                font_size_percent: 301,
+                ..Default::default()
+            },
+            "字号",
+        ),
+        (
+            LayoutPlan {
+                line_height_percent: 99,
+                ..Default::default()
+            },
+            "行高",
+        ),
+        (
+            LayoutPlan {
+                line_height_percent: 301,
+                ..Default::default()
+            },
+            "行高",
+        ),
+        (
+            LayoutPlan {
+                page_margin_tenths: 201,
+                ..Default::default()
+            },
+            "页边距",
+        ),
+        (
+            LayoutPlan {
+                first_line_indent_tenths: 101,
+                ..Default::default()
+            },
+            "首行缩进",
+        ),
+        (
+            LayoutPlan {
+                custom_css: "a".repeat(64 * 1024 + 1),
+                ..Default::default()
+            },
+            "64 KiB",
+        ),
+        (
+            LayoutPlan {
+                custom_css: "p{color:red}\u{0}".into(),
+                ..Default::default()
+            },
+            "自定义 CSS",
+        ),
+        (
+            LayoutPlan {
+                custom_css: "@import url(theme.css);".into(),
+                ..Default::default()
+            },
+            "@import",
+        ),
+        (
+            LayoutPlan {
+                custom_css: "p{background:url(https://example.invalid/x.png)}".into(),
+                ..Default::default()
+            },
+            "外部链接",
+        ),
+        (
+            LayoutPlan {
+                custom_css: "p{background:url('//example.invalid/x.png')}".into(),
+                ..Default::default()
+            },
+            "外部链接",
+        ),
+    ] {
+        let error = plan_error(&with(layout));
+        assert!(error.contains(needle), "{error}");
+    }
+}
+
+#[test]
+fn invalid_fonts_are_rejected() {
+    let with = |name: &str, bytes: Vec<u8>, extension: &str| DesktopPlan {
+        layout: LayoutPlan {
+            font_name: name.into(),
+            font_bytes: bytes,
+            font_extension: extension.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    assert!(plan_error(&with("坏字体", b"not a font file".to_vec(), "ttf")).contains("TTF"));
+    assert!(plan_error(&with("坏字体", OTF_BYTES.to_vec(), "ttf")).contains("TTF"));
+    assert!(plan_error(&with("坏字体", TTF_BYTES.to_vec(), "woff")).contains("ttf"));
+    assert!(plan_error(&with("坏字体", TTF_BYTES.to_vec(), "ttf/../../x")).contains("ttf"));
+    assert!(plan_error(&with("", TTF_BYTES.to_vec(), "ttf")).contains("字体名称"));
+    assert!(
+        plan_error(&with("x\"};body{color:red", TTF_BYTES.to_vec(), "ttf")).contains("字体名称")
+    );
+    assert!(plan_error(&with(&"a".repeat(129), TTF_BYTES.to_vec(), "ttf")).contains("128"));
+    assert!(plan_error(&with("坏字体", TTF_BYTES.to_vec(), "")).contains("扩展名"));
+    assert!(plan_error(&with("坏字体", b"\x00\x01".to_vec(), "ttf")).contains("过短"));
+    assert!(
+        plan_error(&with(
+            "坏字体",
+            b"\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00".to_vec(),
+            "ttf"
+        ))
+        .contains("文件头")
+    );
+    let mut huge = vec![0u8; 32 * 1024 * 1024 + 1];
+    huge[..12].copy_from_slice(&[0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
+    assert!(plan_error(&with("大字体", huge, "ttf")).contains("32 MiB"));
 }

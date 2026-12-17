@@ -17,9 +17,13 @@ class BookInspection {
     this.nulCharacterCount = 0,
     this.fingerprint = '',
     this.outline,
+    this.suggestedTitle,
+    this.suggestedAuthor,
   });
 
   final String fingerprint;
+  final String? suggestedTitle;
+  final String? suggestedAuthor;
   final String encoding;
   final int inputBytes;
   final int characterCount;
@@ -69,16 +73,34 @@ class OutlineVolume {
 
 class OutlineChapter {
   const OutlineChapter({
+    this.index = 0,
     required this.title,
     required this.startLine,
     required this.endLineInclusive,
     required this.number,
+    this.characterCount = 0,
+    this.bodyUnits = 0,
+    this.oversizedMode = '',
+    this.oversizedReason = '',
   });
 
+  /// Zero-based index in the complete chapter sequence.
+  final int index;
   final String title;
   final int startLine;
   final int endLineInclusive;
   final int? number;
+  final int characterCount;
+  final int bodyUnits;
+
+  /// Advisory oversized handling: suggest / both / keep. Empty when unknown.
+  final String oversizedMode;
+
+  /// Short reader-facing reason for [oversizedMode].
+  final String oversizedReason;
+
+  /// Engine working length when available; falls back for synthetic outlines.
+  int get effectiveBodyUnits => bodyUnits > 0 ? bodyUnits : characterCount;
 }
 
 class HeadingCandidatePreview {

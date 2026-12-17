@@ -9,9 +9,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'txt_inspection.dart';
 
-// These functions are ignored because they are not marked as `pub`: `read_error`, `workspace`
+// These functions are ignored because they are not marked as `pub`: `character_count`, `read_error`, `workspace`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ExportState`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Confirms that the Flutter desktop client can call the shared Rust engine.
 Future<String> greeting({required String name}) =>
@@ -50,6 +50,74 @@ Future<BodyLine> previewBodyLine({
   line: line,
 );
 
+/// Read at most 200 raw lines for the manual oversized-chapter split viewer.
+///
+/// # Errors
+/// Rejects stale manuscripts and out-of-range or oversized requests.
+Future<BodyRange> previewLargeLines({
+  required String path,
+  required String fingerprint,
+  required int startLine,
+  required int count,
+}) => RustLib.instance.api.crateApiPreviewLargeLines(
+  path: path,
+  fingerprint: fingerprint,
+  startLine: startLine,
+  count: count,
+);
+
+/// Validate a heading line that a manual split would insert before `line`.
+///
+/// # Errors
+/// Rejects stale manuscripts, invalid lines or headings, and splits that would
+/// change the original volume/chapter order beyond one inserted chapter.
+Future<SplitPreview> previewChapterSplit({
+  required String path,
+  required String fingerprint,
+  required List<String> allowlist,
+  required int chapterIndex,
+  required int line,
+  required String heading,
+}) => RustLib.instance.api.crateApiPreviewChapterSplit(
+  path: path,
+  fingerprint: fingerprint,
+  allowlist: allowlist,
+  chapterIndex: chapterIndex,
+  line: line,
+  heading: heading,
+);
+
+/// Suggest a few balanced paragraph-boundary split lines for an oversized chapter.
+///
+/// # Errors
+/// Rejects stale manuscripts, unknown chapters and chapters that are not oversized.
+Future<List<SplitSuggestion>> largeChapterSuggestions({
+  required String path,
+  required String fingerprint,
+  required int chapterIndex,
+}) => RustLib.instance.api.crateApiLargeChapterSuggestions(
+  path: path,
+  fingerprint: fingerprint,
+  chapterIndex: chapterIndex,
+);
+
+/// Build a minimal balanced split plan, preferring natural boundaries and
+/// avoiding internal bracket/list subsection splits.
+///
+/// # Errors
+/// Rejects stale manuscripts, unknown chapters and non-oversized chapters.
+Future<SplitPlan> largeChapterSplitPlan({
+  required String path,
+  required String fingerprint,
+  required List<String> allowlist,
+  required int chapterIndex,
+}) => RustLib.instance.api.crateApiLargeChapterSplitPlan(
+  path: path,
+  fingerprint: fingerprint,
+  allowlist: allowlist,
+  chapterIndex: chapterIndex,
+);
+
 /// Return at most 128 suggestions against the current source snapshot.
 ///
 /// # Errors
@@ -66,7 +134,7 @@ Future<ReviewPage> reviewBook({
   offset: offset,
 );
 
-/// Apply only the approved edits and create a new TXT or EPUB.
+/// Apply only the approved edits and create a new TXT, EPUB, AZW3 or KFX.
 ///
 /// # Errors
 /// Rejects stale or invalid edits and never replaces an existing file.
@@ -104,6 +172,7 @@ abstract class ExportTask implements RustOpaqueInterface {
     required List<ReviewEdit> edits,
     required List<ReviewEdit> manualEdits,
     required List<int> joins,
+    DesktopPlan? plan,
   });
 
   String stage();
@@ -127,17 +196,95 @@ class BodyLine {
           next == other.next;
 }
 
+/// A bounded, read-only page of body lines for the manual-split viewer.
+class BodyRange {
+  final int startLine;
+  final List<String> lines;
+
+  const BodyRange({required this.startLine, required this.lines});
+
+  @override
+  int get hashCode => startLine.hashCode ^ lines.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BodyRange &&
+          runtimeType == other.runtimeType &&
+          startLine == other.startLine &&
+          lines == other.lines;
+}
+
+/// Bibliographic metadata supplied by the desktop export step.
+class BookMetadata {
+  final String translator;
+  final String publisher;
+  final String isbn;
+  final String language;
+  final List<String> subjects;
+  final String description;
+
+  const BookMetadata({
+    required this.translator,
+    required this.publisher,
+    required this.isbn,
+    required this.language,
+    required this.subjects,
+    required this.description,
+  });
+
+  static Future<BookMetadata> default_() =>
+      RustLib.instance.api.crateApiBookMetadataDefault();
+
+  @override
+  int get hashCode =>
+      translator.hashCode ^
+      publisher.hashCode ^
+      isbn.hashCode ^
+      language.hashCode ^
+      subjects.hashCode ^
+      description.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BookMetadata &&
+          runtimeType == other.runtimeType &&
+          translator == other.translator &&
+          publisher == other.publisher &&
+          isbn == other.isbn &&
+          language == other.language &&
+          subjects == other.subjects &&
+          description == other.description;
+}
+
 class ChapterPreview {
   final String title;
   final int? number;
   final int startLine;
   final int endLineInclusive;
 
+  /// Non-whitespace characters inside the chapter's source byte range.
+  final int characterCount;
+
+  /// Working body length used by the oversized-chapter warning (UTF-16 units).
+  final int bodyUnits;
+
+  /// Advisory handling for oversized chapters: suggest / both / keep.
+  final String oversizedMode;
+
+  /// Short reader-facing reason for `oversized_mode`.
+  final String oversizedReason;
+
   const ChapterPreview({
     required this.title,
     this.number,
     required this.startLine,
     required this.endLineInclusive,
+    required this.characterCount,
+    required this.bodyUnits,
+    required this.oversizedMode,
+    required this.oversizedReason,
   });
 
   @override
@@ -145,7 +292,11 @@ class ChapterPreview {
       title.hashCode ^
       number.hashCode ^
       startLine.hashCode ^
-      endLineInclusive.hashCode;
+      endLineInclusive.hashCode ^
+      characterCount.hashCode ^
+      bodyUnits.hashCode ^
+      oversizedMode.hashCode ^
+      oversizedReason.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -155,7 +306,53 @@ class ChapterPreview {
           title == other.title &&
           number == other.number &&
           startLine == other.startLine &&
-          endLineInclusive == other.endLineInclusive;
+          endLineInclusive == other.endLineInclusive &&
+          characterCount == other.characterCount &&
+          bodyUnits == other.bodyUnits &&
+          oversizedMode == other.oversizedMode &&
+          oversizedReason == other.oversizedReason;
+}
+
+class DesktopPlan {
+  final List<int> keepLines;
+  final String author;
+  final Uint8List coverPng;
+  final List<VolumeStart> volumeStarts;
+  final BookMetadata metadata;
+  final LayoutPlan layout;
+
+  const DesktopPlan({
+    required this.keepLines,
+    required this.author,
+    required this.coverPng,
+    required this.volumeStarts,
+    required this.metadata,
+    required this.layout,
+  });
+
+  static Future<DesktopPlan> default_() =>
+      RustLib.instance.api.crateApiDesktopPlanDefault();
+
+  @override
+  int get hashCode =>
+      keepLines.hashCode ^
+      author.hashCode ^
+      coverPng.hashCode ^
+      volumeStarts.hashCode ^
+      metadata.hashCode ^
+      layout.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DesktopPlan &&
+          runtimeType == other.runtimeType &&
+          keepLines == other.keepLines &&
+          author == other.author &&
+          coverPng == other.coverPng &&
+          volumeStarts == other.volumeStarts &&
+          metadata == other.metadata &&
+          layout == other.layout;
 }
 
 class ExportReceipt {
@@ -195,6 +392,80 @@ class ExportReceipt {
           chapters == other.chapters &&
           sourceHash == other.sourceHash &&
           outputHash == other.outputHash;
+}
+
+/// Optional presentation settings for EPUB and the AZW3/KFX exports generated
+/// from it. Zero values and empty strings keep the built-in layout and metadata
+/// behaviour.
+class LayoutPlan {
+  /// Body font size in percent; 0 keeps the default. Allowed: 50-300.
+  final int fontSizePercent;
+
+  /// Line height in percent; 0 keeps the default. Allowed: 100-300.
+  final int lineHeightPercent;
+
+  /// Page margin in tenths of an em; 0 keeps the default. Allowed: 0-200.
+  final int pageMarginTenths;
+
+  /// First-line indent in tenths of an em; 0 keeps the default. Allowed: 0-100.
+  final int firstLineIndentTenths;
+
+  /// CSS font-family name, optionally paired with embedded font bytes.
+  final String fontName;
+
+  /// TTF or OTF font bytes to embed; at most 32 MiB.
+  final Uint8List fontBytes;
+
+  /// Font file extension: `ttf` or `otf` (required with `font_bytes`).
+  final String fontExtension;
+
+  /// Add a readable table of contents page at the front of the spine.
+  final bool tocPage;
+
+  /// CSS appended after the built-in rules; at most 64 KiB.
+  final String customCss;
+
+  const LayoutPlan({
+    required this.fontSizePercent,
+    required this.lineHeightPercent,
+    required this.pageMarginTenths,
+    required this.firstLineIndentTenths,
+    required this.fontName,
+    required this.fontBytes,
+    required this.fontExtension,
+    required this.tocPage,
+    required this.customCss,
+  });
+
+  static Future<LayoutPlan> default_() =>
+      RustLib.instance.api.crateApiLayoutPlanDefault();
+
+  @override
+  int get hashCode =>
+      fontSizePercent.hashCode ^
+      lineHeightPercent.hashCode ^
+      pageMarginTenths.hashCode ^
+      firstLineIndentTenths.hashCode ^
+      fontName.hashCode ^
+      fontBytes.hashCode ^
+      fontExtension.hashCode ^
+      tocPage.hashCode ^
+      customCss.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LayoutPlan &&
+          runtimeType == other.runtimeType &&
+          fontSizePercent == other.fontSizePercent &&
+          lineHeightPercent == other.lineHeightPercent &&
+          pageMarginTenths == other.pageMarginTenths &&
+          firstLineIndentTenths == other.firstLineIndentTenths &&
+          fontName == other.fontName &&
+          fontBytes == other.fontBytes &&
+          fontExtension == other.fontExtension &&
+          tocPage == other.tocPage &&
+          customCss == other.customCss;
 }
 
 class ReviewEdit {
@@ -274,8 +545,173 @@ class ReviewRow {
           replacement == other.replacement;
 }
 
+/// One validated cut of a batch manual-split proposal.
+class SplitCut {
+  final int line;
+  final String heading;
+  final String replacement;
+  final String preview;
+  final bool natural;
+  final int units;
+
+  const SplitCut({
+    required this.line,
+    required this.heading,
+    required this.replacement,
+    required this.preview,
+    required this.natural,
+    required this.units,
+  });
+
+  @override
+  int get hashCode =>
+      line.hashCode ^
+      heading.hashCode ^
+      replacement.hashCode ^
+      preview.hashCode ^
+      natural.hashCode ^
+      units.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SplitCut &&
+          runtimeType == other.runtimeType &&
+          line == other.line &&
+          heading == other.heading &&
+          replacement == other.replacement &&
+          preview == other.preview &&
+          natural == other.natural &&
+          units == other.units;
+}
+
+/// Minimal balanced batch split proposal for an oversized chapter.
+class SplitPlan {
+  /// `suggest`, `both`, or `keep`.
+  final String mode;
+  final String reason;
+  final List<SplitCut> cuts;
+
+  /// Predicted sizes of the resulting segments (original first, then new).
+  final List<int> segments;
+  final int naturalCandidates;
+  final int naturalResidualOver20K;
+  final int naturalCuts;
+  final int paragraphCuts;
+  final bool batchValid;
+
+  const SplitPlan({
+    required this.mode,
+    required this.reason,
+    required this.cuts,
+    required this.segments,
+    required this.naturalCandidates,
+    required this.naturalResidualOver20K,
+    required this.naturalCuts,
+    required this.paragraphCuts,
+    required this.batchValid,
+  });
+
+  @override
+  int get hashCode =>
+      mode.hashCode ^
+      reason.hashCode ^
+      cuts.hashCode ^
+      segments.hashCode ^
+      naturalCandidates.hashCode ^
+      naturalResidualOver20K.hashCode ^
+      naturalCuts.hashCode ^
+      paragraphCuts.hashCode ^
+      batchValid.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SplitPlan &&
+          runtimeType == other.runtimeType &&
+          mode == other.mode &&
+          reason == other.reason &&
+          cuts == other.cuts &&
+          segments == other.segments &&
+          naturalCandidates == other.naturalCandidates &&
+          naturalResidualOver20K == other.naturalResidualOver20K &&
+          naturalCuts == other.naturalCuts &&
+          paragraphCuts == other.paragraphCuts &&
+          batchValid == other.batchValid;
+}
+
+/// Result of validating one manual chapter split against the current snapshot.
+class SplitPreview {
+  final int line;
+  final String heading;
+  final String replacement;
+  final int firstUnits;
+  final int secondUnits;
+
+  const SplitPreview({
+    required this.line,
+    required this.heading,
+    required this.replacement,
+    required this.firstUnits,
+    required this.secondUnits,
+  });
+
+  @override
+  int get hashCode =>
+      line.hashCode ^
+      heading.hashCode ^
+      replacement.hashCode ^
+      firstUnits.hashCode ^
+      secondUnits.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SplitPreview &&
+          runtimeType == other.runtimeType &&
+          line == other.line &&
+          heading == other.heading &&
+          replacement == other.replacement &&
+          firstUnits == other.firstUnits &&
+          secondUnits == other.secondUnits;
+}
+
+/// A suggested balanced split point inside an oversized chapter.
+class SplitSuggestion {
+  final int line;
+  final int beforeUnits;
+  final int afterUnits;
+  final String preview;
+
+  const SplitSuggestion({
+    required this.line,
+    required this.beforeUnits,
+    required this.afterUnits,
+    required this.preview,
+  });
+
+  @override
+  int get hashCode =>
+      line.hashCode ^
+      beforeUnits.hashCode ^
+      afterUnits.hashCode ^
+      preview.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SplitSuggestion &&
+          runtimeType == other.runtimeType &&
+          line == other.line &&
+          beforeUnits == other.beforeUnits &&
+          afterUnits == other.afterUnits &&
+          preview == other.preview;
+}
+
 /// Bounded projection for the desktop. Source text stays in Rust.
 class TxtWorkspace {
+  final String? suggestedTitle;
+  final String? suggestedAuthor;
   final String fingerprint;
   final String sourceFormat;
   final TxtInspection inspection;
@@ -287,6 +723,8 @@ class TxtWorkspace {
   final List<VolumePreview> volumes;
 
   const TxtWorkspace({
+    this.suggestedTitle,
+    this.suggestedAuthor,
     required this.fingerprint,
     required this.sourceFormat,
     required this.inspection,
@@ -300,6 +738,8 @@ class TxtWorkspace {
 
   @override
   int get hashCode =>
+      suggestedTitle.hashCode ^
+      suggestedAuthor.hashCode ^
       fingerprint.hashCode ^
       sourceFormat.hashCode ^
       inspection.hashCode ^
@@ -315,6 +755,8 @@ class TxtWorkspace {
       identical(this, other) ||
       other is TxtWorkspace &&
           runtimeType == other.runtimeType &&
+          suggestedTitle == other.suggestedTitle &&
+          suggestedAuthor == other.suggestedAuthor &&
           fingerprint == other.fingerprint &&
           sourceFormat == other.sourceFormat &&
           inspection == other.inspection &&
@@ -355,4 +797,22 @@ class VolumePreview {
           startLine == other.startLine &&
           chapterCount == other.chapterCount &&
           chapters == other.chapters;
+}
+
+class VolumeStart {
+  final int chapterIndex;
+  final String name;
+
+  const VolumeStart({required this.chapterIndex, required this.name});
+
+  @override
+  int get hashCode => chapterIndex.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VolumeStart &&
+          runtimeType == other.runtimeType &&
+          chapterIndex == other.chapterIndex &&
+          name == other.name;
 }

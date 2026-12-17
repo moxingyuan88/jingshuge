@@ -63,7 +63,8 @@ class InstallerTests(unittest.TestCase):
     def test_document_current_user_shortcut_and_exact_file_list(self):
         app = self.root / "app"
         (app / "data" / "子目录").mkdir(parents=True)
-        (app / "jingshuge_desktop.exe").write_bytes(b"fake")
+        (app / "jingshuge_desktop.exe").write_bytes(b"fake-gui")
+        (app / "jingshuge-cli.exe").write_bytes(b"cli")
         (app / "data" / "子目录" / "清单.json").write_bytes(b"{}")
         xml = package.document(app, BASE, VERSION, False, self.root / "EULA.rtf")
         product = xml.find("Product")
@@ -72,13 +73,13 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(setup["InstallPrivileges"], "limited")
         self.assertIn("NOT ALLUSERS", product.findtext("Condition"))
         self.assertEqual({file.get("Name") for file in xml.findall(".//File")},
-                         {"jingshuge_desktop.exe", "清单.json"})
+                         {"jingshuge.exe", "jingshuge-cli.exe", "清单.json"})
         shortcuts = xml.findall(".//Shortcut")
         self.assertEqual(len(shortcuts), 1)
         self.assertEqual(shortcuts[0].get("Directory"), "ProgramMenuFolder")
         self.assertEqual(shortcuts[0].get("WorkingDirectory"), "INSTALLDIR")
         self.assertEqual(shortcuts[0].get("Target"),
-                         "[#" + package.identifier("F", "jingshuge_desktop.exe") + "]")
+                         "[#" + package.identifier("F", "jingshuge.exe") + "]")
         self.assertFalse(xml.findall(".//RemoveFile"))
         self.assertFalse(xml.findall(".//CustomAction"))
         self.assertFalse(xml.findall(".//Environment"))

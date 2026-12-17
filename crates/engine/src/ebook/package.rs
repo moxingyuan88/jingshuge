@@ -1,4 +1,5 @@
 //! EPUB 3 package builder. One visible copy of each source line, in reading order.
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::io::{Cursor, Write as _};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -6,7 +7,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use sha2::{Digest, Sha256};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
+use super::layout::{self, Style};
 use super::{LIMIT, MAX_ARCHIVE, MAX_ENTRIES, MAX_EXPANDED, MAX_PART, MAX_TEXT};
+use crate::api::{BookMetadata, DesktopPlan, LayoutPlan};
 use crate::structure::{BookStructure, SourceSpan};
 use crate::txt_inspection::logical_lines;
 
@@ -16,14 +19,33 @@ const CONTAINER: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 const CSS: &str = r"body{line-height:1.75;margin:5%;font-family:serif}
 h1{font-size:1.35em;margin:1.5em 0;text-align:center}
 p,h1{white-space:pre-wrap;overflow-wrap:anywhere}p{margin:.2em 0}
+.verse{text-align:center;font-style:italic}.note{font-size:.9em;margin-left:1em}
 nav li{margin:.4em 0}nav a{text-decoration:none}";
 const ZIP_ERROR: &str = "无法创建 EPUB 压缩包。";
 const INVALID_SPAN: &str = "分章范围与书稿不一致，请重新解析后导出。";
+const COVER_LIMIT: usize = 16 * 1024 * 1024;
+const FONT_LIMIT: usize = 32 * 1024 * 1024;
+const CUSTOM_CSS_LIMIT: usize = 64 * 1024;
+const TRANSLATOR_LIMIT: usize = 1024;
+const PUBLISHER_LIMIT: usize = 1024;
+const DESCRIPTION_LIMIT: usize = 8 * 1024;
+const SUBJECT_LIMIT: usize = 256;
+const MAX_SUBJECTS: usize = 64;
+const LANGUAGE_LIMIT: usize = 35;
+const FONT_NAME_LIMIT: usize = 128;
+const FONT_SIZE_RANGE: std::ops::RangeInclusive<u32> = 50..=300;
+const LINE_HEIGHT_RANGE: std::ops::RangeInclusive<u32> = 100..=300;
+const PAGE_MARGIN_MAX: u32 = 200;
+const FIRST_LINE_INDENT_MAX: u32 = 100;
+
+fn invalid_xml_char(text: &str) -> Option<char> {
+    text.chars().find(|&c| {
+        (!matches!(c, '\t' | '\n' | '\r') && c < ' ') || matches!(c, '\u{fffe}' | '\u{ffff}')
+    })
+}
 
 fn valid_xml(text: &str) -> Result<(), String> {
-    if let Some(c) = text.chars().find(|&c| {
-        (!matches!(c, '\t' | '\n' | '\r') && c < ' ') || matches!(c, '\u{fffe}' | '\u{ffff}')
-    }) {
+    if let Some(c) = invalid_xml_char(text) {
         return Err(format!(
             "书稿或标题含 XML 无法表示的字符 U+{:04X}，请复核后再导出。",
             u32::from(c)
@@ -53,6 +75,453 @@ fn label(text: &str) -> Result<String, String> {
     let mut value = String::new();
     escape_into(&mut value, text);
     Ok(value)
+}
+
+/// Trim, bound, validate and escape one metadata value for the OPF.
+fn metadata_text(name: &str, value: &str, limit: usize) -> Result<Option<String>, String> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    if value.len() > limit {
+        return Err(format!("{name}超过 {limit} 个 UTF-8 字节。"));
+    }
+    if let Some(c) = invalid_xml_char(value) {
+        return Err(format!(
+            "{name}含 XML 无法表示的字符 U+{:04X}，请修改后再导出。",
+            u32::from(c)
+        ));
+    }
+    let mut escaped = String::new();
+    escape_into(&mut escaped, value);
+    Ok(Some(escaped))
+}
+
+fn metadata_language(value: &str) -> Result<String, String> {
+    const BAD: &str = "语言代码需为 BCP 47 格式（例如 zh 或 zh-CN），且不超过 35 个字节。";
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok("zh".to_owned());
+    }
+    if value.len() > LANGUAGE_LIMIT {
+        return Err(BAD.into());
+    }
+    let mut parts = value.split('-');
+    let primary = parts.next().unwrap_or_default();
+    let primary_ok =
+        (2..=8).contains(&primary.len()) && primary.bytes().all(|b| b.is_ascii_alphabetic());
+    let rest_ok = parts.all(|part| {
+        (1..=8).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_alphanumeric())
+    });
+    if primary_ok && rest_ok {
+        Ok(value.to_owned())
+    } else {
+        Err(BAD.into())
+    }
+}
+
+/// Validate an ISBN-10 or ISBN-13, allowing spaces and hyphens, and return it
+/// without separators. The URN prefix is added when it is written to the OPF.
+fn metadata_isbn(value: &str) -> Result<Option<String>, String> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    if value.len() > 64 {
+        return Err("ISBN 不能超过 64 个字节。".into());
+    }
+    let mut cleaned = String::new();
+    for c in value.chars() {
+        match c {
+            '-' | ' ' | '\u{3000}' => {}
+            'X' | 'x' => cleaned.push('X'),
+            c if c.is_ascii_digit() => cleaned.push(c),
+            _ => return Err("ISBN 只能包含数字、X 和连字符。".into()),
+        }
+    }
+    let valid = match cleaned.len() {
+        10 => {
+            let bytes = cleaned.as_bytes();
+            bytes[..9].iter().all(u8::is_ascii_digit)
+                && (bytes[9].is_ascii_digit() || bytes[9] == b'X')
+                && bytes
+                    .iter()
+                    .zip((1u32..=10).rev())
+                    .map(|(&b, weight)| {
+                        let digit = if b == b'X' { 10 } else { u32::from(b - b'0') };
+                        digit * weight
+                    })
+                    .sum::<u32>()
+                    % 11
+                    == 0
+        }
+        13 => {
+            cleaned.bytes().all(|b| b.is_ascii_digit())
+                && (cleaned.starts_with("978") || cleaned.starts_with("979"))
+                && cleaned
+                    .bytes()
+                    .enumerate()
+                    .map(|(index, b)| {
+                        let digit = u32::from(b - b'0');
+                        if index.is_multiple_of(2) {
+                            digit
+                        } else {
+                            digit * 3
+                        }
+                    })
+                    .sum::<u32>()
+                    % 10
+                    == 0
+        }
+        _ => false,
+    };
+    if valid {
+        Ok(Some(cleaned))
+    } else {
+        Err("ISBN 校验失败，请检查 10 位或 13 位 ISBN 是否正确。".into())
+    }
+}
+
+fn metadata_subjects(subjects: &[String]) -> Result<String, String> {
+    let mut output = String::new();
+    let mut seen = HashSet::new();
+    for raw in subjects {
+        let value = raw.trim();
+        if value.is_empty() || seen.contains(value) {
+            continue;
+        }
+        if seen.len() >= MAX_SUBJECTS {
+            return Err(format!("分类数量超过 {MAX_SUBJECTS} 个。"));
+        }
+        seen.insert(value);
+        let Some(escaped) = metadata_text("分类", value, SUBJECT_LIMIT)? else {
+            continue;
+        };
+        write!(output, "<dc:subject>{escaped}</dc:subject>").unwrap();
+    }
+    Ok(output)
+}
+
+fn metadata_before_language(metadata: &BookMetadata) -> Result<String, String> {
+    let mut output = String::new();
+    if let Some(translator) = metadata_text("译者信息", &metadata.translator, TRANSLATOR_LIMIT)?
+    {
+        write!(
+            output,
+            r##"<dc:contributor id="translator">{translator}</dc:contributor><meta refines="#translator" property="role" scheme="marc:relators">trl</meta>"##
+        )
+        .unwrap();
+    }
+    if let Some(publisher) = metadata_text("出版社信息", &metadata.publisher, PUBLISHER_LIMIT)?
+    {
+        write!(output, "<dc:publisher>{publisher}</dc:publisher>").unwrap();
+    }
+    Ok(output)
+}
+
+fn metadata_after_language(metadata: &BookMetadata) -> Result<String, String> {
+    let mut output = metadata_subjects(&metadata.subjects)?;
+    if let Some(description) = metadata_text("简介", &metadata.description, DESCRIPTION_LIMIT)? {
+        write!(output, "<dc:description>{description}</dc:description>").unwrap();
+    }
+    if let Some(isbn) = metadata_isbn(&metadata.isbn)? {
+        write!(
+            output,
+            r#"<dc:identifier id="isbn">urn:isbn:{isbn}</dc:identifier>"#
+        )
+        .unwrap();
+    }
+    Ok(output)
+}
+
+/// A font name is written inside a quoted CSS string and a CSS declaration, so
+/// only characters that cannot break out of either are accepted.
+fn font_family_name(value: &str) -> Result<Option<String>, String> {
+    let name = value.trim();
+    if name.is_empty() {
+        return Ok(None);
+    }
+    if name.len() > FONT_NAME_LIMIT {
+        return Err(format!("字体名称超过 {FONT_NAME_LIMIT} 个 UTF-8 字节。"));
+    }
+    let allowed = |c: char| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.' | '·');
+    if !name.chars().all(allowed) {
+        return Err("字体名称只能包含文字、数字、空格、连字符、下划线、点和间隔号。".into());
+    }
+    Ok(Some(name.to_owned()))
+}
+
+fn font_extension(value: &str) -> Result<Option<&'static str>, String> {
+    let extension = value.trim().trim_start_matches('.').to_ascii_lowercase();
+    if extension.is_empty() {
+        return Ok(None);
+    }
+    match extension.as_str() {
+        "ttf" => Ok(Some("ttf")),
+        "otf" => Ok(Some("otf")),
+        _ => Err("嵌入字体仅支持扩展名为 .ttf 或 .otf 的文件。".into()),
+    }
+}
+
+/// Check the sfnt header and require the signature to match the extension.
+/// TTC collections are rejected because they are not a single TTF/OTF font.
+fn font_format(extension: &str, bytes: &[u8]) -> Result<&'static str, String> {
+    const SHORT: &str = "嵌入字体文件过短或已损坏。";
+    if bytes.len() < 12 {
+        return Err(SHORT.into());
+    }
+    let signature = &bytes[..4];
+    if signature == b"ttcf".as_slice() {
+        return Err("暂不支持 TTC 字体集合，请提供单个 TTF 或 OTF 文件。".into());
+    }
+    let tables = u16::from_be_bytes([bytes[4], bytes[5]]);
+    let true_type = signature == b"\x00\x01\x00\x00".as_slice() || signature == b"true".as_slice();
+    let open_type = signature == b"OTTO".as_slice();
+    let format = match extension {
+        "ttf" if true_type => "truetype",
+        "otf" if open_type => "opentype",
+        "ttf" => return Err("嵌入字体不是有效的 TTF 文件，或扩展名与内容不匹配。".into()),
+        "otf" => return Err("嵌入字体不是有效的 OTF 文件，或扩展名与内容不匹配。".into()),
+        _ => return Err("嵌入字体仅支持 TTF 或 OTF 文件。".into()),
+    };
+    if tables == 0 {
+        return Err("嵌入字体文件头无效。".into());
+    }
+    Ok(format)
+}
+
+struct FontAsset {
+    family: String,
+    extension: &'static str,
+    format: &'static str,
+    bytes: Vec<u8>,
+}
+
+impl FontAsset {
+    fn href(&self) -> String {
+        format!("fonts/font.{}", self.extension)
+    }
+
+    fn path(&self) -> String {
+        format!("EPUB/fonts/font.{}", self.extension)
+    }
+
+    fn media_type(&self) -> &'static str {
+        if self.extension == "otf" {
+            "font/otf"
+        } else {
+            "font/ttf"
+        }
+    }
+
+    fn manifest_item(&self) -> String {
+        let href = self.href();
+        let media_type = self.media_type();
+        format!(r#"<item id="font" href="{href}" media-type="{media_type}"/>"#)
+    }
+
+    fn face(&self) -> String {
+        let family = &self.family;
+        let href = self.href();
+        let format = self.format;
+        format!(
+            r#"@font-face{{font-family:"{family}";src:url("{href}") format("{format}");font-weight:normal;font-style:normal}}"#
+        )
+    }
+}
+
+/// Resolve the CSS font family and the optional embedded font file.
+fn layout_font(layout: &LayoutPlan) -> Result<(Option<String>, Option<FontAsset>), String> {
+    let family = font_family_name(&layout.font_name)?;
+    if layout.font_bytes.is_empty() {
+        // A name without bytes only selects an installed font by name.
+        return Ok((family, None));
+    }
+    let family = family.ok_or("嵌入字体需要填写字体名称。")?;
+    let extension =
+        font_extension(&layout.font_extension)?.ok_or("嵌入字体需要提供扩展名（ttf 或 otf）。")?;
+    if layout.font_bytes.len() > FONT_LIMIT {
+        return Err("嵌入字体文件超过 32 MiB。".into());
+    }
+    let format = font_format(extension, &layout.font_bytes)?;
+    Ok((
+        Some(family.clone()),
+        Some(FontAsset {
+            family,
+            extension,
+            format,
+            bytes: layout.font_bytes.clone(),
+        }),
+    ))
+}
+
+/// The generated EPUB is offline and self-contained: custom CSS may not import
+/// or link external resources.
+fn validate_custom_css(css: &str) -> Result<(), String> {
+    if css.len() > CUSTOM_CSS_LIMIT {
+        return Err("自定义 CSS 超过 64 KiB。".into());
+    }
+    if let Some(c) = css.chars().find(|&c| {
+        (c < ' ' && !matches!(c, '\t' | '\n' | '\r')) || matches!(c, '\u{fffe}' | '\u{ffff}')
+    }) {
+        return Err(format!(
+            "自定义 CSS 含无法表示的字符 U+{:04X}。",
+            u32::from(c)
+        ));
+    }
+    let lower = css.to_ascii_lowercase();
+    if lower.contains("@import") {
+        return Err("自定义 CSS 不支持 @import，请使用嵌入字体或本地样式。".into());
+    }
+    let mut rest = lower.as_str();
+    while let Some(position) = rest.find("url(") {
+        let after = &rest[position + 4..];
+        let target = after
+            .trim_start()
+            .trim_start_matches(['"', '\''])
+            .trim_start();
+        if [
+            "http:",
+            "https:",
+            "//",
+            "ftp:",
+            "file:",
+            "javascript:",
+            "vbscript:",
+        ]
+        .iter()
+        .any(|scheme| target.starts_with(scheme))
+        {
+            return Err("自定义 CSS 不能引用外部链接。".into());
+        }
+        rest = after;
+    }
+    Ok(())
+}
+
+fn validate_layout(layout: &LayoutPlan) -> Result<(), String> {
+    if layout.font_size_percent != 0 && !FONT_SIZE_RANGE.contains(&layout.font_size_percent) {
+        return Err("字号百分比需为 50% 到 300%，或设为 0 使用默认字号。".into());
+    }
+    if layout.line_height_percent != 0 && !LINE_HEIGHT_RANGE.contains(&layout.line_height_percent) {
+        return Err("行高百分比需为 100% 到 300%，或设为 0 使用默认行高。".into());
+    }
+    if layout.page_margin_tenths > PAGE_MARGIN_MAX {
+        return Err("页边距需为 0 到 200（十分之一 em），0 表示默认页边距。".into());
+    }
+    if layout.first_line_indent_tenths > FIRST_LINE_INDENT_MAX {
+        return Err("首行缩进需为 0 到 100（十分之一 em），0 表示不额外缩进。".into());
+    }
+    validate_custom_css(&layout.custom_css)
+}
+
+fn em_value(tenths: u32) -> String {
+    let whole = tenths / 10;
+    let fraction = tenths % 10;
+    if fraction == 0 {
+        whole.to_string()
+    } else {
+        format!("{whole}.{fraction}")
+    }
+}
+
+fn ratio_value(percent: u32) -> String {
+    let whole = percent / 100;
+    let fraction = percent % 100;
+    if fraction == 0 {
+        whole.to_string()
+    } else if fraction.is_multiple_of(10) {
+        let tail = fraction / 10;
+        format!("{whole}.{tail}")
+    } else {
+        format!("{whole}.{fraction:02}")
+    }
+}
+
+/// Keep the built-in rules byte-for-byte when every option is unset; otherwise
+/// append overrides so the original layout remains the base.
+fn build_css(layout: &LayoutPlan, font: Option<&FontAsset>, family: Option<&str>) -> String {
+    let mut body: Vec<String> = Vec::new();
+    if layout.font_size_percent != 0 {
+        let size = layout.font_size_percent;
+        body.push(format!("font-size:{size}%"));
+    }
+    if layout.line_height_percent != 0 {
+        body.push(format!(
+            "line-height:{}",
+            ratio_value(layout.line_height_percent)
+        ));
+    }
+    if layout.page_margin_tenths != 0 {
+        body.push(format!("margin:{}em", em_value(layout.page_margin_tenths)));
+    }
+    if let Some(name) = family {
+        body.push(format!("font-family:\"{name}\",serif"));
+    }
+    let custom = layout.custom_css.trim();
+    let mut css = CSS.to_owned();
+    if let Some(font) = font {
+        css.push('\n');
+        css.push_str(&font.face());
+    }
+    if !body.is_empty() {
+        write!(css, "\nbody{{{}}}", body.join(";")).unwrap();
+    }
+    if layout.first_line_indent_tenths != 0 {
+        let indent = em_value(layout.first_line_indent_tenths);
+        write!(css, "\np{{text-indent:{indent}em}}").unwrap();
+    }
+    if !custom.is_empty() {
+        css.push('\n');
+        css.push_str(custom);
+    }
+    css
+}
+
+/// Everything the package builder derives from the desktop plan before any ZIP
+/// entry is written.
+struct Presentation {
+    language: String,
+    author: Option<String>,
+    metadata_before_language: String,
+    metadata_after_language: String,
+    cover_png: Vec<u8>,
+    toc_page: bool,
+    css: String,
+    font: Option<FontAsset>,
+}
+
+impl Presentation {
+    fn from_plan(plan: Option<&DesktopPlan>) -> Result<Self, String> {
+        let fallback = DesktopPlan::default();
+        let plan = plan.unwrap_or(&fallback);
+        let author = plan.author.trim();
+        let author = (!author.is_empty()).then(|| author.to_owned());
+        let language = metadata_language(&plan.metadata.language)?;
+        validate_layout(&plan.layout)?;
+        let (family, font) = layout_font(&plan.layout)?;
+        let css = build_css(&plan.layout, font.as_ref(), family.as_deref());
+        let cover_png = if plan.cover_png.is_empty() {
+            Vec::new()
+        } else {
+            if plan.cover_png.len() > COVER_LIMIT
+                || !plan.cover_png.starts_with(b"\x89PNG\r\n\x1a\n")
+            {
+                return Err("封面必须是有效 PNG，且不超过 16 MiB。".into());
+            }
+            plan.cover_png.clone()
+        };
+        Ok(Self {
+            language,
+            author,
+            metadata_before_language: metadata_before_language(&plan.metadata)?,
+            metadata_after_language: metadata_after_language(&plan.metadata)?,
+            cover_png,
+            toc_page: plan.layout.toc_page,
+            css,
+            font,
+        })
+    }
 }
 
 fn ending(rest: &str) -> (&'static str, usize) {
@@ -118,35 +587,79 @@ struct Package<'a> {
     points: String,
     order: usize,
     nested: bool,
+    language: String,
+    author: Option<String>,
+    metadata_before_language: String,
+    metadata_after_language: String,
+    cover_png: Vec<u8>,
+    toc_page: bool,
+    font: Option<FontAsset>,
+    element_anchors: bool,
 }
 
 impl<'a> Package<'a> {
-    fn new(progress: &'a mut Progress<'a>) -> Result<Self, String> {
+    fn new(
+        progress: &'a mut Progress<'a>,
+        plan: Option<&DesktopPlan>,
+        element_anchors: bool,
+    ) -> Result<Self, String> {
+        let Presentation {
+            language,
+            author,
+            metadata_before_language,
+            metadata_after_language,
+            cover_png,
+            toc_page,
+            css,
+            font,
+        } = Presentation::from_plan(plan)?;
         let mut output = Self {
             progress,
             zip: ZipWriter::new(Cursor::new(Vec::new())),
             bytes: 0,
-            pages: 0,
-            items: String::new(),
-            spine: String::new(),
+            // A body table of contents page takes page 1 so it precedes the
+            // body in the spine; all section links then target page 2 onward.
+            pages: usize::from(toc_page),
+            items: if toc_page {
+                r#"<item id="p1" href="p1.xhtml" media-type="application/xhtml+xml"/>"#.to_owned()
+            } else {
+                String::new()
+            },
+            spine: if toc_page {
+                r#"<itemref idref="p1"/>"#.to_owned()
+            } else {
+                String::new()
+            },
             nav: String::new(),
             points: String::new(),
             order: 0,
             nested: false,
+            language,
+            author,
+            metadata_before_language,
+            metadata_after_language,
+            cover_png,
+            toc_page,
+            font,
+            element_anchors,
         };
         output.add("mimetype", "application/epub+zip")?;
         output.add("META-INF/container.xml", CONTAINER)?;
-        output.add("EPUB/style.css", CSS)?;
+        output.add("EPUB/style.css", &css)?;
         Ok(output)
     }
 
     fn add(&mut self, path: &str, text: &str) -> Result<(), String> {
-        let size = text.len() as u64;
+        self.add_bytes(path, text.as_bytes())
+    }
+
+    fn add_bytes(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        let size = bytes.len() as u64;
         self.bytes += size;
         if size > MAX_PART || self.bytes > MAX_EXPANDED {
             return Err("EPUB 单个文件超过 64 MiB，或累计内容超过 256 MiB。".into());
         }
-        let method = if path == "mimetype" {
+        let method = if path == "mimetype" || path == "EPUB/cover.png" {
             CompressionMethod::Stored
         } else {
             CompressionMethod::Deflated
@@ -157,7 +670,7 @@ impl<'a> Package<'a> {
                 SimpleFileOptions::default().compression_method(method),
             )
             .map_err(|_| ZIP_ERROR)?;
-        for chunk in text.as_bytes().chunks(256 * 1024) {
+        for chunk in bytes.chunks(256 * 1024) {
             (self.progress)("打包 EPUB")?;
             self.zip.write_all(chunk).map_err(|_| ZIP_ERROR)?;
         }
@@ -166,7 +679,14 @@ impl<'a> Package<'a> {
 
     fn open_link(&mut self, title: &str, chapter: bool, children: bool) -> Result<(), String> {
         let id = self.pages + 1;
-        let anchor = if chapter { "chapter" } else { "start" };
+        // boko 0.6.0 drops KFX navigation targets that resolve to `<body>`.
+        // Conversion copies therefore anchor every target on the first body
+        // element; ordinary EPUB output keeps its historical `#start` shape.
+        let anchor = if chapter || self.element_anchors {
+            "chapter"
+        } else {
+            "start"
+        };
         self.order += 1;
         let k = self.order;
         write!(
@@ -194,14 +714,16 @@ impl<'a> Package<'a> {
     }
 
     fn page(&mut self, title: &str, content: &str) -> Result<(), String> {
-        if self.pages + 6 >= MAX_ENTRIES {
+        let extras = 6 + usize::from(!self.cover_png.is_empty()) + usize::from(self.font.is_some());
+        if self.pages + extras >= MAX_ENTRIES {
             return Err("EPUB 文件数超过 20,000 个。".into());
         }
         self.pages += 1;
         let id = self.pages;
+        let language = &self.language;
         let html = format!(
             r#"<?xml version="1.0" encoding="utf-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh" lang="zh">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{language}" lang="{language}">
 <head><title>{title}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
 <body id="start" data-jsg-lines="1">{content}</body></html>"#
         );
@@ -220,6 +742,7 @@ impl<'a> Package<'a> {
             return Err(INVALID_SPAN.into());
         }
         let mut html = String::new();
+        let styles = layout::styles(text, self.progress)?;
         let mut offset = 0;
         for (i, line) in logical_lines(text).enumerate() {
             if i > 0 && i.is_multiple_of(4096) {
@@ -236,8 +759,20 @@ impl<'a> Package<'a> {
             let (eol, bytes) = ending(&text[offset..]);
             offset += bytes;
             let header = i == 0 && heading;
-            let tag = if header { r#"<h1 id="chapter""# } else { "<p" };
-            write!(html, r#"{tag} data-eol="{eol}">"#).unwrap();
+            let anchored = i == 0 && !heading && self.element_anchors;
+            let tag = if header {
+                r#"<h1 id="chapter""#
+            } else if anchored {
+                r#"<p id="chapter""#
+            } else {
+                "<p"
+            };
+            let class = match styles.get(i).copied().unwrap_or(Style::Plain) {
+                Style::Plain => "",
+                Style::Note => r#" class="note""#,
+                Style::Verse => r#" class="verse""#,
+            };
+            write!(html, r#"{tag}{class} data-eol="{eol}">"#).unwrap();
             if line.is_empty() {
                 html.push_str("<br/>");
             } else {
@@ -253,35 +788,72 @@ impl<'a> Package<'a> {
             .duration_since(UNIX_EPOCH)
             .map_err(|_| "请检查系统日期。")?;
         let modified = timestamp(utc.as_secs());
+        let language = self.language.clone();
+        // The readable table of contents lives inside a plain `nav` element:
+        // reading systems render it, and the EPUB importer skips navigation
+        // markup so a reimported book keeps exactly its body text.
+        if self.toc_page {
+            let entries = &self.nav;
+            let toc = format!(
+                r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{language}" lang="{language}">
+<head><title>目录</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body id="toc"><nav class="toc-page"><h1>目录</h1><ol>{entries}</ol></nav></body></html>"#
+            );
+            self.add("EPUB/p1.xhtml", &toc)?;
+        }
         let depth = if self.nested { 2 } else { 1 };
+        let entries = &self.nav;
         let nav = format!(
             r#"<?xml version="1.0" encoding="utf-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="zh" lang="zh">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="{language}" lang="{language}">
 <head><title>目录</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
-<body><nav epub:type="toc" id="toc"><h1>目录</h1><ol>{}</ol></nav></body></html>"#,
-            self.nav
+<body><nav epub:type="toc" id="toc"><h1>目录</h1><ol>{entries}</ol></nav></body></html>"#
         );
         self.add("EPUB/nav.xhtml", &nav)?;
+        let points = &self.points;
         let ncx = format!(
             r#"<?xml version="1.0" encoding="utf-8"?>
-<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1" xml:lang="zh">
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1" xml:lang="{language}">
 <head><meta name="dtb:uid" content="{identifier}"/><meta name="dtb:depth" content="{depth}"/>
 <meta name="dtb:totalPageCount" content="0"/><meta name="dtb:maxPageNumber" content="0"/></head>
-<docTitle><text>{title}</text></docTitle><navMap>{}</navMap></ncx>"#,
-            self.points
+<docTitle><text>{title}</text></docTitle><navMap>{points}</navMap></ncx>"#
         );
         self.add("EPUB/toc.ncx", &ncx)?;
+        let author = self
+            .author
+            .as_deref()
+            .map(label)
+            .transpose()?
+            .map_or_else(String::new, |a| format!("<dc:creator>{a}</dc:creator>"));
+        let font_item = if let Some(font) = self.font.take() {
+            let path = font.path();
+            self.add_bytes(&path, &font.bytes)?;
+            font.manifest_item()
+        } else {
+            String::new()
+        };
+        let cover = if self.cover_png.is_empty() {
+            String::new()
+        } else {
+            let cover_bytes = std::mem::take(&mut self.cover_png);
+            self.add_bytes("EPUB/cover.png", &cover_bytes)?;
+            "<item id=\"cover-image\" href=\"cover.png\" media-type=\"image/png\" properties=\"cover-image\"/>".to_owned()
+        };
+        let before = &self.metadata_before_language;
+        let after = &self.metadata_after_language;
+        let items = &self.items;
+        let spine = &self.spine;
         let opf = format!(
             r#"<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="uid" version="3.0" xml:lang="zh">
+<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="uid" version="3.0" xml:lang="{language}">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-<dc:identifier id="uid">{identifier}</dc:identifier><dc:title>{title}</dc:title><dc:language>zh</dc:language>
+<dc:identifier id="uid">{identifier}</dc:identifier><dc:title>{title}</dc:title>{author}{before}<dc:language>{language}</dc:language>{after}
 <meta property="dcterms:modified">{modified}</meta></metadata>
 <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
 <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
-<item id="style" href="style.css" media-type="text/css"/>{}</manifest>
-<spine toc="ncx">{}</spine></package>"#,
-            self.items, self.spine
+<item id="style" href="style.css" media-type="text/css"/>{font_item}{items}{cover}</manifest>
+<spine toc="ncx">{spine}</spine></package>"#
         );
         self.add("EPUB/package.opf", &opf)?;
         let bytes = self.zip.finish().map_err(|_| ZIP_ERROR)?.into_inner();
@@ -326,14 +898,37 @@ impl<'a> Source<'a> {
 /// Rejects invalid XML characters, empty books, inconsistent source ranges,
 /// resource-limit violations and ZIP errors. No destination file is opened.
 pub fn epub(text: &str, book: &BookStructure, title: &str) -> Result<Vec<u8>, String> {
-    epub_with_progress(text, book, title, &mut |_| Ok(()))
+    epub_with_progress(text, book, title, None, &mut |_| Ok(()))
 }
 
 pub(crate) fn epub_with_progress(
     text: &str,
     book: &BookStructure,
     title: &str,
+    plan: Option<&DesktopPlan>,
     progress: &mut impl FnMut(&str) -> Result<(), String>,
+) -> Result<Vec<u8>, String> {
+    epub_with_progress_mode(text, book, title, plan, progress, false)
+}
+
+/// Build an EPUB whose navigation targets are body elements, for boko 0.6.0.
+pub(crate) fn epub_with_progress_anchored(
+    text: &str,
+    book: &BookStructure,
+    title: &str,
+    plan: Option<&DesktopPlan>,
+    progress: &mut impl FnMut(&str) -> Result<(), String>,
+) -> Result<Vec<u8>, String> {
+    epub_with_progress_mode(text, book, title, plan, progress, true)
+}
+
+fn epub_with_progress_mode(
+    text: &str,
+    book: &BookStructure,
+    title: &str,
+    plan: Option<&DesktopPlan>,
+    progress: &mut impl FnMut(&str) -> Result<(), String>,
+    element_anchors: bool,
 ) -> Result<Vec<u8>, String> {
     if text.trim().is_empty() || title.trim().is_empty() {
         return Err("书名和书稿正文不能为空。".into());
@@ -352,7 +947,7 @@ pub(crate) fn epub_with_progress(
         byte: 0,
         line: 1,
     };
-    let mut out = Package::new(progress)?;
+    let mut out = Package::new(progress, plan, element_anchors)?;
     for (i, volume) in book.volumes.iter().enumerate() {
         let mut lead = source.take(&volume.lead)?;
         if !(volume.lead.start_line..=volume.lead.end_line_exclusive).contains(&volume.start_line) {

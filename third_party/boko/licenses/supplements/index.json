@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "purpose": "Supplement license texts omitted from the registry crate roots of boko 0.6.0 dependencies.",
+  "licenses": [
+    {
+      "path": "anes-0.1.6-MIT.txt",
+      "license": "MIT",
+      "packages": [
+        {
+          "name": "anes",
+          "version": "0.1.6"
+        }
+      ],
+      "source_url": "https://raw.githubusercontent.com/qwandor/anes-rs/378ac7461ecac29fde9e10df7b08359d1315a9ad/LICENSE-MIT",
+      "bytes": 1023,
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "declared_license": "MIT OR Apache-2.0",
+      "scope": "MIT option selected from the crate dual-license expression.",
+      "source_revision": "378ac7461ecac29fde9e10df7b08359d1315a9ad"
+    },
+    {
+      "path": "anes-0.1.6-APACHE.txt",
+      "license": "Apache-2.0",
+      "packages": [
+        {
+          "name": "anes",
+          "version": "0.1.6"
+        }
+      ],
+      "source_url": "https://raw.githubusercontent.com/qwandor/anes-rs/378ac7461ecac29fde9e10df7b08359d1315a9ad/LICENSE-APACHE",
+      "bytes": 10847,
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "declared_license": "MIT OR Apache-2.0",
+      "scope": "Apache-2.0 option selected from the crate dual-license expression.",
+      "source_revision": "378ac7461ecac29fde9e10df7b08359d1315a9ad"
+    },
+    {
+      "path": "delegate-0.12.0-MIT.txt",
+      "license": "MIT",
+      "packages": [
+        {
+          "name": "delegate",
+          "version": "0.12.0"
+        }
+      ],
+      "source_url": "https://raw.githubusercontent.com/kobzol/rust-delegate/ac852be64f3e4b5f9b58be910d09921488d2845d/LICENSE-MIT",
+      "bytes": 1078,
+      "sha256": "be7ee8aa49dc586023669a0c600a0536fce6a9f61264a53a67cdd842564ed899",
+      "declared_license": "MIT OR Apache-2.0",
+      "scope": "MIT option selected from the crate dual-license expression.",
+      "source_revision": "ac852be64f3e4b5f9b58be910d09921488d2845d"
+    },
+    {
+      "path": "delegate-0.12.0-APACHE.txt",
+      "license": "Apache-2.0",
+      "packages": [
+        {
+          "name": "delegate",
+          "version": "0.12.0"
+        }
+      ],
+      "source_url": "https://raw.githubusercontent.com/kobzol/rust-delegate/ac852be64f3e4b5f9b58be910d09921488d2845d/LICENSE-APACHE",
+      "bytes": 11357,
+      "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+      "declared_license": "MIT OR Apache-2.0",
+      "scope": "Apache-2.0 option selected from the crate dual-license expression.",
+      "source_revision": "ac852be64f3e4b5f9b58be910d09921488d2845d"
+    },
+    {
+      "path": "selectors-0.42.0-MPL-2.0.txt",
+      "license": "MPL-2.0",
+      "packages": [
+        {
+          "name": "selectors",
+          "version": "0.42.0"
+        }
+      ],
+      "source_url": "https://www.mozilla.org/media/MPL/2.0/index.txt",
+      "bytes": 16726,
+      "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+      "declared_license": "MPL-2.0",
+      "scope": "Standard Mozilla Public License 2.0 text; the registry crate archive omitted a license file."
+    },
+    {
+      "path": "winapi-i686-pc-windows-gnu-0.4.0-MIT.txt",
+      "license": "MIT",
+      "packages": [
+        {
+          "name": "winapi-i686-pc-windows-gnu",
+          "version": "0.4.0"
+        }
+      ],
+      "source_url": "https://raw.githubusercontent.com/retep998/winapi-rs/master/LICENSE-MIT",
+      "bytes": 1073,
+      "sha256": "ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b",
+      "declared_license": "MIT/Apache-2.0",
+      "scope": "MIT option selected from the crate dual-license expression; upstream license file has no version tag."
+    },
+    {
+      "path": "winapi-i686-pc-windows-gnu-0.4.0-APACHE.txt",
+      "license": "Apache-2.0",
+      "packages": [
+        {
+          "name": "winapi-i686-pc-windows-gnu",
+          "version": "0.4.0"
+        }
+      ],
+      "source_url": "https://raw.githubusercontent.com/retep998/winapi-rs/master/LICENSE-APACHE",
+      "bytes": 11357,
+      "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+      "declared_license": "MIT/Apache-2.0",
+      "scope": "Apache-2.0 option selected from the crate dual-license expression; upstream license file has no version tag."
+    },
+    {
+      "path": "winapi-x86_64-pc-windows-gnu-0.4.0-MIT.txt",
+      "license": "MIT",
+      "packages": [
+        {
+          "name": "winapi-x86_64-pc-windows-gnu",
+          "version": "0.4.0"
+        }
+      ],
+      "source_url": "https://raw.githubusercontent.com/retep998/winapi-rs/master/LICENSE-MIT",
+      "bytes": 1073,
+      "sha256": "ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b",
+      "declared_license": "MIT/Apache-2.0",
+      "scope": "MIT option selected from the crate dual-license expression; upstream license file has no version tag."
+    },
+    {
+      "path": "winapi-x86_64-pc-windows-gnu-0.4.0-APACHE.txt",
+      "license": "Apache-2.0",
+      "packages": [
+        {
+          "name": "winapi-x86_64-pc-windows-gnu",
+          "version": "0.4.0"
+        }
+      ],
+      "source_url": "https://raw.githubusercontent.com/retep998/winapi-rs/master/LICENSE-APACHE",
+      "bytes": 11357,
+      "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+      "declared_license": "MIT/Apache-2.0",
+      "scope": "Apache-2.0 option selected from the crate dual-license expression; upstream license file has no version tag."
+    }
+  ]
+}

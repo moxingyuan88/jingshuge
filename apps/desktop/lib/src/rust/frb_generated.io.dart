@@ -58,7 +58,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BodyLine dco_decode_body_line(dynamic raw);
 
   @protected
+  BodyRange dco_decode_body_range(dynamic raw);
+
+  @protected
+  BookMetadata dco_decode_book_metadata(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  DesktopPlan dco_decode_box_autoadd_desktop_plan(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -70,6 +79,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterPreview dco_decode_chapter_preview(dynamic raw);
 
   @protected
+  DesktopPlan dco_decode_desktop_plan(dynamic raw);
+
+  @protected
   ExportReceipt dco_decode_export_receipt(dynamic raw);
 
   @protected
@@ -79,7 +91,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InspectionStage dco_decode_inspection_stage(dynamic raw);
 
   @protected
+  LayoutPlan dco_decode_layout_plan(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_CastedPrimitive_u_64(dynamic raw);
+
+  @protected
+  List<int> dco_decode_list_CastedPrimitive_usize(dynamic raw);
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
@@ -100,10 +118,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReviewRow> dco_decode_list_review_row(dynamic raw);
 
   @protected
+  List<SplitCut> dco_decode_list_split_cut(dynamic raw);
+
+  @protected
+  List<SplitSuggestion> dco_decode_list_split_suggestion(dynamic raw);
+
+  @protected
   List<VolumePreview> dco_decode_list_volume_preview(dynamic raw);
 
   @protected
+  List<VolumeStart> dco_decode_list_volume_start(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  DesktopPlan? dco_decode_opt_box_autoadd_desktop_plan(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
@@ -119,6 +149,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReviewRow dco_decode_review_row(dynamic raw);
+
+  @protected
+  SplitCut dco_decode_split_cut(dynamic raw);
+
+  @protected
+  SplitPlan dco_decode_split_plan(dynamic raw);
+
+  @protected
+  SplitPreview dco_decode_split_preview(dynamic raw);
+
+  @protected
+  SplitSuggestion dco_decode_split_suggestion(dynamic raw);
 
   @protected
   TxtCandidateKind dco_decode_txt_candidate_kind(dynamic raw);
@@ -154,6 +196,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VolumePreview dco_decode_volume_preview(dynamic raw);
 
   @protected
+  VolumeStart dco_decode_volume_start(dynamic raw);
+
+  @protected
   ExportTask
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerExportTask(
     SseDeserializer deserializer,
@@ -184,7 +229,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BodyLine sse_decode_body_line(SseDeserializer deserializer);
 
   @protected
+  BodyRange sse_decode_body_range(SseDeserializer deserializer);
+
+  @protected
+  BookMetadata sse_decode_book_metadata(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  DesktopPlan sse_decode_box_autoadd_desktop_plan(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
@@ -196,6 +250,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterPreview sse_decode_chapter_preview(SseDeserializer deserializer);
 
   @protected
+  DesktopPlan sse_decode_desktop_plan(SseDeserializer deserializer);
+
+  @protected
   ExportReceipt sse_decode_export_receipt(SseDeserializer deserializer);
 
   @protected
@@ -205,7 +262,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InspectionStage sse_decode_inspection_stage(SseDeserializer deserializer);
 
   @protected
+  LayoutPlan sse_decode_layout_plan(SseDeserializer deserializer);
+
+  @protected
   List<int> sse_decode_list_CastedPrimitive_u_64(SseDeserializer deserializer);
+
+  @protected
+  List<int> sse_decode_list_CastedPrimitive_usize(SseDeserializer deserializer);
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
@@ -230,12 +293,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReviewRow> sse_decode_list_review_row(SseDeserializer deserializer);
 
   @protected
+  List<SplitCut> sse_decode_list_split_cut(SseDeserializer deserializer);
+
+  @protected
+  List<SplitSuggestion> sse_decode_list_split_suggestion(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<VolumePreview> sse_decode_list_volume_preview(
     SseDeserializer deserializer,
   );
 
   @protected
+  List<VolumeStart> sse_decode_list_volume_start(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  DesktopPlan? sse_decode_opt_box_autoadd_desktop_plan(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
@@ -251,6 +330,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReviewRow sse_decode_review_row(SseDeserializer deserializer);
+
+  @protected
+  SplitCut sse_decode_split_cut(SseDeserializer deserializer);
+
+  @protected
+  SplitPlan sse_decode_split_plan(SseDeserializer deserializer);
+
+  @protected
+  SplitPreview sse_decode_split_preview(SseDeserializer deserializer);
+
+  @protected
+  SplitSuggestion sse_decode_split_suggestion(SseDeserializer deserializer);
 
   @protected
   TxtCandidateKind sse_decode_txt_candidate_kind(SseDeserializer deserializer);
@@ -286,6 +377,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VolumePreview sse_decode_volume_preview(SseDeserializer deserializer);
 
   @protected
+  VolumeStart sse_decode_volume_start(SseDeserializer deserializer);
+
+  @protected
   void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerExportTask(
     ExportTask self,
@@ -319,7 +413,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_body_line(BodyLine self, SseSerializer serializer);
 
   @protected
+  void sse_encode_body_range(BodyRange self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_book_metadata(BookMetadata self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_desktop_plan(
+    DesktopPlan self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
@@ -337,6 +443,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_desktop_plan(DesktopPlan self, SseSerializer serializer);
+
+  @protected
   void sse_encode_export_receipt(ExportReceipt self, SseSerializer serializer);
 
   @protected
@@ -349,7 +458,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_layout_plan(LayoutPlan self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_CastedPrimitive_u_64(
+    List<int> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_CastedPrimitive_usize(
     List<int> self,
     SseSerializer serializer,
   );
@@ -388,13 +506,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_split_cut(List<SplitCut> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_split_suggestion(
+    List<SplitSuggestion> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_volume_preview(
     List<VolumePreview> self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_list_volume_start(
+    List<VolumeStart> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_desktop_plan(
+    DesktopPlan? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
@@ -410,6 +549,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_review_row(ReviewRow self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_split_cut(SplitCut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_split_plan(SplitPlan self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_split_preview(SplitPreview self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_split_suggestion(
+    SplitSuggestion self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_txt_candidate_kind(
@@ -449,6 +603,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_volume_preview(VolumePreview self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_volume_start(VolumeStart self, SseSerializer serializer);
 }
 
 // Section: wire_class

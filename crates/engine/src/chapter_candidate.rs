@@ -84,6 +84,10 @@ static RE_SPECIAL_SEQUENCE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^([^\s　（(0-9０-９：:，。、]{1,12})\s*[（(]([一二三四五六七八九十]{1,3})[）)]$")
         .expect("valid numbered-special expression")
 });
+static RE_SECTION_SEQUENCE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^第[一二三四五六七八九十0-9]{1,3}次\s+\S.{1,30}?\s*[（(][0-9一二三四五六七八九十]{1,3}[）)]$")
+        .expect("valid section-sequence expression")
+});
 static RE_LOOSE_ZHANG: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^([章回节话])\s*([一二三四五六七八九十百千零〇两廿卅卌壹贰叁肆伍陆柒捌玖拾佰仟]{1,4}|[0-9０-９]{1,4})\s*(\S.*)$")
         .expect("valid loose unit-first expression")
@@ -143,6 +147,10 @@ static RE_SPECIAL_NUMBERED_TAIL: LazyLock<Regex> = LazyLock::new(|| {
 static RE_DATE_LIKE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(?:年|月|日|号|时|点|分|秒|周|天|个|元|块)[的，,：:]")
         .expect("valid date-like expression")
+});
+static RE_DATE_ONLY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:19|20)[0-9]{2}\s*[.．/\-]\s*[0-9]{1,2}(?:\s*[.．/\-]\s*[0-9]{1,2})?[。.]?$")
+        .expect("valid date-only expression")
 });
 
 /// Which legacy recognition mode is requested by the caller.
@@ -238,6 +246,12 @@ pub fn recognize(line: &str, mode: RecognitionMode) -> Option<ChapterCandidate> 
             .is_some_and(|tail| utf16_len(tail.as_str().trim_end()) <= 34)
     {
         text = inner.as_str().trim();
+    }
+
+    // A bare publication date such as `2011.11` is not a chapter heading.
+    // Loose numeric forms would otherwise split it as "chapter 2011, title 11".
+    if RE_DATE_ONLY.is_match(text) {
+        return None;
     }
 
     if text.is_empty() || text.len() > 42 * 3 || utf16_len(text) > 42 {
@@ -382,14 +396,23 @@ fn parse_special(text: &str, raw: &str) -> Option<ChapterCandidate> {
 }
 
 fn parse_special_sequence(text: &str, raw: &str) -> Option<ChapterCandidate> {
-    let captures = RE_SPECIAL_SEQUENCE.captures(text)?;
-    if utf16_len(captures.get(1)?.as_str()) > 12 {
-        return None;
+    if let Some(captures) = RE_SPECIAL_SEQUENCE.captures(text) {
+        if utf16_len(captures.get(1)?.as_str()) > 12 {
+            return None;
+        }
+        let title = captures.get(0)?.as_str();
+        return Some(candidate(
+            None,
+            title,
+            raw,
+            CandidateKind::Special,
+            RuleId::SpecialNumberSuffix,
+        ));
     }
-    let title = captures.get(0)?.as_str();
+    RE_SECTION_SEQUENCE.captures(text)?;
     Some(candidate(
         None,
-        title,
+        text,
         raw,
         CandidateKind::Special,
         RuleId::SpecialNumberSuffix,
@@ -1108,6 +1131,39 @@ mod tests {
             strict("第七天").is_none(),
             "day-unit fallback is loose-only"
         );
+    }
+
+    #[test]
+    fn bare_dates_never_become_chapter_headings() {
+        for line in [
+            "2011.11",
+            "2011-11",
+            "2011/11",
+            "2011.11.11",
+            "2011-11-11",
+            "2026/1/2",
+            "1900.2.12",
+            "1898-7-3",
+            "1999.12。",
+        ] {
+            assert!(strict(line).is_none(), "strict date line {line}");
+            assert!(loose(line).is_none(), "loose date line {line}");
+        }
+        assert!(
+            loose("2011.11 后记").is_some(),
+            "a dated title with real trailing text is not a bare date"
+        );
+    }
+
+    #[test]
+    fn recognizes_episode_sequence_section_headings() {
+        let found = strict("第一次 冒险·迷失之城（1）").expect("section sequence heading");
+        assert_eq!(found.kind, CandidateKind::Special);
+        assert_eq!(found.number, None);
+        assert_eq!(found.title, "第一次 冒险·迷失之城（1）");
+        assert_eq!(found.rule, RuleId::SpecialNumberSuffix);
+        assert!(strict("第一次 冒险·迷失之城（1）后续").is_none());
+        assert!(strict("第一次 冒险·迷失之城").is_none());
     }
 
     #[test]

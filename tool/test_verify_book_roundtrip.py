@@ -102,6 +102,22 @@ class RoundtripTests(unittest.TestCase):
             self.assertEqual(summary[key], 1)
         self.assertEqual(self.book.read_bytes(), b"\xef\xbb\xbf" + SOURCE.encode())
 
+    def test_roundtrip_accepts_the_legacy_and_trailing_watermark_reasons(self):
+        for reason in (
+            "整行话术",
+            "多条话术拼行",
+            "多条水印拼行",
+            "浏览器推广提示",
+            "秒记住水印",
+            "方括号水印块",
+            "行首站名",
+            "话术 + 水印特征",
+            "段尾站点网址",
+            "自定义广告词",
+            "自定义规则",
+        ):
+            self.assertIn(reason, verify.REASONS)
+
     def test_equal_text_does_not_excuse_lost_chapters_in_a_selected_export(self):
         def changed(args):
             response = synthetic_cli(args)

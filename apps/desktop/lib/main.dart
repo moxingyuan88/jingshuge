@@ -7,11 +7,13 @@ import 'src/rust/api.dart' as rust_api;
 import 'src/rust/frb_generated.dart';
 import 'workspace/book_inspection.dart';
 import 'workspace/desk_home.dart';
+import 'workspace/desktop_data.dart';
 import 'workspace/desk_theme.dart';
 import 'workspace/rust_book_inspection.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await _loadAppearance();
 
   var engineConnected = false;
   try {
@@ -48,15 +50,84 @@ class JingShuGeApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: '净书阁',
-      debugShowCheckedModeBanner: false,
-      theme: DeskTheme.light,
-      home: DeskHome(
-        engineConnected: engineConnected,
-        bookPicker: bookPicker,
-        inspectionService: inspectionService,
-      ),
+    return ValueListenableBuilder<DesktopPreferences>(
+      valueListenable: _appearance,
+      builder: (context, preferences, _) {
+        final themeMode = switch (preferences.themeMode) {
+          DeskThemeMode.light => ThemeMode.light,
+          DeskThemeMode.dark => ThemeMode.dark,
+          DeskThemeMode.system => ThemeMode.system,
+        };
+        return MaterialApp(
+          title: '净书阁',
+          debugShowCheckedModeBanner: false,
+          theme: DeskTheme.lightFor(fontFamily: preferences.fontFamily),
+          darkTheme: DeskTheme.darkFor(fontFamily: preferences.fontFamily),
+          themeMode: themeMode,
+          themeAnimationDuration: const Duration(milliseconds: 480),
+          themeAnimationCurve: Curves.easeInOutCubic,
+          builder: (context, child) {
+            final media = MediaQuery.of(context);
+            return MediaQuery(
+              data: media.copyWith(
+                textScaler: _DesktopTextScaler(
+                  media.textScaler,
+                  preferences.fontScale * 1.08,
+                ),
+              ),
+              child: child!,
+            );
+          },
+          home: DeskHome(
+            engineConnected: engineConnected,
+            bookPicker: bookPicker,
+            inspectionService: inspectionService,
+            preferences: preferences,
+            onPreferencesChanged: _setPreferences,
+            store: _desktopStore,
+          ),
+        );
+      },
     );
+  }
+}
+
+class _DesktopTextScaler extends TextScaler {
+  const _DesktopTextScaler(this.system, this.factor);
+  final TextScaler system;
+  final double factor;
+
+  @override
+  double scale(double fontSize) =>
+      system.scale(fontSize) * (fontSize >= 18 ? 1 : factor);
+
+  @override
+  double get textScaleFactor => scale(14) / 14;
+}
+
+final _appearance = ValueNotifier<DesktopPreferences>(
+  const DesktopPreferences(),
+);
+DesktopStore? _desktopStore;
+
+Future<void> _loadAppearance() async {
+  final appData = Platform.environment['APPDATA'];
+  if (appData == null || appData.isEmpty) return;
+  _desktopStore = DesktopStore(
+    Directory('$appData${Platform.pathSeparator}JingShuGe'),
+  );
+  _appearance.value = await _desktopStore!.readPreferences();
+}
+
+Future<void> _setPreferences(DesktopPreferences next) async {
+  await _applyPreferences(next);
+}
+
+Future<void> _applyPreferences(DesktopPreferences next) async {
+  _appearance.value = next;
+  try {
+    await _desktopStore?.writePreferences(next);
+  } on FileSystemException {
+    debugPrint('无法保存外观设置，仅在本次使用期间生效。');
   }
 }

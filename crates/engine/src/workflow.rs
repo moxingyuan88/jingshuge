@@ -61,6 +61,8 @@ pub struct Review {
 
 mod manual;
 mod outline_guard;
+mod split;
+mod split_plan;
 pub use manual::Revision;
 
 pub(crate) fn preview_line(
@@ -74,6 +76,51 @@ pub(crate) fn preview_line(
         let book = structure::parse_with_progress(text, &mut |_| Ok::<_, String>(()))?;
         manual::preview(text, &book, allow, line)
     })
+}
+
+pub(crate) fn preview_large_lines(
+    path: &Path,
+    expected: &str,
+    start_line: usize,
+    count: usize,
+) -> Result<crate::api::BodyRange, String> {
+    split::preview_large_lines(path, expected, start_line, count)
+}
+
+pub(crate) fn preview_chapter_split(
+    path: &Path,
+    expected: &str,
+    allow: &[String],
+    chapter_index: usize,
+    line: usize,
+    heading: &str,
+) -> Result<crate::api::SplitPreview, String> {
+    split::preview_chapter_split(path, expected, allow, chapter_index, line, heading)
+}
+
+pub(crate) fn large_chapter_suggestions(
+    path: &Path,
+    expected: &str,
+    chapter_index: usize,
+) -> Result<Vec<crate::api::SplitSuggestion>, String> {
+    split::large_chapter_suggestions(path, expected, chapter_index)
+}
+
+pub(crate) fn large_chapter_split_plan(
+    path: &Path,
+    expected: &str,
+    allow: &[String],
+    chapter_index: usize,
+) -> Result<crate::api::SplitPlan, String> {
+    split_plan::plan(path, expected, allow, chapter_index)
+}
+
+pub(crate) fn oversized_summary(
+    text: &str,
+    chapter: &structure::Chapter,
+    is_last: bool,
+) -> (String, String) {
+    split_plan::oversized_summary(text, chapter, is_last)
 }
 
 fn rows(text: &str, suggestions: &[Suggestion], include_text: bool) -> Vec<ReviewRow> {
@@ -115,6 +162,7 @@ pub fn review(
 ) -> Result<Review, String> {
     with_document(path, |text, _, _, _| {
         let fingerprint = checked(text, expected)?;
+        crate::cleanup::validate_custom(allow)?;
         let book = structure::parse_book(text);
         let changes = outline_guard::plan(text, &book, allow);
         let total = changes.len();
@@ -153,6 +201,11 @@ pub enum Selection<'a> {
     Edits(&'a [ReviewEdit]),
     Manual(&'a [Revision]),
     Combined(&'a [ReviewEdit], &'a [Revision]),
+    Desktop(
+        &'a [ReviewEdit],
+        &'a [Revision],
+        &'a crate::api::DesktopPlan,
+    ),
 }
 
 pub struct ExportOptions<'a> {
@@ -162,10 +215,27 @@ pub struct ExportOptions<'a> {
     pub title: &'a str,
 }
 
+impl Selection<'_> {
+    fn permits_multiline(&self) -> bool {
+        matches!(self, Self::Desktop(..) | Self::Combined(..))
+    }
+}
+
 fn select(changes: &mut [Suggestion], selection: &Selection<'_>) -> Result<HashSet<usize>, String> {
     let mut selected = HashSet::new();
     let mut overrides = HashMap::new();
     match selection {
+        Selection::Desktop(edits, _, plan) => {
+            let explicit = select(changes, &Selection::Edits(edits))?;
+            selected.extend(changes.iter().map(|s| s.line));
+            for &line in &plan.keep_lines {
+                let line = usize::try_from(line).map_err(|_| "保留行号越界。")?;
+                if explicit.contains(&line) || !selected.remove(&line) {
+                    return Err("保留行与本次清理不匹配，请重新检查。".into());
+                }
+            }
+            return Ok(selected);
+        }
         Selection::None => return Ok(selected),
         Selection::All | Selection::Manual(_) => selected.extend(changes.iter().map(|s| s.line)),
         Selection::Lines(lines) => selected.extend(lines.iter().copied()),
@@ -230,21 +300,108 @@ fn publish(
     Ok(())
 }
 
+// Bind adjustments to chapter order, which the outline guard checks after cleanup.
+fn adjust_volumes(
+    book: &mut BookStructure,
+    starts: &[crate::api::VolumeStart],
+) -> Result<(), String> {
+    use crate::structure::{SourceSpan, Volume};
+    if starts.is_empty() {
+        return Ok(());
+    }
+    if starts
+        .windows(2)
+        .any(|pair| pair[0].chapter_index >= pair[1].chapter_index)
+    {
+        return Err("卷首必须按章节顺序填写，且不能重复。".into());
+    }
+    let chapter_count = book.chapter_count();
+    if starts
+        .iter()
+        .any(|start| start.chapter_index >= chapter_count)
+    {
+        return Err("卷首与当前目录不匹配。".into());
+    }
+    let mut pending = starts.iter().peekable();
+    let mut index = 0;
+    for mut volume in std::mem::take(&mut book.volumes) {
+        let chapters = std::mem::take(&mut volume.chapters);
+        for (local, chapter) in chapters.into_iter().enumerate() {
+            if let Some(start) = pending.next_if(|start| start.chapter_index == index) {
+                if local > 0 {
+                    book.volumes.push(volume);
+                    let line = chapter.source.start_line;
+                    let byte = chapter.source.start_byte;
+                    volume = Volume {
+                        name: String::new(),
+                        start_line: line,
+                        lead: SourceSpan {
+                            start_line: line,
+                            end_line_exclusive: line,
+                            start_byte: byte,
+                            end_byte_exclusive: byte,
+                        },
+                        chapters: Vec::new(),
+                    };
+                }
+                start.name.trim().clone_into(&mut volume.name);
+            }
+            volume.chapters.push(chapter);
+            index += 1;
+        }
+        book.volumes.push(volume);
+    }
+    if pending.next().is_some() {
+        return Err("卷首与当前目录不匹配。".into());
+    }
+    Ok(())
+}
+
 fn render(
     text: &str,
     book: &BookStructure,
     title: &str,
-    as_epub: bool,
+    plan: Option<&crate::api::DesktopPlan>,
+    element_anchors: bool,
     progress: &mut impl FnMut(&str) -> Result<(), String>,
 ) -> Result<Vec<u8>, String> {
     if text.trim().is_empty() {
         return Err("没有可导出的正文，请检查书稿和已选建议。".into());
     }
-    if as_epub {
-        crate::ebook::epub_with_progress(text, book, title, progress)
+    if element_anchors {
+        crate::ebook::epub_with_progress_anchored(text, book, title, plan, progress)
     } else {
-        Ok(text.as_bytes().to_vec())
+        crate::ebook::epub_with_progress(text, book, title, plan, progress)
     }
+}
+
+fn render_text(text: &str) -> Result<Vec<u8>, String> {
+    if text.trim().is_empty() {
+        return Err("没有可导出的正文，请检查书稿和已选建议。".into());
+    }
+    Ok(text.as_bytes().to_vec())
+}
+
+fn render_book(
+    text: &str,
+    book: &BookStructure,
+    title: &str,
+    format: &str,
+    plan: Option<&crate::api::DesktopPlan>,
+    progress: &mut impl FnMut(&str) -> Result<(), String>,
+) -> Result<Vec<u8>, String> {
+    if format == "txt" {
+        return render_text(text);
+    }
+    if format == "epub" {
+        return render(text, book, title, plan, false, progress);
+    }
+    if format == "azw3" || format == "kfx" {
+        // boko's KFX navigation needs element anchors instead of `<body id="start">`.
+        let epub = render(text, book, title, plan, true, progress)?;
+        return crate::boko::convert(&epub, format, progress);
+    }
+    Err("请选择扩展名为 .txt、.epub、.azw3 或 .kfx 的新文件。".into())
 }
 
 /// Recheck the snapshot and selected lines, then publish only a complete new file.
@@ -262,6 +419,7 @@ pub fn export(
 /// The callback may stop the export through the final pre-publication check.
 /// # Errors
 /// Propagates cancellation and all errors from [`export`].
+#[allow(clippy::too_many_lines)]
 pub fn export_with_progress(
     path: &Path,
     output: &Path,
@@ -274,8 +432,8 @@ pub fn export_with_progress(
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !matches!(ext.as_str(), "txt" | "epub") {
-        return Err("请选择扩展名为 .txt 或 .epub 的新文件。".into());
+    if !matches!(ext.as_str(), "txt" | "epub" | "azw3" | "kfx") {
+        return Err("请选择扩展名为 .txt、.epub、.azw3 或 .kfx 的新文件。".into());
     }
     if output.symlink_metadata().is_ok() {
         return Err("目标文件已存在，请另选文件名。".into());
@@ -283,48 +441,93 @@ pub fn export_with_progress(
     with_document(path, |text, _, _, _| {
         progress("核对指纹")?;
         let source_hash = checked(text, options.expected)?;
+        crate::cleanup::validate_custom(options.allow)?;
         progress("解析卷章")?;
         let mut book = structure::parse_with_progress(text, &mut progress)?;
         progress("检查修订")?;
+        let multiline = options.selection.permits_multiline();
         let mut changes = match options.selection {
             Selection::None | Selection::Combined([], _) => Vec::new(),
             Selection::Manual(edits) => {
                 options.expected.ok_or("手动编辑需要书稿指纹。")?;
-                manual::plan(text, &book, options.allow, edits)?
+                manual::plan(text, &book, options.allow, edits, false)?
             }
             _ => outline_guard::plan(text, &book, options.allow),
         };
         let mut selected = select(&mut changes, &options.selection)?;
-        if let Selection::Combined(_, revisions) = options.selection {
+        let mut manual_lines: HashSet<usize> = HashSet::new();
+        if let Selection::Combined(edits, revisions) | Selection::Desktop(edits, revisions, _) =
+            options.selection
+        {
             options.expected.ok_or("手动编辑需要书稿指纹。")?;
-            changes.retain(|change| selected.contains(&change.line));
-            for change in manual::plan(text, &book, options.allow, revisions)? {
-                if !selected.insert(change.line) {
+            let manual = manual::plan(text, &book, options.allow, revisions, multiline)?;
+            manual_lines.extend(manual.iter().map(|change| change.line));
+            let mut explicit: HashSet<_> = edits.iter().map(|e| e.line).collect();
+            if let Selection::Desktop(_, _, plan) = options.selection {
+                let kept = plan
+                    .keep_lines
+                    .iter()
+                    .filter_map(|&n| usize::try_from(n).ok());
+                explicit.extend(kept);
+            }
+            // Joins produce two changes. Only implicit cleanup may be overridden.
+            for change in &manual {
+                if explicit.contains(&change.line) {
                     return Err(format!(
-                        "第 {} 行同时有清理建议和手动修订，请撤销其中一项。",
+                        "第 {} 行已有明确选择，请先撤销其中一项。",
                         change.line
                     ));
                 }
-                changes.push(change);
+                selected.remove(&change.line);
             }
+            changes.retain(|change| selected.contains(&change.line));
+            selected.extend(manual.iter().map(|change| change.line));
+            changes.extend(manual);
             changes.sort_unstable_by_key(|change| change.line);
         }
         progress("应用修订")?;
         let revised;
+        let mut split_mapping: Option<Vec<usize>> = None;
         let content = if selected.is_empty() {
             text
         } else {
-            revised = cleanup::apply(text, &changes, &selected);
+            revised = cleanup::apply_edits(text, &changes, &selected, multiline);
             progress("复查卷章")?;
             let after = structure::parse_with_progress(&revised, &mut progress)?;
-            if !outline_guard::preserved(&book, &after, &changes, &selected) {
-                return Err("所选修订会改变卷章目录，已停止导出。请保留分隔线或撤回影响标题和章内正文的修订。".into());
-            }
+            let inserted = outline_guard::inserted_line_starts(&changes, &selected, &manual_lines);
+            let Some(mapping) =
+                outline_guard::map_outline(&book, &after, &changes, &selected, &inserted)
+            else {
+                return Err("所选修订或人工切分会改变卷章目录，已停止导出。请保留分隔线、撤回影响标题的修订，或确认切分标题行可被识别。".into());
+            };
+            split_mapping = Some(mapping);
             book = after;
             &revised
         };
         progress("生成文件")?;
-        let data = render(content, &book, options.title, ext == "epub", &mut progress)?;
+        let plan = if let Selection::Desktop(_, _, plan) = options.selection {
+            if ext != "txt" {
+                let mut starts = Vec::with_capacity(plan.volume_starts.len());
+                for start in &plan.volume_starts {
+                    let chapter_index = if let Some(mapping) = &split_mapping {
+                        *mapping
+                            .get(start.chapter_index)
+                            .ok_or("卷首与当前目录不匹配。")?
+                    } else {
+                        start.chapter_index
+                    };
+                    starts.push(crate::api::VolumeStart {
+                        chapter_index,
+                        name: start.name.clone(),
+                    });
+                }
+                adjust_volumes(&mut book, &starts)?;
+            }
+            Some(plan)
+        } else {
+            None
+        };
+        let data = render_book(content, &book, options.title, &ext, plan, &mut progress)?;
         progress("核对输出")?;
         let receipt = ExportReceipt {
             output_bytes: data.len(),

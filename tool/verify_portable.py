@@ -1,4 +1,4 @@
-"""Verify both Windows alpha ZIPs and their staging directories without extracting.
+"""Verify both Windows portable ZIPs and their staging directories without extracting.
 
 Run python -B tool/verify_portable.py <directory containing packages.json>.
 The JSON report contains counts and archive fingerprints only. This checks
@@ -19,20 +19,28 @@ import zlib
 
 
 ARCHIVE = re.compile(
-    r"jingshuge-([0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+)-windows-x64-portable-(gui|with-cli)\.zip"
+    r"jingshuge-([0-9]+\.[0-9]+\.[0-9]+(?:-alpha\.[0-9]+)?)-windows-x64-portable-(gui|with-cli)\.zip"
 )
 MANIFEST = "files.sha256.json"
-CLI = "jingshuge.exe"
+CLI = "jingshuge-cli.exe"
 GUIDE = "开始阅读.md"
 RUST = "licenses/rust/"
 SUPPLEMENTS = "licenses/supplements/"
+BOKO = "licenses/boko/"
+BOKO_MANIFEST = BOKO + "manifest.json"
+BOKO_RUST = BOKO + "rust/"
+BOKO_SUPPLEMENTS = BOKO + "supplements/"
 REQUIRED = {
-    "jingshuge_desktop.exe", "jingshuge_engine.dll", "flutter_windows.dll",
+    "jingshuge.exe", "jingshuge_engine.dll", "flutter_windows.dll",
     "desktop_drop_plugin.dll", "file_selector_windows_plugin.dll",
     "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll",
     "data/app.so", "data/icudtl.dat", "data/flutter_assets/NOTICES.Z",
     "data/flutter_assets/packages/material_ui/shaders/ink_sparkle.frag",
     "LICENSE", GUIDE, RUST + "index.json", SUPPLEMENTS + "index.json",
+    "boko.exe", BOKO + "LICENSE", BOKO + "README.md", BOKO + "UPSTREAM.md",
+    BOKO_MANIFEST, BOKO + "source/boko-0.6.0-source.tar.gz",
+    BOKO + "upstream/README.md", BOKO + "upstream/CHANGELOG.md",
+    BOKO_RUST + "index.json", BOKO_SUPPLEMENTS + "index.json",
 }
 # Limit in-memory indexes, independently of streamed DLL and asset sizes.
 MAX_INDEX = 8 * 1024 * 1024
@@ -153,7 +161,8 @@ def _identity(package: dict) -> tuple[str, str]:
     return name, version
 
 
-def _notices(rust: dict, supplements: dict, files: dict[str, Fingerprint]) -> dict:
+def _license_set(rust: dict, supplements: dict, files: dict[str, Fingerprint],
+                 rust_prefix: str, supplements_prefix: str) -> dict:
     packages, extras = rust["packages"], supplements["licenses"]
     _require(rust["schema_version"] == supplements["schema_version"] == 1
              and type(packages) is list and packages and type(extras) is list and extras
@@ -173,11 +182,30 @@ def _notices(rust: dict, supplements: dict, files: dict[str, Fingerprint]) -> di
     _require(missing == {_identity(p) for p in rust["missing"]} and missing <= covered,
              "uncovered_rust_license")
     _require(texts and rust["file_count"] == len(texts), "invalid_license_count")
-    for prefix, entries in ((RUST, texts), (SUPPLEMENTS, extras)):
+    for prefix, entries in ((rust_prefix, texts), (supplements_prefix, extras)):
         for name, claimed in _files(entries).items():
             _require(claimed[0] > 0 and files.get(prefix + name) == claimed, "license_digest_mismatch")
     return {"rust_packages": len(packages), "rust_license_files": len(texts),
             "supplement_files": len(extras), "covered_missing_packages": len(missing)}
+
+
+def _notices(rust: dict, supplements: dict, files: dict[str, Fingerprint]) -> dict:
+    return _license_set(rust, supplements, files, RUST, SUPPLEMENTS)
+
+
+def _boko(manifest: dict, files: dict[str, Fingerprint]) -> dict:
+    _require(manifest["schema_version"] == 1 and manifest["name"] == "boko"
+             and manifest["version"] == "0.6.0"
+             and manifest["license"] == "GPL-3.0-or-later", "invalid_boko_manifest")
+    listed = _files(manifest["files"])
+    required = {"boko.exe", BOKO + "LICENSE", BOKO + "source/boko-0.6.0-source.tar.gz"}
+    _require(all(path == "boko.exe" or path.startswith(BOKO) for path in listed),
+             "invalid_boko_manifest")
+    _require(required <= listed.keys() and listed.keys() <= files.keys(),
+             "invalid_boko_manifest")
+    _require(all(files.get(path) == claimed for path, claimed in listed.items()),
+             "boko_digest_mismatch")
+    return {"boko_version": manifest["version"], "boko_pinned_files": len(listed)}
 
 
 def _package(folder: Path, archive: ZipFile, cli: bool) -> tuple[dict, dict]:
@@ -203,8 +231,17 @@ def _package(folder: Path, archive: ZipFile, cli: bool) -> tuple[dict, dict]:
         rust = _json(stream)
     with archive.open(members[SUPPLEMENTS + "index.json"]) as stream:
         notices = _notices(rust, _json(stream), files)
+    with archive.open(members[BOKO_MANIFEST]) as stream:
+        boko = _boko(_json(stream), files)
+    with archive.open(members[BOKO_RUST + "index.json"]) as stream:
+        boko_rust = _json(stream)
+    with archive.open(members[BOKO_SUPPLEMENTS + "index.json"]) as stream:
+        boko_notices = _license_set(
+            boko_rust, _json(stream), files, BOKO_RUST, BOKO_SUPPLEMENTS
+        )
+    boko_notices = {f"boko_{key}": value for key, value in boko_notices.items()}
     common = {name: entry for name, entry in files.items() if name not in (GUIDE, CLI)}
-    return {"includes_cli": cli, "files": len(files), **notices}, common
+    return {"includes_cli": cli, "files": len(files), **notices, **boko, **boko_notices}, common
 
 
 def verify(root: Path) -> dict:
@@ -214,7 +251,9 @@ def verify(root: Path) -> dict:
     _regular(index)
     with index.open("rb") as stream:
         rows = _json(stream)
-    _require(type(rows) is list and len(rows) == 2, "expected_package_pair")
+    _require(type(rows) is list and len(rows) in (1, 2), "invalid_package_count")
+    _require(len(rows) != 1 or rows[0].get("includes_cli") is True,
+             "single_package_must_include_cli")
     variants, versions, names = {}, set(), {index.name}
     for row in rows:
         filename, cli = _path(row["file"]), row["includes_cli"]
@@ -228,6 +267,8 @@ def verify(root: Path) -> dict:
     _require({path.name for path in root.iterdir()} == names, "package_root_mismatch")
     reports, payloads = [], []
     for cli in (False, True):
+        if cli not in variants:
+            continue
         path, claimed = variants[cli]
         _regular(path)
         with path.open("rb") as stream:
@@ -237,7 +278,8 @@ def verify(root: Path) -> dict:
                 summary, common = _package(path.with_suffix(""), archive, cli)
         reports.append({**summary, "bytes": claimed[0], "sha256": claimed[1]})
         payloads.append(common)
-    _require(payloads[0] == payloads[1], "shared_payload_mismatch")
+    if len(payloads) == 2:
+        _require(payloads[0] == payloads[1], "shared_payload_mismatch")
     return {"ok": True, "packages": reports}
 
 

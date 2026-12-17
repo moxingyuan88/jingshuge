@@ -1,73 +1,558 @@
 import 'package:material_ui/material_ui.dart';
 
+/// 宣纸、淡墨、朱砂与青玉。浅色取古画设色，深色取夜砚水光。
+@immutable
+class DeskPalette extends ThemeExtension<DeskPalette> {
+  const DeskPalette({
+    required this.brightness,
+    required this.paper,
+    required this.paperDeep,
+    required this.card,
+    required this.cardRaised,
+    required this.cardSoft,
+    required this.ink,
+    required this.inkSoft,
+    required this.inkFaint,
+    required this.line,
+    required this.lineSoft,
+    required this.cinnabar,
+    required this.cinnabarBright,
+    required this.cinnabarWash,
+    required this.cinnabarFaint,
+    required this.jade,
+    required this.jadeWash,
+    required this.gold,
+    required this.goldWash,
+    required this.warning,
+    required this.warningWash,
+    required this.onAccent,
+    required this.hover,
+    required this.headerTop,
+    required this.headerBottom,
+    required this.glowTop,
+    required this.glowBottom,
+    required this.fiber,
+    required this.shadowSoft,
+    required this.shadowStrong,
+  });
+
+  final Brightness brightness;
+  final Color paper;
+  final Color paperDeep;
+  final Color card;
+  final Color cardRaised;
+  final Color cardSoft;
+  final Color ink;
+  final Color inkSoft;
+  final Color inkFaint;
+  final Color line;
+  final Color lineSoft;
+  final Color cinnabar;
+  final Color cinnabarBright;
+  final Color cinnabarWash;
+  final Color cinnabarFaint;
+  final Color jade;
+  final Color jadeWash;
+  final Color gold;
+  final Color goldWash;
+  final Color warning;
+  final Color warningWash;
+  final Color onAccent;
+  final Color hover;
+  final Color headerTop;
+  final Color headerBottom;
+  final Color glowTop;
+  final Color glowBottom;
+  final Color fiber;
+  final Color shadowSoft;
+  final Color shadowStrong;
+
+  bool get isDark => brightness == Brightness.dark;
+
+  static const light = DeskPalette(
+    brightness: Brightness.light,
+    paper: Color(0xFFF2EEE3),
+    paperDeep: Color(0xFFE7E0CF),
+    card: Color(0xFFF9F6ED),
+    cardRaised: Color(0xFFFFFCF4),
+    cardSoft: Color(0xFFF4EFE3),
+    ink: Color(0xFF282923),
+    inkSoft: Color(0xFF4E5048),
+    inkFaint: Color(0xFF706D62),
+    line: Color(0xFFD4CCB9),
+    lineSoft: Color(0x80D7CFBD),
+    cinnabar: Color(0xFF9D392E),
+    cinnabarBright: Color(0xFFB34838),
+    cinnabarWash: Color(0x1FB34838),
+    cinnabarFaint: Color(0x0FB34838),
+    jade: Color(0xFF356756),
+    jadeWash: Color(0x18356756),
+    gold: Color(0xFFB08D4F),
+    goldWash: Color(0x1FB08D4F),
+    warning: Color(0xFF956015),
+    warningWash: Color(0x1A956015),
+    onAccent: Color(0xFFFFF8EE),
+    hover: Color(0xFFFFFFFF),
+    headerTop: Color(0xF2F9F6ED),
+    headerBottom: Color(0x99F2EEE3),
+    glowTop: Color(0xFFFAF6EA),
+    glowBottom: Color(0xFFEDE6D7),
+    fiber: Color(0x062B2620),
+    shadowSoft: Color(0x1F2B2620),
+    shadowStrong: Color(0x522B2620),
+  );
+
+  static const dark = DeskPalette(
+    brightness: Brightness.dark,
+    paper: Color(0xFF171A1B),
+    paperDeep: Color(0xFF222829),
+    card: Color(0xFF252B2C),
+    cardRaised: Color(0xFF2C3334),
+    cardSoft: Color(0xFF282F30),
+    ink: Color(0xFFE9E6DC),
+    inkSoft: Color(0xFFC2C4BC),
+    inkFaint: Color(0xFF9DA6A1),
+    line: Color(0xFF424C4C),
+    lineSoft: Color(0x664C5857),
+    cinnabar: Color(0xFFE99A83),
+    cinnabarBright: Color(0xFFFFB39A),
+    cinnabarWash: Color(0x29E99A83),
+    cinnabarFaint: Color(0x1AE99A83),
+    jade: Color(0xFF91C7B3),
+    jadeWash: Color(0x2891C7B3),
+    gold: Color(0xFFC9AE7B),
+    goldWash: Color(0x24C9AE7B),
+    warning: Color(0xFFD9A66E),
+    warningWash: Color(0x24D9A66E),
+    onAccent: Color(0xFF251B17),
+    hover: Color(0xFF343D3E),
+    headerTop: Color(0xF0252B2C),
+    headerBottom: Color(0x99171A1B),
+    glowTop: Color(0xFF303A39),
+    glowBottom: Color(0xFF1E2527),
+    fiber: Color(0x04FFF8E6),
+    shadowSoft: Color(0x80000000),
+    shadowStrong: Color(0xCC000000),
+  );
+
+  @override
+  DeskPalette copyWith({
+    Brightness? brightness,
+    Color? paper,
+    Color? paperDeep,
+    Color? card,
+    Color? cardRaised,
+    Color? cardSoft,
+    Color? ink,
+    Color? inkSoft,
+    Color? inkFaint,
+    Color? line,
+    Color? lineSoft,
+    Color? cinnabar,
+    Color? cinnabarBright,
+    Color? cinnabarWash,
+    Color? cinnabarFaint,
+    Color? jade,
+    Color? jadeWash,
+    Color? gold,
+    Color? goldWash,
+    Color? warning,
+    Color? warningWash,
+    Color? onAccent,
+    Color? hover,
+    Color? headerTop,
+    Color? headerBottom,
+    Color? glowTop,
+    Color? glowBottom,
+    Color? fiber,
+    Color? shadowSoft,
+    Color? shadowStrong,
+  }) => DeskPalette(
+    brightness: brightness ?? this.brightness,
+    paper: paper ?? this.paper,
+    paperDeep: paperDeep ?? this.paperDeep,
+    card: card ?? this.card,
+    cardRaised: cardRaised ?? this.cardRaised,
+    cardSoft: cardSoft ?? this.cardSoft,
+    ink: ink ?? this.ink,
+    inkSoft: inkSoft ?? this.inkSoft,
+    inkFaint: inkFaint ?? this.inkFaint,
+    line: line ?? this.line,
+    lineSoft: lineSoft ?? this.lineSoft,
+    cinnabar: cinnabar ?? this.cinnabar,
+    cinnabarBright: cinnabarBright ?? this.cinnabarBright,
+    cinnabarWash: cinnabarWash ?? this.cinnabarWash,
+    cinnabarFaint: cinnabarFaint ?? this.cinnabarFaint,
+    jade: jade ?? this.jade,
+    jadeWash: jadeWash ?? this.jadeWash,
+    gold: gold ?? this.gold,
+    goldWash: goldWash ?? this.goldWash,
+    warning: warning ?? this.warning,
+    warningWash: warningWash ?? this.warningWash,
+    onAccent: onAccent ?? this.onAccent,
+    hover: hover ?? this.hover,
+    headerTop: headerTop ?? this.headerTop,
+    headerBottom: headerBottom ?? this.headerBottom,
+    glowTop: glowTop ?? this.glowTop,
+    glowBottom: glowBottom ?? this.glowBottom,
+    fiber: fiber ?? this.fiber,
+    shadowSoft: shadowSoft ?? this.shadowSoft,
+    shadowStrong: shadowStrong ?? this.shadowStrong,
+  );
+
+  @override
+  DeskPalette lerp(DeskPalette? other, double t) {
+    if (other == null) return this;
+    return DeskPalette(
+      brightness: t < .5 ? brightness : other.brightness,
+      paper: Color.lerp(paper, other.paper, t)!,
+      paperDeep: Color.lerp(paperDeep, other.paperDeep, t)!,
+      card: Color.lerp(card, other.card, t)!,
+      cardRaised: Color.lerp(cardRaised, other.cardRaised, t)!,
+      cardSoft: Color.lerp(cardSoft, other.cardSoft, t)!,
+      ink: Color.lerp(ink, other.ink, t)!,
+      inkSoft: Color.lerp(inkSoft, other.inkSoft, t)!,
+      inkFaint: Color.lerp(inkFaint, other.inkFaint, t)!,
+      line: Color.lerp(line, other.line, t)!,
+      lineSoft: Color.lerp(lineSoft, other.lineSoft, t)!,
+      cinnabar: Color.lerp(cinnabar, other.cinnabar, t)!,
+      cinnabarBright: Color.lerp(cinnabarBright, other.cinnabarBright, t)!,
+      cinnabarWash: Color.lerp(cinnabarWash, other.cinnabarWash, t)!,
+      cinnabarFaint: Color.lerp(cinnabarFaint, other.cinnabarFaint, t)!,
+      jade: Color.lerp(jade, other.jade, t)!,
+      jadeWash: Color.lerp(jadeWash, other.jadeWash, t)!,
+      gold: Color.lerp(gold, other.gold, t)!,
+      goldWash: Color.lerp(goldWash, other.goldWash, t)!,
+      warning: Color.lerp(warning, other.warning, t)!,
+      warningWash: Color.lerp(warningWash, other.warningWash, t)!,
+      onAccent: Color.lerp(onAccent, other.onAccent, t)!,
+      hover: Color.lerp(hover, other.hover, t)!,
+      headerTop: Color.lerp(headerTop, other.headerTop, t)!,
+      headerBottom: Color.lerp(headerBottom, other.headerBottom, t)!,
+      glowTop: Color.lerp(glowTop, other.glowTop, t)!,
+      glowBottom: Color.lerp(glowBottom, other.glowBottom, t)!,
+      fiber: Color.lerp(fiber, other.fiber, t)!,
+      shadowSoft: Color.lerp(shadowSoft, other.shadowSoft, t)!,
+      shadowStrong: Color.lerp(shadowStrong, other.shadowStrong, t)!,
+    );
+  }
+}
+
+/// Kept for older widgets and tests that reference the light palette by name.
 abstract final class DeskColors {
-  static const ink = Color(0xFF27352D);
-  static const inkSoft = Color(0xFF637168);
-  static const paper = Color(0xFFF4F0E5);
-  static const paperLight = Color(0xFFFBF9F2);
-  static const surface = Color(0xFFFFFDF8);
-  static const line = Color(0xFFE5DECF);
-  static const red = Color(0xFF9C4939);
-  static const redSoft = Color(0xFFF4E8E1);
-  static const gold = Color(0xFFA17D43);
-  static const green = Color(0xFF657C69);
+  static const ink = Color(0xFF282C26);
+  static const inkSoft = Color(0xFF55594C);
+  static const paper = Color(0xFFF3EFE4);
+  static const paperLight = Color(0xFFFCFAF3);
+  static const surface = Color(0xFFFCFAF3);
+  static const line = Color(0xFFDCD5C3);
+  static const red = Color(0xFF9D392E);
+  static const redSoft = Color(0x1FB34838);
+  static const gold = Color(0xFFB08D4F);
+  static const green = Color(0xFF356756);
+}
+
+abstract final class DeskType {
+  static const serif = 'Source Han Serif SC';
+  static const sans = 'Source Han Sans SC';
+  static const kai = 'LXGW WenKai';
+  static const fangsong = 'Zhuque Fangsong';
+  static const round = '975Maru SC';
+  static const fallback = <String>[
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'SimSun',
+  ];
 }
 
 abstract final class DeskTheme {
-  static ThemeData get light {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: DeskColors.ink,
-      brightness: Brightness.light,
-      surface: DeskColors.surface,
-    );
+  static const _minWindow = Size(940, 640);
 
+  static ThemeData get light => lightFor();
+
+  static ThemeData lightFor({String fontFamily = DeskType.sans}) => _theme(
+    palette: DeskPalette.light,
+    brightness: Brightness.light,
+    fontFamily: fontFamily,
+  );
+
+  static ThemeData get dark => darkFor();
+
+  static ThemeData darkFor({String fontFamily = DeskType.sans}) => _theme(
+    palette: DeskPalette.dark,
+    brightness: Brightness.dark,
+    fontFamily: fontFamily,
+  );
+
+  static ThemeData _theme({
+    required DeskPalette palette,
+    required Brightness brightness,
+    required String fontFamily,
+  }) {
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: palette.cinnabar,
+          brightness: brightness,
+        ).copyWith(
+          primary: palette.cinnabar,
+          onPrimary: palette.onAccent,
+          secondary: palette.jade,
+          onSecondary: palette.onAccent,
+          surface: palette.card,
+          onSurface: palette.ink,
+          outline: palette.line,
+          outlineVariant: palette.lineSoft,
+        );
+    final serifFallback = <String>[
+      DeskType.fangsong,
+      DeskType.kai,
+      'SimSun',
+      'Microsoft YaHei UI',
+    ];
+    TextStyle body(double size, {Color? color, double height = 1.6}) =>
+        TextStyle(
+          fontFamily: fontFamily,
+          fontFamilyFallback: DeskType.fallback,
+          fontSize: size,
+          height: height,
+          color: color ?? palette.ink,
+          decoration: TextDecoration.none,
+        );
     return ThemeData(
       useMaterial3: true,
-      colorScheme: colorScheme.copyWith(
-        primary: DeskColors.ink,
-        secondary: DeskColors.red,
-        surface: DeskColors.paperLight,
-        outline: DeskColors.line,
-      ),
-      scaffoldBackgroundColor: DeskColors.paper,
-      fontFamily: 'Microsoft YaHei UI',
-      textTheme: const TextTheme(
-        bodyLarge: TextStyle(color: DeskColors.ink, fontSize: 14, height: 1.65),
-        bodyMedium: TextStyle(
-          color: DeskColors.inkSoft,
-          fontSize: 13,
-          height: 1.6,
+      brightness: brightness,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: palette.paper,
+      canvasColor: palette.paper,
+      fontFamily: fontFamily,
+      fontFamilyFallback: DeskType.fallback,
+      splashFactory: InkSparkle.splashFactory,
+      visualDensity: VisualDensity.standard,
+      extensions: <ThemeExtension<dynamic>>[palette],
+      textTheme: TextTheme(
+        displayLarge: TextStyle(
+          fontFamily: DeskType.serif,
+          fontFamilyFallback: serifFallback,
+          fontSize: 48,
+          height: 1.25,
+          fontWeight: FontWeight.w700,
+          color: palette.ink,
         ),
-        labelLarge: TextStyle(fontWeight: FontWeight.w600, letterSpacing: 0.3),
+        displayMedium: TextStyle(
+          fontFamily: DeskType.serif,
+          fontFamilyFallback: serifFallback,
+          fontSize: 34,
+          height: 1.3,
+          fontWeight: FontWeight.w700,
+          color: palette.ink,
+        ),
+        headlineMedium: TextStyle(
+          fontFamily: DeskType.serif,
+          fontFamilyFallback: serifFallback,
+          fontSize: 24,
+          height: 1.35,
+          fontWeight: FontWeight.w600,
+          color: palette.ink,
+        ),
+        titleLarge: TextStyle(
+          fontFamily: DeskType.serif,
+          fontFamilyFallback: serifFallback,
+          fontSize: 18,
+          height: 1.4,
+          fontWeight: FontWeight.w600,
+          letterSpacing: .2,
+          color: palette.ink,
+        ),
+        titleMedium: TextStyle(
+          fontFamily: DeskType.serif,
+          fontFamilyFallback: serifFallback,
+          fontSize: 16,
+          height: 1.4,
+          fontWeight: FontWeight.w600,
+          color: palette.ink,
+        ),
+        titleSmall: body(
+          14,
+          color: palette.ink,
+          height: 1.4,
+        ).copyWith(fontWeight: FontWeight.w600),
+        bodyLarge: body(16, color: palette.ink, height: 1.72),
+        bodyMedium: body(15, color: palette.inkSoft, height: 1.65),
+        bodySmall: body(13.5, color: palette.inkFaint, height: 1.55),
+        labelLarge: body(
+          14.5,
+          color: palette.ink,
+          height: 1.2,
+        ).copyWith(fontWeight: FontWeight.w600, letterSpacing: .2),
+        labelMedium: body(
+          13.5,
+          color: palette.inkSoft,
+          height: 1.2,
+        ).copyWith(fontWeight: FontWeight.w500),
+        labelSmall: body(11, color: palette.inkFaint, height: 1.2),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: palette.cardRaised,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 11,
+        ),
+        hintStyle: body(
+          13,
+          color: palette.inkFaint,
+        ).copyWith(fontWeight: FontWeight.w400),
+        labelStyle: body(13, color: palette.inkSoft),
+        floatingLabelStyle: body(12.5, color: palette.cinnabar),
+        helperStyle: body(11.5, color: palette.inkFaint),
+        errorStyle: body(11.5, color: palette.cinnabar),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(6),
+          borderSide: BorderSide(color: palette.line),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(6),
+          borderSide: BorderSide(color: palette.line),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(6),
+          borderSide: BorderSide(color: palette.cinnabar, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(6),
+          borderSide: BorderSide(color: palette.cinnabar),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(6),
+          borderSide: BorderSide(color: palette.cinnabar, width: 1.5),
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(6),
+          borderSide: BorderSide(color: palette.lineSoft),
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: DeskColors.ink,
-          foregroundColor: DeskColors.paperLight,
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+          backgroundColor: palette.cinnabar,
+          foregroundColor: palette.onAccent,
+          disabledBackgroundColor: palette.line,
+          disabledForegroundColor: palette.inkFaint,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+          minimumSize: const Size(0, 40),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          textStyle: body(
+            13.5,
+            color: palette.onAccent,
+            height: 1.2,
+          ).copyWith(fontWeight: FontWeight.w600),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: DeskColors.ink,
-          side: const BorderSide(color: DeskColors.line),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          foregroundColor: palette.ink,
+          backgroundColor: palette.cardRaised,
+          disabledForegroundColor: palette.inkFaint,
+          side: BorderSide(color: palette.line),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          minimumSize: const Size(0, 40),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          textStyle: body(
+            13,
+            color: palette.ink,
+            height: 1.2,
+          ).copyWith(fontWeight: FontWeight.w500),
         ),
       ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: palette.ink,
+          disabledForegroundColor: palette.inkFaint,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          textStyle: body(
+            13,
+            color: palette.ink,
+            height: 1.2,
+          ).copyWith(fontWeight: FontWeight.w500),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          foregroundColor: palette.inkSoft,
+          hoverColor: palette.hover,
+          highlightColor: palette.cinnabarWash,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+            side: BorderSide(color: palette.line),
+          ),
+        ),
+      ),
+      dividerTheme: DividerThemeData(
+        color: palette.line,
+        thickness: 1,
+        space: 1,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: palette.card,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: palette.line),
+        ),
+        titleTextStyle: TextStyle(
+          fontFamily: DeskType.serif,
+          fontFamilyFallback: serifFallback,
+          fontSize: 19,
+          fontWeight: FontWeight.w600,
+          color: palette.ink,
+        ),
+        contentTextStyle: body(13.5, color: palette.inkSoft),
+      ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: DeskColors.ink,
-        contentTextStyle: const TextStyle(color: DeskColors.paperLight),
+        backgroundColor: palette.ink,
+        contentTextStyle: body(13, color: palette.paper),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: palette.ink,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        textStyle: body(12, color: palette.paper, height: 1.3),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: palette.card,
+        surfaceTintColor: Colors.transparent,
+        textStyle: body(13, color: palette.ink),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(color: palette.line),
+        ),
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thickness: WidgetStateProperty.all(8),
+        radius: const Radius.circular(8),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.hovered)
+              ? palette.inkFaint
+              : palette.line,
+        ),
       ),
     );
   }
 }
+
+extension DeskBuildContext on BuildContext {
+  DeskPalette get palette =>
+      Theme.of(this).extension<DeskPalette>() ?? DeskPalette.light;
+
+  TextTheme get text => Theme.of(this).textTheme;
+
+  bool get isDark => palette.isDark;
+}
+
+/// The smallest desktop window this workspace can stay legible in.
+Size get kDeskMinWindow => DeskTheme._minWindow;

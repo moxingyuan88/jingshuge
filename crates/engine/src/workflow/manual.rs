@@ -52,6 +52,7 @@ pub(super) fn plan(
     book: &BookStructure,
     allow: &[String],
     edits: &[Revision],
+    multiline: bool,
 ) -> Result<Vec<Suggestion>, String> {
     let mut requested = BTreeMap::new();
     if edits.is_empty() {
@@ -96,11 +97,26 @@ pub(super) fn plan(
                 continue;
             }
         };
-        if replacement.contains(['\r', '\n', '\0'])
-            || replacement.trim().is_empty()
-            || replacement.len() > cleanup::MAX_REVIEW_LINE_BYTES
+        if !multiline && (replacement.is_empty() || replacement.contains('\n')) {
+            return Err("请提供非空、单行正文。".into());
+        }
+        if replacement.contains(['\r', '\0'])
+            || replacement.ends_with('\n')
+            || replacement
+                .lines()
+                .map(str::trim)
+                .any(crate::book_context::is_separator)
+            || replacement
+                .lines()
+                .map(str::trim)
+                .any(crate::chapter_candidate::matches_ad_chapter_title)
+            || replacement.len() > 256 * 1024
+            || replacement.lines().count() > 64
+            || replacement
+                .lines()
+                .any(|line| line.trim().is_empty() || line.len() > cleanup::MAX_REVIEW_LINE_BYTES)
         {
-            return Err("请提供非空、单行且不超过 16 KiB 的正文。".into());
+            return Err("修订最多 64 行、总计不超过 256 KiB，且每行须为非空正文。".into());
         }
         changes.push(Suggestion {
             line,

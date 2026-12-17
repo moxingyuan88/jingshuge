@@ -239,19 +239,33 @@ def inventory(db, folder, version, cli):
         require(re.fullmatch("F[0-9a-f]{24}", key) and "/" not in long_name
                 and attrs == "512", "invalid_file_mapping")
         relative = names[components[component]] + portable._path(long_name)
+        source_relative = ("jingshuge_desktop.exe" if relative == names[components[component]] + "jingshuge.exe"
+                           and (folder / "jingshuge_desktop.exe").exists()
+                           else "jingshuge.exe" if relative == names[components[component]] + "jingshuge-cli.exe"
+                           else relative)
         require(relative not in targets, "duplicate_installed_path")
         targets[relative] = key
         sequences.add(int(sequence))
-        with (folder / relative).open("rb") as source:
+        with (folder / source_relative).open("rb") as source:
             expected[key] = portable._fingerprint(source)
         require(int(size) == expected[key][0], "wrong_installed_size")
-    require(set(targets) == {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
+    expected_targets = set()
+    for p in folder.rglob("*"):
+        if not p.is_file():
+            continue
+        relative = p.relative_to(folder).as_posix()
+        if relative == "jingshuge_desktop.exe":
+            relative = "jingshuge.exe"
+        elif relative == "jingshuge.exe" and (folder / "jingshuge_desktop.exe").exists():
+            relative = "jingshuge-cli.exe"
+        expected_targets.add(relative)
+    require(set(targets) == expected_targets
             and sequences == set(range(1, len(targets) + 1)), "install_inventory_mismatch")
     require(db.table("Media", "DiskId", "LastSequence", "Cabinet") ==
             [("1", str(len(expected)), "#files.cab")], "wrong_media")
     directory, shortcut, target, args, cwd = shortcuts[0]
     require(directory == "ProgramMenuFolder" and shortcut.split("|")[-1] == product_name(version, cli)
-            and target == "[#" + targets["jingshuge_desktop.exe"] + "]" and not args
+            and target == "[#" + targets["jingshuge.exe"] + "]" and not args
             and cwd == "INSTALLDIR", "invalid_start_menu_entry")
     return expected, guids
 

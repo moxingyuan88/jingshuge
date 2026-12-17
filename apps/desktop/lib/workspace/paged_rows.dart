@@ -122,8 +122,8 @@ class _Pager extends StatelessWidget {
                 minimumSize: const Size(56, 30),
                 padding: const EdgeInsets.symmetric(horizontal: 5),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                textStyle: const TextStyle(
-                  fontFamily: 'Microsoft YaHei UI',
+                textStyle: TextStyle(
+                  fontFamily: Theme.of(context).textTheme.bodyLarge?.fontFamily,
                   fontSize: 12,
                 ),
               ),

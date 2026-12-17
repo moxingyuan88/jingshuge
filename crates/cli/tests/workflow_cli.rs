@@ -45,6 +45,50 @@ fn manual_revisions_use_source_indices_and_keep_final_terminators() {
     assert_eq!(fs::read_to_string(input).unwrap(), source);
 }
 
+#[cfg(windows)]
+#[test]
+fn sidecar_formats_export_through_out_and_out_dir() {
+    let mut f = Fixture::new();
+    f.file("a.txt", BOOK);
+    let azw3 = f.output("b.azw3");
+    let result = json(
+        &f.run([
+            "export", "--json", "--title", "合成", "--out", "b.azw3", "a.txt",
+        ]),
+        0,
+    );
+    let bytes = fs::read(&azw3).unwrap();
+    assert!(bytes.len() >= 68);
+    assert_eq!(&bytes[60..68], b"BOOKMOBI");
+    assert_eq!(
+        result["results"][0]["result"]["output_bytes"],
+        bytes.len() as u64
+    );
+
+    f.file("c.txt", BOOK);
+    let kfx = f.output("c-整理.kfx");
+    let result = json(
+        &f.run([
+            "export",
+            "--json",
+            "--title",
+            "合成",
+            "--out-dir",
+            ".",
+            "--format",
+            "kfx",
+            "c.txt",
+        ]),
+        0,
+    );
+    let bytes = fs::read(&kfx).unwrap();
+    assert!(bytes.starts_with(b"CONT"));
+    assert_eq!(
+        result["results"][0]["result"]["output_bytes"],
+        bytes.len() as u64
+    );
+}
+
 #[test]
 fn manual_edits_fail_closed() {
     let mut f = Fixture::new();
@@ -99,6 +143,167 @@ fn cancellation_ends_batch_with_valid_json() {
     assert_eq!(result["results"].as_array().unwrap().len(), 1);
     assert_eq!(result["results"][0]["error"]["code"], "cancelled");
     assert_eq!(fs::read_dir(&f.directory).unwrap().count(), 3);
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn persisted_batch_resumes_without_republishing_and_rejects_changed_state() {
+    let mut f = Fixture::new();
+    f.file("stop", "");
+    let a = f.file("a.txt", BOOK);
+    f.file("b.txt", BOOK);
+    let state = f.output("batch.json");
+    let first = f.run([
+        "export",
+        "--json",
+        "--state-file",
+        "batch.json",
+        "--cancel-file",
+        "stop",
+        "--out-dir",
+        ".",
+        "--format",
+        "txt",
+        "a.txt",
+        "b.txt",
+    ]);
+    assert_eq!(first.status.code(), Some(130));
+    assert_eq!(first.stdout.len(), 0);
+    let partial: serde_json::Value = serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
+    assert_eq!(partial["results"].as_array().unwrap().len(), 0);
+    fs::remove_file(f.directory.join("stop")).unwrap();
+    let resumed = f.run([
+        "export",
+        "--json",
+        "--state-file",
+        "batch.json",
+        "--resume",
+        "--out-dir",
+        ".",
+        "--format",
+        "txt",
+        "a.txt",
+        "b.txt",
+    ]);
+    let report = json(&resumed, 0);
+    assert_eq!(report["results"].as_array().unwrap().len(), 2);
+    assert_eq!(report["stage"], "book_export");
+    assert_eq!(report["results"][0]["path"], "a.txt");
+    assert_eq!(report["results"][1]["path"], "b.txt");
+    assert!(f.directory.join("a-整理.txt").exists());
+    assert!(f.directory.join("b-整理.txt").exists());
+    assert!(fs::read_to_string(&state).unwrap().contains("\"results\""));
+
+    let parameter_change = f.run([
+        "export",
+        "--json",
+        "--state-file",
+        "batch.json",
+        "--resume",
+        "--apply-all",
+        "--out-dir",
+        ".",
+        "--format",
+        "txt",
+        "a.txt",
+        "b.txt",
+    ]);
+    assert_ne!(parameter_change.status.code(), Some(0));
+    let reordered = f.run([
+        "export",
+        "--json",
+        "--state-file",
+        "batch.json",
+        "--resume",
+        "--out-dir",
+        ".",
+        "--format",
+        "txt",
+        "b.txt",
+        "a.txt",
+    ]);
+    assert_ne!(reordered.status.code(), Some(0));
+
+    let corrupt = f.output("corrupt.json");
+    fs::write(&corrupt, "{").unwrap();
+    let bad = f.run([
+        "export",
+        "--json",
+        "--state-file",
+        "corrupt.json",
+        "--resume",
+        "--out-dir",
+        ".",
+        "--format",
+        "txt",
+        "a.txt",
+        "b.txt",
+    ]);
+    assert_ne!(bad.status.code(), Some(0));
+    fs::write(&a, BOOK.replace("正文", "变化")).unwrap();
+    let changed = f.run([
+        "export",
+        "--json",
+        "--state-file",
+        "batch.json",
+        "--resume",
+        "--out-dir",
+        ".",
+        "--format",
+        "txt",
+        "a.txt",
+        "b.txt",
+    ]);
+    assert_ne!(changed.status.code(), Some(0));
+}
+
+#[test]
+fn resume_fails_closed_when_output_was_published_before_state_update() {
+    let mut f = Fixture::new();
+    f.file("a.txt", BOOK);
+    f.file("b.txt", BOOK);
+    let state = f.output("batch.json");
+    let initial = f.run([
+        "export",
+        "--json",
+        "--state-file",
+        "batch.json",
+        "--out-dir",
+        ".",
+        "--format",
+        "txt",
+        "a.txt",
+        "b.txt",
+    ]);
+    json(&initial, 0);
+    let published = f.directory.join("a-整理.txt");
+    let published_bytes = fs::read(&published).unwrap();
+
+    // Simulate a process crash after publishing the first output but before
+    // recording that item as complete in the batch state.
+    let mut batch: serde_json::Value = serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
+    batch["results"] = serde_json::json!([]);
+    fs::write(&state, serde_json::to_vec(&batch).unwrap()).unwrap();
+    let resumed = f.run([
+        "export",
+        "--json",
+        "--state-file",
+        "batch.json",
+        "--resume",
+        "--out-dir",
+        ".",
+        "--format",
+        "txt",
+        "a.txt",
+        "b.txt",
+    ]);
+
+    assert_eq!(resumed.status.code(), Some(1));
+    let report = json(&resumed, 1);
+    assert_eq!(report["results"].as_array().unwrap().len(), 2);
+    assert_eq!(report["results"][0]["error"]["code"], "export_failed");
+    assert_eq!(fs::read(published).unwrap(), published_bytes);
+    assert!(f.directory.join("b-整理.txt").exists());
 }
 
 #[test]

@@ -9,12 +9,13 @@ use roxmltree::{Document, ParsingOptions};
 use zip::ZipArchive;
 
 mod extract;
+mod layout;
 mod package;
 #[cfg(test)]
 mod tests;
 
 pub use package::epub;
-pub(crate) use package::epub_with_progress;
+pub(crate) use package::{epub_with_progress, epub_with_progress_anchored};
 
 const MAX_ARCHIVE: u64 = 256 * 1024 * 1024;
 const MAX_ENTRIES: usize = 20_000;

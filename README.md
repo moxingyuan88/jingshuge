@@ -2,75 +2,83 @@
 
 **去芜存菁，净字成书**
 
-净书阁的 Flutter + Rust 重构项目。旧版源码保留在原交接目录，另有完整 Git bundle 备份。当前在独立仓库的 `v2-rewrite` 分支开发，没有修改 GitHub main，也没有上传书籍语料。
+净书阁的 Flutter 桌面 + Rust 引擎重构版，当前版本 **2.0.0**（桌面 `2.0.0+12`，引擎与 CLI `2.0.0`）。
 
-## 当前阶段
+## 功能概览
 
-当前为 **2.0.0-alpha.3 清理与导出预览**。单本工作台和列表固定分页，鼠标滚轮和拖动不会滚动页面。点击上下页、页码或搜索结果定位。Windows 桌面可选择或拖入一本 TXT、EPUB 或 DOCX，Rust 只在本机解析。默认显示卷章目录、章号、原文行号和部分处理统计，支持切卷、跨卷搜索章名或章号、从结果定位原卷。目录预览最多 512 卷、合计 10,000 章，截断时会提示。可切换到候选诊断，查看编码、字符与行数、严格和宽松补充候选、最多 200 条预览及空字符警告。
+Windows 桌面端支持导入 TXT、EPUB、DOCX，本机解析并另存为 EPUB 3、AZW3、KFX 或 UTF-8 TXT。界面为六步工作流：**选择文件 → 章节分卷 → 清理正文 → 书籍信息 → 排版 → 导出**，初始窗口 1180 × 860、最小 940 × 640，支持浅色 / 深色 / 跟随系统。
 
-100 本对照集中，408 卷和 91,314 章的起点、命名、卷内章数及章号均与旧版对齐。两版均有 1 本未分出章节。独立比对官方目录时，705 个可唯一定位的标题行没有对应章首，仍待复核。计数和旧版兼容性不能代替准确率验收。详见 [M1 实测记录](docs/M1_STRUCTURE_REPORT.md)。
-
-打开“清理与导出”可按行比较原文与建议，修改替换文字或保留原文。每组最多 128 条，支持跨组选择。白名单关键词保护整行。选择和保护词仅在当前复核窗口有效。默认保留原文，另存时复查内容指纹，只应用已采纳的修订，拒绝覆盖已有目标。
-
-可另存为 UTF-8 TXT 或带卷章导航的 EPUB 3。三种输入共享文本流程。外部 EPUB 和 DOCX 按纯文本处理，暂不保留原版式、插图和独立脚注。含 XML 禁止字符的文本不能直接导出 EPUB，仍可使用 TXT。详见[本轮记录](docs/M1_WORKFLOW_REPORT.md)、[清理规则](docs/CLEANUP_RULES.md)、[电子书格式](docs/EBOOK_FORMATS.md)和[目录差异](docs/CATALOG_REVIEW.md)。
-
-已生成 Windows 安装版与免安装版的四种阶段预览，各自含 CLI 或不含 CLI，见 [Windows 安装说明](docs/WINDOWS_INSTALLERS.md)。Android 工具链已配置，ARM64 和 x86_64 原生库已构建，x86_64 在临时模拟器中验证了加载和桥接符号。Android 应用待桌面稳定后实施，见[环境记录](docs/ANDROID_SETUP.md)。
-
-## 后续实验
-
-[非标准章首复核](docs/HEADING_REVIEW.md)单独提供两类连续分节的只读建议，默认关闭。100 本中有 2 本触发，原先零章书的 96 个可唯一定位的官方标题全部落在建议中。仍需核实章与小节的层级，桌面包和默认解析不变。
+- **章节分卷**：显示编码、行数、卷数、章节数、平均字数、卷表与卷名，可按章名或章号查找并设为卷首；超过 2 万字的章节在列表上方告警。
+- **清理正文**：三栏复核（问题分类、200 行原文窗口、处理后预览），支持逐条接受/保留、整类清除/保留、手工改行/接句、保护词、自定义广告词/整行白名单/自定义规则，以及“超大章”人工确认与批量切分（自然标题优先、最少刀数、段落补齐）。
+- **书籍信息**：书名、作者、译者、出版社、ISBN、语言、分类、简介；PNG 封面与 8 款自绘版式（山河远照 `horizon`、立轴画卷 `scroll`、线装题签 `bind`、素笺朱栏 `jian`、青绿山水 `qinglv`、朱墙鎏金 `gong`、水墨寒江 `shuimo`、月下风竹 `bamboo`）× 5 套配色（宣纸 `xuan`、绢金 `silk`、黛青 `dai`、朱砂 `zhu`、墨黑 `mo`），与 1.1.9 版式一致，并兼容旧 V2 key（`label→bind`、`ruled→jian`、`mountain→qinglv`、`gold→gong`、`ink→shuimo`、`jin→silk`）。
+- **排版**：标准 / 舒朗 / 紧凑 / 自定义预设，六种字体（含随包 OFL 字体的 EPUB 嵌入）、字号、行高、边距、首行缩进、正文目录页、自定义 CSS。
+- **导出**：EPUB 3、AZW3、KFX（由随包 boko 0.6.0 从中间 EPUB 转换）、UTF-8 TXT；导出前核对书稿指纹与卷章结构，不覆盖已有目标，任务可取消。
+- **设置与更新**：设置抽屉分常用、排版与目录、正文清理、数据与更新四组；“数据与更新 → 版本与更新”提供手动“检查更新”（只 GET 版本 JSON 比较版本号，超时 3 秒，不下载、不安装、不写文件；版本地址当前留空，未配置时不发请求），“去下载”仅在新版本且地址为 http/https 时显示。
+- **应用图标**：与 1.1.9 原样一致（256×256 PNG 与 6 帧 ICO）。
 
 ## 代码结构
 
-- `crates/engine` 提供解码、候选规则、整本上下文、最终分章分卷、原文范围、清理与修订、电子书读写和 Flutter 桥接 API。
-- `crates/cli` 直接依赖同一 Rust 核心。
-- `apps/desktop` 提供 Flutter 桌面界面，通过 flutter_rust_bridge 调用 Rust。
-- `tool` 提供构建、绑定生成、打包与本地回归工具。
-- 真实语料、配置和本地报告均不进入仓库。
+- `crates/engine`：解码、候选规则、整本上下文、分章分卷、清理与修订、电子书读写、AZW3/KFX 调用、Flutter 桥接 API。
+- `crates/cli`：直接依赖同一 Rust 核心的命令行工具。
+- `apps/desktop`：Flutter 桌面界面，通过 flutter_rust_bridge 调用 Rust。
+- `tool`：构建、绑定生成、打包、校验与回归脚本。
+- `third_party/boko`：固定版本 boko 0.6.0 二进制、许可与源码归档。
+- 真实语料、配置、本机报告与构建产物不进入仓库。
 
 ## 命令行
 
-批处理参数、指纹和选择采纳示例见[命令行说明](docs/CLI.md)。`review` 默认隐藏原文，`export` 默认不应用清理建议。
+完整参数见[命令行说明](docs/CLI.md)。`review` 默认隐藏原文，`export` 默认保留全部行。
 
 ```powershell
 cargo run --package jingshuge-cli -- --version
 cargo run --release --package jingshuge-cli -- review --text "书稿.docx"
 cargo run --release --package jingshuge-cli -- export --out "新书.epub" "书稿.txt"
-cargo run --release --package jingshuge-cli -- structure --titles "书稿一.txt"
-cargo run --release --package jingshuge-cli -- structure --json -- "书稿一.txt" "书稿二.txt"
-cargo run --release --package jingshuge-cli -- inspect --json --preview 0 "书稿一.txt" "书稿二.txt"
+cargo run --release --package jingshuge-cli -- export --out "新书.kfx" "书稿.txt"
+cargo run --release --package jingshuge-cli -- structure --titles "书稿.txt"
+cargo run --release --package jingshuge-cli -- headings --json "书稿.txt"
 ```
 
-`structure` 输出卷章结构，默认隐藏卷名与章名，可用 `--titles` 开启。JSON 包含全部原文范围，行号从 1 开始，字节偏移从 0 开始，终点均不含在内。偏移对应去除编码 BOM 后的解码文本按 UTF-8 表示的字节。`inspect` 只做候选诊断，默认预览数量为 0，可用 `--preview N` 开启标题预览，上限 2000。两者均输出路径，不输出正文。`--` 后全部参数作为路径。全部成功返回 0，至少一个文件或输出失败返回 1，参数错误返回 2。失败文件不影响后续文件的诊断。
+`structure` 输出卷章结构，默认隐藏卷名与章名，`--titles` 开启；`inspect` 只做候选诊断，默认预览 0 条。输入单文件限额 256 MiB，整本结构解析限额 4,194,304 行；支持严格 UTF-8、带 BOM 的 UTF-8/UTF-16 与 GB18030 回退。AZW3/KFX 需要同目录 `boko.exe`，也可用 `JINGSHUGE_BOKO` 指定。
 
-文件入口暂设 256 MiB 单文件资源保护限额，整本结构解析另限 4,194,304 行。支持严格 UTF-8、带 BOM 的 UTF-8/UTF-16 和 GB18030 回退。字节序列合法不能保证语义上没有乱码，界面会显示本次采用的编码。NUL 被保留并计数。
+## 构建、测试与打包
 
-## Windows 构建
-
-本机已验证 Flutter 3.50.3、Dart 3.14.3、Rust 1.100.1、MSVC 和 Windows SDK。绑定生成器及 Dart/Rust 桥接依赖固定为 2.13.0。
+已验证环境：Flutter 3.50.3、Dart 3.14.3、Rust 1.100.1、MSVC、Windows SDK；桥接生成器与依赖固定为 2.13.0。
 
 ```powershell
-cargo test --workspace
+cargo test --workspace --locked --offline
 Push-Location apps/desktop
 flutter analyze
+$env:JINGSHUGE_ENGINE_DLL = "$PWD\..\..\target\release\jingshuge_engine.dll"
+$env:JINGSHUGE_BOKO = "$PWD\..\..\third_party\boko\windows-x64\boko.exe"
 flutter test
 Pop-Location
-./tool/build_windows.ps1 -Configuration release -FlutterExecutable "D:\DevTools\flutter\bin\flutter.bat"
-cargo build --release --package jingshuge-cli
-./tool/package_windows.ps1 -OutputDirectory "$PWD/target/packages/alpha3-local"
-python -B tool/verify_portable.py target/packages/alpha3-local
+
+# 构建 Release（同时编译 engine 与 CLI、Flutter 桌面端，并跑真实桥接冒烟测试）
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_windows.ps1 -Configuration release
+
+# 打包 GUI+CLI 免安装 ZIP（默认版本 2.0.0；不加 -WithCliOnly 时同时生成 GUI 版）
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.0 -WithCliOnly -OutputDirectory "$PWD\target\packages\v2.0.0"
+python -B tool\verify_portable.py target\packages\v2.0.0
+
+# 从已校验的 GUI+CLI 便携包生成单文件 NSIS 安装器（输出必须是不存在的新路径）
+python -B tool\package_nsis.py target\packages\v2.0.0 --output target\installers\v2.0.0\jingshuge-2.0.0-windows-x64-setup-with-cli.exe
 ```
 
-构建脚本自动选择 Z 至 P 之间的可用临时 ASCII 盘符，规避 MSBuild 在中文路径下的编码问题。缓存路径变化时自动清理，完成后解除本脚本创建的映射。Debug/Release 均会携带同配置 Rust DLL，并执行真实 Flutter/Rust 冒烟测试。
+`build_windows.ps1` 会自动选择临时 ASCII 盘符规避 MSBuild 中文路径问题。`package_windows.ps1` 保留 UTF-8 BOM，版本正则接受 `N.N.N` 与 `N.N.N-alpha.N`，并校验 boko 固定文件、收集 Rust 依赖许可。安装器与免安装包均未代码签名。详细校验流程见[Windows 安装包与打包说明](docs/WINDOWS_INSTALLERS.md)，回归与测试入口见[回归指南](docs/REGRESSION_GUIDE.md)。
 
-打包脚本生成两种 alpha 免安装 ZIP，包含 x64 Visual C++ 运行库、许可证和 SHA-256 清单。脚本从锁定的离线 Cargo 元数据收集 Rust 依赖许可，同时附带 `third_party/rust-license-supplements` 的官方许可补充。每次打包使用新的输出目录。校验脚本核对两个 ZIP、同目录解包前的文件、依赖许可、运行库与 CLI 差异。本机已实测合成 TXT 导入、切卷、按中文章名和章号检索、定位和候选诊断。当前包未签名，其他电脑兼容性、实际安装卸载、签名和用户最终验收仍待验证。
+## 已知限制
 
-## 重新生成绑定
+- 外部 EPUB/DOCX 只提取正文文字，不保留原版式、插图、脚注；KFX 仍属实验性格式，实体设备显示与目录需另行验收。
+- 旧版“以后都保留”的广告行持久白名单通道尚未在 V2 实现；保护词与自定义条目在打开书稿时生效。
+- 检查更新的版本地址与下载页地址暂留空，待发布后填入 `apps/desktop/lib/workspace/update_check.dart` 的 `kUpdateVersionUrls` / `kUpdatePageUrl`。
+- Android 引擎可构建但桌面端优先，暂无 Android 应用。
 
-```powershell
-./tool/generate_bridge.ps1 -GeneratorExecutable "D:\DevTools\frb-codegen-2.13.0\bin\flutter_rust_bridge_codegen.exe" -FlutterExecutable "D:\DevTools\flutter\bin\flutter.bat"
-```
+## 文档
 
-生成配置位于 `flutter_rust_bridge.yaml`。生成后自动按本项目格式整理 Rust 文件。业务核心与 UI 模型分离，桌面适配层负责显示文案。
-
-项目管理见 `docs/PROJECT_PLAN.md`，架构见 `docs/ARCHITECTURE.md`，语料计划见 `docs/DATASET_PLAN.md`，回归流程见 `docs/REGRESSION_GUIDE.md`，alpha.1 历史实测见 `docs/PHASE_1_REPORT.md`，alpha.2 结构对齐见 `docs/M1_STRUCTURE_REPORT.md`，本轮见 `docs/M1_WORKFLOW_REPORT.md`。
+- [架构决策](docs/ARCHITECTURE.md)
+- [命令行说明](docs/CLI.md)
+- [正文清理与复核](docs/CLEANUP_RULES.md)
+- [电子书导入与导出格式](docs/EBOOK_FORMATS.md)
+- [回归指南](docs/REGRESSION_GUIDE.md)
+- [Windows 安装包与打包说明](docs/WINDOWS_INSTALLERS.md)
+- [引擎规则覆盖表](crates/engine/ENGINE_RULE_COVERAGE.md)

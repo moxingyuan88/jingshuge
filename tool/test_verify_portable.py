@@ -24,6 +24,9 @@ WITH_CLI = GUI.removesuffix("gui") + "with-cli"
 PRIVATE = "不应展示的本机信息"
 RUST_INDEX = "licenses/rust/index.json"
 SUPPLEMENT_INDEX = "licenses/supplements/index.json"
+BOKO_MANIFEST = "licenses/boko/manifest.json"
+BOKO_RUST_INDEX = "licenses/boko/rust/index.json"
+BOKO_SUPPLEMENT_INDEX = "licenses/boko/supplements/index.json"
 
 
 def encoded(value):
@@ -38,7 +41,7 @@ def payload(cli):
     files = {path: b"payload" for path in verify.REQUIRED}
     files["开始阅读.md"] = b"with cli" if cli else b"gui"
     if cli:
-        files["jingshuge.exe"] = b"command"
+        files["jingshuge-cli.exe"] = b"command"
     missing = {"name": "bridge", "version": "1"}
     text = row("example-1/LICENSE", b"notice")
     files["licenses/rust/" + text["path"]] = b"notice"
@@ -54,6 +57,37 @@ def payload(cli):
     files[SUPPLEMENT_INDEX] = encoded({
         "schema_version": 1,
         "licenses": [{**row("notice.txt", b"official"), "packages": [missing], "license": "MIT"}],
+    })
+    boko_exe, boko_license, boko_source = b"boko-exe", b"boko-license", b"boko-source"
+    files["boko.exe"] = boko_exe
+    files["licenses/boko/LICENSE"] = boko_license
+    files["licenses/boko/source/boko-0.6.0-source.tar.gz"] = boko_source
+    boko_missing = {"name": "boko-bridge", "version": "1"}
+    boko_text = row("boko-example-1/LICENSE", b"boko notice")
+    files["licenses/boko/rust/" + boko_text["path"]] = b"boko notice"
+    files[BOKO_RUST_INDEX] = encoded({
+        "schema_version": 1, "package_count": 2, "file_count": 1,
+        "packages": [
+            {"name": "boko-example", "version": "1", "directory": "boko-example-1",
+             "files": [boko_text]},
+            {**boko_missing, "directory": "boko-bridge-1", "files": []},
+        ],
+        "missing": [boko_missing],
+    })
+    files["licenses/boko/supplements/notice.txt"] = b"boko official"
+    files[BOKO_SUPPLEMENT_INDEX] = encoded({
+        "schema_version": 1,
+        "licenses": [{**row("notice.txt", b"boko official"), "packages": [boko_missing],
+                      "license": "MIT"}],
+    })
+    files[BOKO_MANIFEST] = encoded({
+        "schema_version": 1, "name": "boko", "version": "0.6.0",
+        "license": "GPL-3.0-or-later",
+        "files": [
+            row("boko.exe", boko_exe),
+            row("licenses/boko/LICENSE", boko_license),
+            row("licenses/boko/source/boko-0.6.0-source.tar.gz", boko_source),
+        ],
     })
     return files
 
@@ -118,6 +152,8 @@ class PortableTests(unittest.TestCase):
         self.assertEqual(gui["files"], len(payload(False)))
         self.assertEqual(cli["files"], gui["files"] + 1)
         self.assertEqual(gui["covered_missing_packages"], 1)
+        self.assertEqual(gui["boko_version"], "0.6.0")
+        self.assertEqual(gui["boko_covered_missing_packages"], 1)
         self.assertEqual(cli["sha256"], self.packages[0]["sha256"])
 
     def test_package_bytes_and_hash_are_both_checked(self):
@@ -131,7 +167,7 @@ class PortableTests(unittest.TestCase):
         self.make()
         cli, gui = self.packages
         for rows, reason in [
-            ([gui], "expected_package_pair"),
+            ([gui], "single_package_must_include_cli"),
             ([cli, cli], "invalid_package_variant"),
             ([gui, {**cli, "includes_cli": 1}], "invalid_package_variant"),
             ([gui, {**cli, "includes_cli": False}], "invalid_package_variant"),
@@ -145,6 +181,17 @@ class PortableTests(unittest.TestCase):
         self.index.write_text('[{"file":"a","file":"b"}]', encoding="utf-8")
         self.rejected("duplicate_json_key")
 
+    def test_stable_release_archive_names_are_accepted(self):
+        self.assertEqual(
+            verify.ARCHIVE.fullmatch("jingshuge-2.0.0-windows-x64-portable-gui.zip").group(1),
+            "2.0.0",
+        )
+        self.assertEqual(
+            verify.ARCHIVE.fullmatch("jingshuge-2.0.0-windows-x64-portable-with-cli.zip").group(1),
+            "2.0.0",
+        )
+        self.assertIsNone(verify.ARCHIVE.fullmatch("jingshuge-2.0.0-windows-x64-portable-beta-gui.zip"))
+
     def test_no_unlisted_root_member(self):
         self.make()
         (self.root / "extra.zip").write_bytes(b"unlisted")
@@ -152,15 +199,34 @@ class PortableTests(unittest.TestCase):
 
     def test_required_runtime_assets_and_licenses_cannot_be_dropped(self):
         for path in ["msvcp140.dll", "jingshuge_engine.dll", "LICENSE",
-                     "data/flutter_assets/NOTICES.Z", RUST_INDEX, SUPPLEMENT_INDEX]:
+                     "data/flutter_assets/NOTICES.Z", RUST_INDEX, SUPPLEMENT_INDEX,
+                     "boko.exe", "licenses/boko/source/boko-0.6.0-source.tar.gz",
+                     BOKO_MANIFEST, BOKO_RUST_INDEX, BOKO_SUPPLEMENT_INDEX]:
             with self.subTest(path=path):
                 gui = payload(False)
                 del gui[path]
                 self.make(gui=gui)
                 self.rejected("missing_required_file")
 
+    def test_boko_executable_license_and_source_must_match_manifest(self):
+        for path in ["boko.exe", "licenses/boko/LICENSE",
+                     "licenses/boko/source/boko-0.6.0-source.tar.gz"]:
+            with self.subTest(path=path):
+                gui = payload(False)
+                gui[path] = gui[path] + b"x"
+                self.make(gui=gui)
+                self.rejected("boko_digest_mismatch")
+
+    def test_boko_license_indexes_need_full_missing_package_coverage(self):
+        gui = payload(False)
+        supplements = json.loads(gui[BOKO_SUPPLEMENT_INDEX])
+        supplements["licenses"][0]["packages"][0]["version"] = "2"
+        gui[BOKO_SUPPLEMENT_INDEX] = encoded(supplements)
+        self.make(gui=gui)
+        self.rejected("uncovered_rust_license")
+
     def test_cli_is_present_only_once_and_only_in_the_cli_variant(self):
-        for override in ("jingshuge.exe", "data/JINGSHUGE.EXE"):
+        for override in ("jingshuge-cli.exe", "data/JINGSHUGE-CLI.EXE"):
             with self.subTest(override=override):
                 self.make(gui={**payload(False), override: b"command"})
                 self.rejected("wrong_cli_variant")

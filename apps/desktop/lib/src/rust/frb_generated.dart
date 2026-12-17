@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1212044128;
+  int get rustContentHash => -2085435610;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -93,13 +93,18 @@ abstract class RustLibApi extends BaseApi {
     required List<ReviewEdit> edits,
     required List<ReviewEdit> manualEdits,
     required List<int> joins,
+    DesktopPlan? plan,
   });
 
   String crateApiExportTaskStage({required ExportTask that});
 
   Future<TxtWorkspace> crateApiAnalyzeTxtBook({required String path});
 
+  Future<BookMetadata> crateApiBookMetadataDefault();
+
   ExportTask crateApiCreateExportTask();
+
+  Future<DesktopPlan> crateApiDesktopPlanDefault();
 
   Future<ExportReceipt> crateApiExportBook({
     required String path,
@@ -117,11 +122,42 @@ abstract class RustLibApi extends BaseApi {
     int? maxPreview,
   });
 
+  Future<SplitPlan> crateApiLargeChapterSplitPlan({
+    required String path,
+    required String fingerprint,
+    required List<String> allowlist,
+    required int chapterIndex,
+  });
+
+  Future<List<SplitSuggestion>> crateApiLargeChapterSuggestions({
+    required String path,
+    required String fingerprint,
+    required int chapterIndex,
+  });
+
+  Future<LayoutPlan> crateApiLayoutPlanDefault();
+
   Future<BodyLine> crateApiPreviewBodyLine({
     required String path,
     required String fingerprint,
     required List<String> allowlist,
     required int line,
+  });
+
+  Future<SplitPreview> crateApiPreviewChapterSplit({
+    required String path,
+    required String fingerprint,
+    required List<String> allowlist,
+    required int chapterIndex,
+    required int line,
+    required String heading,
+  });
+
+  Future<BodyRange> crateApiPreviewLargeLines({
+    required String path,
+    required String fingerprint,
+    required int startLine,
+    required int count,
   });
 
   Future<ReviewPage> crateApiReviewBook({
@@ -185,6 +221,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required List<ReviewEdit> edits,
     required List<ReviewEdit> manualEdits,
     required List<int> joins,
+    DesktopPlan? plan,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -202,6 +239,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_review_edit(edits, serializer);
           sse_encode_list_review_edit(manualEdits, serializer);
           sse_encode_list_CastedPrimitive_u_64(joins, serializer);
+          sse_encode_opt_box_autoadd_desktop_plan(plan, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -224,6 +262,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           edits,
           manualEdits,
           joins,
+          plan,
         ],
         apiImpl: this,
       ),
@@ -242,6 +281,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       "edits",
       "manualEdits",
       "joins",
+      "plan",
     ],
   );
 
@@ -300,12 +340,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "analyze_txt_book", argNames: ["path"]);
 
   @override
+  Future<BookMetadata> crateApiBookMetadataDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_book_metadata,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBookMetadataDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBookMetadataDefaultConstMeta =>
+      const TaskConstMeta(debugName: "book_metadata_default", argNames: []);
+
+  @override
   ExportTask crateApiCreateExportTask() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -321,6 +388,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiCreateExportTaskConstMeta =>
       const TaskConstMeta(debugName: "create_export_task", argNames: []);
+
+  @override
+  Future<DesktopPlan> crateApiDesktopPlanDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_desktop_plan,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiDesktopPlanDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDesktopPlanDefaultConstMeta =>
+      const TaskConstMeta(debugName: "desktop_plan_default", argNames: []);
 
   @override
   Future<ExportReceipt> crateApiExportBook({
@@ -344,7 +438,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 8,
             port: port_,
           );
         },
@@ -374,7 +468,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 9,
             port: port_,
           );
         },
@@ -406,7 +500,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 10,
             port: port_,
           );
         },
@@ -427,6 +521,109 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<SplitPlan> crateApiLargeChapterSplitPlan({
+    required String path,
+    required String fingerprint,
+    required List<String> allowlist,
+    required int chapterIndex,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_String(fingerprint, serializer);
+          sse_encode_list_String(allowlist, serializer);
+          sse_encode_CastedPrimitive_usize(chapterIndex, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_split_plan,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiLargeChapterSplitPlanConstMeta,
+        argValues: [path, fingerprint, allowlist, chapterIndex],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiLargeChapterSplitPlanConstMeta =>
+      const TaskConstMeta(
+        debugName: "large_chapter_split_plan",
+        argNames: ["path", "fingerprint", "allowlist", "chapterIndex"],
+      );
+
+  @override
+  Future<List<SplitSuggestion>> crateApiLargeChapterSuggestions({
+    required String path,
+    required String fingerprint,
+    required int chapterIndex,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_String(fingerprint, serializer);
+          sse_encode_CastedPrimitive_usize(chapterIndex, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_split_suggestion,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiLargeChapterSuggestionsConstMeta,
+        argValues: [path, fingerprint, chapterIndex],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiLargeChapterSuggestionsConstMeta =>
+      const TaskConstMeta(
+        debugName: "large_chapter_suggestions",
+        argNames: ["path", "fingerprint", "chapterIndex"],
+      );
+
+  @override
+  Future<LayoutPlan> crateApiLayoutPlanDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_layout_plan,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiLayoutPlanDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiLayoutPlanDefaultConstMeta =>
+      const TaskConstMeta(debugName: "layout_plan_default", argNames: []);
+
+  @override
   Future<BodyLine> crateApiPreviewBodyLine({
     required String path,
     required String fingerprint,
@@ -444,7 +641,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 14,
             port: port_,
           );
         },
@@ -465,6 +662,94 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<SplitPreview> crateApiPreviewChapterSplit({
+    required String path,
+    required String fingerprint,
+    required List<String> allowlist,
+    required int chapterIndex,
+    required int line,
+    required String heading,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_String(fingerprint, serializer);
+          sse_encode_list_String(allowlist, serializer);
+          sse_encode_CastedPrimitive_usize(chapterIndex, serializer);
+          sse_encode_CastedPrimitive_usize(line, serializer);
+          sse_encode_String(heading, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 15,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_split_preview,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPreviewChapterSplitConstMeta,
+        argValues: [path, fingerprint, allowlist, chapterIndex, line, heading],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPreviewChapterSplitConstMeta =>
+      const TaskConstMeta(
+        debugName: "preview_chapter_split",
+        argNames: [
+          "path",
+          "fingerprint",
+          "allowlist",
+          "chapterIndex",
+          "line",
+          "heading",
+        ],
+      );
+
+  @override
+  Future<BodyRange> crateApiPreviewLargeLines({
+    required String path,
+    required String fingerprint,
+    required int startLine,
+    required int count,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_String(fingerprint, serializer);
+          sse_encode_CastedPrimitive_usize(startLine, serializer);
+          sse_encode_CastedPrimitive_usize(count, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 16,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_body_range,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPreviewLargeLinesConstMeta,
+        argValues: [path, fingerprint, startLine, count],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPreviewLargeLinesConstMeta => const TaskConstMeta(
+    debugName: "preview_large_lines",
+    argNames: ["path", "fingerprint", "startLine", "count"],
+  );
+
+  @override
   Future<ReviewPage> crateApiReviewBook({
     required String path,
     required String fingerprint,
@@ -482,7 +767,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 17,
             port: port_,
           );
         },
@@ -572,9 +857,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BodyRange dco_decode_body_range(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BodyRange(
+      startLine: dco_decode_CastedPrimitive_usize(arr[0]),
+      lines: dco_decode_list_String(arr[1]),
+    );
+  }
+
+  @protected
+  BookMetadata dco_decode_book_metadata(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return BookMetadata(
+      translator: dco_decode_String(arr[0]),
+      publisher: dco_decode_String(arr[1]),
+      isbn: dco_decode_String(arr[2]),
+      language: dco_decode_String(arr[3]),
+      subjects: dco_decode_list_String(arr[4]),
+      description: dco_decode_String(arr[5]),
+    );
+  }
+
+  @protected
   bool dco_decode_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
+  }
+
+  @protected
+  DesktopPlan dco_decode_box_autoadd_desktop_plan(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_desktop_plan(raw);
   }
 
   @protected
@@ -603,13 +922,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChapterPreview dco_decode_chapter_preview(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return ChapterPreview(
       title: dco_decode_String(arr[0]),
       number: dco_decode_opt_box_autoadd_u_32(arr[1]),
       startLine: dco_decode_CastedPrimitive_usize(arr[2]),
       endLineInclusive: dco_decode_CastedPrimitive_usize(arr[3]),
+      characterCount: dco_decode_CastedPrimitive_usize(arr[4]),
+      bodyUnits: dco_decode_CastedPrimitive_usize(arr[5]),
+      oversizedMode: dco_decode_String(arr[6]),
+      oversizedReason: dco_decode_String(arr[7]),
+    );
+  }
+
+  @protected
+  DesktopPlan dco_decode_desktop_plan(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return DesktopPlan(
+      keepLines: dco_decode_list_CastedPrimitive_u_64(arr[0]),
+      author: dco_decode_String(arr[1]),
+      coverPng: dco_decode_list_prim_u_8_strict(arr[2]),
+      volumeStarts: dco_decode_list_volume_start(arr[3]),
+      metadata: dco_decode_book_metadata(arr[4]),
+      layout: dco_decode_layout_plan(arr[5]),
     );
   }
 
@@ -642,9 +981,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  LayoutPlan dco_decode_layout_plan(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return LayoutPlan(
+      fontSizePercent: dco_decode_u_32(arr[0]),
+      lineHeightPercent: dco_decode_u_32(arr[1]),
+      pageMarginTenths: dco_decode_u_32(arr[2]),
+      firstLineIndentTenths: dco_decode_u_32(arr[3]),
+      fontName: dco_decode_String(arr[4]),
+      fontBytes: dco_decode_list_prim_u_8_strict(arr[5]),
+      fontExtension: dco_decode_String(arr[6]),
+      tocPage: dco_decode_bool(arr[7]),
+      customCss: dco_decode_String(arr[8]),
+    );
+  }
+
+  @protected
   List<int> dco_decode_list_CastedPrimitive_u_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_CastedPrimitive_u_64).toList();
+  }
+
+  @protected
+  List<int> dco_decode_list_CastedPrimitive_usize(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_CastedPrimitive_usize)
+        .toList();
   }
 
   @protected
@@ -684,15 +1050,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<SplitCut> dco_decode_list_split_cut(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_split_cut).toList();
+  }
+
+  @protected
+  List<SplitSuggestion> dco_decode_list_split_suggestion(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_split_suggestion).toList();
+  }
+
+  @protected
   List<VolumePreview> dco_decode_list_volume_preview(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_volume_preview).toList();
   }
 
   @protected
+  List<VolumeStart> dco_decode_list_volume_start(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_volume_start).toList();
+  }
+
+  @protected
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  DesktopPlan? dco_decode_opt_box_autoadd_desktop_plan(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_desktop_plan(raw);
   }
 
   @protected
@@ -748,6 +1138,70 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SplitCut dco_decode_split_cut(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return SplitCut(
+      line: dco_decode_CastedPrimitive_usize(arr[0]),
+      heading: dco_decode_String(arr[1]),
+      replacement: dco_decode_String(arr[2]),
+      preview: dco_decode_String(arr[3]),
+      natural: dco_decode_bool(arr[4]),
+      units: dco_decode_CastedPrimitive_usize(arr[5]),
+    );
+  }
+
+  @protected
+  SplitPlan dco_decode_split_plan(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return SplitPlan(
+      mode: dco_decode_String(arr[0]),
+      reason: dco_decode_String(arr[1]),
+      cuts: dco_decode_list_split_cut(arr[2]),
+      segments: dco_decode_list_CastedPrimitive_usize(arr[3]),
+      naturalCandidates: dco_decode_CastedPrimitive_usize(arr[4]),
+      naturalResidualOver20K: dco_decode_CastedPrimitive_usize(arr[5]),
+      naturalCuts: dco_decode_CastedPrimitive_usize(arr[6]),
+      paragraphCuts: dco_decode_CastedPrimitive_usize(arr[7]),
+      batchValid: dco_decode_bool(arr[8]),
+    );
+  }
+
+  @protected
+  SplitPreview dco_decode_split_preview(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return SplitPreview(
+      line: dco_decode_CastedPrimitive_usize(arr[0]),
+      heading: dco_decode_String(arr[1]),
+      replacement: dco_decode_String(arr[2]),
+      firstUnits: dco_decode_CastedPrimitive_usize(arr[3]),
+      secondUnits: dco_decode_CastedPrimitive_usize(arr[4]),
+    );
+  }
+
+  @protected
+  SplitSuggestion dco_decode_split_suggestion(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return SplitSuggestion(
+      line: dco_decode_CastedPrimitive_usize(arr[0]),
+      beforeUnits: dco_decode_CastedPrimitive_usize(arr[1]),
+      afterUnits: dco_decode_CastedPrimitive_usize(arr[2]),
+      preview: dco_decode_String(arr[3]),
+    );
+  }
+
+  @protected
   TxtCandidateKind dco_decode_txt_candidate_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return TxtCandidateKind.values[raw as int];
@@ -792,18 +1246,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TxtWorkspace dco_decode_txt_workspace(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return TxtWorkspace(
-      fingerprint: dco_decode_String(arr[0]),
-      sourceFormat: dco_decode_String(arr[1]),
-      inspection: dco_decode_txt_inspection(arr[2]),
-      volumeCount: dco_decode_CastedPrimitive_usize(arr[3]),
-      chapterCount: dco_decode_CastedPrimitive_usize(arr[4]),
-      loose: dco_decode_bool(arr[5]),
-      repeatedHeaders: dco_decode_CastedPrimitive_usize(arr[6]),
-      recoveredNumbers: dco_decode_CastedPrimitive_usize(arr[7]),
-      volumes: dco_decode_list_volume_preview(arr[8]),
+      suggestedTitle: dco_decode_opt_String(arr[0]),
+      suggestedAuthor: dco_decode_opt_String(arr[1]),
+      fingerprint: dco_decode_String(arr[2]),
+      sourceFormat: dco_decode_String(arr[3]),
+      inspection: dco_decode_txt_inspection(arr[4]),
+      volumeCount: dco_decode_CastedPrimitive_usize(arr[5]),
+      chapterCount: dco_decode_CastedPrimitive_usize(arr[6]),
+      loose: dco_decode_bool(arr[7]),
+      repeatedHeaders: dco_decode_CastedPrimitive_usize(arr[8]),
+      recoveredNumbers: dco_decode_CastedPrimitive_usize(arr[9]),
+      volumes: dco_decode_list_volume_preview(arr[10]),
     );
   }
 
@@ -848,6 +1304,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       startLine: dco_decode_CastedPrimitive_usize(arr[1]),
       chapterCount: dco_decode_CastedPrimitive_usize(arr[2]),
       chapters: dco_decode_list_chapter_preview(arr[3]),
+    );
+  }
+
+  @protected
+  VolumeStart dco_decode_volume_start(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return VolumeStart(
+      chapterIndex: dco_decode_CastedPrimitive_usize(arr[0]),
+      name: dco_decode_String(arr[1]),
     );
   }
 
@@ -917,9 +1385,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BodyRange sse_decode_body_range(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_startLine = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_lines = sse_decode_list_String(deserializer);
+    return BodyRange(startLine: var_startLine, lines: var_lines);
+  }
+
+  @protected
+  BookMetadata sse_decode_book_metadata(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_translator = sse_decode_String(deserializer);
+    var var_publisher = sse_decode_String(deserializer);
+    var var_isbn = sse_decode_String(deserializer);
+    var var_language = sse_decode_String(deserializer);
+    var var_subjects = sse_decode_list_String(deserializer);
+    var var_description = sse_decode_String(deserializer);
+    return BookMetadata(
+      translator: var_translator,
+      publisher: var_publisher,
+      isbn: var_isbn,
+      language: var_language,
+      subjects: var_subjects,
+      description: var_description,
+    );
+  }
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  DesktopPlan sse_decode_box_autoadd_desktop_plan(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_desktop_plan(deserializer));
   }
 
   @protected
@@ -954,11 +1457,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_number = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_startLine = sse_decode_CastedPrimitive_usize(deserializer);
     var var_endLineInclusive = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_characterCount = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_bodyUnits = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_oversizedMode = sse_decode_String(deserializer);
+    var var_oversizedReason = sse_decode_String(deserializer);
     return ChapterPreview(
       title: var_title,
       number: var_number,
       startLine: var_startLine,
       endLineInclusive: var_endLineInclusive,
+      characterCount: var_characterCount,
+      bodyUnits: var_bodyUnits,
+      oversizedMode: var_oversizedMode,
+      oversizedReason: var_oversizedReason,
+    );
+  }
+
+  @protected
+  DesktopPlan sse_decode_desktop_plan(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_keepLines = sse_decode_list_CastedPrimitive_u_64(deserializer);
+    var var_author = sse_decode_String(deserializer);
+    var var_coverPng = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_volumeStarts = sse_decode_list_volume_start(deserializer);
+    var var_metadata = sse_decode_book_metadata(deserializer);
+    var var_layout = sse_decode_layout_plan(deserializer);
+    return DesktopPlan(
+      keepLines: var_keepLines,
+      author: var_author,
+      coverPng: var_coverPng,
+      volumeStarts: var_volumeStarts,
+      metadata: var_metadata,
+      layout: var_layout,
     );
   }
 
@@ -995,6 +1525,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  LayoutPlan sse_decode_layout_plan(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_fontSizePercent = sse_decode_u_32(deserializer);
+    var var_lineHeightPercent = sse_decode_u_32(deserializer);
+    var var_pageMarginTenths = sse_decode_u_32(deserializer);
+    var var_firstLineIndentTenths = sse_decode_u_32(deserializer);
+    var var_fontName = sse_decode_String(deserializer);
+    var var_fontBytes = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_fontExtension = sse_decode_String(deserializer);
+    var var_tocPage = sse_decode_bool(deserializer);
+    var var_customCss = sse_decode_String(deserializer);
+    return LayoutPlan(
+      fontSizePercent: var_fontSizePercent,
+      lineHeightPercent: var_lineHeightPercent,
+      pageMarginTenths: var_pageMarginTenths,
+      firstLineIndentTenths: var_firstLineIndentTenths,
+      fontName: var_fontName,
+      fontBytes: var_fontBytes,
+      fontExtension: var_fontExtension,
+      tocPage: var_tocPage,
+      customCss: var_customCss,
+    );
+  }
+
+  @protected
   List<int> sse_decode_list_CastedPrimitive_u_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1002,6 +1557,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <int>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_CastedPrimitive_u_64(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<int> sse_decode_list_CastedPrimitive_usize(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <int>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_CastedPrimitive_usize(deserializer));
     }
     return ans_;
   }
@@ -1078,6 +1647,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<SplitCut> sse_decode_list_split_cut(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SplitCut>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_split_cut(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<SplitSuggestion> sse_decode_list_split_suggestion(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SplitSuggestion>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_split_suggestion(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<VolumePreview> sse_decode_list_volume_preview(
     SseDeserializer deserializer,
   ) {
@@ -1092,11 +1687,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<VolumeStart> sse_decode_list_volume_start(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <VolumeStart>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_volume_start(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  DesktopPlan? sse_decode_opt_box_autoadd_desktop_plan(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_desktop_plan(deserializer));
     } else {
       return null;
     }
@@ -1151,6 +1771,84 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       deleteLine: var_deleteLine,
       original: var_original,
       replacement: var_replacement,
+    );
+  }
+
+  @protected
+  SplitCut sse_decode_split_cut(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_line = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_heading = sse_decode_String(deserializer);
+    var var_replacement = sse_decode_String(deserializer);
+    var var_preview = sse_decode_String(deserializer);
+    var var_natural = sse_decode_bool(deserializer);
+    var var_units = sse_decode_CastedPrimitive_usize(deserializer);
+    return SplitCut(
+      line: var_line,
+      heading: var_heading,
+      replacement: var_replacement,
+      preview: var_preview,
+      natural: var_natural,
+      units: var_units,
+    );
+  }
+
+  @protected
+  SplitPlan sse_decode_split_plan(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_mode = sse_decode_String(deserializer);
+    var var_reason = sse_decode_String(deserializer);
+    var var_cuts = sse_decode_list_split_cut(deserializer);
+    var var_segments = sse_decode_list_CastedPrimitive_usize(deserializer);
+    var var_naturalCandidates = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_naturalResidualOver20K = sse_decode_CastedPrimitive_usize(
+      deserializer,
+    );
+    var var_naturalCuts = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_paragraphCuts = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_batchValid = sse_decode_bool(deserializer);
+    return SplitPlan(
+      mode: var_mode,
+      reason: var_reason,
+      cuts: var_cuts,
+      segments: var_segments,
+      naturalCandidates: var_naturalCandidates,
+      naturalResidualOver20K: var_naturalResidualOver20K,
+      naturalCuts: var_naturalCuts,
+      paragraphCuts: var_paragraphCuts,
+      batchValid: var_batchValid,
+    );
+  }
+
+  @protected
+  SplitPreview sse_decode_split_preview(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_line = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_heading = sse_decode_String(deserializer);
+    var var_replacement = sse_decode_String(deserializer);
+    var var_firstUnits = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_secondUnits = sse_decode_CastedPrimitive_usize(deserializer);
+    return SplitPreview(
+      line: var_line,
+      heading: var_heading,
+      replacement: var_replacement,
+      firstUnits: var_firstUnits,
+      secondUnits: var_secondUnits,
+    );
+  }
+
+  @protected
+  SplitSuggestion sse_decode_split_suggestion(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_line = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_beforeUnits = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_afterUnits = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_preview = sse_decode_String(deserializer);
+    return SplitSuggestion(
+      line: var_line,
+      beforeUnits: var_beforeUnits,
+      afterUnits: var_afterUnits,
+      preview: var_preview,
     );
   }
 
@@ -1215,6 +1913,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   TxtWorkspace sse_decode_txt_workspace(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_suggestedTitle = sse_decode_opt_String(deserializer);
+    var var_suggestedAuthor = sse_decode_opt_String(deserializer);
     var var_fingerprint = sse_decode_String(deserializer);
     var var_sourceFormat = sse_decode_String(deserializer);
     var var_inspection = sse_decode_txt_inspection(deserializer);
@@ -1225,6 +1925,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_recoveredNumbers = sse_decode_CastedPrimitive_usize(deserializer);
     var var_volumes = sse_decode_list_volume_preview(deserializer);
     return TxtWorkspace(
+      suggestedTitle: var_suggestedTitle,
+      suggestedAuthor: var_suggestedAuthor,
       fingerprint: var_fingerprint,
       sourceFormat: var_sourceFormat,
       inspection: var_inspection,
@@ -1279,6 +1981,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       chapterCount: var_chapterCount,
       chapters: var_chapters,
     );
+  }
+
+  @protected
+  VolumeStart sse_decode_volume_start(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_chapterIndex = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    return VolumeStart(chapterIndex: var_chapterIndex, name: var_name);
   }
 
   @protected
@@ -1346,9 +2056,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_body_range(BodyRange self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_CastedPrimitive_usize(self.startLine, serializer);
+    sse_encode_list_String(self.lines, serializer);
+  }
+
+  @protected
+  void sse_encode_book_metadata(BookMetadata self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.translator, serializer);
+    sse_encode_String(self.publisher, serializer);
+    sse_encode_String(self.isbn, serializer);
+    sse_encode_String(self.language, serializer);
+    sse_encode_list_String(self.subjects, serializer);
+    sse_encode_String(self.description, serializer);
+  }
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_desktop_plan(
+    DesktopPlan self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_desktop_plan(self, serializer);
   }
 
   @protected
@@ -1381,6 +2118,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_u_32(self.number, serializer);
     sse_encode_CastedPrimitive_usize(self.startLine, serializer);
     sse_encode_CastedPrimitive_usize(self.endLineInclusive, serializer);
+    sse_encode_CastedPrimitive_usize(self.characterCount, serializer);
+    sse_encode_CastedPrimitive_usize(self.bodyUnits, serializer);
+    sse_encode_String(self.oversizedMode, serializer);
+    sse_encode_String(self.oversizedReason, serializer);
+  }
+
+  @protected
+  void sse_encode_desktop_plan(DesktopPlan self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_CastedPrimitive_u_64(self.keepLines, serializer);
+    sse_encode_String(self.author, serializer);
+    sse_encode_list_prim_u_8_strict(self.coverPng, serializer);
+    sse_encode_list_volume_start(self.volumeStarts, serializer);
+    sse_encode_book_metadata(self.metadata, serializer);
+    sse_encode_layout_plan(self.layout, serializer);
   }
 
   @protected
@@ -1410,6 +2162,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_layout_plan(LayoutPlan self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.fontSizePercent, serializer);
+    sse_encode_u_32(self.lineHeightPercent, serializer);
+    sse_encode_u_32(self.pageMarginTenths, serializer);
+    sse_encode_u_32(self.firstLineIndentTenths, serializer);
+    sse_encode_String(self.fontName, serializer);
+    sse_encode_list_prim_u_8_strict(self.fontBytes, serializer);
+    sse_encode_String(self.fontExtension, serializer);
+    sse_encode_bool(self.tocPage, serializer);
+    sse_encode_String(self.customCss, serializer);
+  }
+
+  @protected
   void sse_encode_list_CastedPrimitive_u_64(
     List<int> self,
     SseSerializer serializer,
@@ -1418,6 +2184,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_CastedPrimitive_u_64(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_CastedPrimitive_usize(
+    List<int> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_CastedPrimitive_usize(item, serializer);
     }
   }
 
@@ -1489,6 +2267,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_split_cut(
+    List<SplitCut> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_split_cut(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_split_suggestion(
+    List<SplitSuggestion> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_split_suggestion(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_volume_preview(
     List<VolumePreview> self,
     SseSerializer serializer,
@@ -1501,12 +2303,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_volume_start(
+    List<VolumeStart> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_volume_start(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_desktop_plan(
+    DesktopPlan? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_desktop_plan(self, serializer);
     }
   }
 
@@ -1549,6 +2376,53 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.deleteLine, serializer);
     sse_encode_String(self.original, serializer);
     sse_encode_String(self.replacement, serializer);
+  }
+
+  @protected
+  void sse_encode_split_cut(SplitCut self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_CastedPrimitive_usize(self.line, serializer);
+    sse_encode_String(self.heading, serializer);
+    sse_encode_String(self.replacement, serializer);
+    sse_encode_String(self.preview, serializer);
+    sse_encode_bool(self.natural, serializer);
+    sse_encode_CastedPrimitive_usize(self.units, serializer);
+  }
+
+  @protected
+  void sse_encode_split_plan(SplitPlan self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.mode, serializer);
+    sse_encode_String(self.reason, serializer);
+    sse_encode_list_split_cut(self.cuts, serializer);
+    sse_encode_list_CastedPrimitive_usize(self.segments, serializer);
+    sse_encode_CastedPrimitive_usize(self.naturalCandidates, serializer);
+    sse_encode_CastedPrimitive_usize(self.naturalResidualOver20K, serializer);
+    sse_encode_CastedPrimitive_usize(self.naturalCuts, serializer);
+    sse_encode_CastedPrimitive_usize(self.paragraphCuts, serializer);
+    sse_encode_bool(self.batchValid, serializer);
+  }
+
+  @protected
+  void sse_encode_split_preview(SplitPreview self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_CastedPrimitive_usize(self.line, serializer);
+    sse_encode_String(self.heading, serializer);
+    sse_encode_String(self.replacement, serializer);
+    sse_encode_CastedPrimitive_usize(self.firstUnits, serializer);
+    sse_encode_CastedPrimitive_usize(self.secondUnits, serializer);
+  }
+
+  @protected
+  void sse_encode_split_suggestion(
+    SplitSuggestion self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_CastedPrimitive_usize(self.line, serializer);
+    sse_encode_CastedPrimitive_usize(self.beforeUnits, serializer);
+    sse_encode_CastedPrimitive_usize(self.afterUnits, serializer);
+    sse_encode_String(self.preview, serializer);
   }
 
   @protected
@@ -1596,6 +2470,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_txt_workspace(TxtWorkspace self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.suggestedTitle, serializer);
+    sse_encode_opt_String(self.suggestedAuthor, serializer);
     sse_encode_String(self.fingerprint, serializer);
     sse_encode_String(self.sourceFormat, serializer);
     sse_encode_txt_inspection(self.inspection, serializer);
@@ -1644,6 +2520,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_CastedPrimitive_usize(self.chapterCount, serializer);
     sse_encode_list_chapter_preview(self.chapters, serializer);
   }
+
+  @protected
+  void sse_encode_volume_start(VolumeStart self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_CastedPrimitive_usize(self.chapterIndex, serializer);
+    sse_encode_String(self.name, serializer);
+  }
 }
 
 @sealed
@@ -1678,6 +2561,7 @@ class ExportTaskImpl extends RustOpaque implements ExportTask {
     required List<ReviewEdit> edits,
     required List<ReviewEdit> manualEdits,
     required List<int> joins,
+    DesktopPlan? plan,
   }) => RustLib.instance.api.crateApiExportTaskRun(
     that: this,
     path: path,
@@ -1688,6 +2572,7 @@ class ExportTaskImpl extends RustOpaque implements ExportTask {
     edits: edits,
     manualEdits: manualEdits,
     joins: joins,
+    plan: plan,
   );
 
   String stage() => RustLib.instance.api.crateApiExportTaskStage(that: this);

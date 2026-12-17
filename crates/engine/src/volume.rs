@@ -47,6 +47,10 @@ static MARKER: LazyLock<Regex> = LazyLock::new(|| {
 });
 static WRAPPED_PREFIX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"【[^】]+】").expect("valid bracketed volume prefix"));
+static LEADING_DECORATION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[☆★◆◇●○■□▲△▽※◎▍▎▏·•~～\-—_=+＊*]{1,3}\s*[、.．:：]?\s*")
+        .expect("valid leading decoration expression")
+});
 static TITLED_LOOSE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"^第\s*{VOL_NUM}\s*[卷部]\s+(\S.{{0,17}}?)\s+([一二三四五六七八九十]{{1,3}}\s+(\S.{{0,23}})|卷首诗)$"))
         .expect("valid loose inline title")
@@ -309,12 +313,27 @@ fn embedded_marker(
     mode: RecognitionMode,
     context: Option<&VolumeContext>,
 ) -> Option<(String, String)> {
+    // Decorated chapter lines such as `☆、第二十七篇 第二十一章 …` keep the
+    // decorative mark outside the volume prefix. Strip it before looking for
+    // the inline volume/chapter split; the candidate recognizer does the same
+    // for chapter-only forms.
+    let s = LEADING_DECORATION.find(s).map_or(s, |m| &s[m.end()..]);
     let marker = MARKER.find(s)?;
     let prefix = s[..marker.start()].trim();
-    if prefix.is_empty() || utf16_len(prefix) > 20 {
+    let explicit = explicit_prefix(prefix);
+    // Explicit volume/episode prefixes (for example
+    // `第一篇|系列：第四集 标题（终集）`) can be longer than the bare-prefix
+    // budget while still remaining a real volume context. Keep a generous
+    // ceiling for them, and the strict 20-unit budget for implicit prefixes.
+    // Only a prefix that actually starts as a volume/episode marker qualifies
+    // for the longer budget; a long prose prefix merely containing `【…】` must
+    // not turn into an inline volume.
+    if prefix.is_empty() || utf16_len(prefix) > 80 {
         return None;
     }
-    let explicit = explicit_prefix(prefix);
+    if utf16_len(prefix) > 20 && !(prefix.starts_with(['第', '卷']) && PREFIX.is_match(prefix)) {
+        return None;
+    }
     if !explicit && !context.is_some_and(|ctx| ctx.trusted.contains(prefix)) {
         return None;
     }
@@ -481,6 +500,45 @@ mod tests {
             );
             assert_eq!(volume_heading(line, Loose), None, "{line}");
         }
+    }
+
+    #[test]
+    fn explicit_episode_prefix_may_exceed_the_implicit_prefix_budget() {
+        let ctx = VolumeContext::new(&[]);
+        let line = "第一篇|示例系列作品：第四集 终章（终集） 第一章 开端";
+        assert_eq!(
+            ctx.split(line, Strict),
+            Some((
+                "第一篇|示例系列作品：第四集 终章（终集）".into(),
+                "第一章 开端".into()
+            ))
+        );
+        assert!(
+            "第一篇|示例系列作品：第四集 终章（终集）"
+                .encode_utf16()
+                .count()
+                > 20
+        );
+        assert_eq!(
+            ctx.split("示例系列作品名称很长很长很长 第1章 开端", Strict),
+            None,
+            "an implicit long prefix still stays outside the inline-volume contract"
+        );
+        assert_eq!(
+            ctx.split("这场【示例装置】与【示例生命】的战争还在继续第二回", Strict),
+            None,
+            "a long prose prefix containing brackets is not an inline volume"
+        );
+        assert_eq!(
+            ctx.split(
+                "☆、第一篇|示例系列作品：第四集 终章（终集） 第一章 开端",
+                Strict
+            ),
+            Some((
+                "第一篇|示例系列作品：第四集 终章（终集）".into(),
+                "第一章 开端".into()
+            ))
+        );
     }
 
     #[test]

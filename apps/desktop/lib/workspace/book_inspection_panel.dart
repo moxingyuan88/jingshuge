@@ -6,9 +6,20 @@ import 'desk_theme.dart';
 import 'paged_rows.dart';
 
 class BookInspectionPanel extends StatefulWidget {
-  const BookInspectionPanel({super.key, required this.state});
+  const BookInspectionPanel({
+    super.key,
+    required this.state,
+    this.summaryOnly = false,
+    this.volumeStarts = const {},
+    this.onVolumeStartsChanged,
+    this.interactiveOutline = true,
+  });
 
   final BookInspectionState state;
+  final bool summaryOnly;
+  final Map<int, String> volumeStarts;
+  final ValueChanged<Map<int, String>>? onVolumeStartsChanged;
+  final bool interactiveOutline;
 
   @override
   State<BookInspectionPanel> createState() => _BookInspectionPanelState();
@@ -16,10 +27,18 @@ class BookInspectionPanel extends StatefulWidget {
 
 class _BookInspectionPanelState extends State<BookInspectionPanel> {
   bool _showCandidates = false;
+  int _volumeRevision = 0;
 
   @override
-  void didUpdateWidget(BookInspectionPanel oldWidget) {
+  void didUpdateWidget(covariant BookInspectionPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.volumeStarts, widget.volumeStarts) ||
+        oldWidget.volumeStarts.length != widget.volumeStarts.length ||
+        oldWidget.volumeStarts.entries.any(
+          (e) => widget.volumeStarts[e.key] != e.value,
+        )) {
+      _volumeRevision++;
+    }
     if (oldWidget.state.inspection != widget.state.inspection) {
       _showCandidates = false;
     }
@@ -30,6 +49,28 @@ class _BookInspectionPanelState extends State<BookInspectionPanel> {
     final state = widget.state;
     final inspection = state.inspection;
     final outline = inspection?.outline;
+    if (widget.summaryOnly && outline != null) {
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22),
+            child: Text(
+              '书稿已就绪：${outline.volumeCount} 卷、${outline.chapterCount} 章。\n请下一步查看目录。',
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          if (inspection!.nulCharacterCount > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: _Warning(count: inspection.nulCharacterCount),
+            ),
+        ],
+      );
+    }
     final candidates = outline == null || _showCandidates;
     final compact = MediaQuery.sizeOf(context).width < 580;
     final title = Text(
@@ -42,11 +83,11 @@ class _BookInspectionPanelState extends State<BookInspectionPanel> {
           : '候选诊断',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
+      style: TextStyle(
         color: DeskColors.ink,
         fontSize: 20,
         fontWeight: FontWeight.w700,
-        fontFamily: 'KaiTi',
+        fontFamily: Theme.of(context).textTheme.bodyLarge?.fontFamily,
         letterSpacing: 0.8,
       ),
     );
@@ -146,8 +187,15 @@ class _BookInspectionPanelState extends State<BookInspectionPanel> {
                     children: [
                       if (outline != null)
                         BookOutlineView(
-                          key: ObjectKey(outline),
+                          key: ValueKey((
+                            _volumeRevision,
+                            identityHashCode(outline),
+                          )),
                           outline: outline,
+                          initialVolumeStarts: widget.volumeStarts,
+                          onVolumeStartsChanged: widget.interactiveOutline
+                              ? widget.onVolumeStartsChanged
+                              : null,
                         )
                       else
                         const SizedBox.shrink(),
@@ -321,10 +369,13 @@ class _ViewSelector extends StatelessWidget {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    textStyle: const TextStyle(
+                    textStyle: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      fontFamily: 'Microsoft YaHei UI',
+                      fontFamily: Theme.of(context)
+                          .textTheme
+                          .bodyLarge
+                          ?.fontFamily,
                     ),
                   ),
                   child: Text(show ? '候选诊断' : '卷章目录'),

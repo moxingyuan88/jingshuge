@@ -92,7 +92,8 @@ def document(folder: Path, base: str, version: str, cli: bool, license_path: Pat
     add(product, "Media", Id="1", Cabinet="files.cab", EmbedCab="yes", CompressionLevel="high")
     add(product, "Condition", Message="本预览版仅供当前用户在 64 位 Windows 上安装。").text = (
         "Installed OR (VersionNT64 AND NOT ALLUSERS)")
-    add(product, "Icon", Id="JingShuGe.exe", SourceFile=str(folder / "jingshuge_desktop.exe"))
+    desktop_source = folder / ("jingshuge_desktop.exe" if (folder / "jingshuge_desktop.exe").exists() else "jingshuge.exe")
+    add(product, "Icon", Id="JingShuGe.exe", SourceFile=str(desktop_source))
     add(product, "Property", Id="ARPPRODUCTICON", Value="JingShuGe.exe")
     add(product, "UIRef", Id="WixUI_Minimal")
     add(product, "WixVariable", Id="WixUILicenseRtf", Value=str(license_path))
@@ -110,6 +111,11 @@ def document(folder: Path, base: str, version: str, cli: bool, license_path: Pat
             directories[path] = add(directories[path.parent], "Directory",
                                     Id=identifier("D", rel), Name=path.name)
             continue
+        is_desktop = rel in {"jingshuge_desktop.exe", "jingshuge.exe"} and rel != "jingshuge-cli.exe"
+        if rel == "jingshuge_desktop.exe" or (rel == "jingshuge.exe" and not (folder / "jingshuge_desktop.exe").exists()):
+            rel = "jingshuge.exe"
+        elif rel == "jingshuge.exe":
+            rel = "jingshuge-cli.exe"
         parent = directories[path.parent]
         key = parent.attrib["Id"]
         if key not in components:
@@ -120,8 +126,8 @@ def document(folder: Path, base: str, version: str, cli: bool, license_path: Pat
             add(component, "RemoveFolder", Id="R" + key, Directory=key, On="uninstall")
             components[key] = component
         file_id = identifier("F", rel)
-        add(components[key], "File", Id=file_id, Source=str(path), Name=path.name)
-        if rel == "jingshuge_desktop.exe":
+        add(components[key], "File", Id=file_id, Source=str(path), Name=rel.rsplit("/", 1)[-1])
+        if is_desktop:
             add(components[key], "Shortcut", Id="StartMenu", Directory="ProgramMenuFolder",
                 Name=label, Target="[#" + file_id + "]", WorkingDirectory="INSTALLDIR",
                 Icon="JingShuGe.exe", IconIndex="0", Advertise="no")
@@ -155,13 +161,22 @@ def build_one(folder, version, cli, tools, work):
     return output
 
 
-def build(source, output):
+def build(source, output, version=None):
     source, output = source.resolve(strict=True), output.resolve()
     if os.name != "nt" or WORK.resolve() != WORK or OUTPUT.resolve() != OUTPUT:
         raise ValueError("requires_windows_and_local_target")
     if OUTPUT not in output.parents or output.exists() or source in output.parents:
         raise ValueError("use_fresh_directory_under_target_installers")
     portable.verify(source)
+    if version is None:
+        index = json.loads((source / "packages.json").read_text(encoding="utf-8-sig"))
+        match = portable.ARCHIVE.fullmatch(index[0]["file"])
+        if not match:
+            raise ValueError("invalid_package_version")
+        version = match[1]
+    for _, pair_version, _ in inspector.pairs(source):
+        if pair_version != version:
+            raise ValueError("package_version_mismatch")
     WORK.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(prefix="build-", dir=WORK) as scratch:
         work = Path(scratch)
@@ -183,9 +198,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="Verified portable package directory")
     parser.add_argument("--output", type=Path, required=True, help="NEW directory under target/installers")
+    parser.add_argument("--version", help="Preview version encoded in the package names")
     args = parser.parse_args(argv)
     try:
-        report = build(args.source, args.output)
+        report = build(args.source, args.output, args.version)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile,
             KeyError, TypeError) as error:
         print("Installer build failed:", str(error), file=sys.stderr)
