@@ -2,6 +2,10 @@
 
 **去芜存菁，净字成书**
 
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](#许可证与版权)
+[![Version](https://img.shields.io/badge/version-2.0.2-6b7a58.svg)](#)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-4a6fa5.svg)](#已知限制)
+
 净书阁的 Flutter 桌面 + Rust 引擎重构版，当前版本 **2.0.2**（桌面 `2.0.2`，引擎与 CLI `2.0.2`）。
 
 ![净书阁主界面](docs/screenshots/01-home.png)
