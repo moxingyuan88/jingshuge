@@ -102,6 +102,22 @@ def payload(cli):
     return files
 
 
+class PinnedLicenseTests(unittest.TestCase):
+    def test_boko_license_bytes_match_indexes_before_packaging(self):
+        # A clean checkout must preserve the original line endings and hashes.
+        root = Path(__file__).resolve().parents[1] / "third_party/boko/licenses"
+        rust = json.loads((root / "rust/index.json").read_bytes())
+        extras = json.loads((root / "supplements/index.json").read_bytes())
+        texts = [entry for package in rust["packages"] for entry in package["files"]]
+        self.assertEqual(len(texts), rust["file_count"])
+        for folder, entries in (("rust", texts), ("supplements", extras["licenses"])):
+            for entry in entries:
+                with self.subTest(folder=folder, path=entry["path"]):
+                    content = (root / folder / entry["path"]).read_bytes()
+                    self.assertEqual(len(content), entry["bytes"])
+                    self.assertEqual(hashlib.sha256(content).hexdigest(), entry["sha256"])
+
+
 class PortableTests(unittest.TestCase):
     def make(self, *, gui=None, cli=None, change_rows=None, extra_zip=None, transform=None):
         parent = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="portable-")))
