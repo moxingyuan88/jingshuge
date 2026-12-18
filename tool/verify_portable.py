@@ -224,7 +224,8 @@ def _license_set(rust: dict, supplements: dict, files: dict[str, Fingerprint],
     _require(texts and rust["file_count"] == len(texts), "invalid_license_count")
     for prefix, entries in ((rust_prefix, texts), (supplements_prefix, extras)):
         for name, claimed in _files(entries).items():
-            _require(claimed[0] > 0 and files.get(prefix + name) == claimed, "license_digest_mismatch")
+            code = "license_digest_mismatch_boko" if prefix.startswith(BOKO) else "license_digest_mismatch_project"
+            _require(claimed[0] > 0 and files.get(prefix + name) == claimed, code)
     return {"rust_packages": len(packages), "rust_license_files": len(texts),
             "supplement_files": len(extras), "covered_missing_packages": len(missing)}
 

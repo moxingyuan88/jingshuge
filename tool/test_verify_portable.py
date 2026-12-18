@@ -351,7 +351,7 @@ class PortableTests(unittest.TestCase):
         for path in ("licenses/rust/example-1/LICENSE", "licenses/supplements/notice.txt"):
             with self.subTest(path=path):
                 self.make(gui={**payload(False), path: b"wrong text"})
-                self.rejected("license_digest_mismatch")
+                self.rejected("license_digest_mismatch_project")
         gui = payload(False)
         supplements = json.loads(gui[SUPPLEMENT_INDEX])
         supplements["licenses"][0]["packages"][0]["version"] = "2"
