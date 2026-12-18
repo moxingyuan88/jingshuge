@@ -179,17 +179,23 @@ Future<List<int>> readLimitedUpdateBody(
 }
 
 Future<UpdateFetchResult> fetchUpdateUrl(String url, Duration timeout) async {
+  final deadline = DateTime.now().add(timeout);
+  Duration remaining() {
+    final left = deadline.difference(DateTime.now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
   final client = HttpClient()..connectionTimeout = timeout;
   try {
-    final request = await client.getUrl(Uri.parse(url)).timeout(timeout);
+    final request = await client.getUrl(Uri.parse(url)).timeout(remaining());
     request.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
-    final response = await request.close().timeout(timeout);
+    final response = await request.close().timeout(remaining());
     final bytes = await readLimitedUpdateBody(
       response,
       contentLength: response.contentLength >= 0
           ? response.contentLength
           : null,
-    ).timeout(timeout);
+    ).timeout(remaining());
     return UpdateFetchResult(
       statusCode: response.statusCode,
       body: const Utf8Decoder(allowMalformed: true).convert(bytes),
@@ -221,17 +227,26 @@ class UpdateChecker {
         current: currentVersion,
       );
     }
-    late UpdateCheckResult last;
+    final deadline = DateTime.now().add(timeout);
+    UpdateCheckResult? last;
     for (final url in versionUrls) {
-      last = await _checkOne(url);
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) break;
+      final slot = remaining < timeout ? remaining : timeout;
+      last = await _checkOne(url, slot);
       if (last.state != UpdateCheckState.error) return last;
     }
-    return last;
+    return last ??
+        UpdateCheckResult(
+          state: UpdateCheckState.error,
+          current: currentVersion,
+          reason: 'timeout',
+        );
   }
 
-  Future<UpdateCheckResult> _checkOne(String url) async {
+  Future<UpdateCheckResult> _checkOne(String url, Duration limit) async {
     try {
-      final response = await fetcher(url, timeout);
+      final response = await fetcher(url, limit);
       if (response.statusCode < 200 || response.statusCode > 299) {
         return UpdateCheckResult(
           state: UpdateCheckState.error,

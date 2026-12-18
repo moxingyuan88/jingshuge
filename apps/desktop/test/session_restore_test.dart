@@ -366,6 +366,29 @@ void main() {
     expect(await store.readSession(), isNull);
   });
 
+  test('update stop request retries and records failure when session flush fails', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'jingshuge-update-stop-fail-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final store = DesktopStore(Directory('${directory.path}/appdata'));
+    await store.updateStopRequestFile.parent.create(recursive: true);
+    await store.updateStopRequestFile.writeAsString('stop');
+    var attempts = 0;
+    final handled = await handleUpdateStopRequest(store, () async {
+      attempts++;
+      throw StateError('disk full');
+    });
+    expect(handled, isTrue);
+    expect(attempts, 2);
+    expect(store.updateStopRequestFile.existsSync(), isTrue);
+    final errorFile = File(
+      '${store.directory.path}${Platform.pathSeparator}update-stop.error',
+    );
+    expect(errorFile.existsSync(), isTrue);
+    expect(errorFile.readAsStringSync(), contains('保存工作流程失败'));
+  });
+
   test('DesktopStore reads missing or malformed sessions as absent', () async {
     final directory = await Directory.systemTemp.createTemp(
       'jingshuge-session-',

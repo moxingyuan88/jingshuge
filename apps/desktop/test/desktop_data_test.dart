@@ -219,4 +219,85 @@ void main() {
       expect(await source.readAsString(), '原文');
     },
   );
+
+  test('safe file base handles reserved device names with extensions', () {
+    expect(safeExportFileBase('CON.txt'), '净书阁-CON.txt');
+    expect(safeExportFileBase('com1.tar.gz'), '净书阁-com1.tar.gz');
+    expect(safeExportFileBase('正常书名.'), '正常书名');
+    expect(safeExportFileBase('  '), '未命名');
+    expect(safeExportFileBase('a<b>c'), 'a b c');
+  });
+
+  test('legacy desktop data migrates once without overwriting new files', () async {
+    final directory = await Directory.systemTemp.createTemp('jingshuge-migrate-');
+    addTearDown(() => directory.delete(recursive: true));
+    final legacy = Directory('${directory.path}/.jingshuge');
+    await legacy.create(recursive: true);
+    await File('${legacy.path}/preferences.json').writeAsString(
+      '{"version":2,"themeMode":"dark"}',
+    );
+    await File('${legacy.path}/history.json').writeAsString(
+      '[{"output":"old.txt","timestamp":"1"}]',
+    );
+    await File('${legacy.path}/plans.json').writeAsString('[{"name":"旧方案"}]');
+    final reports = Directory('${legacy.path}/reports');
+    await reports.create();
+    await File('${reports.path}/one.json').writeAsString('{"ok":true}');
+
+    final storeDirectory = Directory('${directory.path}/appdata/JingShuGe');
+    await storeDirectory.create(recursive: true);
+    await File(
+      '${storeDirectory.path}/preferences.json',
+    ).writeAsString('{"version":2,"themeMode":"light"}');
+    final store = DesktopStore(storeDirectory);
+
+    expect(
+      await migrateLegacyDesktopData(store, legacyDirectory: legacy),
+      isTrue,
+    );
+    expect((await store.readPreferences()).themeMode, DeskThemeMode.light);
+    expect((await store.history()).single['output'], 'old.txt');
+    expect((await store.plans()).single['name'], '旧方案');
+    expect(
+      await File('${storeDirectory.path}/reports/one.json').readAsString(),
+      '{"ok":true}',
+    );
+    expect(await legacy.exists(), isTrue);
+    expect(
+      await migrateLegacyDesktopData(store, legacyDirectory: legacy),
+      isFalse,
+    );
+  });
+
+  test('corrupted settings and lists are quarantined before falling back', () async {
+    final directory = await Directory.systemTemp.createTemp('jingshuge-corrupt-');
+    addTearDown(() => directory.delete(recursive: true));
+    final store = DesktopStore(Directory('${directory.path}/appdata'));
+    await store.directory.create(recursive: true);
+    final preferences = File('${store.directory.path}/preferences.json')
+      ..writeAsStringSync('{bad');
+    final history = File('${store.directory.path}/history.json')
+      ..writeAsStringSync('{"not":"a list"}');
+    final plans = File('${store.directory.path}/plans.json')
+      ..writeAsStringSync('[broken');
+
+    expect((await store.readPreferences()).themeMode, DeskThemeMode.system);
+    expect(await store.history(), isEmpty);
+    expect(await store.plans(), isEmpty);
+    expect(preferences.existsSync(), isFalse);
+    expect(history.existsSync(), isFalse);
+    expect(plans.existsSync(), isFalse);
+    final backups = store.directory
+        .listSync()
+        .whereType<File>()
+        .where((file) => file.path.contains('.bad-'))
+        .toList();
+    expect(backups.length, 3);
+    expect(
+      backups.any((file) => file.readAsStringSync() == '{bad'),
+      isTrue,
+    );
+    await store.addHistory({'output': 'fresh.txt', 'timestamp': '2'});
+    expect((await store.history()).single['output'], 'fresh.txt');
+  });
 }

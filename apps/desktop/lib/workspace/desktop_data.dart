@@ -131,6 +131,92 @@ String defaultOutputDirectory() {
   return '${Directory.current.path}${Platform.pathSeparator}净书阁导出';
 }
 
+/// Sanitize a book title into a Windows-safe file base name. Reserved device
+/// names are detected on the stem before the first dot (`CON.txt` included).
+String safeExportFileBase(String input) {
+  var value = input
+      .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  value = value.replaceFirst(RegExp(r'[. ]+$'), '');
+  if (value.isEmpty) return '未命名';
+  if (RegExp(
+    r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$',
+    caseSensitive: false,
+  ).hasMatch(value)) {
+    return '净书阁-$value';
+  }
+  return value;
+}
+
+/// Old 1.1.9 data directory (`JINGSHUGE_HOME` or `~/.jingshuge`).
+Directory? legacyDesktopDirectory({Map<String, String>? environment}) {
+  final env = environment ?? Platform.environment;
+  final override = env['JINGSHUGE_HOME']?.trim();
+  if (override != null && override.isNotEmpty) return Directory(override);
+  final home = env['USERPROFILE']?.trim() ?? env['HOME']?.trim() ?? '';
+  if (home.isEmpty) return null;
+  return Directory('$home${Platform.pathSeparator}.jingshuge');
+}
+
+/// Copy missing settings/history/plans from the 1.1.9 directory once.
+/// Existing new files are never overwritten and the legacy directory is read-only.
+Future<bool> migrateLegacyDesktopData(
+  DesktopStore store, {
+  Directory? legacyDirectory,
+  Map<String, String>? environment,
+}) async {
+  try {
+    final legacy = legacyDirectory ?? legacyDesktopDirectory(environment: environment);
+    if (legacy == null) return false;
+    if (legacy.path == store.directory.path) return false;
+    if (!await legacy.exists()) return false;
+    await store.directory.create(recursive: true);
+    final marker = File(
+      '${store.directory.path}${Platform.pathSeparator}.legacy-migrated',
+    );
+    if (await marker.exists()) return false;
+    var copied = false;
+    for (final name in const ['preferences.json', 'history.json', 'plans.json']) {
+      final source = File('${legacy.path}${Platform.pathSeparator}$name');
+      final target = File('${store.directory.path}${Platform.pathSeparator}$name');
+      if (!await source.exists() || await target.exists()) continue;
+      final temporary = File('${target.path}.$pid.tmp');
+      await temporary.writeAsString(await source.readAsString(), flush: true);
+      await temporary.rename(target.path);
+      copied = true;
+    }
+    final reportsSource = Directory('${legacy.path}${Platform.pathSeparator}reports');
+    final reportsTarget = Directory('${store.directory.path}${Platform.pathSeparator}reports');
+    if (await reportsSource.exists() && !await reportsTarget.exists()) {
+      await _copyDirectory(reportsSource, reportsTarget);
+      copied = true;
+    }
+    await marker.writeAsString(
+      DateTime.now().toUtc().toIso8601String(),
+      flush: true,
+    );
+    return copied;
+  } on Object {
+    return false;
+  }
+}
+
+Future<void> _copyDirectory(Directory source, Directory target) async {
+  await target.create(recursive: true);
+  await for (final entity in source.list(followLinks: false)) {
+    final name = entity.path.split(Platform.pathSeparator).last;
+    if (entity is Directory) {
+      await _copyDirectory(entity, Directory('${target.path}${Platform.pathSeparator}$name'));
+    } else if (entity is File) {
+      final destination = File('${target.path}${Platform.pathSeparator}$name');
+      if (!await destination.exists()) {
+        await entity.copy(destination.path);
+      }
+    }
+  }
+}
+
 class DesktopPreferences {
   const DesktopPreferences({
     this.themeMode = DeskThemeMode.system,
@@ -393,9 +479,33 @@ class DesktopStore {
 
   Future<DesktopPreferences> readPreferences() async {
     try {
-      return DesktopPreferences.decode(await _preferences.readAsString());
+      if (!await _preferences.exists()) return const DesktopPreferences();
+      final raw = await _preferences.readAsString();
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map ||
+          (decoded['version'] is num && (decoded['version'] as num) > 2)) {
+        throw const FormatException();
+      }
+      return DesktopPreferences.decode(raw);
     } on Object {
+      await _quarantine(_preferences);
       return const DesktopPreferences();
+    }
+  }
+
+  Future<void> _quarantine(File file) async {
+    try {
+      if (!await file.exists()) return;
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      var target = File('${file.path}.bad-$stamp');
+      var suffix = 0;
+      while (await target.exists()) {
+        suffix++;
+        target = File('${file.path}.bad-$stamp-$suffix');
+      }
+      await file.rename(target.path);
+    } on Object {
+      // A failed backup must never block startup.
     }
   }
 
@@ -470,10 +580,13 @@ class DesktopStore {
   Future<void> flush() => _tail;
 
   Future<List<dynamic>> _readList(File file) async {
+    if (!await file.exists()) return <dynamic>[];
     try {
       final decoded = jsonDecode(await file.readAsString());
-      return decoded is List ? decoded : <dynamic>[];
+      if (decoded is! List) throw const FormatException();
+      return decoded;
     } on Object {
+      await _quarantine(file);
       return <dynamic>[];
     }
   }
@@ -494,11 +607,38 @@ Future<bool> handleUpdateStopRequest(
 ) async {
   final request = store.updateStopRequestFile;
   if (!request.existsSync()) return false;
-  await flushSession();
-  await store.flush();
+  Object? failure;
+  for (var attempt = 0; attempt < 2; attempt++) {
+    failure = null;
+    try {
+      await flushSession();
+    } on Object catch (error) {
+      failure = error;
+    }
+    try {
+      await store.flush();
+    } on Object catch (error) {
+      failure ??= error;
+    }
+    if (failure == null) break;
+    if (attempt == 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+    }
+  }
+  final errorFile = File(
+    '${store.directory.path}${Platform.pathSeparator}update-stop.error',
+  );
   try {
-    if (request.existsSync()) await request.delete();
-  } on FileSystemException {
+    if (failure == null) {
+      if (request.existsSync()) await request.delete();
+      if (await errorFile.exists()) await errorFile.delete();
+    } else {
+      await errorFile.writeAsString(
+        '更新前保存工作流程失败，安装器可能强制结束程序。',
+        flush: true,
+      );
+    }
+  } on Object {
     // The installer also removes the request file after stopping the app.
   }
   return true;

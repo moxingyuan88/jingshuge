@@ -18,7 +18,7 @@
 在 `apps/desktop` 目录下（Windows）：
 
 ```powershell
-$env:FLUTTER_ROOT = 'D:\DevTools\flutter'
+$env:FLUTTER_ROOT = 'C:\path\to\flutter'
 $env:JINGSHUGE_DOCS_SHOTS_DIR = "$PWD\..\..\docs\screenshots"
 flutter test test/visual_smoke_test.dart
 ```

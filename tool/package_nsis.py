@@ -347,7 +347,6 @@ def build(source: Path, output: Path, compiler: Path) -> dict:
         'scope': 'perUser',
         'payload_files': len([p for p in folder.rglob('*') if p.is_file()]),
     }
-    manifest = output.with_name('installer.json')
     manifest = output.with_name(output.stem + '.json')
     manifest.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     return report

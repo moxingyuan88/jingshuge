@@ -157,6 +157,27 @@ void main() {
     );
   });
 
+  test('mirror attempts share the total timeout budget', () async {
+    final seen = <Duration>[];
+    final checker = UpdateChecker(
+      versionUrls: const [
+        'https://a.test/version.json',
+        'https://b.test/version.json',
+      ],
+      currentVersion: '2.0.0',
+      timeout: const Duration(milliseconds: 150),
+      fetcher: (url, timeout) async {
+        seen.add(timeout);
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        throw TimeoutException('slow');
+      },
+    );
+    final result = await checker.check();
+    expect(result.reason, 'timeout');
+    expect(seen, hasLength(1));
+    expect(seen.single, lessThanOrEqualTo(const Duration(milliseconds: 150)));
+  });
+
   test('tries the next mirror after a failure', () async {
     final seen = <String>[];
     final result = await _checker(

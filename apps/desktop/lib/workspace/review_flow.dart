@@ -565,7 +565,9 @@ class ReviewFlowState extends State<ReviewFlow> {
         kept.add(item);
       }
       final rawCover = plan['coverPng'];
-      if (rawCover is! String) throw const FormatException();
+      if (rawCover is! String || rawCover.length > 24 * 1024 * 1024) {
+        throw const FormatException();
+      }
       final cover = rawCover.isEmpty ? Uint8List(0) : base64Decode(rawCover);
       if (cover.length > 16 * 1024 * 1024) throw const FormatException();
       if (edits.values.any((v) => v.contains(RegExp(r'[\r\n\x00]'))) ||
@@ -1856,7 +1858,7 @@ class ReviewFlowState extends State<ReviewFlow> {
       'volumeStarts': _volumeStarts.map(
         (key, value) => MapEntry('$key', value),
       ),
-      'coverPng': base64Encode(_coverPng),
+      'coverPng': _sessionCoverPng(),
       'savedAt': DateTime.now().toUtc().toIso8601String(),
     };
     try {
@@ -6455,21 +6457,7 @@ class _MiniChoice extends StatelessWidget {
   }
 }
 
-String _safeFileBase(String input) {
-  var value = input
-      .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
-  value = value.replaceFirst(RegExp(r'[. ]+$'), '');
-  if (value.isEmpty) return '未命名';
-  if (RegExp(
-    r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$',
-    caseSensitive: false,
-  ).hasMatch(value)) {
-    return '净书阁-$value';
-  }
-  return value;
-}
+String _safeFileBase(String input) => safeExportFileBase(input);
 
 class _SplitDialog extends StatefulWidget {
   const _SplitDialog({

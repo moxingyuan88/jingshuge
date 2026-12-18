@@ -319,7 +319,6 @@ pub(super) fn parse(allowlist: &[String]) -> Result<(Vec<String>, CustomConfig),
 
 fn closing_slash(pattern: &str) -> Option<usize> {
     let mut escaped = false;
-    let mut close = None;
     for (index, ch) in pattern.char_indices().skip(1) {
         if escaped {
             escaped = false;
@@ -330,10 +329,10 @@ fn closing_slash(pattern: &str) -> Option<usize> {
             continue;
         }
         if ch == '/' {
-            close = Some(index);
+            return Some(index);
         }
     }
-    close
+    None
 }
 
 fn parse_rule(index: usize, raw: &str) -> Result<(Rule, String), String> {
@@ -460,6 +459,7 @@ mod tests {
             ("\u{1f}rule:/[/ =>", "正则无效"),
             ("\u{1f}rule:/.*/ =>", "空文本"),
             ("\u{1f}rule:/广告/y =>", "正则标志"),
+            ("\u{1f}rule:/a/b/i =>", "正则标志"),
             ("\u{1f}rule: => 替换", "查找内容"),
             ("\u{1f}unknown:内容", "格式无效"),
         ] {

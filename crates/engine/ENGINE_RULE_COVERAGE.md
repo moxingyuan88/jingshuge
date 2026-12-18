@@ -1,6 +1,6 @@
 # Engine rule migration coverage
 
-The M1 TXT pipeline in `2.0.0-alpha.3` follows the automatic desktop workflow of
+The M1 TXT pipeline in `2.0.x` follows the automatic desktop workflow of
 the legacy `engine.js`. It produces a read-only outline and source ranges.
 The review and export stages consume this outline without changing the input.
 
@@ -17,7 +17,7 @@ encoding, input byte count and `BookStructure`. The desktop calls
 `api::analyze_txt_book` for both candidate statistics and a bounded outline
 from one decoded snapshot. CLI `inspect` and `structure` keep distinct JSON
 stages, `line_candidates_only` and `book_structure`. Both schemas are version 1.
-The Rust/Flutter API version is 3. The desktop also accepts extracted EPUB and DOCX text.
+The Rust/Flutter API version is 7. The desktop also accepts extracted EPUB and DOCX text.
 
 ## Line-local forms
 

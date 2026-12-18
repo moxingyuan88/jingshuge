@@ -185,6 +185,11 @@ Future<void> _loadAppearance() async {
   _desktopStore = DesktopStore(
     Directory('$appData${Platform.pathSeparator}JingShuGe'),
   );
+  try {
+    await migrateLegacyDesktopData(_desktopStore!);
+  } on Object catch (error) {
+    debugPrint('旧版数据迁移失败：$error');
+  }
   _appearance.value = await _desktopStore!.readPreferences();
 }
 

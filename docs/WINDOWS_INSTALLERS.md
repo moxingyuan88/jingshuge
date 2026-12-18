@@ -7,7 +7,7 @@
 | 安装包（GUI+CLI） | `jingshuge-2.0.2-windows-x64-setup-with-cli.exe` | NSIS 单文件安装器，当前用户安装，简体中文 |
 | 免安装版（GUI+CLI） | `jingshuge-2.0.2-windows-x64-portable-with-cli.zip` | 解压后双击 `jingshuge.exe`；CLI 为 `jingshuge-cli.exe` |
 
-当前 2.0.2 产物位于交接文件夹 `Releases/`，SHA-256 与字节数见该目录 `SHA256SUMS.txt` 与 `RELEASE_NOTES_2.0.2.md`；旧 2.0.0、2.0.1 产物移入各自子目录保留。两个包均未代码签名。
+当前 2.0.2 产物位于交接目录（仓库外）的 `Releases/`，SHA-256 与字节数见该目录 `SHA256SUMS.txt` 与 `RELEASE_NOTES_2.0.2.md`；仓库本身不存放 `Releases/`。旧 2.0.0、2.0.1 产物移入各自子目录保留。两个包均未代码签名。
 
 ## 构建流程
 

@@ -72,19 +72,35 @@ pub(super) fn find(raw: &str) -> Option<TailWatermark> {
 }
 
 fn balanced_before(prefix: &str) -> bool {
-    let (mut round, mut cjk, mut curly) = (0_i32, 0_i32, 0_i32);
+    let (mut ascii_round, mut full_round, mut ascii_square, mut cjk_square) =
+        (0_i32, 0_i32, 0_i32, 0_i32);
+    let (mut curly_double, mut corner, mut white_corner) = (0_i32, 0_i32, 0_i32);
     for ch in prefix.chars() {
         match ch {
-            '（' | '(' => round += 1,
-            '）' | ')' => round = (round - 1).max(0),
-            '【' | '[' => cjk += 1,
-            '】' | ']' => cjk = (cjk - 1).max(0),
-            '“' | '「' | '『' => curly += 1,
-            '”' | '」' | '』' => curly = (curly - 1).max(0),
+            '(' => ascii_round += 1,
+            ')' => ascii_round = (ascii_round - 1).max(0),
+            '（' => full_round += 1,
+            '）' => full_round = (full_round - 1).max(0),
+            '[' => ascii_square += 1,
+            ']' => ascii_square = (ascii_square - 1).max(0),
+            '【' => cjk_square += 1,
+            '】' => cjk_square = (cjk_square - 1).max(0),
+            '“' => curly_double += 1,
+            '”' => curly_double = (curly_double - 1).max(0),
+            '「' => corner += 1,
+            '」' => corner = (corner - 1).max(0),
+            '『' => white_corner += 1,
+            '』' => white_corner = (white_corner - 1).max(0),
             _ => {}
         }
     }
-    round == 0 && cjk == 0 && curly == 0
+    ascii_round == 0
+        && full_round == 0
+        && ascii_square == 0
+        && cjk_square == 0
+        && curly_double == 0
+        && corner == 0
+        && white_corner == 0
 }
 
 fn keeps_enough_prose(prefix: &str) -> bool {
@@ -119,4 +135,20 @@ pub(super) fn replacement(
     }
     let suffix = raw.get(watermark.end..)?;
     Some((TAIL_REASON, format!("{stripped}{suffix}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::balanced_before;
+
+    #[test]
+    fn balanced_prefix_requires_matching_bracket_types() {
+        assert!(balanced_before("（正文）"));
+        assert!(balanced_before("(正文)"));
+        assert!(balanced_before("“正文”「引文」『注』"));
+        assert!(!balanced_before("(正文）"));
+        assert!(!balanced_before("（正文)"));
+        assert!(!balanced_before("【正文]"));
+        assert!(!balanced_before("“正文」"));
+    }
 }

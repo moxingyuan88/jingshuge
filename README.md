@@ -91,11 +91,14 @@ python -B tool\verify_portable.py target\packages\v2.0.2
 python -B tool\package_nsis.py target\packages\v2.0.2 --output target\installers\v2.0.2\jingshuge-2.0.2-windows-x64-setup-with-cli.exe
 ```
 
+首次克隆如果本地没有 Cargo 缓存，先在仓库根目录联网执行一次 `cargo fetch --locked`（或去掉 `--offline`）再运行离线测试。
+
 `build_windows.ps1` 会自动选择临时 ASCII 盘符规避 MSBuild 中文路径问题。`package_windows.ps1` 保留 UTF-8 BOM，版本正则接受 `N.N.N` 与 `N.N.N-alpha.N`，并校验 boko 固定文件、收集 Rust 依赖许可。安装器使用与桌面应用相同的图标，会自动识别已安装目录；检测到净书阁正在运行时提供“中止正在运行的净书阁”按钮，程序先保存当前工作流程再退出，安装完成后自动重新打开并恢复该流程；同时校验 64 位系统并清理旧版卸载注册项。正式版本号格式统一为 `2.x.x`，不再附带构建号。安装器与免安装包均未代码签名。详细校验流程见[Windows 安装包与打包说明](docs/WINDOWS_INSTALLERS.md)，回归与测试入口见[回归指南](docs/REGRESSION_GUIDE.md)。
 
 ## 已知限制
 
 - 外部 EPUB/DOCX 只提取正文文字，不保留原版式、插图、脚注；KFX 仍属实验性格式，实体设备显示与目录需另行验收。
+- 尚未建立微信读书、多看阅读、Readest 等主流阅读器的完整实机验收矩阵；导出后建议先用合成样章或短篇在目标阅读器中试读，适配计划见交接清单。
 - 旧版“以后都保留”的广告行持久白名单通道尚未在当前版本实现；保护词与自定义条目在打开书稿时生效。
 - 发布新版本时需同步更新仓库根目录 `version.json`（`version`/`url`/`notes`/`date`），并保持 `apps/desktop/lib/workspace/update_check.dart` 的地址可用。
 - Android 引擎可构建但桌面端优先，暂无 Android 应用。
