@@ -10,7 +10,7 @@
 mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be accurate, and you can change it according to your needs. */
 
 /// Version of the public engine/FFI contract.
-pub const ENGINE_API_VERSION: u32 = 7;
+pub const ENGINE_API_VERSION: u32 = 8;
 
 pub mod api;
 mod boko;
@@ -36,7 +36,7 @@ mod tests {
 
     #[test]
     fn exposes_a_versioned_engine_contract() {
-        assert_eq!(ENGINE_API_VERSION, 7);
-        assert_eq!(engine_version(), "2.0.3");
+        assert_eq!(ENGINE_API_VERSION, 8);
+        assert_eq!(engine_version(), "2.0.4");
     }
 }

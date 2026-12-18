@@ -4,7 +4,7 @@
 param([int]$MiB = 16)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$IsWindows = $env:OS -eq 'Windows_NT'
+if ($env:OS -ne 'Windows_NT') { throw 'This measurement requires Windows.' }
 $cli = Join-Path $repo 'target\release\jingshuge.exe'
 if (!(Test-Path $cli)) { throw 'Build target/release/jingshuge.exe first.' }
 $id = [guid]::NewGuid().ToString('N')
@@ -64,4 +64,12 @@ foreach ($case in $mode) {
 }
 $summary=[ordered]@{schemaVersion=1;cliSha256=(Get-FileHash $cli -Algorithm SHA256).Hash.ToLowerInvariant();samples=$samples}
 $summary | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $dir 'extreme-results.json') -Encoding utf8
+$invalid = @($samples | Where-Object {
+  $_.exitCode -ne 0 -or $_.jsonSchemaVersion -ne 1 -or $_.peakWorkingSetBytes -le 0 -or
+  ($_.operation -eq 'export' -and !$_.outputSha256)
+})
+if ($invalid.Count -gt 0) {
+  $invalid | Format-Table case,operation,exitCode,jsonSchemaVersion | Out-String | Write-Warning
+  throw "Synthetic workload failed. See $dir"
+}
 Write-Output (Join-Path $dir 'extreme-results.json')

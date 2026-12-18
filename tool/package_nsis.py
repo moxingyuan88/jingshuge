@@ -7,6 +7,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -19,8 +21,24 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_ROOT = ROOT / "target" / "installers"
-NSIS_DEFAULT = Path.home() / "AppData/Local/tauri/nsis-3.13/makensis.exe"
 APP_ICON = ROOT / "apps" / "desktop" / "windows" / "runner" / "resources" / "app_icon.ico"
+
+
+def find_compiler(compiler: Path | None) -> Path:
+    """Prefer an explicit override, then the bundled or system NSIS."""
+    if compiler is not None:
+        return compiler.resolve(strict=True)
+    local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
+    candidates = [local / "tauri/nsis-3.13/makensis.exe"]
+    for key in ("ProgramFiles(x86)", "ProgramFiles"):
+        if base := os.environ.get(key):
+            candidates.append(Path(base) / "NSIS/makensis.exe")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    if executable := shutil.which("makensis.exe"):
+        return Path(executable)
+    raise FileNotFoundError("NSIS not found. Install NSIS or pass --compiler <makensis.exe>.")
 
 
 def create_script(folder: Path, version: str, output: Path,
@@ -315,7 +333,7 @@ def build(source: Path, output: Path, compiler: Path) -> dict:
     source = source.resolve(strict=True)
     output = output.resolve()
     if (OUTPUT_ROOT.resolve() not in output.parents or output.exists()
-            or output.suffix.lower() != '.exe' or output.with_name('installer.json').exists()):
+            or output.suffix.lower() != '.exe' or output.with_name('installer.json').exists() or output.with_suffix('.json').exists()):
         raise ValueError('use_fresh_output_under_target_installers')
     verify_portable.verify(source)
     packages = json.loads((source / 'packages.json').read_text(encoding='utf-8-sig'))
@@ -356,10 +374,10 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--compiler', type=Path, default=NSIS_DEFAULT)
+    parser.add_argument('--compiler', type=Path, help='Override automatic NSIS detection')
     args = parser.parse_args(argv)
     try:
-        report = build(args.source, args.output, args.compiler)
+        report = build(args.source, args.output, find_compiler(args.compiler))
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print('NSIS build failed:', error, file=sys.stderr)
         return 1

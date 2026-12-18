@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 if __package__:
     from . import package_nsis
@@ -84,6 +85,24 @@ class InstallerScriptTests(unittest.TestCase):
         self.assertIn("${IfNot} ${Silent}", script)
         self.assertIn("Exec '\"$INSTDIR\\jingshuge.exe\" --resume-session'", script)
         self.assertIn("StrCpy $StoppedRunning 1", script)
+
+    def test_compiler_override_and_discovery(self):
+        local = self.root / "tauri/nsis-3.13/makensis.exe"
+        local.parent.mkdir(parents=True)
+        local.touch()
+        override = self.root / "other.exe"
+        override.touch()
+        with patch.dict("os.environ", {"LOCALAPPDATA": str(self.root)}, clear=True):
+            self.assertEqual(package_nsis.find_compiler(override), override.resolve())
+            self.assertEqual(package_nsis.find_compiler(None), local)
+            with self.assertRaises(FileNotFoundError):
+                package_nsis.find_compiler(self.root / "missing.exe")
+
+    def test_missing_compiler_explains_override(self):
+        with patch.dict("os.environ", {"LOCALAPPDATA": str(self.root)}, clear=True), \
+                patch("shutil.which", return_value=None):
+            with self.assertRaisesRegex(FileNotFoundError, "--compiler"):
+                package_nsis.find_compiler(None)
 
     def test_unsafe_paths_are_rejected(self):
         bad = self.root / "bad$name"

@@ -7,17 +7,20 @@
 - `package_nsis.py`：从已校验的便携目录生成 NSIS 单文件安装器与同名 `.json` 报告。
 - `package_installers.py` / `verify_installers.py`：历史 WiX/MSI 预览链路，当前 2.0.x 发布不使用；保留供回归/存档参考。
 - `verify_portable.py`：只读校验便携 ZIP/目录、清单、哈希、必需文件、许可文本与字体改名约束。
+- `check_repository_hygiene.py`：扫描受 Git 跟踪及未忽略的新文件中的已知语料标识和 Windows 用户目录，作为 CI 文档隐私门禁。
 
 ## 构建与测试
 
+- `check_consistency.py` 检查版本、发布链接、Rust 工具链及五款字体声明与实物，见 [维护指南](../docs/MAINTAINABILITY.md)。
 - `generate_bridge.ps1`：按 `flutter_rust_bridge` 2.13.0 重新生成 Rust/Dart 桥接代码并格式化。
 - `collect_rust_notices.py`：按 Cargo 元数据收集 Rust 依赖许可文本与索引。
 - `build_windows.ps1`、`build_android_engine.ps1`、`test_android_engine.ps1`：桌面/Android 引擎构建与探测。
 - `test_*.py`：Python 打包/校验/回归脚本单元测试（`python -B -m unittest discover -s tool -p 'test_*.py'`）。
+- `measure_windows_extremes.ps1`：使用合成大输入测量结构分析、复核、导出的耗时和峰值工作集，输出只写入被忽略的 `target/`。
 - `test_run_legacy_baseline.mjs`、`test_run_legacy_structure.mjs`：Node 旧版对照工具测试（`node --test ...`）。
 
 ## 回归、对照与研究脚本
 
 - `check_external_text.py`、`verify_book_roundtrip.py`、`compare_txt_structure.py`、`run_txt_diagnostics.py`、`run_local_holdout.py`、`run_legacy_baseline.mjs`、`run_legacy_structure.mjs`：本地合成/外部语料对照，输入与报告应放在 Git 忽略目录，不得提交真实语料。
-- `check_heading_suggestions.py`、`build_local_baseline.py`、`build_manual_review_register.py`、`review_catalog_gaps.py`、`measure_windows_books.ps1`、`measure_windows_extremes.ps1`：标题复核、基线/评审清单与性能测量等研究/一次性工具。
+- `check_heading_suggestions.py`、`build_local_baseline.py`、`build_manual_review_register.py`、`review_catalog_gaps.py`、`measure_windows_books.ps1`：标题复核、基线/评审清单与性能测量等研究/一次性工具。
 - `android_engine_probe.c`：Android 引擎探测辅助源码。

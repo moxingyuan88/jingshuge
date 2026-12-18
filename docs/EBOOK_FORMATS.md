@@ -63,15 +63,9 @@ ZIP 条目只在内存中读取，不解压到用户目录。正文引用越出�
 
 ## 合成验证
 
-## 独立来源核验与 sidecar 盘点（2026-12-16）
+验证只使用仓库内的合成 EPUB、DOCX 和 TXT 夹具，以及临时目录中的随机测试数据。
 
-从仓库父目录发现此前已登记的 `EPUB电子书` 和 `EPUB电子书（测试）` 两个数据目录实际存在，共有 4 个 EPUB、合计 10,979,567 字节（分别约 7.9 MB、其余三个合计约 3.0 MB）。以 SHA-256 排序映射为 `EXT-EPUB-01..04`，本地只读读取且未复制源文件。输入集合 SHA-256 为 `dd578577fb47c3258c6ca684a17447e623ee62d064b3da9641aac17809452be4`；导出文本与独立 ZIP/XML spine 顺序抽取的非空白文本逐本完全匹配，4/4；导出前后源文件散列均未变化。匿名逐项摘要保存在 Git 忽略目录 `target/local-baseline/external-epub-check-dec16.json`，报告 SHA-256 为 `4d9b6db4129f58132972392056fea5a24e061d3305f37acd806dd27f86fc3b6c`。
-
-四本 spine 项数分别为 30、30、31、1,414；各本都有 EPUB 3 nav 和 NCX，合计识别到 4 个 `linear="no"` 项。长 spine 案例也完成导出文本一致性核验。该检查比较阅读顺序中的可见文本，忽略空白差异；不核验 CSS 视觉布局、图片位置、脚注呈现或实体阅读器渲染。当前 4 本均为 EPUB，独立 DOCX 仍不可用；桌面候选 DOCX 属项目生成预览样例，未用作外部来源。
-
-本次上游盘点确认 boko 0.6.0 为 Rust crate/CLI（Rust edition 2024、最低 Rust 1.91），支持 EPUB、KFX、AZW3、MOBI 输入，输出 KFX、AZW3、EPUB、Markdown，不再必须调用 Kindle Previewer。上游 Cargo.toml 与 LICENSE 均为 GPL-3.0-or-later。基于评估结论，净书阁现已固定接入 boko 0.6.0 Windows x64 sidecar：仓库 `third_party/boko` 保存官方二进制、官方 `source.tar.gz`、许可、上游说明和固定哈希清单；Windows 包在 `licenses/boko` 一并分发这些材料及自动收集的依赖许可。接入使用二进制 sidecar 而非 Rust 库，不改变项目的 Cargo 依赖；GPL 源码提供和依赖通知仍须随每次发布保持。完整的两条路线对比、自研工作量、许可与验证矩阵见历史归档的 AZW3/KFX 输出评估报告。参考：[上游 README](https://github.com/zacharydenton/boko/blob/master/README.md)、[Cargo.toml](https://github.com/zacharydenton/boko/blob/master/Cargo.toml)、[LICENSE](https://github.com/zacharydenton/boko/blob/master/LICENSE)。
-
-代码级边界已由合成测试覆盖 spine 阅读顺序、EPUB 导航锚点限制、DOCX 段落/表格和公式拒绝等；独立来源 EPUB 文本顺序已有上述抽样证据。boko sidecar 接入新增真实 AZW3/KFX 合成输出测试，核对容器签名、KFX 卷前/卷/章目录与已有目标不覆盖；但仍未验证实体阅读器、设备上 KFX 显示/冻结、长中文书压力、取消/超时的人工演练和外机兼容。
+外部来源核验、逐书结果、输入文件哈希和源文件路径不写入仓库文档。需要进行本机只读核验时，结果保存在被 Git 忽略的 `target/` 子目录，并只在本机查看。发布前通过文档敏感信息检查，避免把真实语料信息带入提交、截图或发布包。
 
 在仓库根目录运行以下命令。测试仅使用内存中的合成 ZIP 和临时目录，不依赖真实小说、联网服务或外部阅读器。独立 EPUB 只读对照可复跑：
 

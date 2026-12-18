@@ -121,14 +121,24 @@ class HeadingCandidatePreview {
   final bool isStrict;
 }
 
-/// A service failure with a message that can safely be shown to the reader.
-class BookInspectionException implements Exception {
-  const BookInspectionException(this.message);
+/// A stable error envelope at the Flutter boundary.
+///
+class EngineFailure implements Exception {
+  const EngineFailure({required this.code, required this.message});
 
+  final String code;
   final String message;
 
   @override
   String toString() => message;
+}
+
+/// A service failure with a message that can safely be shown to the reader.
+class BookInspectionException extends EngineFailure {
+  const BookInspectionException(
+    String message, {
+    String failureCode = 'inspection.failed',
+  }) : super(code: failureCode, message: message);
 }
 
 enum BookInspectionStatus {

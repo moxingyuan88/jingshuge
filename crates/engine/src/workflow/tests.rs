@@ -7,6 +7,24 @@ use tempfile::tempdir;
 const MANUSCRIPT: &str =
     "第一章 见山\r\n　　风从海边来。\r\n---\n第二章 行舟\r晚潮平。\nhttps://example.com\n";
 
+#[test]
+fn bridge_errors_have_stable_codes_and_do_not_disclose_paths() {
+    let dir = tempdir().unwrap();
+    for (extension, code) in [
+        ("txt", "input.not_found"),
+        ("epub", "input.not_found"),
+        ("docx", "input.not_found"),
+        ("other", "input.unsupported"),
+    ] {
+        let path = dir.path().join(format!("private-marker.{extension}"));
+        let error = analyze_txt_book(path.display().to_string())
+            .err()
+            .expect("invalid input");
+        assert_eq!(error.code, code);
+        assert!(!error.message.contains("private-marker"));
+    }
+}
+
 fn fixture() -> (tempfile::TempDir, String, String) {
     let dir = tempdir().unwrap();
     let path = dir.path().join("山 稿.txt");
@@ -69,7 +87,7 @@ fn manual_split_preview_and_export_add_one_chapter() {
     assert!(preview.replacement.starts_with("第一章 长章（续）\n"));
     assert!(preview.first_units > 10_000 && preview.second_units > 10_000);
     let rejected = preview_chapter_split(&path, &hash, &[], 0, 27, "新标题").unwrap_err();
-    assert!(rejected.contains("未被识别"), "{rejected}");
+    assert!(rejected.message.contains("未被识别"), "{rejected}");
     assert!(preview_chapter_split(&path, &hash, &[], 0, 1, heading).is_err());
     assert!(preview_chapter_split(&path, &hash, &[], 0, 52, heading).is_err());
 
@@ -1032,7 +1050,7 @@ fn changed_source_invalidates_both_paging_and_export() {
         vec![],
     )
     .unwrap_err();
-    assert!(err.contains("已变化"));
+    assert_eq!(err.code, "input.changed");
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
@@ -1083,7 +1101,7 @@ fn refuse_all_empty_results_and_bad_destinations_without_side_effects() {
         vec![],
         vec![edit(1, "")],
     );
-    assert!(result.unwrap_err().contains("没有可导出"));
+    assert!(result.unwrap_err().message.contains("没有可导出"));
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
@@ -1182,7 +1200,7 @@ fn an_edit_that_inserts_a_heading_stops_before_publishing() {
             vec![],
             vec![edit(3, "第八章 新章"), edit(7, "这一处保持原有正文。")],
         );
-        assert!(result.unwrap_err().contains("改变卷章目录"));
+        assert!(result.unwrap_err().message.contains("改变卷章目录"));
         assert!(!dst.exists());
     }
 }

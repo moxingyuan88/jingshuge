@@ -12,9 +12,10 @@ jobs:
   rust:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: 1.100.1
           components: rustfmt, clippy
       - name: Format check
         run: cargo fmt --all -- --check
@@ -23,26 +24,48 @@ jobs:
       - name: Tests
         run: cargo test --workspace --locked
 
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+          components: llvm-tools-preview
+      - name: Install cargo-llvm-cov
+        run: cargo install cargo-llvm-cov --version 0.9.4 --locked
+      - name: Rust coverage
+        run: cargo llvm-cov --workspace --locked --ignore-filename-regex 'frb_generated[.]rs$' --fail-under-lines 85 --lcov --output-path target/coverage.lcov
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rust-coverage
+          path: target/coverage.lcov
+          if-no-files-found: error
+
   tools:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - name: Python tests
         run: python -B -m unittest discover -s tool -p 'test_*.py'
       - name: Node tests
         run: node --test tool/test_run_legacy_baseline.mjs tool/test_run_legacy_structure.mjs
+      - name: Shared value consistency
+        run: python -B tool/check_consistency.py
+      - name: Repository hygiene
+        run: python -B tool/check_repository_hygiene.py
 
   desktop:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: '3.50.3'
           channel: stable
@@ -51,5 +74,60 @@ jobs:
         working-directory: apps/desktop
         run: flutter analyze
       - name: Flutter test
-        working-directory: apps/desktop
-        run: flutter test
+        shell: pwsh
+        run: |
+          $shots = Join-Path $PWD 'target/ci-shots'
+          $env:JINGSHUGE_VISUAL_OUTPUT = Join-Path $shots 'workspace.png'
+          $env:JINGSHUGE_DIAGNOSTIC_VISUAL_OUTPUT = Join-Path $shots 'diagnostic.png'
+          $env:JINGSHUGE_REVIEW_VISUAL_OUTPUT = Join-Path $shots 'review.png'
+          $env:JINGSHUGE_DOCS_SHOTS_DIR = Join-Path $shots 'docs'
+          $env:FLUTTER_ROOT = Split-Path -Parent (Split-Path -Parent (Get-Command flutter).Source)
+          Set-Location apps/desktop
+          flutter test
+
+  windows_release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - name: Fetch locked dependencies for offline license collection
+        run: cargo fetch --locked
+      - name: Build Windows release and bridge smoke test
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tool/build_windows.ps1 -Configuration release
+      - name: Check synthetic CLI workloads
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tool/measure_windows_extremes.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-synthetic-metrics
+          path: target/windows-book-bench/extreme-*/extreme-results.json
+          if-no-files-found: error
+      - name: Package and verify portable release
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'jingshuge-packages'
+          powershell -NoProfile -ExecutionPolicy Bypass -File tool/package_windows.ps1 -WithCliOnly -OutputDirectory $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B tool/verify_portable.py $out
+      - name: Exercise installer generation
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'jingshuge-packages'
+          choco install nsis --no-progress --yes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content version.json -Raw | ConvertFrom-Json).version
+          $installer = Join-Path $PWD "target/installers/ci/jingshuge-$version-windows-x64-setup-with-cli.exe"
+          New-Item -ItemType Directory -Force (Split-Path $installer) | Out-Null
+          python -B tool/package_nsis.py $out --compiler 'C:/Program Files (x86)/NSIS/makensis.exe' --output $installer
+      - name: Windows packaging unit tests
+        run: python -B -m unittest tool.test_package_nsis tool.test_verify_portable -v

@@ -210,7 +210,11 @@ void main() {
           manualEdits: [],
           joins: [],
         ),
-        throwsA(contains('已取消另存')),
+        throwsA(
+          isA<rust_api.EngineError>()
+              .having((e) => e.code, 'code', 'operation.cancelled')
+              .having((e) => e.message, 'message', contains('已取消另存')),
+        ),
       );
       expect(epub.existsSync(), isFalse);
       final large = File('${directory.path}/长稿.txt');
@@ -235,7 +239,14 @@ void main() {
       }
       expect(active.stage(), isNotEmpty);
       active.cancel();
-      await expectLater(pending, throwsA(contains('已取消另存')));
+      await expectLater(
+        pending,
+        throwsA(
+          isA<rust_api.EngineError>()
+              .having((e) => e.code, 'code', 'operation.cancelled')
+              .having((e) => e.message, 'message', contains('已取消另存')),
+        ),
+      );
       expect(epub.existsSync(), isFalse);
       final task = rust_api.createExportTask();
       addTearDown(task.dispose);
@@ -315,7 +326,11 @@ void main() {
           allowlist: [],
           edits: [],
         ),
-        throwsA(contains('已存在')),
+        throwsA(
+          isA<rust_api.EngineError>()
+              .having((e) => e.code, 'code', 'output.exists')
+              .having((e) => e.message, 'message', contains('已存在')),
+        ),
       );
       await manuscript.writeAsString('有改动的书稿。');
       await expectLater(
@@ -325,16 +340,18 @@ void main() {
           allowlist: [],
           offset: 0,
         ),
-        throwsA(contains('已变化')),
+        throwsA(
+          isA<rust_api.EngineError>()
+              .having((e) => e.code, 'code', 'input.changed')
+              .having((e) => e.message, 'message', contains('已变化')),
+        ),
       );
       await expectLater(
         inspectBookWithRust('${directory.path}/missing.txt'),
         throwsA(
-          isA<BookInspectionException>().having(
-            (error) => error.message,
-            'message',
-            '未找到书稿，请重新选择文件。',
-          ),
+          isA<BookInspectionException>()
+              .having((e) => e.code, 'code', 'input.not_found')
+              .having((error) => error.message, 'message', '未找到书稿，请重新选择文件。'),
         ),
       );
     },

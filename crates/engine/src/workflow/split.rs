@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use crate::api::{BodyRange, SplitPreview, SplitSuggestion};
+use crate::api::{BodyRange, EngineError, SplitPreview, SplitSuggestion};
 use crate::chapter_candidate::utf16_len;
 use crate::cleanup;
 use crate::txt_inspection::logical_lines;
@@ -20,7 +20,7 @@ pub(super) fn preview_large_lines(
     expected: &str,
     start_line: usize,
     count: usize,
-) -> Result<BodyRange, String> {
+) -> Result<BodyRange, EngineError> {
     if start_line == 0 {
         return Err("行号从 1 开始。".into());
     }
@@ -59,7 +59,7 @@ pub(super) fn preview_chapter_split(
     chapter_index: usize,
     line: usize,
     heading: &str,
-) -> Result<SplitPreview, String> {
+) -> Result<SplitPreview, EngineError> {
     let heading = heading.trim();
     if heading.is_empty() {
         return Err("请填写新章节标题行。".into());
@@ -69,7 +69,7 @@ pub(super) fn preview_chapter_split(
     }
     with_document(path, |text, _, _, _| {
         checked(text, Some(expected))?;
-        crate::cleanup::validate_custom(allow)?;
+        crate::cleanup::validate_custom(allow).map_err(EngineError::cleanup)?;
         let book = crate::structure::parse_book(text);
         let chapters: Vec<_> = book
             .volumes
@@ -148,7 +148,7 @@ pub(super) fn large_chapter_suggestions(
     path: &Path,
     expected: &str,
     chapter_index: usize,
-) -> Result<Vec<SplitSuggestion>, String> {
+) -> Result<Vec<SplitSuggestion>, EngineError> {
     with_document(path, |text, _, _, _| {
         checked(text, Some(expected))?;
         let book = crate::structure::parse_book(text);

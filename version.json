@@ -1,6 +1,6 @@
 {
-  "version": "2.0.3",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.3",
-  "notes": "2.0.3：修复广告章节标题误判与 EPUB 命名实体导入失败；新增阅读器排版（standard/no-indent/preserve、合并软换行、刷新标识、分卷 part 页）与封面页/元数据补齐；新增 CLI 导出计划 --plan；旧版数据迁移与损坏备份、更新检查总超时、边界修复；内置字体改名并补齐许可声明与校验；补充 CI 与文档整理。",
-  "date": "2026-12-18"
+  "version": "2.0.4",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.4",
+  "notes": "2.0.4：拆分 Rust 导出阶段并集中任务参数，补齐结构化错误与锁中毒恢复；模块化桌面工作流和封面模板；强化 CI 覆盖率、Windows 发布及仓库一致性门禁。",
+  "date": "2026-12-19"
 }

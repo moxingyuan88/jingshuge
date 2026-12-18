@@ -19,29 +19,88 @@ pub fn greeting(name: String) -> String {
 /// Returns a reader-facing message for unsupported, unreadable, oversized,
 /// or undecodable input. No manuscript text is included in error messages.
 #[allow(clippy::needless_pass_by_value)] // FFI needs an owned String.
-pub fn inspect_txt_book(path: String, max_preview: Option<u32>) -> Result<TxtInspection, String> {
+pub fn inspect_txt_book(
+    path: String,
+    max_preview: Option<u32>,
+) -> Result<TxtInspection, EngineError> {
     let preview = max_preview.map(|limit| usize::try_from(limit).unwrap_or(usize::MAX));
     txt_inspection::inspect_txt(Path::new(&path), preview).map_err(|e| read_error(&e))
 }
 
-pub(crate) fn read_error(error: &TxtInspectionError) -> String {
+/// Stable decision key plus a reader-facing message. Never include source paths.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EngineError {
+    pub code: String,
+    pub message: String,
+}
+
+impl EngineError {
+    pub(crate) fn new(code: &str, message: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn cleanup(message: String) -> Self {
+        Self::new("cleanup.invalid", message)
+    }
+}
+
+impl std::fmt::Display for EngineError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for EngineError {}
+
+// Older internal validation helpers supply a safe message but no decision key.
+impl From<String> for EngineError {
+    fn from(message: String) -> Self {
+        Self::new("engine.failed", message)
+    }
+}
+
+impl From<&str> for EngineError {
+    fn from(message: &str) -> Self {
+        Self::new("engine.failed", message)
+    }
+}
+
+pub(crate) fn read_error(error: &TxtInspectionError) -> EngineError {
     match error {
-        TxtInspectionError::UnsupportedExtension => "当前只支持 TXT 书稿。".to_owned(),
-        TxtInspectionError::NotARegularFile => "请选择一个可读取的 TXT 文件。".to_owned(),
-        TxtInspectionError::TooManyLines { limit_lines } => {
-            format!("书稿行数超过当前整本解析的 {limit_lines} 行限额。")
+        TxtInspectionError::UnsupportedExtension => {
+            EngineError::new("input.unsupported", "当前只支持 TXT 书稿。")
         }
-        TxtInspectionError::FileTooLarge { .. } => {
-            "书稿超过本阶段诊断的 256 MiB 资源保护限额。".to_owned()
+        TxtInspectionError::NotARegularFile => {
+            EngineError::new("input.not_file", "请选择一个可读取的 TXT 文件。")
         }
+        TxtInspectionError::TooManyLines { limit_lines } => EngineError::new(
+            "input.limit_exceeded",
+            format!("书稿行数超过当前整本解析的 {limit_lines} 行限额。"),
+        ),
+        TxtInspectionError::FileTooLarge { .. } => EngineError::new(
+            "input.limit_exceeded",
+            "书稿超过本阶段诊断的 256 MiB 资源保护限额。",
+        ),
         TxtInspectionError::ReadFailed { kind, .. } => match kind {
-            IoFailureKind::NotFound => "未找到书稿，请重新选择文件。".to_owned(),
-            IoFailureKind::PermissionDenied => "没有权限读取书稿，请检查文件权限。".to_owned(),
-            _ => "暂时无法读取书稿，请检查文件是否可用。".to_owned(),
+            IoFailureKind::NotFound => {
+                EngineError::new("input.not_found", "未找到书稿，请重新选择文件。")
+            }
+            IoFailureKind::PermissionDenied => EngineError::new(
+                "input.permission_denied",
+                "没有权限读取书稿，请检查文件权限。",
+            ),
+            _ => EngineError::new(
+                "input.read_failed",
+                "暂时无法读取书稿，请检查文件是否可用。",
+            ),
         },
-        TxtInspectionError::DecodeFailed { .. } => {
-            "无法按 UTF-8、带 BOM 的 UTF-16 或 GB18030 完整解码，请检查书稿编码。".to_owned()
-        }
+        TxtInspectionError::DecodeFailed { .. } => EngineError::new(
+            "input.decode_failed",
+            "无法按 UTF-8、带 BOM 的 UTF-16 或 GB18030 完整解码，请检查书稿编码。",
+        ),
     }
 }
 
@@ -163,7 +222,7 @@ fn workspace(
 /// # Errors
 /// Returns a reader-facing message for invalid or oversized inputs and I/O.
 #[allow(clippy::needless_pass_by_value)] // FFI needs an owned String.
-pub fn analyze_txt_book(path: String) -> Result<TxtWorkspace, String> {
+pub fn analyze_txt_book(path: String) -> Result<TxtWorkspace, EngineError> {
     crate::workflow::with_document(Path::new(&path), |text, encoding, bytes, format| {
         let inspection = txt_inspection::inspect_decoded(text, encoding, bytes, None);
         let mut result = workspace(text, inspection, structure::parse_book(text), 512, 10_000);
@@ -286,7 +345,7 @@ pub fn preview_body_line(
     fingerprint: String,
     allowlist: Vec<String>,
     line: usize,
-) -> Result<BodyLine, String> {
+) -> Result<BodyLine, EngineError> {
     crate::workflow::preview_line(Path::new(&path), &fingerprint, &allowlist, line)
 }
 
@@ -300,7 +359,7 @@ pub fn preview_large_lines(
     fingerprint: String,
     start_line: usize,
     count: usize,
-) -> Result<BodyRange, String> {
+) -> Result<BodyRange, EngineError> {
     crate::workflow::preview_large_lines(Path::new(&path), &fingerprint, start_line, count)
 }
 
@@ -317,7 +376,7 @@ pub fn preview_chapter_split(
     chapter_index: usize,
     line: usize,
     heading: String,
-) -> Result<SplitPreview, String> {
+) -> Result<SplitPreview, EngineError> {
     crate::workflow::preview_chapter_split(
         Path::new(&path),
         &fingerprint,
@@ -337,7 +396,7 @@ pub fn large_chapter_suggestions(
     path: String,
     fingerprint: String,
     chapter_index: usize,
-) -> Result<Vec<SplitSuggestion>, String> {
+) -> Result<Vec<SplitSuggestion>, EngineError> {
     crate::workflow::large_chapter_suggestions(Path::new(&path), &fingerprint, chapter_index)
 }
 
@@ -352,7 +411,7 @@ pub fn large_chapter_split_plan(
     fingerprint: String,
     allowlist: Vec<String>,
     chapter_index: usize,
-) -> Result<SplitPlan, String> {
+) -> Result<SplitPlan, EngineError> {
     crate::workflow::large_chapter_split_plan(
         Path::new(&path),
         &fingerprint,
@@ -376,8 +435,10 @@ pub struct ExportReceipt {
 /// # Errors
 /// Returns the same reader-facing message used by review and export.
 #[allow(clippy::needless_pass_by_value)]
-pub fn validate_custom_cleanup(entries: Vec<String>) -> Result<bool, String> {
-    crate::cleanup::validate_custom(&entries).map(|()| true)
+pub fn validate_custom_cleanup(entries: Vec<String>) -> Result<bool, EngineError> {
+    crate::cleanup::validate_custom(&entries)
+        .map_err(EngineError::cleanup)
+        .map(|()| true)
 }
 
 /// Return at most 128 suggestions against the current source snapshot.
@@ -390,7 +451,7 @@ pub fn review_book(
     fingerprint: String,
     allowlist: Vec<String>,
     offset: usize,
-) -> Result<ReviewPage, String> {
+) -> Result<ReviewPage, EngineError> {
     crate::workflow::page(Path::new(&path), &fingerprint, &allowlist, offset)
 }
 
@@ -406,8 +467,8 @@ pub fn export_book(
     title: String,
     allowlist: Vec<String>,
     edits: Vec<ReviewEdit>,
-) -> Result<ExportReceipt, String> {
-    crate::workflow::export(
+) -> Result<ExportReceipt, EngineError> {
+    crate::workflow::export_checked(
         Path::new(&path),
         Path::new(&output),
         &crate::workflow::ExportOptions {
@@ -416,6 +477,7 @@ pub fn export_book(
             allow: &allowlist,
             selection: crate::workflow::Selection::Edits(&edits),
         },
+        |_| Ok(()),
     )
 }
 
@@ -423,6 +485,20 @@ pub fn export_book(
 #[flutter_rust_bridge::frb(opaque)]
 pub struct ExportTask {
     state: std::sync::Mutex<ExportState>,
+}
+
+/// Owns all cross-thread inputs after the generated bridge call returns.
+#[flutter_rust_bridge::frb(ignore)]
+struct ExportTaskRequest {
+    path: String,
+    fingerprint: String,
+    output: String,
+    title: String,
+    allowlist: Vec<String>,
+    edits: Vec<ReviewEdit>,
+    manual_edits: Vec<ReviewEdit>,
+    joins: Vec<u64>,
+    plan: Option<DesktopPlan>,
 }
 
 #[flutter_rust_bridge::frb(ignore)]
@@ -534,6 +610,7 @@ impl ExportTask {
 
     /// # Errors
     /// Returns cancellation, duplicate start or a normal export error.
+    // The bridge schema is intentionally flat for backwards-compatible Dart callers.
     #[allow(clippy::needless_pass_by_value, clippy::too_many_arguments)]
     pub fn run(
         &self,
@@ -546,7 +623,21 @@ impl ExportTask {
         manual_edits: Vec<ReviewEdit>,
         joins: Vec<u64>,
         plan: Option<DesktopPlan>,
-    ) -> Result<ExportReceipt, String> {
+    ) -> Result<ExportReceipt, EngineError> {
+        self.run_request(ExportTaskRequest {
+            path,
+            fingerprint,
+            output,
+            title,
+            allowlist,
+            edits,
+            manual_edits,
+            joins,
+            plan,
+        })
+    }
+
+    fn run_request(&self, request: ExportTaskRequest) -> Result<ExportReceipt, EngineError> {
         use crate::workflow::Revision;
         {
             let mut state = self
@@ -554,31 +645,33 @@ impl ExportTask {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             if state.started {
-                return Err("此导出任务已启动。".into());
+                return Err(EngineError::new("operation.started", "此导出任务已启动。"));
             }
             state.started = true;
         }
-        let mut revisions: Vec<_> = manual_edits
+        let mut revisions: Vec<_> = request
+            .manual_edits
             .into_iter()
             .map(|edit| Revision::Replace(edit.line, edit.replacement))
             .collect();
-        for line in joins {
+        for line in request.joins {
             revisions.push(Revision::JoinNext(
                 usize::try_from(line).map_err(|_| "接句行号越界。")?,
             ));
         }
-        crate::workflow::export_with_progress(
-            Path::new(&path),
-            Path::new(&output),
+        let mut cancelled = false;
+        crate::workflow::export_checked(
+            Path::new(&request.path),
+            Path::new(&request.output),
             &crate::workflow::ExportOptions {
-                expected: Some(&fingerprint),
-                title: &title,
-                allow: &allowlist,
-                selection: match plan.as_ref() {
+                expected: Some(&request.fingerprint),
+                title: &request.title,
+                allow: &request.allowlist,
+                selection: match request.plan.as_ref() {
                     Some(settings) => {
-                        crate::workflow::Selection::Desktop(&edits, &revisions, settings)
+                        crate::workflow::Selection::Desktop(&request.edits, &revisions, settings)
                     }
-                    None => crate::workflow::Selection::Combined(&edits, &revisions),
+                    None => crate::workflow::Selection::Combined(&request.edits, &revisions),
                 },
             },
             |stage| {
@@ -587,22 +680,59 @@ impl ExportTask {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 if state.cancelled {
+                    cancelled = true;
                     return Err("已取消另存，已采纳的修订仍保留在当前窗口。".into());
                 }
                 stage.clone_into(&mut state.stage);
                 Ok(())
             },
         )
+        .map_err(|mut error| {
+            if cancelled {
+                error.code = "operation.cancelled".into();
+            }
+            error
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{greeting, workspace};
+    use super::{ExportTaskRequest, create_export_task, greeting, workspace};
     use crate::{
         structure::parse_book,
         txt_inspection::{TxtEncoding, inspect_decoded},
     };
+
+    #[test]
+    fn poisoned_export_task_lock_recovers_and_reports_cancellation() {
+        let task = create_export_task();
+        std::thread::scope(|scope| {
+            let _ = scope
+                .spawn(|| {
+                    let _state = task.state.lock().expect("new task lock is not poisoned");
+                    panic!("synthetic panic while holding task lock");
+                })
+                .join();
+        });
+
+        task.cancel();
+        assert_eq!(task.stage(), "");
+        let error = task
+            .run_request(ExportTaskRequest {
+                path: String::new(),
+                fingerprint: String::new(),
+                output: String::new(),
+                title: String::new(),
+                allowlist: Vec::new(),
+                edits: Vec::new(),
+                manual_edits: Vec::new(),
+                joins: Vec::new(),
+                plan: None,
+            })
+            .expect_err("cancellation wins over invalid input");
+        assert_eq!(error.code, "operation.cancelled");
+    }
 
     #[test]
     fn preview_limits_preserve_counts_and_apply_across_volumes() {

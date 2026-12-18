@@ -251,7 +251,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_export_receipt,
-          decodeErrorData: sse_decode_String,
+          decodeErrorData: sse_decode_engine_error,
         ),
         constMeta: kCrateApiExportTaskRunConstMeta,
         argValues: [
@@ -329,7 +329,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_txt_workspace,
-          decodeErrorData: sse_decode_String,
+          decodeErrorData: sse_decode_engine_error,
         ),
         constMeta: kCrateApiAnalyzeTxtBookConstMeta,
         argValues: [path],
@@ -446,7 +446,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_export_receipt,
-          decodeErrorData: sse_decode_String,
+          decodeErrorData: sse_decode_engine_error,
         ),
         constMeta: kCrateApiExportBookConstMeta,
         argValues: [path, fingerprint, output, title, allowlist, edits],
@@ -508,7 +508,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_txt_inspection,
-          decodeErrorData: sse_decode_String,
+          decodeErrorData: sse_decode_engine_error,
         ),
         constMeta: kCrateApiInspectTxtBookConstMeta,
         argValues: [path, maxPreview],
@@ -546,7 +546,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_split_plan,
-          decodeErrorData: sse_decode_String,
+          decodeErrorData: sse_decode_engine_error,
         ),
         constMeta: kCrateApiLargeChapterSplitPlanConstMeta,
         argValues: [path, fingerprint, allowlist, chapterIndex],
@@ -583,7 +583,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_split_suggestion,
-          decodeErrorData: sse_decode_String,
+          decodeErrorData: sse_decode_engine_error,
         ),
         constMeta: kCrateApiLargeChapterSuggestionsConstMeta,
         argValues: [path, fingerprint, chapterIndex],
@@ -649,7 +649,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_body_line,
-          decodeErrorData: sse_decode_String,
+          decodeErrorData: sse_decode_engine_error,
         ),
         constMeta: kCrateApiPreviewBodyLineConstMeta,
         argValues: [path, fingerprint, allowlist, line],
@@ -691,7 +691,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_split_preview,
-          decodeErrorData: sse_decode_String,
+          decodeErrorData: sse_decode_engine_error,
         ),
         constMeta: kCrateApiPreviewChapterSplitConstMeta,
         argValues: [path, fingerprint, allowlist, chapterIndex, line, heading],
@@ -737,7 +737,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_body_range,
-          decodeErrorData: sse_decode_String,
+          decodeErrorData: sse_decode_engine_error,
         ),
         constMeta: kCrateApiPreviewLargeLinesConstMeta,
         argValues: [path, fingerprint, startLine, count],
@@ -775,7 +775,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_review_page,
-          decodeErrorData: sse_decode_String,
+          decodeErrorData: sse_decode_engine_error,
         ),
         constMeta: kCrateApiReviewBookConstMeta,
         argValues: [path, fingerprint, allowlist, offset],
@@ -805,7 +805,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
-          decodeErrorData: sse_decode_String,
+          decodeErrorData: sse_decode_engine_error,
         ),
         constMeta: kCrateApiValidateCustomCleanupConstMeta,
         argValues: [entries],
@@ -982,6 +982,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       volumeStarts: dco_decode_list_volume_start(arr[3]),
       metadata: dco_decode_book_metadata(arr[4]),
       layout: dco_decode_layout_plan(arr[5]),
+    );
+  }
+
+  @protected
+  EngineError dco_decode_engine_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return EngineError(
+      code: dco_decode_String(arr[0]),
+      message: dco_decode_String(arr[1]),
     );
   }
 
@@ -1526,6 +1538,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       metadata: var_metadata,
       layout: var_layout,
     );
+  }
+
+  @protected
+  EngineError sse_decode_engine_error(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_code = sse_decode_String(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    return EngineError(code: var_code, message: var_message);
   }
 
   @protected
@@ -2175,6 +2195,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_volume_start(self.volumeStarts, serializer);
     sse_encode_book_metadata(self.metadata, serializer);
     sse_encode_layout_plan(self.layout, serializer);
+  }
+
+  @protected
+  void sse_encode_engine_error(EngineError self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.code, serializer);
+    sse_encode_String(self.message, serializer);
   }
 
   @protected

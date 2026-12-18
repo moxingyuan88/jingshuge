@@ -4,17 +4,34 @@ import '../src/rust/api.dart' as rust_api;
 import '../src/rust/txt_inspection.dart' as rust;
 import 'book_inspection.dart';
 
+/// Keep decision keys independent of translated messages. Local validation may
+/// also throw a reader-facing string. Never show raw runtime exceptions.
+EngineFailure engineFailure(Object error, [String fallback = '引擎操作暂时未能完成。']) {
+  return switch (error) {
+    EngineFailure failure => failure,
+    rust_api.EngineError(:final code, :final message) => EngineFailure(
+      code: code,
+      message: message.isEmpty ? fallback : message,
+    ),
+    String message when message.isNotEmpty => EngineFailure(
+      code: 'engine.failed',
+      message: message,
+    ),
+    AnyhowException(:final message) when message.isNotEmpty => EngineFailure(
+      code: 'engine.failed',
+      message: message,
+    ),
+    _ => EngineFailure(code: 'engine.unavailable', message: fallback),
+  };
+}
+
 /// Keeps bridge-generated data and errors outside the presentation widgets.
 Future<BookInspection> inspectBookWithRust(String path) async {
   try {
     return mapTxtWorkspace(await rust_api.analyzeTxtBook(path: path));
-  } on String catch (message) {
-    // Result<T, String> is decoded by flutter_rust_bridge as a thrown String.
-    throw BookInspectionException(message);
-  } on AnyhowException catch (error) {
-    throw BookInspectionException(error.message);
-  } on Object {
-    throw const BookInspectionException('诊断暂时未能完成，请重新选择书稿后再试。');
+  } on Object catch (error) {
+    final failure = engineFailure(error, '诊断暂时未能完成，请重新选择书稿后再试。');
+    throw BookInspectionException(failure.message, failureCode: failure.code);
   }
 }
 

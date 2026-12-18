@@ -9,9 +9,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'txt_inspection.dart';
 
-// These functions are ignored because they are not marked as `pub`: `character_count`, `read_error`, `workspace`
+// These functions are ignored because they are not marked as `pub`: `character_count`, `cleanup`, `new`, `read_error`, `workspace`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ExportState`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
 /// Confirms that the Flutter desktop client can call the shared Rust engine.
 Future<String> greeting({required String name}) =>
@@ -360,6 +360,25 @@ class DesktopPlan {
           volumeStarts == other.volumeStarts &&
           metadata == other.metadata &&
           layout == other.layout;
+}
+
+/// Stable decision key plus a reader-facing message. Never include source paths.
+class EngineError implements FrbException {
+  final String code;
+  final String message;
+
+  const EngineError({required this.code, required this.message});
+
+  @override
+  int get hashCode => code.hashCode ^ message.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EngineError &&
+          runtimeType == other.runtimeType &&
+          code == other.code &&
+          message == other.message;
 }
 
 class ExportReceipt {

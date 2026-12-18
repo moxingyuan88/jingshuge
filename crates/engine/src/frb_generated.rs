@@ -132,7 +132,7 @@ fn wire__crate__api__ExportTask_run_impl(
             let api_plan = <Option<crate::api::DesktopPlan>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::EngineError>((move || {
                     let mut api_that_guard = None;
                     let decode_indices_ =
                         flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
@@ -236,7 +236,7 @@ fn wire__crate__api__analyze_txt_book_impl(
             let api_path = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::EngineError>((move || {
                     let output_ok = crate::api::analyze_txt_book(api_path)?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -367,7 +367,7 @@ fn wire__crate__api__export_book_impl(
             let api_edits = <Vec<crate::api::ReviewEdit>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::EngineError>((move || {
                     let output_ok = crate::api::export_book(
                         api_path,
                         api_fingerprint,
@@ -441,7 +441,7 @@ fn wire__crate__api__inspect_txt_book_impl(
             let api_max_preview = <Option<u32>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::EngineError>((move || {
                     let output_ok = crate::api::inspect_txt_book(api_path, api_max_preview)?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -477,7 +477,7 @@ fn wire__crate__api__large_chapter_split_plan_impl(
             let api_chapter_index = <usize>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::EngineError>((move || {
                     let output_ok = crate::api::large_chapter_split_plan(
                         api_path,
                         api_fingerprint,
@@ -517,7 +517,7 @@ fn wire__crate__api__large_chapter_suggestions_impl(
             let api_chapter_index = <usize>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::EngineError>((move || {
                     let output_ok = crate::api::large_chapter_suggestions(
                         api_path,
                         api_fingerprint,
@@ -589,7 +589,7 @@ fn wire__crate__api__preview_body_line_impl(
             let api_line = <usize>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::EngineError>((move || {
                     let output_ok = crate::api::preview_body_line(
                         api_path,
                         api_fingerprint,
@@ -632,7 +632,7 @@ fn wire__crate__api__preview_chapter_split_impl(
             let api_heading = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::EngineError>((move || {
                     let output_ok = crate::api::preview_chapter_split(
                         api_path,
                         api_fingerprint,
@@ -675,7 +675,7 @@ fn wire__crate__api__preview_large_lines_impl(
             let api_count = <usize>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::EngineError>((move || {
                     let output_ok = crate::api::preview_large_lines(
                         api_path,
                         api_fingerprint,
@@ -716,7 +716,7 @@ fn wire__crate__api__review_book_impl(
             let api_offset = <usize>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::EngineError>((move || {
                     let output_ok = crate::api::review_book(
                         api_path,
                         api_fingerprint,
@@ -754,7 +754,7 @@ fn wire__crate__api__validate_custom_cleanup_impl(
             let api_entries = <Vec<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::EngineError>((move || {
                     let output_ok = crate::api::validate_custom_cleanup(api_entries)?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -910,6 +910,18 @@ impl SseDecode for crate::api::DesktopPlan {
             volume_starts: var_volumeStarts,
             metadata: var_metadata,
             layout: var_layout,
+        };
+    }
+}
+
+impl SseDecode for crate::api::EngineError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_code = <String>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::EngineError {
+            code: var_code,
+            message: var_message,
         };
     }
 }
@@ -1664,6 +1676,22 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::DesktopPlan> for crate::api::
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::EngineError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.code.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::EngineError {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::EngineError> for crate::api::EngineError {
+    fn into_into_dart(self) -> crate::api::EngineError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::ExportReceipt {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -2157,6 +2185,14 @@ impl SseEncode for crate::api::DesktopPlan {
         <Vec<crate::api::VolumeStart>>::sse_encode(self.volume_starts, serializer);
         <crate::api::BookMetadata>::sse_encode(self.metadata, serializer);
         <crate::api::LayoutPlan>::sse_encode(self.layout, serializer);
+    }
+}
+
+impl SseEncode for crate::api::EngineError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.code, serializer);
+        <String>::sse_encode(self.message, serializer);
     }
 }
 

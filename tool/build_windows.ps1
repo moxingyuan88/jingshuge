@@ -1,4 +1,4 @@
-param(
+﻿param(
   [ValidateSet('debug', 'release')]
   [string]$Configuration = 'release',
   [string]$FlutterExecutable = 'flutter'
@@ -39,7 +39,7 @@ try {
     $cargoConfiguration = @('--release')
   }
 
-  cargo build @cargoConfiguration --package jingshuge-engine --package jingshuge-cli
+  cargo build --locked @cargoConfiguration --package jingshuge-engine --package jingshuge-cli
   if ($LASTEXITCODE -ne 0) {
     throw 'Rust engine/CLI build failed.'
   }

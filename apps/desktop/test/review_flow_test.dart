@@ -172,7 +172,9 @@ class _Fake {
     DesktopExportPlan? plan,
   }) async {
     lastPlan = plan;
-    if (collision) throw '目标文件已存在，请另选文件名。';
+    if (collision) {
+      throw const api.EngineError(code: 'output.exists', message: '请换一个文件名。');
+    }
     expect(fingerprint, 'fixed-hash');
     expect(path, r'C:\示例\合成.txt');
     saves++;

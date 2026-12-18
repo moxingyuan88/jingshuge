@@ -82,6 +82,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DesktopPlan dco_decode_desktop_plan(dynamic raw);
 
   @protected
+  EngineError dco_decode_engine_error(dynamic raw);
+
+  @protected
   ExportReceipt dco_decode_export_receipt(dynamic raw);
 
   @protected
@@ -251,6 +254,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DesktopPlan sse_decode_desktop_plan(SseDeserializer deserializer);
+
+  @protected
+  EngineError sse_decode_engine_error(SseDeserializer deserializer);
 
   @protected
   ExportReceipt sse_decode_export_receipt(SseDeserializer deserializer);
@@ -444,6 +450,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_desktop_plan(DesktopPlan self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_engine_error(EngineError self, SseSerializer serializer);
 
   @protected
   void sse_encode_export_receipt(ExportReceipt self, SseSerializer serializer);

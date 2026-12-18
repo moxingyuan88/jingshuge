@@ -17,7 +17,7 @@ encoding, input byte count and `BookStructure`. The desktop calls
 `api::analyze_txt_book` for both candidate statistics and a bounded outline
 from one decoded snapshot. CLI `inspect` and `structure` keep distinct JSON
 stages, `line_candidates_only` and `book_structure`. Both schemas are version 1.
-The Rust/Flutter API version is 7. The desktop also accepts extracted EPUB and DOCX text.
+The Rust/Flutter API version is 8. Fallible bridge calls return a structured error code and message. The desktop also accepts extracted EPUB and DOCX text.
 
 ## Line-local forms
 

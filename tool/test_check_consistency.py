@@ -1,0 +1,44 @@
+import contextlib
+import io
+import sys
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_consistency
+
+
+class ConsistencyTests(unittest.TestCase):
+    def test_current_release_is_consistent(self):
+        self.assertEqual(len(set(check_consistency.version_values().values())), 1)
+        self.assertEqual(check_consistency.font_assets(), set())
+
+    def test_one_sided_font_drift(self):
+        original = check_consistency.read
+        for file in ("pubspec.yaml", "desktop_data.dart"):
+            def change(path):
+                text = original(path)
+                return text.replace("songti.otf", "heiti.otf") if path.endswith(file) else text
+            with patch.object(check_consistency, "read", side_effect=change):
+                self.assertTrue(any(file in issue for issue in check_consistency.font_assets()))
+
+    def test_release_tag_drift_fails(self):
+        original = check_consistency.read
+        def change(path):
+            text = original(path)
+            return text.replace("/releases/tag/v", "/releases/tag/v9") if path == "version.json" else text
+
+        with patch.object(check_consistency, "read", side_effect=change), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(check_consistency.main(), 1)
+
+    def test_main_reports_success(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(check_consistency.main(), 0)
+        self.assertIn("consistency ok", output.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

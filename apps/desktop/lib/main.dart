@@ -49,9 +49,7 @@ Future<void> main(List<String> args) async {
       engineConnected: engineConnected,
       inspectionService: engineConnected ? inspectBookWithRust : null,
       initialSession: session,
-      customCleanupValidator: engineConnected
-          ? _validateCustomCleanup
-          : null,
+      customCleanupValidator: engineConnected ? _validateCustomCleanup : null,
     ),
   );
   _watchUpdateStop(homeKey);
@@ -64,13 +62,7 @@ Future<String?> _validateCustomCleanup(DesktopPreferences preferences) async {
     );
     return null;
   } on Object catch (error) {
-    if (error is String) return error;
-    final text = '$error';
-    if (text.startsWith('AnyhowException(') && text.endsWith(')')) {
-      return text.substring('AnyhowException('.length, text.length - 1);
-    }
-    if (text.startsWith('Exception: ')) return text.substring(11);
-    return text;
+    return engineFailure(error).message;
   }
 }
 

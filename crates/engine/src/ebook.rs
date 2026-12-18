@@ -5,6 +5,7 @@ use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::Path;
 
+use crate::api::EngineError;
 use roxmltree::{Document, ParsingOptions};
 use zip::ZipArchive;
 
@@ -79,6 +80,12 @@ impl Archive {
 /// Returns a Chinese error for malformed, unsupported or oversized inputs.
 /// ZIP entries are read in memory. No embedded links are opened.
 pub fn import(path: &Path) -> Result<String, String> {
+    import_checked(path)
+        .map(|(text, _)| text)
+        .map_err(|e| e.message)
+}
+
+pub(crate) fn import_checked(path: &Path) -> Result<(String, u64), EngineError> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -86,13 +93,32 @@ pub fn import(path: &Path) -> Result<String, String> {
     if !ext.eq_ignore_ascii_case("epub") && !ext.eq_ignore_ascii_case("docx") {
         return Err("请选择 EPUB 或 DOCX 文件。".into());
     }
-    let file = File::open(path).map_err(|_| "无法打开电子书，请检查文件和读取权限。")?;
+    let file = File::open(path).map_err(|error| {
+        let code = match error.kind() {
+            std::io::ErrorKind::NotFound => "input.not_found",
+            std::io::ErrorKind::PermissionDenied => "input.permission_denied",
+            _ => "input.read_failed",
+        };
+        EngineError::new(code, "无法打开电子书，请检查文件和读取权限。")
+    })?;
     let meta = file.metadata().map_err(|_| "无法读取电子书大小。")?;
     if !meta.is_file() || meta.len() > MAX_ARCHIVE {
-        return Err("请选择不超过 256 MiB 的普通电子书文件。".into());
+        let code = if meta.is_file() {
+            "input.limit_exceeded"
+        } else {
+            "input.not_file"
+        };
+        return Err(EngineError::new(
+            code,
+            "请选择不超过 256 MiB 的普通电子书文件。",
+        ));
     }
-    let zip = ZipArchive::new(BufReader::new(file))
-        .map_err(|_| "无法打开电子书压缩包，文件可能已损坏。")?;
+    let zip = ZipArchive::new(BufReader::new(file)).map_err(|_| {
+        EngineError::new(
+            "input.invalid_archive",
+            "无法打开电子书压缩包，文件可能已损坏。",
+        )
+    })?;
     if zip.len() > MAX_ENTRIES || zip.has_duplicate_names() {
         return Err("电子书压缩包条目超过 20,000 个或含重名文件。".into());
     }
@@ -108,8 +134,9 @@ pub fn import(path: &Path) -> Result<String, String> {
     if text.trim().is_empty() {
         return Err("电子书中没有可提取的正文，暂不支持纯图片书稿。".into());
     }
-    crate::structure::check_line_budget(&text).map_err(|_| "电子书正文超过 4,194,304 行。")?;
-    Ok(text)
+    crate::structure::check_line_budget(&text)
+        .map_err(|_| EngineError::new("input.limit_exceeded", "电子书正文超过 4,194,304 行。"))?;
+    Ok((text, meta.len()))
 }
 
 // roxmltree descends recursively before a caller can inspect its tree.

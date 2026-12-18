@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::api::{SplitCut, SplitPlan};
+use crate::api::{EngineError, SplitCut, SplitPlan};
 use crate::book_context::is_separator;
 use crate::chapter_candidate::utf16_len;
 use crate::cleanup;
@@ -741,10 +741,10 @@ pub(super) fn plan(
     expected: &str,
     allow: &[String],
     chapter_index: usize,
-) -> Result<SplitPlan, String> {
+) -> Result<SplitPlan, EngineError> {
     with_document(path, |text, _, _, _| {
         checked(text, Some(expected))?;
-        cleanup::validate_custom(allow)?;
+        cleanup::validate_custom(allow).map_err(EngineError::cleanup)?;
         let book = crate::structure::parse_book(text);
         let chapters: Vec<_> = book
             .volumes

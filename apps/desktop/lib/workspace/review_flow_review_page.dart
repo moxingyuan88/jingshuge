@@ -1,0 +1,919 @@
+part of 'review_flow.dart';
+
+extension _FlowReviewPage on ReviewFlowState {
+  Widget _review(bool wide, bool short) {
+    final palette = context.palette;
+    final page = _page!;
+    final rows = page.rows;
+    final row = _current;
+    if (rows.isEmpty || row == null) {
+      return _message('未发现需要复核的清理建议。\n仍可将书稿另存为 TXT、EPUB、AZW3 或 KFX。', [
+        FilledButton(
+          onPressed: () => _switch(_Tab.save),
+          child: const Text('前往导出'),
+        ),
+      ]);
+    }
+    final compact = !wide || short;
+    final category = _reviewCategory;
+    final categoryRows = _categoryRows;
+    final visible = _reviewIndices;
+    final position = page.offset + _index;
+    final kept = _keptLines.contains(row.line);
+    final active = _decisions.containsKey(row.line);
+    final editing = _editing;
+    final grouped = page.total > ReviewFlowState._groupSize;
+    final groupNumber = page.offset ~/ ReviewFlowState._groupSize + 1;
+    final groupCount =
+        (page.total + ReviewFlowState._groupSize - 1) ~/
+        ReviewFlowState._groupSize;
+    final cleanCount = categoryRows
+        .where((item) => !_keptLines.contains(item.line))
+        .length;
+    final classAllClean =
+        categoryRows.isNotEmpty && cleanCount == categoryRows.length;
+    final classAllKeep = categoryRows.isNotEmpty && cleanCount == 0;
+    final categoryCounts = <String, int>{};
+    for (final item in rows) {
+      final name = _categoryFor(item);
+      categoryCounts[name] = (categoryCounts[name] ?? 0) + 1;
+    }
+    final categories = [
+      for (final name in ReviewFlowState._reviewCategories)
+        if ((categoryCounts[name] ?? 0) > 0) name,
+    ];
+    final windowStart = _reviewWindowLoadedStart;
+    final windowEnd = windowStart == null || _reviewWindowLines.isEmpty
+        ? null
+        : windowStart + _reviewWindowLines.length - 1;
+    final inWindowHits = windowStart == null || windowEnd == null
+        ? 0
+        : categoryRows
+              .where(
+                (item) => item.line >= windowStart && item.line <= windowEnd,
+              )
+              .length;
+    final focusInWindow =
+        windowStart != null &&
+        windowEnd != null &&
+        _reviewFocusLine >= windowStart &&
+        _reviewFocusLine <= windowEnd;
+    final rangeLabel = windowStart == null || windowEnd == null
+        ? '原文'
+        : '原文 $windowStart–$windowEnd · 本屏 $inWindowHits 处'
+              '${focusInWindow ? ' · 定位 $_reviewFocusLine' : ''}';
+    final chapters = windowStart == null || windowEnd == null
+        ? const <_PreviewChapter>[]
+        : _previewChaptersForRange(windowStart, windowEnd);
+
+    void changeGroup(int direction) {
+      final offset = page.offset + direction * ReviewFlowState._groupSize;
+      if (offset < 0 || offset >= page.total) return;
+      _beforeLeaving(() => _load(offset));
+    }
+
+    Widget groupButton(String label, int direction, bool enabled) => TextButton(
+      onPressed: enabled ? () => changeGroup(direction) : null,
+      style: TextButton.styleFrom(
+        minimumSize: const Size(52, 28),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+      ),
+      child: Text(label, style: const TextStyle(fontSize: 11.5)),
+    );
+
+    Widget navigation(Widget child) => Shortcuts(
+      shortcuts: _editing
+          ? const <ShortcutActivator, Intent>{}
+          : const <ShortcutActivator, Intent>{
+              SingleActivator(LogicalKeyboardKey.arrowLeft): _ReviewStepIntent(
+                -1,
+              ),
+              SingleActivator(LogicalKeyboardKey.arrowRight): _ReviewStepIntent(
+                1,
+              ),
+            },
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          _ReviewStepIntent: CallbackAction<_ReviewStepIntent>(
+            onInvoke: (intent) {
+              if (!_busy && !_editing && _pendingNavigation == null) {
+                _stepReview(intent.direction);
+              }
+              return null;
+            },
+          ),
+        },
+        child: FocusTraversalGroup(child: child),
+      ),
+    );
+
+    final splitBar = Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 10,
+        vertical: compact ? 4 : 6,
+      ),
+      decoration: BoxDecoration(
+        color: palette.cardSoft,
+        border: Border.all(color: palette.line),
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                category,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: palette.ink,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                '清除 $cleanCount · 保留 ${categoryRows.length - cleanCount}',
+                style: TextStyle(fontSize: 12, color: palette.inkSoft),
+              ),
+            ],
+          ),
+          Tooltip(
+            message: '只作用于当前组已加载的「$category」建议（每组最多 128 条）',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '本类全部',
+                  style: TextStyle(fontSize: 11, color: palette.inkFaint),
+                ),
+                const SizedBox(width: 6),
+                _ReviewChoice(
+                  key: const ValueKey('review-class-clear'),
+                  label: '清除',
+                  selected: classAllClean,
+                  color: palette.cinnabar,
+                  onTap: () => _setCategoryClean(false),
+                ),
+                const SizedBox(width: 4),
+                _ReviewChoice(
+                  key: const ValueKey('review-class-keep'),
+                  label: '保留',
+                  selected: classAllKeep,
+                  color: palette.jade,
+                  onTap: () => _setCategoryClean(true),
+                ),
+              ],
+            ),
+          ),
+          if (grouped)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                groupButton('上一组', -1, groupNumber > 1),
+                Tooltip(
+                  message:
+                      '待核对行每组最多 $ReviewFlowState._groupSize 条，本组为第 ${page.offset + 1}–${page.offset + page.rows.length} 条',
+                  child: Text(
+                    '第 $groupNumber / $groupCount 组',
+                    style: TextStyle(fontSize: 11.5, color: palette.inkSoft),
+                  ),
+                ),
+                groupButton('下一组', 1, groupNumber < groupCount),
+              ],
+            ),
+          Text(
+            '${position + 1} / ${page.total}',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontFamily: 'Consolas',
+              color: palette.inkSoft,
+            ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '跳到第',
+                style: TextStyle(fontSize: 11, color: palette.inkFaint),
+              ),
+              const SizedBox(width: 4),
+              SizedBox(
+                width: 62,
+                height: 28,
+                child: TextField(
+                  key: const ValueKey('review-go'),
+                  controller: _goLine,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.go,
+                  onSubmitted: (_) => _jumpReviewLine(),
+                  style: const TextStyle(fontSize: 12),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 5,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    hintText: '行号',
+                    hintStyle: const TextStyle(fontSize: 11),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              TextButton(
+                key: const ValueKey('review-go-button'),
+                onPressed: _jumpReviewLine,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(40, 28),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: const Text('跳转', style: TextStyle(fontSize: 11.5)),
+              ),
+              Text(
+                '行',
+                style: TextStyle(fontSize: 11, color: palette.inkFaint),
+              ),
+            ],
+          ),
+          OutlinedButton(
+            key: const ValueKey('review-edit-line'),
+            onPressed: _previewingLine ? null : _previewLine,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 28),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+            ),
+            child: Text(
+              _previewingLine ? '读取中…' : '按行号修订',
+              style: const TextStyle(fontSize: 11.5),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    Color dotColor(String name) => switch (name) {
+      '广告类' => palette.cinnabar,
+      '分隔线' => palette.gold,
+      '章尾与网址' => palette.jade,
+      _ => palette.inkFaint,
+    };
+
+    final nav = Container(
+      width: compact ? 126 : 150,
+      color: palette.cardSoft,
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+            child: Text(
+              '问题分类',
+              style: TextStyle(fontSize: 10.5, color: palette.inkFaint),
+            ),
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                const categoryExtent = 28.0;
+                const panelExtent = 3.0 + 2.0 + 4.0;
+                const itemExtent = 23.0;
+                const pagerExtent = 18.0;
+                final expanded =
+                    _expandedReviewCategory != null &&
+                    categories.contains(_expandedReviewCategory);
+                final free =
+                    box.maxHeight -
+                    categories.length * categoryExtent -
+                    (expanded ? panelExtent + pagerExtent : 0);
+                final slots = free <= 0
+                    ? 1
+                    : (free / itemExtent).floor().clamp(
+                        1,
+                        ReviewFlowState._categoryItemPageSize,
+                      );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final name in categories) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: _ReviewNavItem(
+                          key: ValueKey('review-category-$name'),
+                          label: name,
+                          count: categoryCounts[name] ?? 0,
+                          selected: name == category,
+                          expanded: _expandedReviewCategory == name,
+                          expandKey: ValueKey('review-category-toggle-$name'),
+                          expandTooltip: _expandedReviewCategory == name
+                              ? '收起 $name 的问题项目'
+                              : '展开 $name 的问题项目',
+                          dotColor: dotColor(name),
+                          onTap: () => _switchReviewCategory(name),
+                          onToggleExpand: () => _toggleReviewCategory(name),
+                        ),
+                      ),
+                      if (_expandedReviewCategory == name)
+                        _categoryItemPanel(name, rows, slots),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+            child: Text(
+              grouped
+                  ? '本组 ${page.offset + 1}–${page.offset + rows.length} · 共 ${page.total} 条'
+                  : '共 ${rows.length} 条建议',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                height: 1.35,
+                color: palette.inkFaint,
+              ),
+            ),
+          ),
+          _ReviewFootButton(
+            key: const ValueKey('review-window-prev'),
+            label: '↑ 上翻 $ReviewFlowState._reviewSpan 行',
+            enabled: _canPageWindowBack,
+            onTap: () => _pageReviewWindow(-1),
+          ),
+          const SizedBox(height: 4),
+          _ReviewFootButton(
+            key: const ValueKey('review-window-next'),
+            label: '↓ 下翻 $ReviewFlowState._reviewSpan 行',
+            enabled: _canPageWindowForward,
+            onTap: () => _pageReviewWindow(1),
+          ),
+        ],
+      ),
+    );
+
+    Widget paneHeader(String label, {List<Widget> trailing = const []}) =>
+        Container(
+          height: 30,
+          padding: const EdgeInsets.only(left: 10, right: 2),
+          decoration: BoxDecoration(
+            color: palette.cardSoft,
+            border: Border(bottom: BorderSide(color: palette.line)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: palette.inkFaint,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              ...trailing,
+            ],
+          ),
+        );
+
+    Widget centerBody() {
+      if (_reviewWindowLoading && _reviewWindowLines.isEmpty) {
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '正在读取原文窗口…',
+                style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+              ),
+            ],
+          ),
+        );
+      }
+      if (_reviewWindowError != null && _reviewWindowLines.isEmpty) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _reviewWindowError!,
+                  textAlign: TextAlign.center,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: palette.inkSoft),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: () =>
+                      unawaited(_loadReviewWindow(_reviewWindowStart)),
+                  child: const Text('重新读取'),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      return SingleChildScrollView(
+        key: const ValueKey('review-window-scroll'),
+        controller: _reviewWindowScroll,
+        padding: EdgeInsets.only(bottom: compact ? 6 : 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _reviewWindowWidgets(page, compact: compact),
+        ),
+      );
+    }
+
+    Widget rightBody() {
+      if (_reviewWindowLoading && _reviewWindowLines.isEmpty) {
+        return Center(
+          child: Text(
+            '正在生成处理后预览…',
+            style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+          ),
+        );
+      }
+      if (_reviewWindowError != null && _reviewWindowLines.isEmpty) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              '正文窗口尚未读取，暂时无法预览。',
+              style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+            ),
+          ),
+        );
+      }
+      if (chapters.isEmpty) {
+        return Center(
+          child: Text(
+            '这一屏还没有成章的内容。',
+            style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+          ),
+        );
+      }
+      return SingleChildScrollView(
+        key: const ValueKey('review-output-scroll'),
+        controller: _reviewOutputScroll,
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, chapter) in chapters.indexed) ...[
+              if (index > 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Divider(height: 1, color: palette.lineSoft),
+                ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 5),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        chapter.title,
+                        style: TextStyle(
+                          fontFamily: DeskType.serif,
+                          fontFamilyFallback: const [
+                            'SimSun',
+                            'Microsoft YaHei UI',
+                          ],
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: palette.ink,
+                        ),
+                      ),
+                    ),
+                    if (chapter.volume.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 88),
+                          child: Text(
+                            chapter.volume,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: palette.inkFaint,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (chapter.paragraphs.isEmpty)
+                Text(
+                  '这一章没有正文',
+                  style: TextStyle(fontSize: 11, color: palette.inkFaint),
+                )
+              else ...[
+                for (final paragraph in chapter.paragraphs.take(60))
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      bottom: 5,
+                      left: 18,
+                      right: 2,
+                    ),
+                    child:
+                        ReviewFlowState._illustrationPattern.hasMatch(paragraph)
+                        ? Text(
+                            '〔插图〕',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: palette.inkFaint,
+                            ),
+                          )
+                        : Text(
+                            paragraph,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.7,
+                              color: palette.inkSoft,
+                            ),
+                          ),
+                  ),
+                if (chapter.paragraphs.length > 60)
+                  Text(
+                    '…这一章还有 ${chapter.paragraphs.length - 60} 段，往下翻或看成品',
+                    style: TextStyle(fontSize: 10.5, color: palette.inkFaint),
+                  ),
+              ],
+            ],
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '预览基于本屏原文与已加载的本组清理建议；未加载分组暂按原文显示。',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  height: 1.45,
+                  color: palette.inkFaint,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget editor() {
+      final status = kept
+          ? '已保留'
+          : active
+          ? '已采纳'
+          : '将自动清理';
+      final statusColor = active ? palette.cinnabar : palette.jade;
+      final field = TextField(
+        key: const ValueKey('revision'),
+        controller: _edit,
+        maxLines: 1,
+        style: const TextStyle(fontSize: 12.5),
+        onChanged: (_) => setState(() {
+          _draftLine = _edit.text == _chosen(row) ? null : row.line;
+        }),
+        decoration: InputDecoration(
+          isDense: true,
+          border: const OutlineInputBorder(),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: 8,
+          ),
+          hintText: row.deleteLine ? '留空表示删除此行' : '输入替换内容',
+          hintStyle: const TextStyle(fontSize: 12),
+        ),
+      );
+      final keepButton = OutlinedButton(
+        key: const ValueKey('review-keep-original'),
+        onPressed: () => setState(() {
+          _keepLine(row.line);
+          _edit.text = row.original;
+          _draftLine = null;
+        }),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 32),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+        ),
+        child: const Text('保留原文', style: TextStyle(fontSize: 12)),
+      );
+      final applyButton = FilledButton(
+        key: const ValueKey('review-apply-revision'),
+        onPressed: () => setState(() {
+          if (!editing) {
+            _edit.text = row.replacement;
+            _draftLine = null;
+          }
+          _accept(row);
+        }),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 32),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+        ),
+        child: Text(
+          editing ? '采纳修订' : '恢复清理',
+          style: const TextStyle(fontSize: 12),
+        ),
+      );
+      return Container(
+        padding: EdgeInsets.fromLTRB(
+          compact ? 6 : 8,
+          compact ? 4 : 6,
+          compact ? 6 : 8,
+          compact ? 5 : 7,
+        ),
+        decoration: BoxDecoration(
+          color: palette.cardSoft,
+          border: Border(top: BorderSide(color: palette.line)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '第 ${row.line} 行 · ${row.reason}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: palette.ink,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  status,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: statusColor,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: compact ? 3 : 5),
+            LayoutBuilder(
+              builder: (context, box) {
+                if (box.maxWidth < 300) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      field,
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          keepButton,
+                          const SizedBox(width: 6),
+                          applyButton,
+                        ],
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: field),
+                    const SizedBox(width: 6),
+                    keepButton,
+                    const SizedBox(width: 6),
+                    applyButton,
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      );
+    }
+
+    final centerPane = Container(
+      color: palette.cardRaised,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          paneHeader(
+            rangeLabel,
+            trailing: [
+              if (_reviewWindowLoading)
+                const Padding(
+                  padding: EdgeInsets.only(right: 4),
+                  child: SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(strokeWidth: 1.5),
+                  ),
+                ),
+              IconButton(
+                tooltip: '上一条',
+                onPressed: visible.isEmpty ? null : () => _stepReview(-1),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
+                icon: const Icon(Icons.chevron_left_rounded),
+              ),
+              IconButton(
+                tooltip: '下一条',
+                onPressed: visible.isEmpty ? null : () => _stepReview(1),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
+                icon: const Icon(Icons.chevron_right_rounded),
+              ),
+            ],
+          ),
+          Expanded(child: centerBody()),
+          editor(),
+        ],
+      ),
+    );
+
+    final rightPane = Container(
+      color: palette.cardRaised,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          paneHeader(
+            chapters.isEmpty || widget.inspection?.outline == null
+                ? '处理后'
+                : '处理后 · ${chapters.length} 章',
+          ),
+          Expanded(child: rightBody()),
+        ],
+      ),
+    );
+
+    final split = Container(
+      decoration: BoxDecoration(
+        color: palette.cardRaised,
+        border: Border.all(color: palette.line),
+        borderRadius: BorderRadius.circular(7),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          nav,
+          Container(width: 1, color: palette.line),
+          Expanded(flex: 5, child: centerPane),
+          Container(width: 1, color: palette.line),
+          Expanded(flex: 4, child: rightPane),
+        ],
+      ),
+    );
+
+    return navigation(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          splitBar,
+          SizedBox(height: compact ? 5 : 7),
+          Expanded(child: split),
+        ],
+      ),
+    );
+  }
+
+  void _addWord() {
+    final word = _word.text.trim();
+    if (word.isEmpty) return;
+    setState(() {
+      if (!_draft.contains(word)) _draft.add(word);
+      _wordAnchor = _draft.indexOf(word);
+      _word.clear();
+      _confirm = false;
+    });
+  }
+
+  Widget _words() {
+    if (_confirm) {
+      return _message('更新保护词会重新检查书稿，并清除 $_count 项保留和修订选择。', [
+        TextButton(
+          onPressed: () => setState(() => _confirm = false),
+          child: const Text('返回保护词'),
+        ),
+        FilledButton(
+          onPressed: () => _load(0, applyWords: true),
+          child: const Text('确认重新检查'),
+        ),
+      ]);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          '包含关键词的整行会保留。应用后仅在这次复核中生效。',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _word,
+                onSubmitted: (_) => _addWord(),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                  hintText: '输入要保护的文字',
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            OutlinedButton(onPressed: _addWord, child: const Text('添加')),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: _draft.isEmpty
+              ? const Center(child: Text('还没有保护词'))
+              : PagedRows(
+                  label: '保护词',
+                  anchor: _wordAnchor,
+                  count: _draft.length,
+                  rowHeight: 46,
+                  onAnchorChanged: (i) => setState(() => _wordAnchor = i),
+                  itemBuilder: (context, i) => Row(
+                    children: [
+                      Icon(
+                        Icons.shield_outlined,
+                        size: 17,
+                        color: context.palette.jade,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _draft[i],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '移除保护词',
+                        onPressed: () => setState(() {
+                          _draft.removeAt(i);
+                          _wordAnchor = 0;
+                        }),
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton(
+            onPressed: () {
+              _addWord();
+              if (_draft.length == _protected.length &&
+                  _draft.toSet().containsAll(_protected)) {
+                _switchClean(_CleanTab.review);
+              } else if (_count > 0) {
+                setState(() => _confirm = true);
+              } else {
+                _load(0, applyWords: true);
+              }
+            },
+            child: const Text('应用保护词'),
+          ),
+        ),
+      ],
+    );
+  }
+}
