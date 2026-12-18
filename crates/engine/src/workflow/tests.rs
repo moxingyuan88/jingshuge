@@ -1348,6 +1348,12 @@ fn desktop_epub_applies_metadata_layout_font_and_toc_page() {
     assert!(opf.contains("<dc:subject>小说</dc:subject><dc:subject>武侠 &amp; 历史</dc:subject>"));
     assert!(opf.contains("<dc:description>简介 &lt;b&gt;不解析&lt;/b&gt;。</dc:description>"));
     assert!(opf.contains("<item id=\"font\" href=\"fonts/font.ttf\" media-type=\"font/ttf\"/>"));
+    assert!(
+        opf.contains(
+            "<item id=\"font-license\" href=\"fonts/OFL.txt\" media-type=\"text/plain\"/>"
+        )
+    );
+    assert!(epub_text(&out, "EPUB/fonts/OFL.txt").contains("SIL OPEN FONT LICENSE Version 1.1"));
     assert!(opf.contains("xml:lang=\"zh-Hans\""));
     assert!(opf.contains("<spine toc=\"ncx\"><itemref idref=\"p1\"/><itemref idref=\"p2\"/>"));
     let css = epub_text(&out, "EPUB/style.css");

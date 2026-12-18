@@ -837,7 +837,7 @@ void main() {
     expect(plan.layout!.pageMarginTenths, 16);
     expect(plan.layout!.firstLineIndentTenths, 25);
     expect(plan.layout!.tocPage, isTrue);
-    expect(plan.layout!.fontName, 'LXGW WenKai');
+    expect(plan.layout!.fontName, '净书阁楷体');
     expect(plan.layout!.fontExtension, 'ttf');
     expect(plan.layout!.fontBytes.length, greaterThan(1000000));
   });

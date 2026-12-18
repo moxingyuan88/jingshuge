@@ -27,3 +27,14 @@
 ## 升级约束
 
 不要静默升级 boko。升级前须重新核对版本、源码归档、二进制哈希、GPL 义务、目录锚点规避方案和 AZW3/KFX 合成测试；升级后更新本文件与包内校验值。
+
+## 依赖许可说明（MPL-2.0）
+
+boko 0.6.0 的 Rust 依赖清单与许可文本随包放在 `licenses/boko/rust/` 与 `licenses/boko/supplements/`。其中 4 个依赖采用 **MPL-2.0**（文件级弱著佐权）：
+
+- `cssparser 0.38.0`
+- `cssparser-macros 0.7.1`
+- `dtoa-short 0.3.5`
+- `selectors 0.42.0`
+
+对应源码可按包名与版本从 crates.io 获取（`https://crates.io/crates/<name>/<version>`，例如 https://crates.io/crates/cssparser/0.38.0 ），也可在构建时通过 Cargo 缓存取得。净书阁未修改这些依赖；如后续修改其源文件，须按 MPL-2.0 要求公开修改后的源文件。boko 官方源码归档保存在 `source/boko-0.6.0-source.tar.gz`。

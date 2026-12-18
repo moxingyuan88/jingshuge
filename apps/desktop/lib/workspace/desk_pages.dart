@@ -389,10 +389,27 @@ class DeskAboutView extends StatelessWidget {
                 DeskSectionTitle('软件与许可', compact: true),
                 const SizedBox(height: 10),
                 _line(context, '版本', 'v$kAppVersion'),
-                _line(context, '授权', 'GNU General Public License v3.0 或更高版本'),
+                _line(context, '版权', 'Copyright (C) 2026 JingShuGe contributors'),
+                _line(
+                  context,
+                  '授权',
+                  'GNU General Public License v3.0 或更高版本（GPL-3.0-or-later）',
+                ),
                 _line(context, '引擎', '桌面界面与命令行共用 Rust 引擎'),
                 _link(context, '查看 GPL-3.0 许可', _gpl),
                 _link(context, '项目仓库', _repository),
+                _link(context, '版权与第三方声明（NOTICE）', '$_repository/blob/main/NOTICE'),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 7),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => _openLicenses(context),
+                      icon: const Icon(Icons.description_outlined, size: 15),
+                      label: const Text('查看应用内开源许可'),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -414,34 +431,34 @@ class DeskAboutView extends StatelessWidget {
                 _credit(
                   context,
                   name: 'calibre',
-                  role: '电子书格式规范参考与一致性校验',
+                  role: '电子书格式规范参考（未随包分发）',
                   license: 'GPL-3.0',
                   url: 'https://calibre-ebook.com/',
                 ),
                 _credit(
                   context,
                   name: 'kfxlib',
-                  role: 'KFX 格式参考实现',
-                  license: '随包声明',
+                  role: 'KFX 格式参考实现（未随包分发）',
+                  license: '未随包分发',
                   url: 'https://www.mobileread.com/forums/showthread.php?t=291290',
                 ),
                 _credit(
                   context,
                   name: 'EPUBCheck',
-                  role: 'EPUB 文件校验工具',
+                  role: '开发期校验工具（未随包分发）',
                   license: 'BSD-3-Clause',
                   url: 'https://github.com/w3c/epubcheck',
                 ),
                 _credit(
                   context,
                   name: '内置字体',
-                  role: '思源宋体、思源黑体、霞鹜文楷、朱雀仿宋、975 圆体',
+                  role: '宋体、黑体、楷体、仿宋、圆体',
                   license: 'SIL OFL 1.1',
                   url: 'https://openfontlicense.org/',
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'boko 的源码归档、许可证与依赖声明随应用分发，可在安装目录的 licenses/boko 中查看。其余完整第三方声明见包内 NOTICES 与 licenses 文件夹。',
+                  'boko 的源码归档、许可证与依赖声明随应用分发，可在安装目录的 licenses/boko 中查看。字体 OFL 文本随应用分发并随嵌入字体写入电子书；Rust 依赖、补充许可与 VC++ 运行库说明见安装目录 licenses 文件夹；完整声明另见包内 NOTICE 与 NOTICES。',
                   style: TextStyle(color: palette.inkFaint, height: 1.55),
                 ),
               ],
@@ -542,6 +559,15 @@ class DeskAboutView extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  void _openLicenses(BuildContext context) {
+    showLicensePage(
+      context: context,
+      applicationName: '净书阁',
+      applicationVersion: 'v$kAppVersion',
+      applicationLegalese: 'Copyright (C) 2026 JingShuGe contributors · GPL-3.0-or-later',
     );
   }
 

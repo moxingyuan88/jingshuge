@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 JingShuGe contributors
+
 //! Shared Rust engine for the `JingShuGe` desktop application and CLI.
 //!
 //! This crate deliberately starts with a small, UI-independent public surface.

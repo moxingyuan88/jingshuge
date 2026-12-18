@@ -5085,7 +5085,7 @@ class ReviewFlowState extends State<ReviewFlow> {
     final indent = size * _indent / 10;
     final bodyStyle = TextStyle(
       fontFamily: family,
-      fontFamilyFallback: const ['Source Han Serif SC', 'SimSun'],
+      fontFamilyFallback: const ['净书阁宋体', 'SimSun'],
       fontSize: size,
       height: height,
       color: palette.ink,
@@ -5154,7 +5154,7 @@ class ReviewFlowState extends State<ReviewFlow> {
                       style: TextStyle(
                         fontFamily: family,
                         fontFamilyFallback: const [
-                          'Source Han Serif SC',
+                          '净书阁宋体',
                           'SimSun',
                         ],
                         fontSize: size * 1.28,

@@ -88,9 +88,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('整理本地书稿，校对章节与清理建议，再保存为适合阅读的文件。'), findsOneWidget);
       expect(
-        find.text('GNU General Public License v3.0 或更高版本'),
+        find.text('GNU General Public License v3.0 或更高版本（GPL-3.0-or-later）'),
         findsOneWidget,
       );
+      expect(find.text('Copyright (C) 2026 JingShuGe contributors'), findsOneWidget);
+      expect(find.text('宋体、黑体、楷体、仿宋、圆体'), findsOneWidget);
+      expect(find.text('查看应用内开源许可'), findsOneWidget);
 
       await tester.tap(find.text('转换').first);
       await tester.pumpAndSettle();

@@ -1,4 +1,7 @@
-﻿param(
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 JingShuGe contributors
+
+param(
   [string]$BundleDirectory,
   [string]$CliExecutable,
   [string]$CrtDirectory,
@@ -148,8 +151,11 @@ foreach ($includeCli in $variants) {
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $packageFolder }
   Copy-Item -LiteralPath (Join-Path $BokoDirectory 'windows-x64\boko.exe') -Destination (Join-Path $packageFolder 'boko.exe')
   Copy-Item -LiteralPath (Join-Path $repositoryRoot 'LICENSE') -Destination $packageFolder
+  Copy-Item -LiteralPath (Join-Path $repositoryRoot 'NOTICE') -Destination $packageFolder
   $licenseFolder = Join-Path $packageFolder 'licenses'
   New-Item -ItemType Directory -Path $licenseFolder | Out-Null
+  Copy-Item -LiteralPath (Join-Path $repositoryRoot 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $licenseFolder 'THIRD_PARTY_NOTICES.md')
+  Copy-Item -LiteralPath (Join-Path $repositoryRoot 'third_party\vc-runtime') -Destination (Join-Path $licenseFolder 'vc-runtime') -Recurse
   Copy-Item -LiteralPath $RustNoticesDirectory -Destination (Join-Path $licenseFolder 'rust') -Recurse
   $supplementalLicenses = Join-Path $repositoryRoot 'third_party\rust-license-supplements'
   if (Test-Path -LiteralPath $supplementalLicenses -PathType Container) {
@@ -196,7 +202,7 @@ foreach ($includeCli in $variants) {
 
 $cliNote
 
-项目许可证为 GPL-3.0-or-later，见 LICENSE，配套源码归档随本阶段成果提供。Flutter 及插件等第三方声明见 data/flutter_assets/NOTICES.Z；内置五款字体的 SIL OFL 许可说明见 data/flutter_assets/assets/fonts/OFL.txt。Rust 依赖许可文本与索引见 licenses/rust，注册源包未携带的官方许可补充见 licenses/supplements。AZW3/KFX 转换使用 boko 0.6.0（GPL-3.0-or-later）：其许可、官方源码归档、依赖许可与来源记录见 licenses/boko；请保留同目录的 boko.exe，无需另外安装 Kindle 工具。本包包含 Microsoft Visual C++ x64 运行库，相关组件保留各自的许可证。
+项目许可证为 GPL-3.0-or-later（GPL-3.0 或更高版本），版权归 JingShuGe contributors 所有，见 LICENSE 与 NOTICE。对应源码见 https://github.com/moxingyuan88/jingshuge/tree/v$Version （可按仓库 README 的构建步骤自行构建）；boko 0.6.0 的对应源码归档随本包放在 licenses/boko/source。Flutter 及插件等第三方声明见 data/flutter_assets/NOTICES.Z，Flutter / Dart SDK 许可文本见 licenses/THIRD_PARTY_NOTICES.md；内置五款字体（宋体、黑体、楷体、仿宋、圆体，均为 SIL OFL 1.1 子集修改版并已改名）的版权、来源与许可见 data/flutter_assets/assets/fonts/OFL.txt。Rust 依赖许可文本与索引见 licenses/rust，注册源包未携带的官方许可补充见 licenses/supplements。AZW3/KFX 转换使用 boko 0.6.0（GPL-3.0-or-later）：其许可、官方源码归档、依赖许可与来源记录见 licenses/boko；请保留同目录的 boko.exe，无需另外安装 Kindle 工具。本包包含 Microsoft Visual C++ x64 运行库，版权归 Microsoft Corporation，再分发与许可说明见 licenses/vc-runtime/README.md。
 "@ | Set-Content -LiteralPath (Join-Path $packageFolder '开始阅读.md') -Encoding utf8
 
   $files = @(Get-ChildItem -LiteralPath $packageFolder -Recurse -File | ForEach-Object {

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 JingShuGe contributors
+
 """Build a single-file NSIS installer from one verified GUI+CLI package."""
 from __future__ import annotations
 
@@ -50,7 +53,7 @@ def create_script(folder: Path, version: str, output: Path,
         f'VIProductVersion "{vi_version}"',
         f'VIAddVersionKey /LANG=2052 "FileVersion" "{version}"',
         f'VIAddVersionKey /LANG=2052 "ProductVersion" "{version}"',
-        'VIAddVersionKey /LANG=2052 "LegalCopyright" "JingShuGe contributors"',
+        'VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright (C) 2026 JingShuGe contributors. GPL-3.0-or-later."',
         f'VIAddVersionKey /LANG=2052 "ProductName" "{name}"',
         f'VIAddVersionKey /LANG=2052 "FileDescription" "{name} 安装程序"',
         'VIAddVersionKey /LANG=2052 "CompanyName" "净书阁"',

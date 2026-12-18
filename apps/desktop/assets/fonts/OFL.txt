@@ -1,33 +1,52 @@
 净书阁 · 内置字体版权与许可（SIL Open Font License 1.1）
 
 本程序内置以下五款字体，各取常用 7,306 字（GB2312 + 三本真书并集）子集化，
-**沿用原字体名**，版权归原作者，许可均为 SIL Open Font License 1.1。
-子集化属于 OFL 意义上的修改版本（删除了未用字形，未改动字形轮廓）。
+并按 SIL OFL 1.1 第 3 条要求将修改版本改为中性名称（净书阁宋体 / 净书阁黑体 /
+净书阁楷体 / 净书阁仿宋 / 净书阁圆体），不再使用上游字体名或任何保留字体名。
+子集化属于 OFL 意义上的修改版本（仅删除未用字形，未改动字形轮廓）；
+原版权声明、许可与来源完整保留如下。
 
-1) 思源宋体 Source Han Serif SC · Regular   文件 source-han-serif.otf
-   (c) 2017-2024 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+1) 净书阁宋体（来自思源宋体 Source Han Serif SC · Regular 子集修改版）
+   文件：songti.otf（上游版本 2.003）
+   © 2017-2024 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
    来源：https://github.com/adobe-fonts/source-han-serif
+   说明：本修改版本已改名，不使用保留字体名 'Source'。
+   随程序分发文件 SHA-256：229649bbd3a96c9769ffe44e0f664c8ea26b877c0af0ed45ab59db4df9dd131c
 
-2) 思源黑体 Source Han Sans SC · Regular    文件 source-han-sans.otf
-   (c) 2014-2025 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+2) 净书阁黑体（来自思源黑体 Source Han Sans SC · Regular 子集修改版）
+   文件：heiti.otf（上游版本 2.005）
+   © 2014-2025 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
    来源：https://github.com/adobe-fonts/source-han-sans
+   说明：本修改版本已改名，不使用保留字体名 'Source'。
+   随程序分发文件 SHA-256：937b9cf424b0ddcca103839ba23f43c027b113767f889eb21b447e25abddaec4
 
-3) 霞鹜文楷 LXGW WenKai · Regular           文件 lxgw-wenkai.ttf
+3) 净书阁楷体（来自霞鹜文楷 LXGW WenKai · Regular 子集修改版）
+   文件：kaiti.ttf（上游版本 1.520）
    Copyright 2021-2025 LXGW (https://github.com/lxgw/LxgwWenKai)
    Copyright 2020 The Klee Project Authors (https://github.com/fontworks-fonts/Klee)
    来源：https://github.com/lxgw/LxgwWenKai
+   说明：本修改版本已改名；该版本上游未声明保留字体名，升级时须重新核对。
+   随程序分发文件 SHA-256：6b9120e980b334fb73373f2622e64d21aea6c8665f669af948473c7102ae42c9
 
-4) 朱雀仿宋 Zhuque Fangsong · Regular        文件 zhuque-fangsong.ttf
-   Copyright 2023 JadeFoci（技术预览版 0.212，源字体本身仍有少量生僻字待补）
+4) 净书阁仿宋（来自朱雀仿宋 Zhuque Fangsong · Regular 子集修改版）
+   文件：fangsong.ttf（上游版本 0.212 技术预览版，源字体本身仍有少量生僻字待补）
+   Copyright (c) 2023, Zhejiang JadeFoci Techonology Co. LTD
+   (https://www.jadefoci.com/)
    来源：https://github.com/TrionesType/zhuque
+   说明：本修改版本已改名；上游未声明保留字体名。
+   随程序分发文件 SHA-256：7535147e786c00219d2814f84921a670d600b976fa7075e70ab0bfa29f4fd2b4
 
-5) 975 圆体 975Maru SC · Regular             文件 975maru-sc.ttf
-   (c) 2014-2019 Adobe (http://www.adobe.com/)
+5) 净书阁圆体（来自 975 圆体 975Maru SC · Regular 子集修改版）
+   文件：yuanti.ttf（上游版本 2.001）
+   (c) 2014-2019 Adobe (http://www.adobe.com/).
    Copyright (c) 2020, Chun yu Yao, with Reserved Font Name Untitled6.
    来源：https://github.com/lxgw/975maru
+   说明：本修改版本已改名，不使用保留字体名 'Untitled6'。
+   随程序分发文件 SHA-256：3e07a82ac0f854505227d21a996ccdedc52e7fe095590a059771ce038127d662
 
 本程序只在电子书里嵌入其中用户主动选中的一款；默认不嵌入任何字体，
-成品与不选字体时逐字一致。用户也可自行导入第三方字体，授权由用户自负。
+成品与不选字体时逐字一致。嵌入字体时，电子书内会附带本 OFL 文本。
+用户也可自行导入第三方字体，授权由用户自负。
 
 ----------------------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007

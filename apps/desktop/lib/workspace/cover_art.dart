@@ -206,15 +206,15 @@ String _sealChar(String title) {
 }
 
 const Map<String, String> _fontFamilies = <String, String>{
-  'song': 'Source Han Serif SC',
-  'kai': 'LXGW WenKai',
-  'fang': 'Zhuque Fangsong',
+  'song': '净书阁宋体',
+  'kai': '净书阁楷体',
+  'fang': '净书阁仿宋',
 };
 
 const Map<String, List<String>> _fontFallbacks = <String, List<String>>{
-  'song': <String>['Source Han Serif SC', 'SimSun'],
-  'kai': <String>['LXGW WenKai', 'KaiTi'],
-  'fang': <String>['Zhuque Fangsong', 'FangSong'],
+  'song': <String>['净书阁宋体', 'SimSun'],
+  'kai': <String>['净书阁楷体', 'KaiTi'],
+  'fang': <String>['净书阁仿宋', 'FangSong'],
 };
 
 TextStyle _canvasTextStyle(

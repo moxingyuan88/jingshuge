@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 JingShuGe contributors
+
 """Verify both Windows portable ZIPs and their staging directories without extracting.
 
 Run python -B tool/verify_portable.py <directory containing packages.json>.
@@ -30,13 +33,17 @@ BOKO = "licenses/boko/"
 BOKO_MANIFEST = BOKO + "manifest.json"
 BOKO_RUST = BOKO + "rust/"
 BOKO_SUPPLEMENTS = BOKO + "supplements/"
+THIRD_PARTY_NOTICES = "licenses/THIRD_PARTY_NOTICES.md"
+VC_RUNTIME_NOTICE = "licenses/vc-runtime/README.md"
+FONT_LICENSE = "data/flutter_assets/assets/fonts/OFL.txt"
 REQUIRED = {
     "jingshuge.exe", "jingshuge_engine.dll", "flutter_windows.dll",
     "desktop_drop_plugin.dll", "file_selector_windows_plugin.dll",
     "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll",
     "data/app.so", "data/icudtl.dat", "data/flutter_assets/NOTICES.Z",
     "data/flutter_assets/packages/material_ui/shaders/ink_sparkle.frag",
-    "LICENSE", GUIDE, RUST + "index.json", SUPPLEMENTS + "index.json",
+    "LICENSE", "NOTICE", GUIDE, THIRD_PARTY_NOTICES, VC_RUNTIME_NOTICE,
+    FONT_LICENSE, RUST + "index.json", SUPPLEMENTS + "index.json",
     "boko.exe", BOKO + "LICENSE", BOKO + "README.md", BOKO + "UPSTREAM.md",
     BOKO_MANIFEST, BOKO + "source/boko-0.6.0-source.tar.gz",
     BOKO + "upstream/README.md", BOKO + "upstream/CHANGELOG.md",
@@ -44,8 +51,11 @@ REQUIRED = {
 }
 # Limit in-memory indexes, independently of streamed DLL and asset sizes.
 MAX_INDEX = 8 * 1024 * 1024
+MAX_LICENSE_TEXT = 256 * 1024
 BAD_COMPONENT = re.compile(r'[\x00-\x1f<>:"\\|?*\ud800-\udfff]')
 DEVICE = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³])", re.I)
+OLD_FONT_ASSET = re.compile(r"(?:source-han-|lxgw-wenkai|zhuque-fangsong|975maru)", re.I)
+RENAMED_FONTS = ("净书阁宋体", "净书阁黑体", "净书阁楷体", "净书阁仿宋", "净书阁圆体")
 Fingerprint = tuple[int, str]
 
 
@@ -68,6 +78,36 @@ def _json(stream: BinaryIO):
     raw = stream.read(MAX_INDEX + 1)
     _require(len(raw) <= MAX_INDEX, "index_too_large")
     return json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique)
+
+
+def _text(archive: ZipFile, member: ZipInfo) -> str:
+    """Read a small UTF-8 license notice without trusting its declared size."""
+    _require(member.file_size <= MAX_LICENSE_TEXT, "license_text_too_large")
+    with archive.open(member) as stream:
+        raw = stream.read(MAX_LICENSE_TEXT + 1)
+    _require(len(raw) <= MAX_LICENSE_TEXT, "license_text_too_large")
+    return raw.decode("utf-8-sig")
+
+
+def _legal_texts(archive: ZipFile, members: dict[str, ZipInfo],
+                 files: dict[str, Fingerprint]) -> None:
+    license_text = _text(archive, members["LICENSE"])
+    _require("GNU GENERAL PUBLIC LICENSE" in license_text, "invalid_license_text")
+    notice = _text(archive, members["NOTICE"])
+    _require("GPL-3.0-or-later" in notice and "JingShuGe contributors" in notice,
+             "invalid_notice_text")
+    third_party = _text(archive, members[THIRD_PARTY_NOTICES])
+    _require("Copyright 2014 The Flutter Authors" in third_party
+             and "Copyright 2012, the Dart project authors" in third_party,
+             "invalid_third_party_notices")
+    runtime = _text(archive, members[VC_RUNTIME_NOTICE])
+    _require("Microsoft" in runtime, "invalid_vc_runtime_notice")
+    font_license = _text(archive, members[FONT_LICENSE])
+    _require("SIL OPEN FONT LICENSE" in font_license
+             and "沿用原字体名" not in font_license
+             and all(name in font_license for name in RENAMED_FONTS),
+             "invalid_font_license")
+    _require(all(not OLD_FONT_ASSET.search(name) for name in files), "reserved_font_asset")
 
 
 def _path(name: object) -> str:
@@ -227,6 +267,7 @@ def _package(folder: Path, archive: ZipFile, cli: bool) -> tuple[dict, dict]:
         _require(name == MANIFEST or files[name] == actual, "file_digest_mismatch")
         with original.open("rb") as stream:
             _require(_fingerprint(stream) == actual, "staged_file_mismatch")
+    _legal_texts(archive, members, files)
     with archive.open(members[RUST + "index.json"]) as stream:
         rust = _json(stream)
     with archive.open(members[SUPPLEMENTS + "index.json"]) as stream:

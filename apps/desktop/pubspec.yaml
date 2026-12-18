@@ -25,20 +25,20 @@ flutter:
     - assets/app_icon.png
     - assets/fonts/OFL.txt
   fonts:
-    - family: Source Han Serif SC
+    - family: 净书阁宋体
       fonts:
-        - asset: assets/fonts/source-han-serif.otf
-    - family: Source Han Sans SC
+        - asset: assets/fonts/songti.otf
+    - family: 净书阁黑体
       fonts:
-        - asset: assets/fonts/source-han-sans.otf
-    - family: LXGW WenKai
+        - asset: assets/fonts/heiti.otf
+    - family: 净书阁楷体
       fonts:
-        - asset: assets/fonts/lxgw-wenkai.ttf
-    - family: Zhuque Fangsong
+        - asset: assets/fonts/kaiti.ttf
+    - family: 净书阁仿宋
       fonts:
-        - asset: assets/fonts/zhuque-fangsong.ttf
-    - family: 975Maru SC
+        - asset: assets/fonts/fangsong.ttf
+    - family: 净书阁圆体
       fonts:
-        - asset: assets/fonts/975maru-sc.ttf
+        - asset: assets/fonts/yuanti.ttf
   shaders:
     - packages/material_ui/shaders/ink_sparkle.frag

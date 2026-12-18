@@ -10,14 +10,14 @@ import 'desktop_data.dart';
 import 'update_check.dart';
 
 const _interfaceFonts = <String, String>{
-  'Source Han Sans SC': '思源黑体',
-  'Source Han Serif SC': '思源宋体',
-  'LXGW WenKai': '霞鹜文楷',
-  'Zhuque Fangsong': '朱雀仿宋',
-  '975Maru SC': '975 圆体',
+  '净书阁黑体': '黑体',
+  '净书阁宋体': '宋体',
+  '净书阁楷体': '楷体',
+  '净书阁仿宋': '仿宋',
+  '净书阁圆体': '圆体',
   'Microsoft YaHei UI': '微软雅黑',
-  'SimSun': '宋体',
-  'KaiTi': '楷体',
+  'SimSun': '系统宋体',
+  'KaiTi': '系统楷体',
 };
 
 class DeskSettingsDrawer extends StatefulWidget {
@@ -676,7 +676,7 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
         DropdownButtonFormField<String>(
           initialValue: _interfaceFonts.containsKey(prefs.fontFamily)
               ? prefs.fontFamily
-              : 'Source Han Sans SC',
+              : '净书阁黑体',
           isExpanded: true,
           items: [
             for (final entry in _interfaceFonts.entries)

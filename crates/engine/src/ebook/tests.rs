@@ -710,9 +710,16 @@ fn layout_values_accept_partial_settings_and_format_units() {
 fn embedded_fonts_are_checked_embedded_and_referenced_from_css() {
     let text = "第一章 甲\n正文。\n第二章 乙\n下文。";
     for (name, input_extension, file_extension, bytes, media, format) in [
-        ("思源宋体", "TTF", "ttf", TTF_BYTES, "font/ttf", "truetype"),
         (
-            "Source Han Serif SC",
+            "净书阁黑体",
+            "TTF",
+            "ttf",
+            TTF_BYTES,
+            "font/ttf",
+            "truetype",
+        ),
+        (
+            "净书阁宋体",
             ".otf",
             "otf",
             OTF_BYTES,
@@ -741,10 +748,20 @@ fn embedded_fonts_are_checked_embedded_and_referenced_from_css() {
         assert!(opf.contains(&format!(
             "<item id=\"font\" href=\"fonts/font.{file_extension}\" media-type=\"{media}\"/>"
         )));
+        assert!(
+            opf.contains(
+                r#"<item id="font-license" href="fonts/OFL.txt" media-type="text/plain"/>"#
+            )
+        );
         assert_eq!(
             read_bytes(&mut zip, &format!("EPUB/fonts/font.{file_extension}")),
             bytes
         );
+        let ofl = read(&mut zip, "EPUB/fonts/OFL.txt");
+        assert!(ofl.contains("SIL OPEN FONT LICENSE Version 1.1"));
+        assert!(ofl.contains("净书阁宋体"));
+        assert!(ofl.contains("净书阁黑体"));
+        assert!(!ofl.contains("沿用原字体名"));
         assert_eq!(imported("字体.epub", &epub_bytes).unwrap(), text);
     }
 }
@@ -767,6 +784,7 @@ fn font_name_without_bytes_only_selects_a_family() {
     );
     assert!(zip.index_for_name("EPUB/fonts/font.ttf").is_none());
     assert!(zip.index_for_name("EPUB/fonts/font.otf").is_none());
+    assert!(zip.index_for_name("EPUB/fonts/OFL.txt").is_none());
     assert!(!read(&mut zip, "EPUB/package.opf").contains("id=\"font\""));
 }
 

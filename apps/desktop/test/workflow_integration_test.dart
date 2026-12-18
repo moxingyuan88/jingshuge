@@ -286,7 +286,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('epub-author')), '佚名');
     await tester.enterText(find.byKey(const ValueKey('book-translator')), '译者');
     await nextStep(5);
-    await tester.tap(find.text('霞鹜文楷'));
+    await tester.tap(find.text('楷体'));
     await tester.pumpAndSettle();
     await nextStep(6);
     expect(find.text('导出格式'), findsOneWidget);
@@ -304,7 +304,7 @@ void main() {
     expect(savedTitle, '山河');
     expect(lastPlan!.metadata!.translator, '译者');
     expect(lastPlan!.layout!.tocPage, isFalse);
-    expect(lastPlan!.layout!.fontName, 'LXGW WenKai');
+    expect(lastPlan!.layout!.fontName, '净书阁楷体');
     expect(lastPlan!.layout!.fontBytes.length, greaterThan(1000000));
     expect(tester.takeException(), isNull);
   });

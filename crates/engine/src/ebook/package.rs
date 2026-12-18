@@ -16,6 +16,8 @@ use crate::txt_inspection::logical_lines;
 const CONTAINER: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">
 <rootfiles><rootfile full-path="EPUB/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+/// OFL 1.1 requires the license text to travel with an embedded modified font.
+const OFL_TEXT: &str = include_str!("../../../../apps/desktop/assets/fonts/OFL.txt");
 const CSS: &str = r"body{line-height:1.75;margin:5%;font-family:serif}
 h1{font-size:1.35em;margin:1.5em 0;text-align:center}
 p,h1{white-space:pre-wrap;overflow-wrap:anywhere}p{margin:.2em 0}
@@ -881,7 +883,8 @@ impl<'a> Package<'a> {
     }
 
     fn page(&mut self, title: &str, content: &str) -> Result<(), String> {
-        let extras = 6 + usize::from(!self.cover_png.is_empty()) + usize::from(self.font.is_some());
+        let extras =
+            6 + usize::from(!self.cover_png.is_empty()) + 2 * usize::from(self.font.is_some());
         if self.pages + extras >= MAX_ENTRIES {
             return Err("EPUB 文件数超过 20,000 个。".into());
         }
@@ -993,12 +996,17 @@ impl<'a> Package<'a> {
             .map(label)
             .transpose()?
             .map_or_else(String::new, |a| format!("<dc:creator>{a}</dc:creator>"));
-        let font_item = if let Some(font) = self.font.take() {
+        let (font_item, font_license_item) = if let Some(font) = self.font.take() {
             let path = font.path();
             self.add_bytes(&path, &font.bytes)?;
-            font.manifest_item()
+            self.add("EPUB/fonts/OFL.txt", OFL_TEXT)?;
+            (
+                font.manifest_item(),
+                r#"<item id="font-license" href="fonts/OFL.txt" media-type="text/plain"/>"#
+                    .to_owned(),
+            )
         } else {
-            String::new()
+            (String::new(), String::new())
         };
         let cover = if self.cover_png.is_empty() {
             String::new()
@@ -1019,7 +1027,7 @@ impl<'a> Package<'a> {
 <meta property="dcterms:modified">{modified}</meta></metadata>
 <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
 <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
-<item id="style" href="style.css" media-type="text/css"/>{font_item}{items}{cover}</manifest>
+<item id="style" href="style.css" media-type="text/css"/>{font_item}{font_license_item}{items}{cover}</manifest>
 <spine toc="ncx">{spine}</spine></package>"#
         );
         self.add("EPUB/package.opf", &opf)?;

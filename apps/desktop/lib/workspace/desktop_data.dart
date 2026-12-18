@@ -22,33 +22,33 @@ const deskFontPresets =
     >{
       'none': (label: '系统宋体（不嵌入）', family: null, asset: null, extension: null),
       'song': (
-        label: '思源宋体',
-        family: 'Source Han Serif SC',
-        asset: 'assets/fonts/source-han-serif.otf',
+        label: '宋体',
+        family: '净书阁宋体',
+        asset: 'assets/fonts/songti.otf',
         extension: 'otf',
       ),
       'hei': (
-        label: '思源黑体',
-        family: 'Source Han Sans SC',
-        asset: 'assets/fonts/source-han-sans.otf',
+        label: '黑体',
+        family: '净书阁黑体',
+        asset: 'assets/fonts/heiti.otf',
         extension: 'otf',
       ),
       'kai': (
-        label: '霞鹜文楷',
-        family: 'LXGW WenKai',
-        asset: 'assets/fonts/lxgw-wenkai.ttf',
+        label: '楷体',
+        family: '净书阁楷体',
+        asset: 'assets/fonts/kaiti.ttf',
         extension: 'ttf',
       ),
       'fang': (
-        label: '朱雀仿宋',
-        family: 'Zhuque Fangsong',
-        asset: 'assets/fonts/zhuque-fangsong.ttf',
+        label: '仿宋',
+        family: '净书阁仿宋',
+        asset: 'assets/fonts/fangsong.ttf',
         extension: 'ttf',
       ),
       'yuan': (
-        label: '975 圆体',
-        family: '975Maru SC',
-        asset: 'assets/fonts/975maru-sc.ttf',
+        label: '圆体',
+        family: '净书阁圆体',
+        asset: 'assets/fonts/yuanti.ttf',
         extension: 'ttf',
       ),
     };
@@ -96,15 +96,32 @@ String normalizeDeskCoverPalette(Object? value) {
 }
 
 const _fontFamilies = <String>{
-  'Source Han Sans SC',
-  'Source Han Serif SC',
-  'LXGW WenKai',
-  'Zhuque Fangsong',
-  '975Maru SC',
+  '净书阁黑体',
+  '净书阁宋体',
+  '净书阁楷体',
+  '净书阁仿宋',
+  '净书阁圆体',
   'Microsoft YaHei UI',
   'SimSun',
   'KaiTi',
 };
+
+const _defaultInterfaceFont = '净书阁黑体';
+
+/// Earlier 2.0.2 previews stored upstream font names; keep those preferences valid.
+const _legacyFontFamilies = <String, String>{
+  'Source Han Sans SC': '净书阁黑体',
+  'Source Han Serif SC': '净书阁宋体',
+  'LXGW WenKai': '净书阁楷体',
+  'Zhuque Fangsong': '净书阁仿宋',
+  '975Maru SC': '净书阁圆体',
+};
+
+String normalizeDeskFontFamily(Object? value) {
+  if (value is! String) return _defaultInterfaceFont;
+  final migrated = _legacyFontFamilies[value] ?? value;
+  return _fontFamilies.contains(migrated) ? migrated : _defaultInterfaceFont;
+}
 
 String defaultOutputDirectory() {
   final profile = Platform.environment['USERPROFILE'];
@@ -117,7 +134,7 @@ String defaultOutputDirectory() {
 class DesktopPreferences {
   const DesktopPreferences({
     this.themeMode = DeskThemeMode.system,
-    this.fontFamily = 'Source Han Sans SC',
+    this.fontFamily = _defaultInterfaceFont,
     this.fontScale = 1,
     this.outputDirectory = '',
     this.defaultFormat = 'epub',
@@ -258,9 +275,7 @@ class DesktopPreferences {
 
       return DesktopPreferences(
         themeMode: themeMode,
-        fontFamily: font is String && _fontFamilies.contains(font)
-            ? font
-            : 'Source Han Sans SC',
+        fontFamily: normalizeDeskFontFamily(font),
         fontScale: scale is num && scale >= .85 && scale <= 1.3
             ? scale.toDouble()
             : 1,

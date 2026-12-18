@@ -253,11 +253,11 @@ abstract final class DeskColors {
 }
 
 abstract final class DeskType {
-  static const serif = 'Source Han Serif SC';
-  static const sans = 'Source Han Sans SC';
-  static const kai = 'LXGW WenKai';
-  static const fangsong = 'Zhuque Fangsong';
-  static const round = '975Maru SC';
+  static const serif = '净书阁宋体';
+  static const sans = '净书阁黑体';
+  static const kai = '净书阁楷体';
+  static const fangsong = '净书阁仿宋';
+  static const round = '净书阁圆体';
   static const fallback = <String>[
     'Microsoft YaHei UI',
     'Microsoft YaHei',

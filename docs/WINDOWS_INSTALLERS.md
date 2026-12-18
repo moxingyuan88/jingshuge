@@ -28,7 +28,7 @@ python -B tool\package_nsis.py target\packages\v2.0.2 --output target\installers
 要点：
 
 - `package_windows.ps1` 默认 `-Version '2.0.2'`，版本正则接受 `N.N.N` 与 `N.N.N-alpha.N`，文件保留 UTF-8 BOM；每次必须使用新的输出目录。
-- 免安装包内含 `jingshuge.exe`（桌面端）、`jingshuge_engine.dll`、`jingshuge-cli.exe`、`boko.exe`、Flutter 资源、VC++ x64 运行库、五款字体、许可证索引、`files.sha256.json` 与 `开始阅读.md`。
+- 免安装包内含 `jingshuge.exe`（桌面端）、`jingshuge_engine.dll`、`jingshuge-cli.exe`、`boko.exe`、Flutter 资源、VC++ x64 运行库、五款字体（宋体、黑体、楷体、仿宋、圆体）、许可证索引、`LICENSE`、`NOTICE`、`licenses/THIRD_PARTY_NOTICES.md`、`licenses/vc-runtime/README.md`、`files.sha256.json` 与 `开始阅读.md`。
 - `package_nsis.py` 从已校验的 GUI+CLI 便携目录生成单文件安装器：安装器与卸载器图标使用桌面应用图标 `apps/desktop/windows/runner/resources/app_icon.ico`（`MUI_ICON`/`MUI_UNICON`），写入 `VIProductVersion`（稳定版补齐为 `X.X.X.0`）、开始菜单快捷方式、可选桌面快捷方式与 HKCU 卸载项；输出同名 `.json` 记录字节数与 SHA-256。
 - `.gitattributes` 固定 `third_party/boko/**` 与 `third_party/rust-license-supplements/**` 不转换换行，避免 Windows 克隆后许可哈希校验失败。
 - 安装器编译器默认 `%LOCALAPPDATA%\tauri\nsis-3.13\makensis.exe`，可用 `--compiler` 指定。
@@ -45,7 +45,7 @@ python -B tool\package_nsis.py target\packages\v2.0.2 --output target\installers
 `verify_portable.py` 只读核对：
 
 - ZIP 与解包目录、`packages.json` 的字节数、SHA-256 与文件清单；
-- 必需运行文件（GUI、引擎、CLI、boko、运行库、资源、许可索引）；
+- 必需运行文件（GUI、引擎、CLI、boko、运行库、资源、许可索引）与法律文本（`LICENSE`、`NOTICE`、字体 `OFL.txt`、`THIRD_PARTY_NOTICES.md`、VC++ 运行库说明）；`OFL.txt` 须包含改名后的五款字体且不得残留“沿用原字体名”，包内不得出现旧字体文件名；
 - 项目 Rust 依赖许可（117 包 / 229 文件 / 3 个补充覆盖）与 boko 0.6.0 固定文件及许可；
 - 稳定版与 alpha 归档命名。
 

@@ -1,0 +1,76 @@
+净书阁（JingShuGe）
+Copyright (C) 2026 JingShuGe contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+this program. If not, see <https://www.gnu.org/licenses/>.
+
+本项目按 GNU General Public License v3.0 or later（GPL-3.0-or-later）发布，版权归
+JingShuGe contributors 所有。许可证全文见同目录 `LICENSE`（GPL-3.0 官方原文，未改动）。
+对应源码：https://github.com/moxingyuan88/jingshuge
+本项目由作者与 AI 协作开发。
+
+--------------------------------------------------------------------------------
+一、本项目自研部分
+--------------------------------------------------------------------------------
+
+以下代码与资源由本项目编写，按 GPL-3.0-or-later 授权：
+
+  crates/engine/   共享 Rust 引擎（解码、分章分卷、清理、电子书读写、桥接 API）
+  crates/cli/      命令行工具（与桌面端共用 Rust 引擎）
+  apps/desktop/    Flutter Windows 桌面界面（不含第三方依赖与随包字体本身）
+  tool/            构建、桥接生成、打包、校验与回归脚本
+  docs/            项目文档与合成界面截图
+
+--------------------------------------------------------------------------------
+二、第三方组件
+--------------------------------------------------------------------------------
+
+1. Flutter / Dart SDK
+   项目：https://flutter.dev/  https://dart.dev/
+   协议：BSD-3-Clause（Flutter 与 Dart SDK 各自许可全文见 THIRD_PARTY_NOTICES.md）
+   用途：桌面界面框架与运行时；Flutter 生成并改造的 Windows runner 模板位于
+         apps/desktop/windows/。完整第三方通知另见构建产物 data/flutter_assets/NOTICES.Z。
+
+2. Rust 生态依赖（crates/engine、crates/cli 的 Cargo 依赖）
+   协议：MIT / Apache-2.0 / BSD-3-Clause / MPL-2.0 等宽松或弱著佐权许可，详见 Cargo.lock；
+   随 Windows 包放入 licenses/rust 与 licenses/supplements（由 tool/collect_rust_notices.py 收集）。
+
+3. boko 0.6.0
+   项目：https://github.com/zacharydenton/boko
+   协议：GPL-3.0-or-later
+   用途：EPUB → AZW3 / KFX 转换 sidecar（boko.exe）。
+   说明：未修改 boko 二进制与源码；官方源码归档、许可证、Rust 依赖许可与来源记录在
+         third_party/boko，并随 Windows 包放入 licenses/boko。其中一个依赖采用 MPL-2.0
+         （文件级弱著佐权），源码获取说明见 third_party/boko/UPSTREAM.md。
+
+4. 内置字体（子集修改版，已改为中性名称）
+   协议：SIL Open Font License 1.1
+   全文与各字体版权、来源、版本、文件哈希见 apps/desktop/assets/fonts/OFL.txt。
+   字体：净书阁宋体、净书阁黑体、净书阁楷体、净书阁仿宋、净书阁圆体。
+   说明：均从上游 OFL 字体子集化（仅删除未用字形，未改动字形轮廓）并改名，不使用任何
+         保留字体名；原版权声明完整保留。嵌入字体导出电子书时，EPUB 内附 OFL.txt。
+
+5. Microsoft Visual C++ x64 运行库
+   版权：Microsoft Corporation
+   说明：Windows 便携包随附 msvcp140*.dll、vcruntime140*.dll、concrt140.dll、
+         vccorlib140.dll 等运行库组件，按 Microsoft 再分发许可条款随附；
+         来源与许可说明见 licenses/vc-runtime/README.md。
+
+6. 格式参考与开发期验证工具（未随包分发、未复制其代码）
+   - calibre（https://calibre-ebook.com/）：GPL-3.0，仅作 MOBI/KF8 格式规范参考。
+   - kfxlib（https://www.mobileread.com/forums/showthread.php?t=291290）：仅作 KFX 一致性参考。
+   - EPUBCheck（https://github.com/w3c/epubcheck）：BSD-3-Clause，仅开发期用于校验，不随成品分发。
+
+--------------------------------------------------------------------------------
+三、内容声明
+--------------------------------------------------------------------------------
+
+本仓库不包含任何书籍内容或真实语料。用户应只转换自己合法拥有的文本。

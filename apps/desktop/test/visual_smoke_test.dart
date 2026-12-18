@@ -146,13 +146,13 @@ Future<void> _pumpUntilReviewReady(WidgetTester tester) async {
 
 Future<void> _loadFonts(WidgetTester tester) => tester.runAsync(() async {
   for (final (family, file) in <(String, String)>[
-    ('Source Han Serif SC', 'assets/fonts/source-han-serif.otf'),
-    ('Source Han Sans SC', 'assets/fonts/source-han-sans.otf'),
-    ('LXGW WenKai', 'assets/fonts/lxgw-wenkai.ttf'),
-    ('Zhuque Fangsong', 'assets/fonts/zhuque-fangsong.ttf'),
-    ('975Maru SC', 'assets/fonts/975maru-sc.ttf'),
-    ('Ahem', 'assets/fonts/source-han-sans.otf'),
-    ('Roboto', 'assets/fonts/source-han-sans.otf'),
+    ('净书阁宋体', 'assets/fonts/songti.otf'),
+    ('净书阁黑体', 'assets/fonts/heiti.otf'),
+    ('净书阁楷体', 'assets/fonts/kaiti.ttf'),
+    ('净书阁仿宋', 'assets/fonts/fangsong.ttf'),
+    ('净书阁圆体', 'assets/fonts/yuanti.ttf'),
+    ('Ahem', 'assets/fonts/heiti.otf'),
+    ('Roboto', 'assets/fonts/heiti.otf'),
   ]) {
     final bytes = await File(file).readAsBytes();
     final loader = FontLoader(family)

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 JingShuGe contributors
+
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};

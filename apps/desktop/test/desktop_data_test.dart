@@ -10,9 +10,23 @@ void main() {
     () {
       final legacy = DesktopPreferences.decode('{"darkMode":true}');
       expect(legacy.themeMode, DeskThemeMode.dark);
-      expect(legacy.fontFamily, 'Source Han Sans SC');
+      expect(legacy.fontFamily, '净书阁黑体');
       expect(legacy.defaultFormat, 'epub');
       expect(legacy.effectiveOutputDirectory, isNotEmpty);
+
+      const legacyFonts = <String, String>{
+        'Source Han Sans SC': '净书阁黑体',
+        'Source Han Serif SC': '净书阁宋体',
+        'LXGW WenKai': '净书阁楷体',
+        'Zhuque Fangsong': '净书阁仿宋',
+        '975Maru SC': '净书阁圆体',
+      };
+      for (final entry in legacyFonts.entries) {
+        final prefs = DesktopPreferences.decode(
+          jsonEncode(<String, Object?>{'fontFamily': entry.key}),
+        );
+        expect(prefs.fontFamily, entry.value);
+      }
 
       final kfx = DesktopPreferences.decode(
         jsonEncode(<String, Object?>{'defaultFormat': 'kfx'}),
@@ -43,7 +57,7 @@ void main() {
         }),
       );
       expect(invalid.themeMode, DeskThemeMode.system);
-      expect(invalid.fontFamily, 'Source Han Sans SC');
+      expect(invalid.fontFamily, '净书阁黑体');
       expect(invalid.fontScale, 1);
       expect(invalid.outputDirectory, '');
       expect(invalid.defaultFormat, 'epub');
@@ -62,7 +76,7 @@ void main() {
 
       final value = const DesktopPreferences(
         themeMode: DeskThemeMode.dark,
-        fontFamily: 'LXGW WenKai',
+        fontFamily: '净书阁楷体',
         fontScale: 1.2,
         outputDirectory: 'synthetic/out',
         defaultFormat: 'txt',
@@ -81,7 +95,7 @@ void main() {
       ).encode();
       final decoded = DesktopPreferences.decode(value);
       expect(decoded.themeMode, DeskThemeMode.dark);
-      expect(decoded.fontFamily, 'LXGW WenKai');
+      expect(decoded.fontFamily, '净书阁楷体');
       expect(decoded.fontScale, 1.2);
       expect(decoded.outputDirectory, 'synthetic/out');
       expect(decoded.defaultFormat, 'txt');
@@ -169,13 +183,13 @@ void main() {
       await store.writePreferences(
         const DesktopPreferences(
           themeMode: DeskThemeMode.dark,
-          fontFamily: 'Source Han Sans SC',
+          fontFamily: '净书阁黑体',
           fontScale: 1.2,
         ),
       );
       final prefs = await DesktopStore(store.directory).readPreferences();
       expect(prefs.themeMode, DeskThemeMode.dark);
-      expect(prefs.fontFamily, 'Source Han Sans SC');
+      expect(prefs.fontFamily, '净书阁黑体');
       expect(prefs.fontScale, 1.2);
       for (var i = 0; i < 105; i++) {
         await store.addHistory({

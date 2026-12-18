@@ -40,6 +40,16 @@ def row(path, content):
 def payload(cli):
     files = {path: b"payload" for path in verify.REQUIRED}
     files["开始阅读.md"] = b"with cli" if cli else b"gui"
+    files["LICENSE"] = b"GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\n"
+    files["NOTICE"] = b"Copyright (C) 2026 JingShuGe contributors\nGPL-3.0-or-later\n"
+    files["licenses/THIRD_PARTY_NOTICES.md"] = (
+        b"Copyright 2014 The Flutter Authors\nCopyright 2012, the Dart project authors\n"
+    )
+    files["licenses/vc-runtime/README.md"] = b"Microsoft Visual C++ x64 runtime\n"
+    files["data/flutter_assets/assets/fonts/OFL.txt"] = (
+        "SIL OPEN FONT LICENSE Version 1.1\n".encode("utf-8")
+        + "、".join(verify.RENAMED_FONTS).encode("utf-8")
+    )
     if cli:
         files["jingshuge-cli.exe"] = b"command"
     missing = {"name": "bridge", "version": "1"}
@@ -198,7 +208,9 @@ class PortableTests(unittest.TestCase):
         self.rejected("package_root_mismatch")
 
     def test_required_runtime_assets_and_licenses_cannot_be_dropped(self):
-        for path in ["msvcp140.dll", "jingshuge_engine.dll", "LICENSE",
+        for path in ["msvcp140.dll", "jingshuge_engine.dll", "LICENSE", "NOTICE",
+                     "licenses/THIRD_PARTY_NOTICES.md", "licenses/vc-runtime/README.md",
+                     "data/flutter_assets/assets/fonts/OFL.txt",
                      "data/flutter_assets/NOTICES.Z", RUST_INDEX, SUPPLEMENT_INDEX,
                      "boko.exe", "licenses/boko/source/boko-0.6.0-source.tar.gz",
                      BOKO_MANIFEST, BOKO_RUST_INDEX, BOKO_SUPPLEMENT_INDEX]:
@@ -207,6 +219,35 @@ class PortableTests(unittest.TestCase):
                 del gui[path]
                 self.make(gui=gui)
                 self.rejected("missing_required_file")
+
+    def test_legal_texts_and_renamed_fonts_are_checked(self):
+        cases = [
+            ("LICENSE", b"x" * len(payload(False)["LICENSE"]), "invalid_license_text"),
+            ("NOTICE", b"x" * len(payload(False)["NOTICE"]), "invalid_notice_text"),
+            ("licenses/THIRD_PARTY_NOTICES.md",
+             b"x" * len(payload(False)["licenses/THIRD_PARTY_NOTICES.md"]),
+             "invalid_third_party_notices"),
+            ("licenses/vc-runtime/README.md",
+             b"x" * len(payload(False)["licenses/vc-runtime/README.md"]),
+             "invalid_vc_runtime_notice"),
+        ]
+        for path, data, code in cases:
+            with self.subTest(path=path):
+                self.make(gui={**payload(False), path: data})
+                self.rejected(code)
+        ofl = payload(False)["data/flutter_assets/assets/fonts/OFL.txt"]
+        for data, code in [
+            (b"SIL OPEN FONT LICENSE\n" + "、".join(verify.RENAMED_FONTS).encode("utf-8")
+             + "沿用原字体名".encode("utf-8"), "invalid_font_license"),
+            (b"SIL OPEN FONT LICENSE\nmissing renamed font names", "invalid_font_license"),
+        ]:
+            with self.subTest(code=code):
+                self.make(gui={**payload(False),
+                               "data/flutter_assets/assets/fonts/OFL.txt": data})
+                self.rejected(code)
+        self.make(gui={**payload(False), "data/flutter_assets/assets/fonts/source-han-serif.otf": b"x"})
+        self.rejected("reserved_font_asset")
+        self.assertTrue(ofl)
 
     def test_boko_executable_license_and_source_must_match_manifest(self):
         for path in ["boko.exe", "licenses/boko/LICENSE",
