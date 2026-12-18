@@ -3,10 +3,10 @@
 **去芜存菁，净字成书**
 
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](#许可证与版权)
-[![Version](https://img.shields.io/badge/version-2.0.2-6b7a58.svg)](#)
+[![Version](https://img.shields.io/badge/version-2.0.3-6b7a58.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-4a6fa5.svg)](#已知限制)
 
-净书阁的 Flutter 桌面 + Rust 引擎重构版，当前版本 **2.0.2**（桌面 `2.0.2`，引擎与 CLI `2.0.2`）。
+净书阁的 Flutter 桌面 + Rust 引擎重构版，当前版本 **2.0.3**（桌面 `2.0.3`，引擎与 CLI `2.0.3`）。
 
 ![净书阁主界面](docs/screenshots/01-home.png)
 
@@ -39,7 +39,7 @@ Windows 桌面端支持导入 TXT、EPUB、DOCX，本机解析并另存为 EPUB 
 - **书籍信息**：书名、作者、译者、出版社、ISBN、语言、分类、简介；PNG 封面与 8 款自绘版式（山河远照 `horizon`、立轴画卷 `scroll`、线装题签 `bind`、素笺朱栏 `jian`、青绿山水 `qinglv`、朱墙鎏金 `gong`、水墨寒江 `shuimo`、月下风竹 `bamboo`）× 5 套配色（宣纸 `xuan`、绢金 `silk`、黛青 `dai`、朱砂 `zhu`、墨黑 `mo`），与 1.1.9 版式一致，并兼容旧版 key（`label→bind`、`ruled→jian`、`mountain→qinglv`、`gold→gong`、`ink→shuimo`、`jin→silk`）。
 - **排版**：标准 / 舒朗 / 紧凑 / 自定义预设，五款内置字体（宋体、黑体、楷体、仿宋、圆体，各为 SIL OFL 1.1 子集修改版并已改名）与系统默认字体（选内置字体时可按需嵌入 EPUB）、字号、行高、边距、首行缩进、正文目录页、自定义 CSS。阅读器排版可选**两端对齐 / 无缩进 / 保留换行**：前两者写入内联样式与全角空格缩进、显式标题居中、去除 `pre-wrap`，并为分卷生成独立 `epub:type="part"` 页面；可勾选**合并软换行（空行分段）**与**刷新书籍标识**（避免阅读器沿用旧缓存）。
 - **导出**：EPUB 3、AZW3、KFX（由随包 boko 0.6.0 从中间 EPUB 转换）、UTF-8 TXT；导出前核对书稿指纹与卷章结构，不覆盖已有目标，任务可取消。封面会同时写入 `cover.xhtml` 首页与 OPF `<meta name="cover">`，作者写入 `aut` 角色；支持 JPEG/WebP 封面自动转为 PNG。
-- **设置与更新**：设置抽屉分常用、排版与目录、正文清理、数据与更新四组；“数据与更新 → 版本与更新”提供手动“检查更新”（只 GET 版本 JSON 比较版本号，超时 3 秒，不下载、不安装、不写文件）。版本地址为仓库根目录 `version.json` 的 GitHub raw 与 jsDelivr 镜像，当前 `2.0.2` 会提示“已是最新版 v2.0.2。”；有新版本且地址为 http/https 时显示“去下载”。
+- **设置与更新**：设置抽屉分常用、排版与目录、正文清理、数据与更新四组；“数据与更新 → 版本与更新”提供手动“检查更新”（只 GET 版本 JSON 比较版本号，超时 3 秒，不下载、不安装、不写文件）。版本地址为仓库根目录 `version.json` 的 GitHub raw 与 jsDelivr 镜像，当前 `2.0.3` 会提示“已是最新版 v2.0.3。”；有新版本且地址为 http/https 时显示“去下载”。
 - **应用图标**：与 1.1.9 原样一致（256×256 PNG 与 6 帧 ICO）。
 
 ## 代码结构
@@ -83,12 +83,12 @@ Pop-Location
 # 构建 Release（同时编译 engine 与 CLI、Flutter 桌面端，并跑真实桥接冒烟测试）
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_windows.ps1 -Configuration release
 
-# 打包 GUI+CLI 免安装 ZIP（默认版本 2.0.2；不加 -WithCliOnly 时同时生成 GUI 版）
-powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.2 -WithCliOnly -OutputDirectory "$PWD\target\packages\v2.0.2"
-python -B tool\verify_portable.py target\packages\v2.0.2
+# 打包 GUI+CLI 免安装 ZIP（默认版本 2.0.3；不加 -WithCliOnly 时同时生成 GUI 版）
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.3 -WithCliOnly -OutputDirectory "$PWD\target\packages\v2.0.3"
+python -B tool\verify_portable.py target\packages\v2.0.3
 
 # 从已校验的 GUI+CLI 便携包生成单文件 NSIS 安装器（输出必须是不存在的新路径）
-python -B tool\package_nsis.py target\packages\v2.0.2 --output target\installers\v2.0.2\jingshuge-2.0.2-windows-x64-setup-with-cli.exe
+python -B tool\package_nsis.py target\packages\v2.0.3 --output target\installers\v2.0.3\jingshuge-2.0.3-windows-x64-setup-with-cli.exe
 ```
 
 首次克隆如果本地没有 Cargo 缓存，先在仓库根目录联网执行一次 `cargo fetch --locked`（或去掉 `--offline`）再运行离线测试。
@@ -98,7 +98,7 @@ python -B tool\package_nsis.py target\packages\v2.0.2 --output target\installers
 ## 已知限制
 
 - 外部 EPUB/DOCX 只提取正文文字，不保留原版式、插图、脚注；KFX 仍属实验性格式，实体设备显示与目录需另行验收。
-- 尚未建立微信读书、多看阅读、Readest 等主流阅读器的完整实机验收矩阵；导出后建议先用合成样章或短篇在目标阅读器中试读，适配计划见交接清单。
+- 尚未建立微信读书、多看阅读、Readest 等主流阅读器的完整实机验收矩阵；导出后建议先用合成样章或短篇在目标阅读器中试读，适配计划见[阅读器适配清单](docs/READER_COMPATIBILITY.md)。
 - 旧版“以后都保留”的广告行持久白名单通道尚未在当前版本实现；保护词与自定义条目在打开书稿时生效。
 - 发布新版本时需同步更新仓库根目录 `version.json`（`version`/`url`/`notes`/`date`），并保持 `apps/desktop/lib/workspace/update_check.dart` 的地址可用。
 - Android 引擎可构建但桌面端优先，暂无 Android 应用。
@@ -107,7 +107,7 @@ python -B tool\package_nsis.py target\packages\v2.0.2 --output target\installers
 
 本项目按 **GNU GPL-3.0-or-later** 发布，版权归 `JingShuGe contributors` 所有，许可证全文见 [`LICENSE`](LICENSE)，版权与第三方组件声明见 [`NOTICE`](NOTICE)，Flutter / Dart 等第三方许可文本见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
 
-**对应源码**：<https://github.com/moxingyuan88/jingshuge>（标签 `v2.0.2`，也可在 GitHub 的 Code → Download ZIP 获取）。获取源码后按本文件“构建、测试与打包”章节即可自行构建；boko 0.6.0 的对应源码归档随 Windows 包放在 `licenses/boko/source/`。
+**对应源码**：<https://github.com/moxingyuan88/jingshuge>（标签 `v2.0.3`，也可在 GitHub 的 Code → Download ZIP 获取）。获取源码后按本文件“构建、测试与打包”章节即可自行构建；boko 0.6.0 的对应源码归档随 Windows 包放在 `licenses/boko/source/`。
 
 | 部分 | 来源 / 许可 |
 | --- | --- |
@@ -130,5 +130,9 @@ python -B tool\package_nsis.py target\packages\v2.0.2 --output target\installers
 - [电子书导入与导出格式](docs/EBOOK_FORMATS.md)
 - [回归指南](docs/REGRESSION_GUIDE.md)
 - [Windows 安装包与打包说明](docs/WINDOWS_INSTALLERS.md)
+- [阅读器适配清单（待办）](docs/READER_COMPATIBILITY.md)
+- [更新日志](CHANGELOG.md)
 - [引擎规则覆盖表](crates/engine/ENGINE_RULE_COVERAGE.md)
 - [界面截图说明](docs/screenshots/README.md)
+- [版权与第三方组件声明](NOTICE)
+- [第三方许可文本](THIRD_PARTY_NOTICES.md)

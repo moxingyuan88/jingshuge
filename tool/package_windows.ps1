@@ -9,7 +9,7 @@ param(
   [string]$BokoDirectory,
   [string]$OutputDirectory,
   [switch]$WithCliOnly,
-[string]$Version = '2.0.2'
+[string]$Version = '2.0.3'
 )
 
 $ErrorActionPreference = 'Stop'

@@ -1,6 +1,6 @@
 {
-  "version": "2.0.2",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.2",
-  "notes": "2.0.2：修复代码审查发现的问题：切换历史/关于不再丢失复核状态；手改可撤销且不再与保留/采纳冲突；自定义规则保存前校验并支持安全放大上限；批量切分遵守段落与自然标题边界；导出、重复块、编码删除、CLI 批次恢复、更新检查与安装器加固。",
+  "version": "2.0.3",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.3",
+  "notes": "2.0.3：修复广告章节标题误判与 EPUB 命名实体导入失败；新增阅读器排版（standard/no-indent/preserve、合并软换行、刷新标识、分卷 part 页）与封面页/元数据补齐；新增 CLI 导出计划 --plan；旧版数据迁移与损坏备份、更新检查总超时、边界修复；内置字体改名并补齐许可声明与校验；补充 CI 与文档整理。",
   "date": "2026-12-18"
 }

@@ -2,7 +2,7 @@
 
 ## 业务与平台边界
 
-`2.0.2` 的 Flutter 桌面端负责单本书的选书、章节分卷、清理正文、书目信息、排版和导出；设置抽屉、历史记录与关于页围绕同一工作流组织。独立 CLI 负责批量处理。两端共用 `crates/engine` 中的 Rust 文本提取、结构解析、清理规则、编辑校验和导出实现。输入支持 TXT、EPUB、DOCX，另存支持 UTF-8 TXT、EPUB 3、AZW3 和 KFX。非标准章首只读复核通过 CLI `headings` 提供，不参与默认解析。自定义广告词、整行白名单和逐行自定义规则经既有 allowlist 通道进入同一清理引擎（U+001F 内部标记），默认不配置时行为不变。桌面“清理正文”另可在“超大章”中确认保留或人工切分超过 2 万字的章节；人工切分在导出时以“原行替换为可识别的新章节标题行 + 原行”的手工修订实现。
+`2.0.3` 的 Flutter 桌面端负责单本书的选书、章节分卷、清理正文、书目信息、排版和导出；设置抽屉、历史记录与关于页围绕同一工作流组织。独立 CLI 负责批量处理。两端共用 `crates/engine` 中的 Rust 文本提取、结构解析、清理规则、编辑校验和导出实现。输入支持 TXT、EPUB、DOCX，另存支持 UTF-8 TXT、EPUB 3、AZW3 和 KFX。非标准章首只读复核通过 CLI `headings` 提供，不参与默认解析。自定义广告词、整行白名单和逐行自定义规则经既有 allowlist 通道进入同一清理引擎（U+001F 内部标记），默认不配置时行为不变。桌面“清理正文”另可在“超大章”中确认保留或人工切分超过 2 万字的章节；人工切分在导出时以“原行替换为可识别的新章节标题行 + 原行”的手工修订实现。
 
 结构识别提供两种结果。候选诊断回答哪些行具有标题形态。整本目录给出引擎结合上下文接受的卷章及其原文范围。两者各有用途，计数不能直接换算为章节正确率。规则及边界详见 [引擎迁移覆盖表](../crates/engine/ENGINE_RULE_COVERAGE.md)。
 
@@ -84,7 +84,7 @@
 
 Windows 已验证 Flutter 3.50.3、Dart 3.14.3、Rust 1.100.1、MSVC 和 Windows SDK。Rust 工具链尚未通过项目级文件锁定。`tool/build_windows.ps1` 使用临时 ASCII 盘符规避中文路径构建问题，结束时解除脚本创建的映射。Debug 和 Release 使用对应配置的 DLL 做真实 FFI 测试，桥接冒烟同时导出 AZW3/KFX；构建脚本把固定版本的 `boko.exe` 放入应用目录。桌面程序从可执行文件所在目录加载 `jingshuge_engine.dll` 和 `boko.exe`。
 
-`tool/package_windows.ps1` 默认生成含 CLI 和不含 CLI 两种便携 ZIP；加 `-WithCliOnly` 时只生成含 CLI 版本，校验器允许单包目录且要求该包包含 CLI。脚本校验并携带固定版本的 `boko.exe`、官方源码归档、许可与依赖声明；`verify_portable.py` 同时核对 boko 固定文件、许可证覆盖和项目许可索引。2.0.2 正式交付提供含 CLI 的 NSIS 安装包与免安装包，见[Windows 安装包说明](WINDOWS_INSTALLERS.md)。安装器使用桌面应用图标，自动识别已安装目录；检测到运行中的净书阁时先写入 `%APPDATA%\JingShuGe\update-stop.request` 让程序把当前工作流程写入 `session.json` 后退出，安装完成后以 `--resume-session` 启动并恢复流程。包内一致性、运行时冒烟、签名和实际窗口交互分别验收。实际升级、配置迁移和多机兼容性仍待验证。
+`tool/package_windows.ps1` 默认生成含 CLI 和不含 CLI 两种便携 ZIP；加 `-WithCliOnly` 时只生成含 CLI 版本，校验器允许单包目录且要求该包包含 CLI。脚本校验并携带固定版本的 `boko.exe`、官方源码归档、许可与依赖声明；`verify_portable.py` 同时核对 boko 固定文件、许可证覆盖和项目许可索引。2.0.3 正式交付提供含 CLI 的 NSIS 安装包与免安装包，见[Windows 安装包说明](WINDOWS_INSTALLERS.md)。安装器使用桌面应用图标，自动识别已安装目录；检测到运行中的净书阁时先写入 `%APPDATA%\JingShuGe\update-stop.request` 让程序把当前工作流程写入 `session.json` 后退出，安装完成后以 `--resume-session` 启动并恢复流程。包内一致性、运行时冒烟、签名和实际窗口交互分别验收。实际升级、配置迁移和多机兼容性仍待验证。
 
 ## 尚未接入的能力
 
