@@ -432,6 +432,20 @@ class LayoutPlan {
   /// CSS appended after the built-in rules; at most 64 KiB.
   final String customCss;
 
+  /// Reader-facing layout mode: empty/`preserve` keeps the legacy pre-wrap
+  /// markup; `standard` emits inline justified paragraphs with full-width
+  /// indentation and centered headings; `no-indent` does the same without
+  /// added indentation. Modern modes also write dedicated part pages.
+  final String readerLayout;
+
+  /// Merge consecutive non-empty source lines into paragraphs separated by
+  /// blank lines. Off keeps the original one-line-per-paragraph markup.
+  final bool mergeLines;
+
+  /// Mix the export time into the EPUB identifier so reading apps refresh
+  /// cached copies after a re-export.
+  final bool refreshIdentifier;
+
   const LayoutPlan({
     required this.fontSizePercent,
     required this.lineHeightPercent,
@@ -442,6 +456,9 @@ class LayoutPlan {
     required this.fontExtension,
     required this.tocPage,
     required this.customCss,
+    required this.readerLayout,
+    required this.mergeLines,
+    required this.refreshIdentifier,
   });
 
   static Future<LayoutPlan> default_() =>
@@ -457,7 +474,10 @@ class LayoutPlan {
       fontBytes.hashCode ^
       fontExtension.hashCode ^
       tocPage.hashCode ^
-      customCss.hashCode;
+      customCss.hashCode ^
+      readerLayout.hashCode ^
+      mergeLines.hashCode ^
+      refreshIdentifier.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -472,7 +492,10 @@ class LayoutPlan {
           fontBytes == other.fontBytes &&
           fontExtension == other.fontExtension &&
           tocPage == other.tocPage &&
-          customCss == other.customCss;
+          customCss == other.customCss &&
+          readerLayout == other.readerLayout &&
+          mergeLines == other.mergeLines &&
+          refreshIdentifier == other.refreshIdentifier;
 }
 
 class ReviewEdit {

@@ -567,6 +567,9 @@ pub(super) fn whole(text: &str) -> Option<&'static str> {
     if text.starts_with('第') && matches_ad_chapter_title(text) {
         return Some("免费阅读广告标题");
     }
+    if text.starts_with('第') && is_heading_ad(text) {
+        return Some("广告标题");
+    }
     if text.starts_with("更新时间") && is_heading_ad(text) {
         return Some("更新时间与字数记录");
     }

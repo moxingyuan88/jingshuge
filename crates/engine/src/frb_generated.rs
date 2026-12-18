@@ -964,6 +964,9 @@ impl SseDecode for crate::api::LayoutPlan {
         let mut var_fontExtension = <String>::sse_decode(deserializer);
         let mut var_tocPage = <bool>::sse_decode(deserializer);
         let mut var_customCss = <String>::sse_decode(deserializer);
+        let mut var_readerLayout = <String>::sse_decode(deserializer);
+        let mut var_mergeLines = <bool>::sse_decode(deserializer);
+        let mut var_refreshIdentifier = <bool>::sse_decode(deserializer);
         return crate::api::LayoutPlan {
             font_size_percent: var_fontSizePercent,
             line_height_percent: var_lineHeightPercent,
@@ -974,6 +977,9 @@ impl SseDecode for crate::api::LayoutPlan {
             font_extension: var_fontExtension,
             toc_page: var_tocPage,
             custom_css: var_customCss,
+            reader_layout: var_readerLayout,
+            merge_lines: var_mergeLines,
+            refresh_identifier: var_refreshIdentifier,
         };
     }
 }
@@ -1710,6 +1716,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::LayoutPlan {
             self.font_extension.into_into_dart().into_dart(),
             self.toc_page.into_into_dart().into_dart(),
             self.custom_css.into_into_dart().into_dart(),
+            self.reader_layout.into_into_dart().into_dart(),
+            self.merge_lines.into_into_dart().into_dart(),
+            self.refresh_identifier.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2197,6 +2206,9 @@ impl SseEncode for crate::api::LayoutPlan {
         <String>::sse_encode(self.font_extension, serializer);
         <bool>::sse_encode(self.toc_page, serializer);
         <String>::sse_encode(self.custom_css, serializer);
+        <String>::sse_encode(self.reader_layout, serializer);
+        <bool>::sse_encode(self.merge_lines, serializer);
+        <bool>::sse_encode(self.refresh_identifier, serializer);
     }
 }
 

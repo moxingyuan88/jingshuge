@@ -18,6 +18,7 @@ struct ExportArgs {
     directory: Option<PathBuf>,
     format: Option<String>,
     title: Option<String>,
+    plan: Option<PathBuf>,
     fingerprint: Option<String>,
     mode: Mode,
     state_file: Option<PathBuf>,
@@ -28,6 +29,12 @@ impl ExportArgs {
     fn finish(self, inputs: usize) -> Parsed<Box<Export>> {
         if self.fingerprint.is_some() && inputs != 1 {
             return Err("--fingerprint 只能用于单个输入文件。");
+        }
+        if self.plan.is_some() && inputs != 1 {
+            return Err("--plan 只能用于单个输入文件。");
+        }
+        if self.plan.is_some() && matches!(self.mode, Mode::Lines(_) | Mode::Manual(_)) {
+            return Err("--plan 不能与 --accept、--replace 或 --join 同用。");
         }
         if matches!(self.mode, Mode::Lines(_) | Mode::Manual(_)) && self.fingerprint.is_none() {
             return Err("--accept 或手动编辑需要先用 review 复核，并提供 --fingerprint。");
@@ -63,6 +70,7 @@ impl ExportArgs {
             cancel_file: self.cancel_file,
             destination,
             title: self.title,
+            plan: self.plan,
             fingerprint: self.fingerprint,
             mode: self.mode,
             state_file: self.state_file,
@@ -112,6 +120,7 @@ fn value(args: &mut impl Iterator<Item = OsString>) -> Parsed<OsString> {
                     | "--cancel-file"
                     | "--fingerprint"
                     | "--title"
+                    | "--plan"
                     | "--state-file"
                     | "--resume"
                     | "--help"
@@ -191,6 +200,9 @@ pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> P
             }
             Some("--title") if export && config.title.is_none() => {
                 config.title = Some(string(&mut args)?);
+            }
+            Some("--plan") if export && config.plan.is_none() => {
+                config.plan = Some(value(&mut args)?.into());
             }
             Some("--fingerprint") if export && config.fingerprint.is_none() => {
                 let hash = string(&mut args)?;

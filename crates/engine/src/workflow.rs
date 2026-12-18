@@ -459,7 +459,9 @@ pub fn export_with_progress(
         if let Selection::Combined(edits, revisions) | Selection::Desktop(edits, revisions, _) =
             options.selection
         {
-            options.expected.ok_or("手动编辑需要书稿指纹。")?;
+            if !edits.is_empty() || !revisions.is_empty() {
+                options.expected.ok_or("手动编辑需要书稿指纹。")?;
+            }
             let manual = manual::plan(text, &book, options.allow, revisions, multiline)?;
             manual_lines.extend(manual.iter().map(|change| change.line));
             let mut explicit: HashSet<_> = edits.iter().map(|e| e.line).collect();

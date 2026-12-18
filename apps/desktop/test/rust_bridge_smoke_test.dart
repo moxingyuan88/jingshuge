@@ -173,6 +173,9 @@ void main() {
             fontExtension: '',
             tocPage: false,
             customCss: '',
+            readerLayout: '',
+            mergeLines: false,
+            refreshIdentifier: false,
           ),
         ),
       );

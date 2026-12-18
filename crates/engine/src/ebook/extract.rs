@@ -95,29 +95,18 @@ fn page(source: &str, out: &mut Text, previous_exact: bool) -> Result<bool, Stri
         Regex::new(r"(?is)\A(\s*(?:<\?xml[^>]*\?>\s*)?)<!DOCTYPE\s+html(?:\s+[^<>\[\]]*)?>")
             .unwrap()
     });
-    // A small, fixed XHTML 1.x entity vocabulary. CDATA and comments remain
-    // literal, and replacement never depends on a DTD or a network request.
+    // Complete HTML 4.01 / XHTML 1.x named entity vocabulary kept in a local
+    // table. CDATA and comments remain literal, and replacement never depends
+    // on a DTD or a network request.
     static ENTITIES: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|&(?:nbsp|emsp|ensp|hellip|mdash|ndash|ldquo|rdquo|lsquo|rsquo|copy|middot);").unwrap()
+        Regex::new(r"(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|&([A-Za-z][A-Za-z0-9]{0,31});").unwrap()
     });
     let clean = HTML_DOCTYPE.replace(source, "$1");
     let clean = ENTITIES.replace_all(&clean, |c: &regex::Captures<'_>| {
-        match &c[0] {
-            "&nbsp;" => "&#160;",
-            "&emsp;" => "&#8195;",
-            "&ensp;" => "&#8194;",
-            "&hellip;" => "…",
-            "&mdash;" => "—",
-            "&ndash;" => "–",
-            "&ldquo;" => "“",
-            "&rdquo;" => "”",
-            "&lsquo;" => "‘",
-            "&rsquo;" => "’",
-            "&copy;" => "©",
-            "&middot;" => "·",
-            _ => &c[0],
+        if !c[0].starts_with('&') {
+            return c[0].to_owned();
         }
-        .to_string()
+        super::entities::decode_html_entity(&c[1]).map_or_else(|| c[0].to_owned(), str::to_owned)
     });
     let xhtml = xml(&clean)?;
     let root = xhtml.root_element();
@@ -126,6 +115,9 @@ fn page(source: &str, out: &mut Text, previous_exact: bool) -> Result<bool, Stri
     } else {
         child(root, "body")?
     };
+    if body.attribute("data-jsg-skip") == Some("1") {
+        return Ok(previous_exact);
+    }
     if body.attribute("data-jsg-lines") == Some("1") {
         // Exported paragraphs record only their line terminator. The visible
         // XHTML itself is the sole source of body text on reimport.

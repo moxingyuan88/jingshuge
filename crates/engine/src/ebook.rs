@@ -8,6 +8,7 @@ use std::path::Path;
 use roxmltree::{Document, ParsingOptions};
 use zip::ZipArchive;
 
+mod entities;
 mod extract;
 mod layout;
 mod package;

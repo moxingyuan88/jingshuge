@@ -324,6 +324,9 @@ class ReviewFlowState extends State<ReviewFlow> {
   late int _margin = widget.preferences.layoutMargin;
   late int _indent = widget.preferences.layoutIndent;
   late bool _tocPage = widget.preferences.tocPage;
+  String _readerLayout = 'standard';
+  bool _mergeLines = false;
+  bool _refreshIdentifier = false;
   String _layoutPreset = '自定义';
   late String _coverStyle = normalizeDeskCoverStyle(
     widget.preferences.coverStyle,
@@ -469,6 +472,9 @@ class ReviewFlowState extends State<ReviewFlow> {
         'indent': _indent,
         'tocPage': _tocPage,
         'customCss': _customCss.text,
+        'readerLayout': _readerLayout,
+        'mergeLines': _mergeLines,
+        'refreshIdentifier': _refreshIdentifier,
       },
       'outputDirectory': _outputDirectory.text,
       'volumeStarts': _volumeStarts.map(
@@ -684,6 +690,21 @@ class ReviewFlowState extends State<ReviewFlow> {
             : widget.preferences.tocPage;
         final css = layout is Map ? layout['customCss'] : null;
         _customCss.text = css is String && css.length <= 65536 ? css : '';
+        final savedReaderLayout = layout is Map ? layout['readerLayout'] : null;
+        _readerLayout =
+            savedReaderLayout is String &&
+                const ['standard', 'no-indent', 'preserve'].contains(
+                  savedReaderLayout,
+                )
+            ? savedReaderLayout
+            : 'standard';
+        _mergeLines = layout is Map && layout['mergeLines'] is bool
+            ? layout['mergeLines'] as bool
+            : false;
+        _refreshIdentifier =
+            layout is Map && layout['refreshIdentifier'] is bool
+            ? layout['refreshIdentifier'] as bool
+            : false;
         _layoutPreset = _matchingLayoutPreset();
         if (savedOutput is String && savedOutput.trim().isNotEmpty) {
           _outputDirectory.text = savedOutput.trim();
@@ -1642,6 +1663,9 @@ class ReviewFlowState extends State<ReviewFlow> {
         fontExtension: fontExtension,
         tocPage: _tocPage,
         customCss: _customCss.text,
+        readerLayout: _readerLayout,
+        mergeLines: _mergeLines,
+        refreshIdentifier: _refreshIdentifier,
       );
       final write = widget.write ?? _runTask;
       final receipt = await write(
@@ -1824,6 +1848,9 @@ class ReviewFlowState extends State<ReviewFlow> {
         'indent': _indent,
         'tocPage': _tocPage,
         'customCss': _customCss.text,
+        'readerLayout': _readerLayout,
+        'mergeLines': _mergeLines,
+        'refreshIdentifier': _refreshIdentifier,
       },
       'outputDirectory': _outputDirectory.text,
       'volumeStarts': _volumeStarts.map(
@@ -2188,6 +2215,9 @@ class ReviewFlowState extends State<ReviewFlow> {
             fontExtension: '',
             tocPage: false,
             customCss: '',
+            readerLayout: 'standard',
+            mergeLines: false,
+            refreshIdentifier: false,
           ),
     ),
   );
@@ -2215,36 +2245,97 @@ class ReviewFlowState extends State<ReviewFlow> {
   Future<void> _pickCover() async {
     final file = await openFile(
       acceptedTypeGroups: [
-        XTypeGroup(label: 'PNG 图片', extensions: ['png']),
+        XTypeGroup(
+          label: '图片（PNG / JPEG / WebP）',
+          extensions: ['png', 'jpg', 'jpeg', 'webp'],
+        ),
       ],
     );
     if (file == null || !mounted) return;
-    final bytes = await file.readAsBytes();
-    if (bytes.length > 16 * 1024 * 1024 ||
-        bytes.length < 45 ||
-        bytes.sublist(0, 8).toString() != '[137, 80, 78, 71, 13, 10, 26, 10]' ||
-        _pngDimensions(bytes) == null) {
-      setState(() => _error = '请选择不超过 16 MiB 的有效 PNG 图片。');
+    final length = await file.length();
+    if (length > 16 * 1024 * 1024 || length < 12) {
+      setState(() => _error = '请选择不超过 16 MiB 的有效 PNG、JPEG 或 WebP 图片。');
       return;
     }
+    final bytes = await file.readAsBytes();
+    if (bytes.length > 16 * 1024 * 1024 || bytes.length < 12) {
+      setState(() => _error = '请选择不超过 16 MiB 的有效 PNG、JPEG 或 WebP 图片。');
+      return;
+    }
+    final isPng =
+        bytes.length >= 8 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4e &&
+        bytes[3] == 0x47 &&
+        bytes[4] == 0x0d &&
+        bytes[5] == 0x0a &&
+        bytes[6] == 0x1a &&
+        bytes[7] == 0x0a;
+    final isJpeg =
+        bytes.length >= 3 &&
+        bytes[0] == 0xff &&
+        bytes[1] == 0xd8 &&
+        bytes[2] == 0xff;
+    final isWebp =
+        bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50;
+    if ((!isPng && !isJpeg && !isWebp) ||
+        (isPng && _pngDimensions(bytes) == null)) {
+      setState(() => _error = '请选择不超过 16 MiB 的有效 PNG、JPEG 或 WebP 图片。');
+      return;
+    }
+    var normalized = Uint8List(0);
     try {
       final codec = await ui.instantiateImageCodec(bytes);
       final frame = await codec.getNextFrame();
-      final width = frame.image.width;
-      final height = frame.image.height;
-      frame.image.dispose();
-      codec.dispose();
+      final image = frame.image;
+      final width = image.width;
+      final height = image.height;
       if (width <= 0 || height <= 0 || width * height > 64000000) {
+        image.dispose();
+        codec.dispose();
         throw const FormatException();
       }
+      if (isPng) {
+        normalized = bytes;
+      } else {
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        if (data == null) {
+          image.dispose();
+          codec.dispose();
+          throw const FormatException();
+        }
+        final png = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        if (png.length > 16 * 1024 * 1024 || _pngDimensions(png) == null) {
+          image.dispose();
+          codec.dispose();
+          throw const FormatException();
+        }
+        normalized = png;
+      }
+      image.dispose();
+      codec.dispose();
     } on Object {
       if (mounted) {
-        setState(() => _error = '请选择有效且不超过 64 百万像素的 PNG 图片。');
+        setState(
+          () => _error = '请选择有效且不超过 64 百万像素的 PNG、JPEG 或 WebP 图片。',
+        );
       }
       return;
     }
     if (!mounted) return;
-    setState(() => _coverPng = bytes);
+    setState(() => _coverPng = normalized);
   }
 
   Future<void> _generateCover() async {
@@ -5243,6 +5334,27 @@ class ReviewFlowState extends State<ReviewFlow> {
           },
         ),
         const SizedBox(height: 9),
+        Text(
+          '阅读器排版',
+          style: TextStyle(
+            fontSize: 12.5,
+            color: palette.inkSoft,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 6),
+        DeskSegmented<String>(
+          value: _readerLayout,
+          options: const [
+            ('standard', '两端对齐'),
+            ('no-indent', '无缩进'),
+            ('preserve', '保留换行'),
+          ],
+          compact: true,
+          expand: true,
+          onChanged: (value) => setState(() => _readerLayout = value),
+        ),
+        const SizedBox(height: 9),
         Row(
           children: [
             Text(
@@ -5342,6 +5454,25 @@ class ReviewFlowState extends State<ReviewFlow> {
             onChanged: (value) => setState(() => _tocPage = value),
           ),
         ),
+        Tooltip(
+          message: '把连续的非空原文行合并为一段，遇到空行再分段；适合被硬换行切断的文本。',
+          child: DeskCheck(
+            value: _mergeLines,
+            label: '合并软换行',
+            note: '空行分段',
+            onChanged: (value) => setState(() => _mergeLines = value),
+          ),
+        ),
+        Tooltip(
+          message: '重新导出时生成新的书籍标识，避免阅读器继续使用旧缓存中的排版或封面。',
+          child: DeskCheck(
+            value: _refreshIdentifier,
+            label: '刷新书籍标识',
+            note: '避免阅读器旧缓存',
+            onChanged: (value) =>
+                setState(() => _refreshIdentifier = value),
+          ),
+        ),
         const SizedBox(height: 6),
         InkWell(
           onTap: () => setState(() => _customCssOpen = !_customCssOpen),
@@ -5398,7 +5529,7 @@ class ReviewFlowState extends State<ReviewFlow> {
         ],
         const SizedBox(height: 5),
         Text(
-          '字体只在选中时嵌入 EPUB，AZW3/KFX 由该 EPUB 转换；TXT 不受排版影响。源稿行首空白会保留，首行缩进会在此基础上追加。',
+          '字体只在选中时嵌入 EPUB，AZW3/KFX 由该 EPUB 转换；TXT 不受排版影响。两端对齐/无缩进使用内联样式与全角空格缩进，阅读器兼容性更好；保留换行沿用原始空白。',
           style: TextStyle(fontSize: 11, height: 1.5, color: palette.inkFaint),
         ),
       ],

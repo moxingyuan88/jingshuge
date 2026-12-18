@@ -51,7 +51,7 @@
 
 ## Flutter 桥接与独立 CLI
 
-当前 `ENGINE_API_VERSION` 为 7，flutter_rust_bridge 生成器与运行依赖固定为 2.13.0。桌面行预览 API 核对指纹后返回指定正文行，并拒绝标题、分隔线、空行和保护词内容。另存任务接收建议修订、正文改写、接句和 `DesktopPlan`；`DesktopPlan` 除保留行、作者、封面和卷首外，还携带 `BookMetadata` 与 `LayoutPlan`（字号、行高、页边距、首行缩进、字体嵌入、正文目录页、自定义 CSS）。手动修订与建议冲突时拒绝发布。任务异步执行，界面每 150 毫秒查询阶段，取消只设置该任务标志，最终状态由后台结果决定。保留 `export_book` 供无需进度的调用者使用。`DeskHome` 用请求序号和组件挂载状态拦截旧结果，切换书稿后已启动的分析任务仍会执行至结束。`ExportTask.run` 的输出扩展名决定 TXT、EPUB、AZW3 或 KFX；AZW3/KFX 由 `crates/engine/src/boko.rs` 调用固定版本 sidecar 转换后发布。
+当前 `ENGINE_API_VERSION` 为 7，flutter_rust_bridge 生成器与运行依赖固定为 2.13.0。桌面行预览 API 核对指纹后返回指定正文行，并拒绝标题、分隔线、空行和保护词内容。另存任务接收建议修订、正文改写、接句和 `DesktopPlan`；`DesktopPlan` 除保留行、作者、封面和卷首外，还携带 `BookMetadata` 与 `LayoutPlan`（字号、行高、页边距、首行缩进、字体嵌入、正文目录页、自定义 CSS、阅读器排版 `reader_layout`、合并软换行 `merge_lines`、刷新标识 `refresh_identifier`）。CLI `export --plan plan.json` 使用同一份 `DesktopPlan` 字段（封面与字体按计划文件相对路径读取），计划 JSON 的 `schema_version` 必须为 1。手动修订与建议冲突时拒绝发布。任务异步执行，界面每 150 毫秒查询阶段，取消只设置该任务标志，最终状态由后台结果决定。保留 `export_book` 供无需进度的调用者使用。`DeskHome` 用请求序号和组件挂载状态拦截旧结果，切换书稿后已启动的分析任务仍会执行至结束。`ExportTask.run` 的输出扩展名决定 TXT、EPUB、AZW3 或 KFX；AZW3/KFX 由 `crates/engine/src/boko.rs` 调用固定版本 sidecar 转换后发布。
 
 | 入口 | 数据范围与显示策略 |
 | --- | --- |
@@ -73,8 +73,8 @@
 3. `workflow::export` 重新计算建议，仅修改获准行。换行、NUL、重复行号或已无匹配的手动修订会被拒绝。替换为空表示连同行尾删除，其他行原样保留。修改后重新分章，拒绝空白结果。`workflow::outline_guard` 在建议阶段保护影响结构的分隔线，在导出时逐一校验回映后的卷章起点、标题与编号，发生变化时停止写出。
 4. EPUB 3 由完整原文区间生成，包含卷前文字、导航与 NCX，并以 `data-eol` 保留换行。遇 XML 禁用字符时明确报错。TXT 直接写 UTF-8。TXT 与 EPUB 均在目标目录暂存，写完并同步后用 `persist_noclobber` 发布，不覆盖已有文件。
 5. 批量另存先核对全部输入初始存在状态，逐本报告失败。选择和保护词只在当前复核中生效，默认不存储路径和正文。
-6. GUI 的 EPUB 导出可携带作者、译者、出版社、ISBN、语言、分类、简介、封面、卷首调整和排版计划；排版会追加字体声明、字号、行高、页边距、首行缩进、正文目录页与自定义 CSS。未设置或全零的默认计划保持原导出行为。字体仅接受 TTF/OTF，字体大小与文件签名分别校验；自定义 CSS 限制在 64 KiB，校验前解码 CSS 转义并去除注释，拒绝 `@import` 与外部资源链接（仅允许相对路径、`#` 片段与 `data:`）；封面 PNG 校验签名、块顺序、CRC、IHDR 与 64 百万像素上限。
-7. GUI 的首行缩进在保留源稿行首空白的基础上追加，二者可能同时生效；需要精确固定缩进时应在排版步骤中调整。
+6. GUI 的 EPUB 导出可携带作者、译者、出版社、ISBN、语言、分类、简介、封面、卷首调整和排版计划；排版会追加字体声明、字号、行高、页边距、首行缩进、正文目录页、自定义 CSS、阅读器排版（`standard`/`no-indent`/`preserve`）、合并软换行与刷新标识。未设置或全零的默认计划保持原导出行为；桌面默认使用 `standard`。字体仅接受 TTF/OTF，字体大小与文件签名分别校验；自定义 CSS 限制在 64 KiB，校验前解码 CSS 转义并去除注释，拒绝 `@import` 与外部资源链接（仅允许相对路径、`#` 片段与 `data:`）；封面 PNG 校验签名、块顺序、CRC、IHDR 与 64 百万像素上限。封面额外写入 `cover.xhtml` 与 OPF `meta name="cover"`，作者写入 `aut` 角色。
+7. 保留换行（及旧默认）下首行缩进在源稿行首空白的基础上追加，二者可能同时生效；`standard`/`no-indent` 模式会去除源行首尾空白，`standard` 用全角空格实现缩进（首行缩进为 0 时默认 2 个，否则按十分之一 em 换算），`no-indent` 不缩进，两者都不再追加 CSS `text-indent`。
 8. AZW3、KFX 先按同一套书稿与 `DesktopPlan` 生成中间 EPUB。为规避 boko 0.6.0 的 KFX 目录项丢失问题，中间 EPUB 将卷前、卷和章的目标锚定到首个正文元素（`#chapter`），并让 nav/NCX 指向该元素；普通 EPUB 输出仍保持 `#start`。转换使用私有临时目录和隐藏控制台窗口，调用 `boko convert -q -t <格式> input.epub output.<格式>`；状态轮询期间检查宿主的取消回调，超时 300 秒会终止子进程。仅接受带 `BOOKMOBI`（AZW3）或 `CONT`（KFX）签名且不超过 512 MiB 的结果，成功后才用 `persist_noclobber` 发布。
 9. boko 版本固定为 0.6.0，位于 `third_party/boko/`；可执行文件和官方源码归档的 SHA-256 记录在 `manifest.json`。正式构建只接受与净书阁程序同目录或通过 `JINGSHUGE_BOKO` 指定的 boko.exe，并在执行前核对固定字节数与 SHA-256；只有调试构建会搜索源码树固定路径。未找到组件、校验失败、转换失败、超时、取消或输出无效均不留下最终目标文件。
 

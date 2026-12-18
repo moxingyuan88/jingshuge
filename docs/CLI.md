@@ -46,6 +46,48 @@ Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 
 
 直接另存默认保留所有行。`--out` 仅接受一个输入，格式取决于目标扩展名（`.txt`、`.epub`、`.azw3` 或 `.kfx`）。电子书书名默认取输入文件主名，可用 `--title` 指定。AZW3/KFX 会先生成带元素锚点的中间 EPUB，再由固定版本 boko 0.6.0 转换；中间文件与最终目标都不会覆盖已有文件。
 
+### 导出计划（`--plan plan.json`）
+
+`--plan` 让 CLI 使用与桌面端相同的导出计划（书目信息、封面、卷首调整、字体、阅读器排版与目录页）。仅支持单个输入文件，不能与 `--accept`、`--replace`、`--join` 同用；使用计划时按桌面端默认清理建议处理（可用 `keep_lines` 保留指定行号），`--title` 可覆盖计划中的 `title`。计划文件为 UTF-8 JSON，`schema_version` 必须为 `1`，未知字段和错误类型会被拒绝；`cover` 与 `layout.font_file` 为相对计划文件所在目录的路径（也支持绝对路径），分别限制 16 MiB 与 32 MiB。
+
+```json
+{
+  "schema_version": 1,
+  "title": "示例书名",
+  "author": "示例作者",
+  "keep_lines": [],
+  "cover": "cover.png",
+  "volume_starts": [{"chapter_index": 0, "name": "上卷"}],
+  "metadata": {
+    "translator": "",
+    "publisher": "",
+    "isbn": "",
+    "language": "zh-CN",
+    "subjects": ["示例分类"],
+    "description": "示例简介"
+  },
+  "layout": {
+    "font_size_percent": 0,
+    "line_height_percent": 0,
+    "page_margin_tenths": 0,
+    "first_line_indent_tenths": 0,
+    "font_name": "",
+    "font_file": "",
+    "toc_page": false,
+    "custom_css": "",
+    "reader_layout": "standard",
+    "merge_lines": false,
+    "refresh_identifier": false
+  }
+}
+```
+
+`layout.reader_layout` 可选 `standard`（默认，两端对齐 + 全角空格缩进）、`no-indent`（两端对齐无缩进）或 `preserve`（保留原始换行的旧输出）；`merge_lines` 按空行分段合并软换行；`refresh_identifier` 在标识中混入导出时间以刷新阅读器缓存。`layout.font_name` 可指定已安装字体族；同时给出 `font_file` 时嵌入该 TTF/OTF（需填写 `font_name`）。`toc_page` 生成可点击正文目录页。`cover` 仅接受 PNG（桌面端可直接选 JPEG/WebP 自动转 PNG）。
+
+```powershell
+.\jingshuge-cli.exe export --json --plan plan.json --out "示例书名.epub" "书稿.txt"
+```
+
 ```powershell
 .\jingshuge-cli.exe export --out "书稿副本.txt" "书稿.txt"
 .\jingshuge-cli.exe export --title "山水集" --out "山水集.epub" "书稿.txt"

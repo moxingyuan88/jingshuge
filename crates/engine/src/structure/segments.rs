@@ -215,7 +215,7 @@ impl Scan {
                 }
                 state.separated = false;
             }
-            if inline || head.is_some() {
+            if !ad && (inline || head.is_some()) {
                 marks.push(Mark { at, head, inline });
             }
         }

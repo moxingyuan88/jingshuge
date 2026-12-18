@@ -840,6 +840,9 @@ void main() {
     expect(plan.layout!.fontName, '净书阁楷体');
     expect(plan.layout!.fontExtension, 'ttf');
     expect(plan.layout!.fontBytes.length, greaterThan(1000000));
+    expect(plan.layout!.readerLayout, 'standard');
+    expect(plan.layout!.mergeLines, isFalse);
+    expect(plan.layout!.refreshIdentifier, isFalse);
   });
 
   testWidgets('AZW3 and KFX formats reach the writer', (tester) async {

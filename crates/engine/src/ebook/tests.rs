@@ -116,6 +116,36 @@ fn epub_uses_spine_instead_of_zip_or_manifest_order() {
 }
 
 #[test]
+fn epub_html4_named_entities_are_decoded_without_external_dtd() {
+    let opf = r#"<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+        <manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest>
+        <spine><itemref idref="a"/></spine></package>"#;
+    let page_text = r#"<?xml version="1.0" encoding="utf-8"?>
+        <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://example.invalid/xhtml11.dtd">
+        <html xmlns="http://www.w3.org/1999/xhtml"><head><title>实体</title></head>
+        <body><p>A&thinsp;B &alpha; &sup2; &times; &mdash; &nbsp; &apos; &#169;</p></body></html>"#;
+    let bytes = make_zip(&[
+        ("META-INF/container.xml", CONTAINER.as_bytes()),
+        ("OEBPS/book.opf", opf.as_bytes()),
+        ("OEBPS/a.xhtml", page_text.as_bytes()),
+    ]);
+    let text = imported("实体.epub", &bytes).unwrap();
+    assert_eq!(text, "A\u{2009}B α ² × — \u{a0} ' ©");
+
+    let unknown = page_text.replace("&thinsp;", "&not-a-real-entity;");
+    let bytes = make_zip(&[
+        ("META-INF/container.xml", CONTAINER.as_bytes()),
+        ("OEBPS/book.opf", opf.as_bytes()),
+        ("OEBPS/a.xhtml", unknown.as_bytes()),
+    ]);
+    assert!(
+        imported("未知实体.epub", &bytes)
+            .unwrap_err()
+            .contains("XML")
+    );
+}
+
+#[test]
 fn epub_styles_verified_endnotes_and_regular_verse_without_changing_text() {
     let source = concat!(
         "第一章 旧书\n正文有标记①和②。\n",
@@ -1108,6 +1138,215 @@ fn invalid_png_cover_bytes_are_rejected() {
     huge_header[16..20].copy_from_slice(&20_000_u32.to_be_bytes());
     // Recompute the IHDR CRC is not needed if it is rejected as invalid anyway.
     assert!(plan_error(&with(huge_header)).contains("PNG"));
+}
+
+#[test]
+fn reader_layout_modes_emit_inline_markup_and_modern_css() {
+    let text = "第一章 甲\n　　正文一。\n\n第二章 乙\n文乙。";
+    let standard = DesktopPlan {
+        layout: LayoutPlan {
+            reader_layout: "standard".into(),
+            first_line_indent_tenths: 20,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &standard).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    let css = read(&mut zip, "EPUB/style.css");
+    assert!(css.contains(
+        "p{white-space:normal;overflow-wrap:break-word;word-break:normal;line-break:strict"
+    ));
+    assert!(!css.contains("pre-wrap"));
+    assert!(!css.contains("text-indent"));
+    let page = read(&mut zip, "EPUB/p1.xhtml");
+    assert!(page.contains(
+        r#"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops""#
+    ));
+    assert!(page.contains(r#"<body id="start" data-jsg-lines="1" style="text-align:justify">"#));
+    assert!(page.contains(
+        r#"<h1 id="chapter" align="center" style="text-align:center;white-space:normal" data-eol="n">第一章 甲</h1>"#
+    ));
+    assert!(page.contains(
+        r#"<p align="justify" style="text-align:justify;text-justify:inter-ideograph;white-space:normal;word-break:normal;line-break:strict" data-eol="n">　　正文一。</p>"#
+    ));
+    assert!(page.contains(
+        r#"<p align="justify" style="text-align:justify;text-justify:inter-ideograph;white-space:normal;word-break:normal;line-break:strict" data-eol="n"><br/></p>"#
+    ));
+
+    let no_indent = DesktopPlan {
+        layout: LayoutPlan {
+            reader_layout: "no-indent".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &no_indent).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    let page = read(&mut zip, "EPUB/p1.xhtml");
+    assert!(page.contains(">正文一。</p>"));
+    assert!(!page.contains(">　　正文一。</p>"));
+
+    let preserve = DesktopPlan {
+        layout: LayoutPlan {
+            reader_layout: "preserve".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &preserve).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    assert_eq!(read(&mut zip, "EPUB/style.css"), BASE_CSS);
+    assert!(read(&mut zip, "EPUB/p1.xhtml").contains(r#"<p data-eol="n">"#));
+
+    let bad = DesktopPlan {
+        layout: LayoutPlan {
+            reader_layout: "unknown".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    assert!(plan_error(&bad).contains("阅读排版"));
+}
+
+#[test]
+fn modern_layout_writes_dedicated_part_pages_and_roundtrips() {
+    let text = "卷前资料。\n第一卷 初开\n第一章 甲\n文甲。\n第二章 乙\n文乙。\n第三章 丙\n文丙。\n第二卷 再始\n第一章 丁\n文丁。\n第二章 戊\n文戊。\n第三章 己\n文己。";
+    let plan = DesktopPlan {
+        layout: LayoutPlan {
+            reader_layout: "standard".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &plan).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    let names: Vec<String> = zip
+        .file_names()
+        .map(|name| name.unwrap().into_owned())
+        .filter(|name| {
+            name.starts_with("EPUB/p")
+                && std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("xhtml"))
+        })
+        .collect();
+    let mut part_pages = 0;
+    let mut part_titles = 0;
+    let mut part_body_pages = 0;
+    for name in &names {
+        let page = read(&mut zip, name);
+        if page.contains(r#"epub:type="part""#) {
+            part_pages += 1;
+        }
+        if page.contains(r#"data-jsg-skip="1""#) && page.contains(r#"epub:type="part""#) {
+            part_titles += 1;
+        }
+        if page.contains(r#"data-jsg-lines="1""#) && page.contains(r#"epub:type="part""#) {
+            part_body_pages += 1;
+        }
+    }
+    assert_eq!(part_pages, 2);
+    assert_eq!(part_body_pages + part_titles, 2);
+    let nav = read(&mut zip, "EPUB/nav.xhtml");
+    for href in links(&nav, "a", "href") {
+        let (page, id) = href.split_once('#').unwrap();
+        let body = read(&mut zip, &format!("EPUB/{page}"));
+        let doc = xml(&body).unwrap();
+        assert!(
+            doc.descendants()
+                .any(|node| node.attribute("id") == Some(id)),
+            "{href}"
+        );
+    }
+    assert!(
+        imported("现代.epub", &bytes)
+            .unwrap()
+            .contains("第一卷 初开")
+    );
+    let no_indent = DesktopPlan {
+        layout: LayoutPlan {
+            reader_layout: "no-indent".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &no_indent).unwrap();
+    assert_eq!(imported("现代无缩进.epub", &bytes).unwrap(), text);
+}
+
+#[test]
+fn merged_lines_join_soft_wraps_and_split_at_blank_lines() {
+    let text = "第一章 甲\n第一行\n第二行\n\n第三行 English\nwords here\n第二章 乙\n文乙。";
+    let plan = DesktopPlan {
+        layout: LayoutPlan {
+            reader_layout: "standard".into(),
+            merge_lines: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &plan).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    let page = read(&mut zip, "EPUB/p1.xhtml");
+    assert!(page.contains(">　　第一行第二行</p>"));
+    assert!(page.contains(">　　第三行 English words here</p>"));
+    assert!(!page.contains("<br/>"));
+}
+
+#[test]
+fn refresh_identifier_changes_uid_between_exports() {
+    let text = "第一章 甲\n正文。\n第二章 乙\n下文。";
+    let uid = |bytes: &[u8]| {
+        let mut zip = ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let opf = read(&mut zip, "EPUB/package.opf");
+        let doc = xml(&opf).unwrap();
+        doc.descendants()
+            .find(|node| node.has_tag_name("identifier") && node.attribute("id") == Some("uid"))
+            .and_then(|node| node.text())
+            .unwrap()
+            .to_owned()
+    };
+    let plain = with_plan(text, &DesktopPlan::default()).unwrap();
+    let plain_uid = uid(&plain);
+    assert!(plain_uid.starts_with("urn:sha256:"));
+    let refresh = DesktopPlan {
+        layout: LayoutPlan {
+            refresh_identifier: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let first = with_plan(text, &refresh).unwrap();
+    let second = with_plan(text, &refresh).unwrap();
+    let a = uid(&first);
+    let b = uid(&second);
+    assert!(a.starts_with("urn:sha256:"));
+    assert_ne!(a, b);
+    assert_ne!(a, plain_uid);
+    assert_ne!(b, plain_uid);
+}
+
+#[test]
+fn cover_page_and_meta_are_written_without_affecting_roundtrip() {
+    let text = "第一章 甲\n正文。\n第二章 乙\n下文。";
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x04\0\0\0\xb5\x1c\x0c\x02\0\0\0\x0bIDATx\xdac\x64\xf8\x0f\0\x01\x05\x01\x01\x27\x18\xe3\x66\0\0\0\0IEND\xaeB\x60\x82";
+    let plan = DesktopPlan {
+        cover_png: png.to_vec(),
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &plan).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    let opf = read(&mut zip, "EPUB/package.opf");
+    assert!(opf.contains(r#"<meta name="cover" content="cover-image"/>"#));
+    assert!(opf.contains(
+        r#"<item id="cover-page" href="cover.xhtml" media-type="application/xhtml+xml"/>"#
+    ));
+    assert!(opf.contains(r#"<spine toc="ncx"><itemref idref="cover-page"/>"#));
+    let cover = read(&mut zip, "EPUB/cover.xhtml");
+    assert!(cover.contains(r#"data-jsg-skip="1""#));
+    assert!(cover.contains(r#"<img src="cover.png""#));
+    assert_eq!(imported("封面.epub", &bytes).unwrap(), text);
 }
 
 #[test]

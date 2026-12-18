@@ -23,6 +23,121 @@ h1{font-size:1.35em;margin:1.5em 0;text-align:center}
 p,h1{white-space:pre-wrap;overflow-wrap:anywhere}p{margin:.2em 0}
 .verse{text-align:center;font-style:italic}.note{font-size:.9em;margin-left:1em}
 nav li{margin:.4em 0}nav a{text-decoration:none}";
+/// Reader-friendly base rules used by `standard` and `no-indent` layouts:
+/// normal white-space allows justification and CJK line breaking, while every
+/// paragraph and heading also carries inline styles for readers that ignore CSS.
+const READER_CSS: &str = r"body{line-height:1.75;margin:5%;font-family:serif;text-align:justify}
+h1{font-size:1.35em;margin:1.5em 0;text-align:center}
+p{white-space:normal;overflow-wrap:break-word;word-break:normal;line-break:strict;margin:.2em 0;text-align:justify;text-justify:inter-ideograph}
+.verse{text-align:center;font-style:italic}.note{font-size:.9em;margin-left:1em}
+nav li{margin:.4em 0}nav a{text-decoration:none}";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ParagraphMode {
+    Lines,
+    Merge,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ReaderLayout {
+    Preserve,
+    Standard,
+    NoIndent,
+}
+
+impl ReaderLayout {
+    fn parse(value: &str) -> Result<Self, String> {
+        match value.trim() {
+            "" | "preserve" | "classic" => Ok(Self::Preserve),
+            "standard" => Ok(Self::Standard),
+            "no-indent" | "no_indent" => Ok(Self::NoIndent),
+            _ => Err("阅读排版仅支持 standard、no-indent 或 preserve。".into()),
+        }
+    }
+
+    fn modern(self) -> bool {
+        !matches!(self, Self::Preserve)
+    }
+
+    /// Full-width indentation count used by `standard`; 0 means no extra
+    /// leading spaces. The engine default (0 tenths) means the classic two
+    /// full-width spaces when `standard` is explicitly requested.
+    fn indent_spaces(self, tenths: u32) -> usize {
+        if self != Self::Standard {
+            return 0;
+        }
+        if tenths == 0 {
+            2
+        } else {
+            usize::try_from(tenths.div_ceil(10).max(1)).unwrap_or(1)
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PageKind {
+    Body,
+    Part,
+    PartTitle,
+}
+
+fn heading_open(modern: bool, eol: &str) -> String {
+    if modern {
+        format!(
+            r#"<h1 id="chapter" align="center" style="text-align:center;white-space:normal" data-eol="{eol}">"#
+        )
+    } else {
+        format!(r#"<h1 id="chapter" data-eol="{eol}">"#)
+    }
+}
+
+fn paragraph_open(modern: bool, anchored: bool, style: Style, eol: &str) -> String {
+    let id = if anchored { r#" id="chapter""# } else { "" };
+    if !modern {
+        let class = match style {
+            Style::Plain => "",
+            Style::Note => r#" class="note""#,
+            Style::Verse => r#" class="verse""#,
+        };
+        return format!(r#"<p{id}{class} data-eol="{eol}">"#);
+    }
+    match style {
+        Style::Plain => format!(
+            r#"<p{id} align="justify" style="text-align:justify;text-justify:inter-ideograph;white-space:normal;word-break:normal;line-break:strict" data-eol="{eol}">"#
+        ),
+        Style::Note => format!(
+            r#"<p{id} class="note" style="font-size:.9em;margin-left:1em;white-space:normal;text-align:justify" data-eol="{eol}">"#
+        ),
+        Style::Verse => format!(
+            r#"<p{id} class="verse" align="center" style="text-align:center;font-style:italic;white-space:normal" data-eol="{eol}">"#
+        ),
+    }
+}
+
+fn trim_modern(line: &str) -> &str {
+    line.trim_matches([' ', '\t', '\u{3000}'])
+}
+
+fn append_merged_paragraph(
+    html: &mut String,
+    paragraph: &mut String,
+    style: Style,
+    modern: bool,
+    indent: usize,
+) {
+    if paragraph.is_empty() {
+        return;
+    }
+    html.push_str(&paragraph_open(modern, false, style, "n"));
+    if modern && style == Style::Plain && indent > 0 {
+        for _ in 0..indent {
+            html.push('\u{3000}');
+        }
+    }
+    escape_into(html, paragraph);
+    html.push_str("</p>");
+    paragraph.clear();
+}
 const ZIP_ERROR: &str = "无法创建 EPUB 压缩包。";
 const INVALID_SPAN: &str = "分章范围与书稿不一致，请重新解析后导出。";
 const COVER_LIMIT: usize = 16 * 1024 * 1024;
@@ -583,6 +698,7 @@ fn validate_layout(layout: &LayoutPlan) -> Result<(), String> {
     if layout.first_line_indent_tenths > FIRST_LINE_INDENT_MAX {
         return Err("首行缩进需为 0 到 100（十分之一 em），0 表示不额外缩进。".into());
     }
+    ReaderLayout::parse(&layout.reader_layout)?;
     validate_custom_css(&layout.custom_css)
 }
 
@@ -611,7 +727,12 @@ fn ratio_value(percent: u32) -> String {
 
 /// Keep the built-in rules byte-for-byte when every option is unset; otherwise
 /// append overrides so the original layout remains the base.
-fn build_css(layout: &LayoutPlan, font: Option<&FontAsset>, family: Option<&str>) -> String {
+fn build_css(
+    layout: &LayoutPlan,
+    font: Option<&FontAsset>,
+    family: Option<&str>,
+    reader: ReaderLayout,
+) -> String {
     let mut body: Vec<String> = Vec::new();
     if layout.font_size_percent != 0 {
         let size = layout.font_size_percent;
@@ -630,7 +751,11 @@ fn build_css(layout: &LayoutPlan, font: Option<&FontAsset>, family: Option<&str>
         body.push(format!("font-family:\"{name}\",serif"));
     }
     let custom = layout.custom_css.trim();
-    let mut css = CSS.to_owned();
+    let mut css = if reader.modern() {
+        READER_CSS.to_owned()
+    } else {
+        CSS.to_owned()
+    };
     if let Some(font) = font {
         css.push('\n');
         css.push_str(&font.face());
@@ -638,7 +763,9 @@ fn build_css(layout: &LayoutPlan, font: Option<&FontAsset>, family: Option<&str>
     if !body.is_empty() {
         write!(css, "\nbody{{{}}}", body.join(";")).unwrap();
     }
-    if layout.first_line_indent_tenths != 0 {
+    // Modern layouts use full-width spaces for indentation so readers that
+    // reset CSS text-indent still show it; only legacy layouts append CSS.
+    if !reader.modern() && layout.first_line_indent_tenths != 0 {
         let indent = em_value(layout.first_line_indent_tenths);
         write!(css, "\np{{text-indent:{indent}em}}").unwrap();
     }
@@ -660,6 +787,9 @@ struct Presentation {
     toc_page: bool,
     css: String,
     font: Option<FontAsset>,
+    reader_layout: ReaderLayout,
+    indent_spaces: usize,
+    merge_lines: bool,
 }
 
 impl Presentation {
@@ -670,8 +800,14 @@ impl Presentation {
         let author = (!author.is_empty()).then(|| author.to_owned());
         let language = metadata_language(&plan.metadata.language)?;
         validate_layout(&plan.layout)?;
+        let reader_layout = ReaderLayout::parse(&plan.layout.reader_layout)?;
         let (family, font) = layout_font(&plan.layout)?;
-        let css = build_css(&plan.layout, font.as_ref(), family.as_deref());
+        let css = build_css(
+            &plan.layout,
+            font.as_ref(),
+            family.as_deref(),
+            reader_layout,
+        );
         let cover_png = if plan.cover_png.is_empty() {
             Vec::new()
         } else {
@@ -689,6 +825,9 @@ impl Presentation {
             toc_page: plan.layout.toc_page,
             css,
             font,
+            reader_layout,
+            indent_spaces: reader_layout.indent_spaces(plan.layout.first_line_indent_tenths),
+            merge_lines: plan.layout.merge_lines,
         })
     }
 }
@@ -764,6 +903,9 @@ struct Package<'a> {
     toc_page: bool,
     font: Option<FontAsset>,
     element_anchors: bool,
+    reader_layout: ReaderLayout,
+    indent_spaces: usize,
+    paragraph_mode: ParagraphMode,
 }
 
 impl<'a> Package<'a> {
@@ -781,6 +923,9 @@ impl<'a> Package<'a> {
             toc_page,
             css,
             font,
+            reader_layout,
+            indent_spaces,
+            merge_lines,
         } = Presentation::from_plan(plan)?;
         let mut output = Self {
             progress,
@@ -811,6 +956,13 @@ impl<'a> Package<'a> {
             toc_page,
             font,
             element_anchors,
+            reader_layout,
+            indent_spaces,
+            paragraph_mode: if merge_lines {
+                ParagraphMode::Merge
+            } else {
+                ParagraphMode::Lines
+            },
         };
         output.add("mimetype", "application/epub+zip")?;
         output.add("META-INF/container.xml", CONTAINER)?;
@@ -882,20 +1034,49 @@ impl<'a> Package<'a> {
         self.points.push_str("</navPoint>");
     }
 
-    fn page(&mut self, title: &str, content: &str) -> Result<(), String> {
+    fn page(&mut self, title: &str, content: &str, kind: PageKind) -> Result<(), String> {
         let extras =
-            6 + usize::from(!self.cover_png.is_empty()) + 2 * usize::from(self.font.is_some());
+            6 + 2 * usize::from(!self.cover_png.is_empty()) + 2 * usize::from(self.font.is_some());
         if self.pages + extras >= MAX_ENTRIES {
             return Err("EPUB 文件数超过 20,000 个。".into());
         }
         self.pages += 1;
         let id = self.pages;
         let language = &self.language;
+        let modern = self.reader_layout.modern();
+        let namespace = if modern {
+            r#" xmlns:epub="http://www.idpf.org/2007/ops""#
+        } else {
+            ""
+        };
+        let body = match kind {
+            PageKind::Body => {
+                if modern {
+                    r#" id="start" data-jsg-lines="1" style="text-align:justify""#
+                } else {
+                    r#" id="start" data-jsg-lines="1""#
+                }
+            }
+            PageKind::Part => {
+                if modern {
+                    r#" id="start" epub:type="part" data-jsg-lines="1" style="text-align:justify""#
+                } else {
+                    r#" id="start" data-jsg-lines="1""#
+                }
+            }
+            PageKind::PartTitle => {
+                if modern {
+                    r#" id="start" epub:type="part" data-jsg-skip="1" style="text-align:justify""#
+                } else {
+                    r#" id="start" data-jsg-skip="1""#
+                }
+            }
+        };
         let html = format!(
             r#"<?xml version="1.0" encoding="utf-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{language}" lang="{language}">
+<html xmlns="http://www.w3.org/1999/xhtml"{namespace} xml:lang="{language}" lang="{language}">
 <head><title>{title}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
-<body id="start" data-jsg-lines="1">{content}</body></html>"#
+<body{body}>{content}</body></html>"#
         );
         self.add(&format!("EPUB/p{id}.xhtml"), &html)?;
         write!(
@@ -907,10 +1088,21 @@ impl<'a> Package<'a> {
         Ok(())
     }
 
-    fn section(&mut self, text: &str, title: &str, heading: bool) -> Result<(), String> {
+    fn section(
+        &mut self,
+        text: &str,
+        title: &str,
+        heading: bool,
+        part: bool,
+    ) -> Result<(), String> {
         if text.is_empty() {
             return Err(INVALID_SPAN.into());
         }
+        if self.paragraph_mode == ParagraphMode::Merge {
+            return self.section_merged(text, title, heading, part);
+        }
+        let modern = self.reader_layout.modern();
+        let kind = if part { PageKind::Part } else { PageKind::Body };
         let mut html = String::new();
         let styles = layout::styles(text, self.progress)?;
         let mut offset = 0;
@@ -922,7 +1114,7 @@ impl<'a> Package<'a> {
                 return Err("正文单行超过 8 MiB，请分段后再导出。".into());
             }
             if html.len() >= 1024 * 1024 {
-                self.page(title, &html)?;
+                self.page(title, &html, kind)?;
                 html.clear();
             }
             offset += line.len();
@@ -930,27 +1122,142 @@ impl<'a> Package<'a> {
             offset += bytes;
             let header = i == 0 && heading;
             let anchored = i == 0 && !heading && self.element_anchors;
-            let tag = if header {
-                r#"<h1 id="chapter""#
-            } else if anchored {
-                r#"<p id="chapter""#
-            } else {
-                "<p"
-            };
-            let class = match styles.get(i).copied().unwrap_or(Style::Plain) {
-                Style::Plain => "",
-                Style::Note => r#" class="note""#,
-                Style::Verse => r#" class="verse""#,
-            };
-            write!(html, r#"{tag}{class} data-eol="{eol}">"#).unwrap();
-            if line.is_empty() {
+            let style = styles.get(i).copied().unwrap_or(Style::Plain);
+            let content = if modern { trim_modern(line) } else { line };
+            if header {
+                html.push_str(&heading_open(modern, eol));
+                if content.is_empty() {
+                    html.push_str("<br/>");
+                } else {
+                    escape_into(&mut html, content);
+                }
+                html.push_str("</h1>");
+                continue;
+            }
+            html.push_str(&paragraph_open(modern, anchored, style, eol));
+            if content.is_empty() {
                 html.push_str("<br/>");
             } else {
-                escape_into(&mut html, line);
+                if modern && style == Style::Plain && self.indent_spaces > 0 {
+                    for _ in 0..self.indent_spaces {
+                        html.push('\u{3000}');
+                    }
+                }
+                escape_into(&mut html, content);
             }
-            html.push_str(if header { "</h1>" } else { "</p>" });
+            html.push_str("</p>");
         }
-        self.page(title, &html)
+        self.page(title, &html, kind)
+    }
+
+    fn section_merged(
+        &mut self,
+        text: &str,
+        title: &str,
+        heading: bool,
+        part: bool,
+    ) -> Result<(), String> {
+        let modern = self.reader_layout.modern();
+        let kind = if part { PageKind::Part } else { PageKind::Body };
+        let mut html = String::new();
+        let styles = layout::styles(text, self.progress)?;
+        let mut paragraph = String::new();
+        let mut paragraph_style = Style::Plain;
+        let mut pages = 0usize;
+        let mut offset = 0;
+        for (i, line) in logical_lines(text).enumerate() {
+            if i > 0 && i.is_multiple_of(4096) {
+                (self.progress)("打包 EPUB")?;
+            }
+            if line.len() > 8 * 1024 * 1024 {
+                return Err("正文单行超过 8 MiB，请分段后再导出。".into());
+            }
+            offset += line.len();
+            let (eol, bytes) = ending(&text[offset..]);
+            offset += bytes;
+            let style = styles.get(i).copied().unwrap_or(Style::Plain);
+            let content = if modern { trim_modern(line) } else { line };
+            if i == 0 && heading {
+                append_merged_paragraph(
+                    &mut html,
+                    &mut paragraph,
+                    paragraph_style,
+                    modern,
+                    self.indent_spaces,
+                );
+                html.push_str(&heading_open(modern, eol));
+                if content.is_empty() {
+                    html.push_str("<br/>");
+                } else {
+                    escape_into(&mut html, content);
+                }
+                html.push_str("</h1>");
+                continue;
+            }
+            if content.is_empty() || style != Style::Plain {
+                append_merged_paragraph(
+                    &mut html,
+                    &mut paragraph,
+                    paragraph_style,
+                    modern,
+                    self.indent_spaces,
+                );
+                if !content.is_empty() {
+                    html.push_str(&paragraph_open(modern, false, style, eol));
+                    escape_into(&mut html, content);
+                    html.push_str("</p>");
+                }
+                if html.len() >= 1024 * 1024 {
+                    self.page(title, &html, kind)?;
+                    html.clear();
+                    pages += 1;
+                }
+                continue;
+            }
+            if paragraph.is_empty() {
+                paragraph_style = style;
+                paragraph.push_str(content);
+            } else {
+                let previous = paragraph.chars().last().unwrap_or(' ');
+                let next = content.chars().next().unwrap_or(' ');
+                if previous.is_ascii_alphanumeric() && next.is_ascii_alphanumeric() {
+                    paragraph.push(' ');
+                }
+                paragraph.push_str(content);
+            }
+            if html.len() + paragraph.len() >= 1024 * 1024 {
+                append_merged_paragraph(
+                    &mut html,
+                    &mut paragraph,
+                    paragraph_style,
+                    modern,
+                    self.indent_spaces,
+                );
+                self.page(title, &html, kind)?;
+                html.clear();
+                pages += 1;
+            }
+        }
+        append_merged_paragraph(
+            &mut html,
+            &mut paragraph,
+            paragraph_style,
+            modern,
+            self.indent_spaces,
+        );
+        if !html.is_empty() || pages == 0 {
+            self.page(title, &html, kind)?;
+        }
+        Ok(())
+    }
+
+    fn part_title(&mut self, name: &str) -> Result<(), String> {
+        // The `id="chapter"` target keeps boko's element-anchor conversion valid
+        // if a grouped volume has no lead page of its own.
+        let html = format!(
+            r#"<section epub:type="part"><h1 id="chapter" align="center" style="text-align:center;white-space:normal">{name}</h1></section>"#
+        );
+        self.page(name, &html, PageKind::PartTitle)
     }
 
     fn finish(mut self, title: &str, identifier: &str) -> Result<Vec<u8>, String> {
@@ -995,7 +1302,11 @@ impl<'a> Package<'a> {
             .as_deref()
             .map(label)
             .transpose()?
-            .map_or_else(String::new, |a| format!("<dc:creator>{a}</dc:creator>"));
+            .map_or_else(String::new, |a| {
+                format!(
+                    r##"<dc:creator id="creator">{a}</dc:creator><meta refines="#creator" property="role" scheme="marc:relators">aut</meta>"##
+                )
+            });
         let (font_item, font_license_item) = if let Some(font) = self.font.take() {
             let path = font.path();
             self.add_bytes(&path, &font.bytes)?;
@@ -1008,12 +1319,23 @@ impl<'a> Package<'a> {
         } else {
             (String::new(), String::new())
         };
-        let cover = if self.cover_png.is_empty() {
-            String::new()
+        let (cover_item, cover_meta, cover_spine) = if self.cover_png.is_empty() {
+            (String::new(), String::new(), String::new())
         } else {
             let cover_bytes = std::mem::take(&mut self.cover_png);
             self.add_bytes("EPUB/cover.png", &cover_bytes)?;
-            "<item id=\"cover-image\" href=\"cover.png\" media-type=\"image/png\" properties=\"cover-image\"/>".to_owned()
+            let cover_html = format!(
+                r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{language}" lang="{language}">
+<head><title>封面</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body id="cover" data-jsg-skip="1" style="margin:0;text-align:center"><div style="text-align:center;margin:0;padding:0"><img src="cover.png" alt="封面" style="max-width:100%;max-height:100%"/></div></body></html>"#
+            );
+            self.add("EPUB/cover.xhtml", &cover_html)?;
+            (
+                r#"<item id="cover-image" href="cover.png" media-type="image/png" properties="cover-image"/><item id="cover-page" href="cover.xhtml" media-type="application/xhtml+xml"/>"#.to_owned(),
+                r#"<meta name="cover" content="cover-image"/>"#.to_owned(),
+                r#"<itemref idref="cover-page"/>"#.to_owned(),
+            )
         };
         let before = &self.metadata_before_language;
         let after = &self.metadata_after_language;
@@ -1024,11 +1346,11 @@ impl<'a> Package<'a> {
 <package xmlns="http://www.idpf.org/2007/opf" unique-identifier="uid" version="3.0" xml:lang="{language}">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="uid">{identifier}</dc:identifier><dc:title>{title}</dc:title>{author}{before}<dc:language>{language}</dc:language>{after}
-<meta property="dcterms:modified">{modified}</meta></metadata>
+<meta property="dcterms:modified">{modified}</meta>{cover_meta}</metadata>
 <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
 <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
-<item id="style" href="style.css" media-type="text/css"/>{font_item}{font_license_item}{items}{cover}</manifest>
-<spine toc="ncx">{spine}</spine></package>"#
+<item id="style" href="style.css" media-type="text/css"/>{font_item}{font_license_item}{items}{cover_item}</manifest>
+<spine toc="ncx">{cover_spine}{spine}</spine></package>"#
         );
         self.add("EPUB/package.opf", &opf)?;
         let bytes = self.zip.finish().map_err(|_| ZIP_ERROR)?.into_inner();
@@ -1141,12 +1463,13 @@ fn epub_with_progress_mode(
                 offset += ending(&lead[offset..]).1;
             }
             out.open_link("卷前内容", false, false)?;
-            out.section(&lead[..offset], "卷前内容", false)?;
+            out.section(&lead[..offset], "卷前内容", false, false)?;
             out.close_link(false);
             lead = &lead[offset..];
         }
         let grouped = book.volumes.len() > 1 || !volume.name.is_empty();
         let nested = grouped && !volume.chapters.is_empty();
+        let modern = out.reader_layout.modern();
         let name = if !volume.name.is_empty() {
             label(&volume.name)?
         } else if grouped {
@@ -1156,16 +1479,22 @@ fn epub_with_progress_mode(
         } else {
             "卷前内容".into()
         };
-        if grouped || !lead.is_empty() {
+        if grouped {
             out.open_link(&name, false, nested)?;
             if !lead.is_empty() {
-                out.section(lead, &name, false)?;
+                out.section(lead, &name, false, modern)?;
             } else if volume.chapters.is_empty() {
                 return Err(INVALID_SPAN.into());
+            } else if modern {
+                out.part_title(&name)?;
             }
             if !nested {
                 out.close_link(false);
             }
+        } else if !lead.is_empty() {
+            out.open_link(&name, false, false)?;
+            out.section(lead, &name, false, false)?;
+            out.close_link(false);
         }
         for (j, c) in volume.chapters.iter().enumerate() {
             let body = source.take(&c.source)?;
@@ -1176,7 +1505,7 @@ fn epub_with_progress_mode(
                 name = format!("{n}　{name}");
             }
             out.open_link(&name, true, false)?;
-            out.section(body, &name, true)?;
+            out.section(body, &name, true, false)?;
             out.close_link(false);
         }
         if nested {
@@ -1186,6 +1515,17 @@ fn epub_with_progress_mode(
     if source.byte != text.len() || source.line - 1 != book.total_lines {
         return Err(INVALID_SPAN.into());
     }
-    let identifier = format!("urn:sha256:{:x}", Sha256::digest(text.as_bytes()));
+    let identifier = if plan.is_some_and(|plan| plan.layout.refresh_identifier) {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_nanos());
+        let mut hasher = Sha256::new();
+        hasher.update(text.as_bytes());
+        hasher.update(b"\0");
+        hasher.update(stamp.to_le_bytes());
+        format!("urn:sha256:{:x}", hasher.finalize())
+    } else {
+        format!("urn:sha256:{:x}", Sha256::digest(text.as_bytes()))
+    };
     out.finish(&title, &identifier)
 }

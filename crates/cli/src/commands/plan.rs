@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 JingShuGe contributors
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use jingshuge_engine::api::{BookMetadata, DesktopPlan, LayoutPlan, VolumeStart};
+use serde::Deserialize;
+
+const PLAN_LIMIT: u64 = 2 * 1024 * 1024;
+const COVER_LIMIT: u64 = 16 * 1024 * 1024;
+const FONT_LIMIT: u64 = 32 * 1024 * 1024;
+
+#[derive(Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+struct PlanFile {
+    schema_version: u32,
+    title: String,
+    keep_lines: Vec<u64>,
+    author: String,
+    cover: String,
+    volume_starts: Vec<VolumeStartFile>,
+    metadata: MetadataFile,
+    layout: LayoutFile,
+}
+
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct MetadataFile {
+    translator: String,
+    publisher: String,
+    isbn: String,
+    language: String,
+    subjects: Vec<String>,
+    description: String,
+}
+
+impl Default for MetadataFile {
+    fn default() -> Self {
+        Self {
+            translator: String::new(),
+            publisher: String::new(),
+            isbn: String::new(),
+            language: default_language(),
+            subjects: Vec::new(),
+            description: String::new(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VolumeStartFile {
+    chapter_index: usize,
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct LayoutFile {
+    font_size_percent: u32,
+    line_height_percent: u32,
+    page_margin_tenths: u32,
+    first_line_indent_tenths: u32,
+    font_name: String,
+    font_file: String,
+    toc_page: bool,
+    custom_css: String,
+    #[serde(default = "default_reader_layout")]
+    reader_layout: String,
+    merge_lines: bool,
+    refresh_identifier: bool,
+}
+
+impl Default for LayoutFile {
+    fn default() -> Self {
+        Self {
+            font_size_percent: 0,
+            line_height_percent: 0,
+            page_margin_tenths: 0,
+            first_line_indent_tenths: 0,
+            font_name: String::new(),
+            font_file: String::new(),
+            toc_page: false,
+            custom_css: String::new(),
+            reader_layout: default_reader_layout(),
+            merge_lines: false,
+            refresh_identifier: false,
+        }
+    }
+}
+
+fn default_language() -> String {
+    "zh-CN".into()
+}
+
+fn default_reader_layout() -> String {
+    "standard".into()
+}
+
+pub(crate) struct LoadedPlan {
+    pub(crate) title: String,
+    pub(crate) plan: DesktopPlan,
+}
+
+fn resolve(base: &Path, value: &str) -> PathBuf {
+    let path = Path::new(value);
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        base.parent().unwrap_or(Path::new(".")).join(path)
+    }
+}
+
+fn read_bounded(path: &Path, limit: u64, label: &str) -> Result<Vec<u8>, String> {
+    let metadata = fs::metadata(path).map_err(|_| format!("无法读取计划中的{label}文件。"))?;
+    if !metadata.is_file() || metadata.len() > limit {
+        return Err(format!("计划中的{label}文件无效或超过大小上限。"));
+    }
+    fs::read(path).map_err(|_| format!("无法读取计划中的{label}文件。"))
+}
+
+pub(crate) fn load(path: &Path) -> Result<LoadedPlan, String> {
+    let raw = read_bounded(path, PLAN_LIMIT, "导出计划")?;
+    let file: PlanFile = serde_json::from_slice(&raw)
+        .map_err(|_| "导出计划不是有效的 JSON，包含未知字段或字段类型不正确。".to_owned())?;
+    if file.schema_version != 1 {
+        return Err("导出计划仅支持 schema_version: 1。".into());
+    }
+    let cover_png = if file.cover.trim().is_empty() {
+        Vec::new()
+    } else {
+        read_bounded(&resolve(path, file.cover.trim()), COVER_LIMIT, "封面")?
+    };
+    let (font_bytes, font_extension) = if file.layout.font_file.trim().is_empty() {
+        (Vec::new(), String::new())
+    } else {
+        let font_path = resolve(path, file.layout.font_file.trim());
+        let extension = font_path
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        (read_bounded(&font_path, FONT_LIMIT, "字体")?, extension)
+    };
+    let plan = DesktopPlan {
+        keep_lines: file.keep_lines,
+        author: file.author,
+        cover_png,
+        volume_starts: file
+            .volume_starts
+            .into_iter()
+            .map(|start| VolumeStart {
+                chapter_index: start.chapter_index,
+                name: start.name,
+            })
+            .collect(),
+        metadata: BookMetadata {
+            translator: file.metadata.translator,
+            publisher: file.metadata.publisher,
+            isbn: file.metadata.isbn,
+            language: file.metadata.language,
+            subjects: file.metadata.subjects,
+            description: file.metadata.description,
+        },
+        layout: LayoutPlan {
+            font_size_percent: file.layout.font_size_percent,
+            line_height_percent: file.layout.line_height_percent,
+            page_margin_tenths: file.layout.page_margin_tenths,
+            first_line_indent_tenths: file.layout.first_line_indent_tenths,
+            font_name: file.layout.font_name,
+            font_bytes,
+            font_extension,
+            toc_page: file.layout.toc_page,
+            custom_css: file.layout.custom_css,
+            reader_layout: file.layout.reader_layout,
+            merge_lines: file.layout.merge_lines,
+            refresh_identifier: file.layout.refresh_identifier,
+        },
+    };
+    Ok(LoadedPlan {
+        title: file.title,
+        plan,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "jingshuge-plan-{tag}-{}-{sequence}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn rejects_missing_or_unknown_schema_and_fields() {
+        let dir = temp_dir("schema");
+        let path = dir.join("plan.json");
+        for (body, expected) in [
+            ("{}", "schema_version"),
+            (r#"{"schema_version":2}"#, "schema_version"),
+            (r#"{"schema_version":1,"unknown":true}"#, "JSON"),
+            ("not json", "JSON"),
+        ] {
+            fs::write(&path, body).unwrap();
+            let error = load(&path).err().unwrap();
+            assert!(error.contains(expected), "{error}");
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn maps_metadata_layout_and_relative_cover() {
+        let dir = temp_dir("map");
+        let plan_path = dir.join("book-plan.json");
+        let png = b"\x89PNG\r\n\x1a\nsynthetic";
+        fs::write(dir.join("cover.png"), png).unwrap();
+        fs::write(
+            &plan_path,
+            r#"{
+                "schema_version": 1,
+                "title": "计划书名",
+                "author": "作者",
+                "cover": "cover.png",
+                "volume_starts": [{"chapter_index": 0, "name": "上卷"}],
+                "metadata": {"subjects": ["小说"], "description": "简介"},
+                "layout": {"reader_layout": "no-indent", "merge_lines": true, "refresh_identifier": true}
+            }"#,
+        )
+        .unwrap();
+        let loaded = load(&plan_path).unwrap();
+        assert_eq!(loaded.title, "计划书名");
+        assert_eq!(loaded.plan.author, "作者");
+        assert_eq!(loaded.plan.cover_png, png);
+        assert_eq!(loaded.plan.volume_starts[0].name, "上卷");
+        assert_eq!(loaded.plan.metadata.language, "zh-CN");
+        assert_eq!(loaded.plan.metadata.subjects, ["小说"]);
+        assert_eq!(loaded.plan.layout.reader_layout, "no-indent");
+        assert!(loaded.plan.layout.merge_lines);
+        assert!(loaded.plan.layout.refresh_identifier);
+        assert_eq!(loaded.plan.layout.font_bytes, Vec::<u8>::new());
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

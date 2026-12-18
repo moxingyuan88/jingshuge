@@ -1017,8 +1017,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LayoutPlan dco_decode_layout_plan(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return LayoutPlan(
       fontSizePercent: dco_decode_u_32(arr[0]),
       lineHeightPercent: dco_decode_u_32(arr[1]),
@@ -1029,6 +1029,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       fontExtension: dco_decode_String(arr[6]),
       tocPage: dco_decode_bool(arr[7]),
       customCss: dco_decode_String(arr[8]),
+      readerLayout: dco_decode_String(arr[9]),
+      mergeLines: dco_decode_bool(arr[10]),
+      refreshIdentifier: dco_decode_bool(arr[11]),
     );
   }
 
@@ -1569,6 +1572,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_fontExtension = sse_decode_String(deserializer);
     var var_tocPage = sse_decode_bool(deserializer);
     var var_customCss = sse_decode_String(deserializer);
+    var var_readerLayout = sse_decode_String(deserializer);
+    var var_mergeLines = sse_decode_bool(deserializer);
+    var var_refreshIdentifier = sse_decode_bool(deserializer);
     return LayoutPlan(
       fontSizePercent: var_fontSizePercent,
       lineHeightPercent: var_lineHeightPercent,
@@ -1579,6 +1585,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       fontExtension: var_fontExtension,
       tocPage: var_tocPage,
       customCss: var_customCss,
+      readerLayout: var_readerLayout,
+      mergeLines: var_mergeLines,
+      refreshIdentifier: var_refreshIdentifier,
     );
   }
 
@@ -2206,6 +2215,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.fontExtension, serializer);
     sse_encode_bool(self.tocPage, serializer);
     sse_encode_String(self.customCss, serializer);
+    sse_encode_String(self.readerLayout, serializer);
+    sse_encode_bool(self.mergeLines, serializer);
+    sse_encode_bool(self.refreshIdentifier, serializer);
   }
 
   @protected

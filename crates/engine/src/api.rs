@@ -478,6 +478,17 @@ pub struct LayoutPlan {
     pub toc_page: bool,
     /// CSS appended after the built-in rules; at most 64 KiB.
     pub custom_css: String,
+    /// Reader-facing layout mode: empty/`preserve` keeps the legacy pre-wrap
+    /// markup; `standard` emits inline justified paragraphs with full-width
+    /// indentation and centered headings; `no-indent` does the same without
+    /// added indentation. Modern modes also write dedicated part pages.
+    pub reader_layout: String,
+    /// Merge consecutive non-empty source lines into paragraphs separated by
+    /// blank lines. Off keeps the original one-line-per-paragraph markup.
+    pub merge_lines: bool,
+    /// Mix the export time into the EPUB identifier so reading apps refresh
+    /// cached copies after a re-export.
+    pub refresh_identifier: bool,
 }
 
 #[derive(Default)]

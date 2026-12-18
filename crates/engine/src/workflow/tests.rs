@@ -1,6 +1,7 @@
 use super::*;
 use crate::api::{analyze_txt_book, export_book, review_book};
 use std::fs;
+use std::io::Read;
 use tempfile::tempdir;
 
 const MANUSCRIPT: &str =
@@ -652,7 +653,14 @@ fn desktop_epub_writes_metadata_cover_and_new_volume() {
         .read_to_string(&mut opf)
         .unwrap();
     assert!(opf.contains("<dc:title>山河</dc:title>"));
-    assert!(opf.contains("<dc:creator>甲 &amp; 乙</dc:creator>"));
+    assert!(opf.contains("<dc:creator id=\"creator\">甲 &amp; 乙</dc:creator>"));
+    assert!(opf.contains(
+        "<meta refines=\"#creator\" property=\"role\" scheme=\"marc:relators\">aut</meta>"
+    ));
+    assert!(opf.contains("<meta name=\"cover\" content=\"cover-image\"/>"));
+    assert!(opf.contains(
+        "<item id=\"cover-page\" href=\"cover.xhtml\" media-type=\"application/xhtml+xml\"/>"
+    ));
     assert!(opf.contains("href=\"cover.png\" media-type=\"image/png\" properties=\"cover-image\""));
     let mut png = Vec::new();
     zip.by_name("EPUB/cover.png")
@@ -1321,6 +1329,7 @@ fn desktop_epub_applies_metadata_layout_font_and_toc_page() {
             font_extension: "ttf".into(),
             toc_page: true,
             custom_css: "p{color:#222}".into(),
+            ..Default::default()
         },
         ..Default::default()
     };
@@ -1339,7 +1348,7 @@ fn desktop_epub_applies_metadata_layout_font_and_toc_page() {
     assert_eq!((receipt.volumes, receipt.chapters), (2, 2));
     let opf = epub_text(&out, "EPUB/package.opf");
     assert!(opf.contains("<dc:title>山河</dc:title>"));
-    assert!(opf.contains("<dc:creator>甲 &amp; 乙</dc:creator>"));
+    assert!(opf.contains("<dc:creator id=\"creator\">甲 &amp; 乙</dc:creator>"));
     assert!(opf.contains("<dc:contributor id=\"translator\">李 &amp; &lt;译&gt;</dc:contributor>"));
     assert!(opf.contains("scheme=\"marc:relators\">trl</meta>"));
     assert!(opf.contains("<dc:publisher>出版社 &quot;甲&quot;</dc:publisher>"));
@@ -1376,6 +1385,47 @@ fn desktop_epub_applies_metadata_layout_font_and_toc_page() {
     assert!(nav.contains("下卷 &lt;潮&gt;"));
     assert!(!nav.contains("href=\"p1.xhtml"));
     assert_eq!(crate::ebook::import(&out).unwrap(), source);
+}
+
+#[test]
+fn ad_chapter_titles_are_suggested_for_removal_and_not_exported_as_chapters() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("广告标题.txt");
+    let source =
+        "第一章 开端\n正文一。\n第二章 请退出转码页面\n更多正文。\n第三章 请退出转码页面\n结尾。\n";
+    fs::write(&path, source).unwrap();
+    let hash = fingerprint(source);
+    let reviewed = review(&path, Some(&hash), &[], true, 0, 128).unwrap();
+    assert_eq!(reviewed.chapters, 1);
+    assert!(reviewed.total >= 2);
+    assert!(reviewed.rows.iter().any(|row| row.line == 3));
+    assert!(reviewed.rows.iter().any(|row| row.line == 5));
+    let out = dir.path().join("book.epub");
+    let receipt = export(
+        &path,
+        &out,
+        &ExportOptions {
+            expected: Some(&hash),
+            allow: &[],
+            title: "广告清理",
+            selection: Selection::All,
+        },
+    )
+    .unwrap();
+    assert_eq!(receipt.chapters, 1);
+    let mut zip = zip::ZipArchive::new(fs::File::open(&out).unwrap()).unwrap();
+    let names: Vec<String> = zip
+        .file_names()
+        .map(|name| name.unwrap().into_owned())
+        .collect();
+    for name in names {
+        let mut text = String::new();
+        zip.by_name(&name)
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        assert!(!text.contains("请退出转码页面"), "{name}");
+    }
 }
 
 #[test]

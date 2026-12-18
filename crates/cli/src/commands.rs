@@ -11,6 +11,7 @@ use serde::Serialize;
 use super::{FileOutcome, FileReport};
 
 mod args;
+mod plan;
 pub(crate) use args::parse;
 
 #[derive(Debug, Eq, PartialEq)]
@@ -33,6 +34,7 @@ struct Export {
     cancel_file: Option<PathBuf>,
     destination: Destination,
     title: Option<String>,
+    plan: Option<PathBuf>,
     fingerprint: Option<String>,
     mode: Mode,
     state_file: Option<PathBuf>,
@@ -83,18 +85,34 @@ impl Export {
                 dir.join(name)
             }
         };
-        let selection = match &self.mode {
-            Mode::None => Selection::None,
-            Mode::All => Selection::All,
-            Mode::Lines(lines) => Selection::Lines(lines),
-            Mode::Manual(edits) => Selection::Manual(edits),
+        let loaded_plan = self.plan.as_deref().map(plan::load).transpose()?;
+        let selection = if let Some(loaded) = &loaded_plan {
+            // A plan carries desktop presentation fields; like the desktop
+            // default it applies cleanup suggestions unless keep_lines holds them.
+            Selection::Desktop(&[], &[], &loaded.plan)
+        } else {
+            match &self.mode {
+                Mode::None => Selection::None,
+                Mode::All => Selection::All,
+                Mode::Lines(lines) => Selection::Lines(lines),
+                Mode::Manual(edits) => Selection::Manual(edits),
+            }
         };
         let default_title = stem.to_string_lossy();
+        let plan_title = loaded_plan
+            .as_ref()
+            .map(|loaded| loaded.title.trim())
+            .filter(|title| !title.is_empty());
+        let title = self
+            .title
+            .as_deref()
+            .or(plan_title)
+            .unwrap_or(&default_title);
         let options = ExportOptions {
             expected: self.fingerprint.as_deref(),
             allow: protect,
             selection,
-            title: self.title.as_deref().unwrap_or(&default_title),
+            title,
         };
         let mut previous = String::new();
         let receipt = workflow::export_with_progress(path, &output, &options, |stage| {

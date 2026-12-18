@@ -430,6 +430,14 @@ fn structural_ad_stamps_do_not_turn_empty_headings_into_chapters() {
 }
 
 #[test]
+fn ad_chapter_titles_never_become_structure_headings() {
+    let text = "第一章 开端\n正文一。\n第二章 请退出转码页面\n更多正文。\n第三章 最快更新请浏览器输入阅读\n结尾。\n第四章 终章\n完。";
+    let parsed = check_partition(text);
+    assert_eq!(numbers(&parsed), [Some(1), Some(4)]);
+    assert_eq!(parsed.chapter_count(), 2);
+}
+
+#[test]
 fn leading_empty_title_counts_as_a_paragraph_before_a_closing_section() {
     let r = check_partition("第一章 目录\n第二章 开篇\n感言\n正文短句。");
     assert_eq!(numbers(&r), [Some(2), None]);

@@ -90,6 +90,114 @@ fn sidecar_formats_export_through_out_and_out_dir() {
 }
 
 #[test]
+fn export_plan_carries_metadata_layout_and_cover() {
+    let mut f = Fixture::new();
+    f.file(
+        "book.txt",
+        "第一章 开端\n正文一。\n第二章 结尾\n结尾正文。\n",
+    );
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x04\0\0\0\xb5\x1c\x0c\x02\0\0\0\x0bIDATx\xdac\x64\xf8\x0f\0\x01\x05\x01\x01\x27\x18\xe3\x66\0\0\0\0IEND\xaeB\x60\x82";
+    f.file("cover.png", png);
+    let plan = serde_json::json!({
+        "schema_version": 1,
+        "title": "计划书名",
+        "author": "合成作者",
+        "cover": "cover.png",
+        "volume_starts": [{"chapter_index": 1, "name": "下卷"}],
+        "metadata": {
+            "language": "zh-CN",
+            "subjects": ["小说"],
+            "description": "一段合成简介。"
+        },
+        "layout": {
+            "reader_layout": "standard",
+            "merge_lines": false,
+            "refresh_identifier": false
+        }
+    });
+    f.file("plan.json", plan.to_string());
+    let out = f.output("book.epub");
+    let result = json(
+        &f.run([
+            "export",
+            "--json",
+            "--plan",
+            "plan.json",
+            "--out",
+            "book.epub",
+            "book.txt",
+        ]),
+        0,
+    );
+    assert_eq!(result["results"][0]["result"]["chapters"], 2);
+    assert_eq!(result["results"][0]["result"]["volumes"], 2);
+    assert!(
+        result["results"][0]["result"]["output_bytes"]
+            .as_u64()
+            .unwrap()
+            > 100
+    );
+    assert!(fs::read(&out).unwrap().starts_with(b"PK"));
+}
+
+#[test]
+fn export_plan_rejects_multiple_inputs_and_manual_edits() {
+    let mut f = Fixture::new();
+    f.file("a.txt", "第一章 甲\n正文。\n");
+    f.file("b.txt", "第一章 乙\n正文。\n");
+    f.file("plan.json", r#"{"schema_version":1}"#);
+    for args in [
+        vec![
+            "export",
+            "--out",
+            "o.epub",
+            "--plan",
+            "plan.json",
+            "a.txt",
+            "b.txt",
+        ],
+        vec![
+            "export",
+            "--out",
+            "o.epub",
+            "--plan",
+            "plan.json",
+            "--replace",
+            "2",
+            "改写",
+            "a.txt",
+        ],
+        vec![
+            "export",
+            "--out",
+            "o.epub",
+            "--plan",
+            "plan.json",
+            "--accept",
+            "2",
+            "a.txt",
+        ],
+    ] {
+        let output = f.run(&args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert_eq!(output.stdout.as_slice(), b"");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("参数错误"));
+    }
+    let bad = f.run([
+        "export",
+        "--json",
+        "--out",
+        "o.epub",
+        "--plan",
+        "missing.json",
+        "a.txt",
+    ]);
+    let report = json(&bad, 1);
+    assert_eq!(report["results"][0]["error"]["code"], "export_failed");
+    assert!(!f.directory.join("o.epub").exists());
+}
+
+#[test]
 fn manual_edits_fail_closed() {
     let mut f = Fixture::new();
     f.file("a.txt", BOOK);

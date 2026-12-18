@@ -37,8 +37,8 @@ Windows 桌面端支持导入 TXT、EPUB、DOCX，本机解析并另存为 EPUB 
 - **章节分卷**：显示编码、行数、卷数、章节数、平均字数、卷表与卷名，可按章名或章号查找并设为卷首；超过 2 万字的章节在列表上方告警。
 - **清理正文**：三栏复核（问题分类、200 行原文窗口、处理后预览），支持逐条接受/保留、整类清除/保留、手工改行/接句、保护词、自定义广告词/整行白名单/自定义规则，以及“超大章”人工确认与批量切分（自然标题优先、最少刀数、段落补齐）。
 - **书籍信息**：书名、作者、译者、出版社、ISBN、语言、分类、简介；PNG 封面与 8 款自绘版式（山河远照 `horizon`、立轴画卷 `scroll`、线装题签 `bind`、素笺朱栏 `jian`、青绿山水 `qinglv`、朱墙鎏金 `gong`、水墨寒江 `shuimo`、月下风竹 `bamboo`）× 5 套配色（宣纸 `xuan`、绢金 `silk`、黛青 `dai`、朱砂 `zhu`、墨黑 `mo`），与 1.1.9 版式一致，并兼容旧版 key（`label→bind`、`ruled→jian`、`mountain→qinglv`、`gold→gong`、`ink→shuimo`、`jin→silk`）。
-- **排版**：标准 / 舒朗 / 紧凑 / 自定义预设，五款内置字体（宋体、黑体、楷体、仿宋、圆体，各为 SIL OFL 1.1 子集修改版并已改名）与系统默认字体（选内置字体时可按需嵌入 EPUB）、字号、行高、边距、首行缩进、正文目录页、自定义 CSS。
-- **导出**：EPUB 3、AZW3、KFX（由随包 boko 0.6.0 从中间 EPUB 转换）、UTF-8 TXT；导出前核对书稿指纹与卷章结构，不覆盖已有目标，任务可取消。
+- **排版**：标准 / 舒朗 / 紧凑 / 自定义预设，五款内置字体（宋体、黑体、楷体、仿宋、圆体，各为 SIL OFL 1.1 子集修改版并已改名）与系统默认字体（选内置字体时可按需嵌入 EPUB）、字号、行高、边距、首行缩进、正文目录页、自定义 CSS。阅读器排版可选**两端对齐 / 无缩进 / 保留换行**：前两者写入内联样式与全角空格缩进、显式标题居中、去除 `pre-wrap`，并为分卷生成独立 `epub:type="part"` 页面；可勾选**合并软换行（空行分段）**与**刷新书籍标识**（避免阅读器沿用旧缓存）。
+- **导出**：EPUB 3、AZW3、KFX（由随包 boko 0.6.0 从中间 EPUB 转换）、UTF-8 TXT；导出前核对书稿指纹与卷章结构，不覆盖已有目标，任务可取消。封面会同时写入 `cover.xhtml` 首页与 OPF `<meta name="cover">`，作者写入 `aut` 角色；支持 JPEG/WebP 封面自动转为 PNG。
 - **设置与更新**：设置抽屉分常用、排版与目录、正文清理、数据与更新四组；“数据与更新 → 版本与更新”提供手动“检查更新”（只 GET 版本 JSON 比较版本号，超时 3 秒，不下载、不安装、不写文件）。版本地址为仓库根目录 `version.json` 的 GitHub raw 与 jsDelivr 镜像，当前 `2.0.2` 会提示“已是最新版 v2.0.2。”；有新版本且地址为 http/https 时显示“去下载”。
 - **应用图标**：与 1.1.9 原样一致（256×256 PNG 与 6 帧 ICO）。
 
@@ -59,6 +59,7 @@ Windows 桌面端支持导入 TXT、EPUB、DOCX，本机解析并另存为 EPUB 
 cargo run --package jingshuge-cli -- --version
 cargo run --release --package jingshuge-cli -- review --text "书稿.docx"
 cargo run --release --package jingshuge-cli -- export --out "新书.epub" "书稿.txt"
+cargo run --release --package jingshuge-cli -- export --plan plan.json --out "新书.epub" "书稿.txt"
 cargo run --release --package jingshuge-cli -- export --out "新书.kfx" "书稿.txt"
 cargo run --release --package jingshuge-cli -- structure --titles "书稿.txt"
 cargo run --release --package jingshuge-cli -- headings --json "书稿.txt"
