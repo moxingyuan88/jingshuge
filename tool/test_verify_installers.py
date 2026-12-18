@@ -55,7 +55,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(codes[-1], package.guid(BASE + ":INSTALLDIR"))
 
     def test_version_must_fit_msi_triplet(self):
-        self.assertEqual(verify.msi_version(VERSION), "2.0.3")
+        self.assertEqual(verify.msi_version(VERSION), "2.0.4")
         for invalid in ("2.0.0", "2.0.1-alpha.2", "3.0.0-alpha.65536", "2.256.0-alpha.3"):
             with self.assertRaises(ERROR):
                 verify.msi_version(invalid)
@@ -139,3 +139,4 @@ class InstallerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
