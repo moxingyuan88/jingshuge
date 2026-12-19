@@ -108,7 +108,7 @@ python -B tool\package_nsis.py target\packages\v2.0.5 --output target\installers
 
 ## 许可证与版权
 
-本项目按 **GNU GPL-3.0-or-later** 发布，版权归 `JingShuGe contributors` 所有，许可证全文见 [`LICENSE`](LICENSE)，版权与第三方组件声明见 [`NOTICE`](NOTICE)，Flutter / Dart 等第三方许可文本见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+本项目按 **GNU GPL-3.0-or-later** 发布，版权归 `JingShuGe contributors` 所有，许可证全文见 [`LICENSE`](LICENSE)，版权与第三方组件声明见 [`NOTICE`](NOTICE)，Flutter / Dart 等第三方许可文本见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。GitHub 的许可证识别目录只提供 GPL-3.0 条目，仓库页面可能只显示 `GPL-3.0`；这不改变本项目 GPL-3.0-or-later 的授权，以本段、`NOTICE` 与 `Cargo.toml` 的 `license` 字段为准。
 
 **对应源码**：<https://github.com/moxingyuan88/jingshuge>（标签 `v2.0.5`，也可在 GitHub 的 Code → Download ZIP 获取）。获取源码后按本文件“构建、测试与打包”章节即可自行构建；boko 0.6.0 的对应源码归档随 Windows 包放在 `licenses/boko/source/`。
 
