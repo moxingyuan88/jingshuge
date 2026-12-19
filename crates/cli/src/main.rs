@@ -15,7 +15,7 @@ use jingshuge_engine::txt_inspection::{
     InspectionStage, IoFailureKind, MAX_PREVIEW, PreviewMode, ReadOperation,
     TXT_INSPECTION_SCHEMA_VERSION, TxtEncoding, TxtInspection, TxtInspectionError, inspect_txt,
 };
-use jingshuge_engine::{ENGINE_API_VERSION, engine_version};
+use jingshuge_engine::{ENGINE_API_VERSION, engine_version, volume_number};
 use roxmltree::Document;
 use serde::Serialize;
 use zip::{CompressionMethod, ZipArchive};
@@ -128,6 +128,12 @@ struct StructureResult {
 struct StructureDiagnostics {
     duplicate_chapters: Vec<ChapterReference>,
     numbering_jumps: Vec<NumberingJump>,
+    numbering_gaps: Vec<NumberingJump>,
+    duplicate_numbering: Vec<NumberingJump>,
+    numbering_resets: Vec<NumberingJump>,
+    volume_numbering_gaps: Vec<NumberingJump>,
+    duplicate_volume_numbering: Vec<NumberingJump>,
+    volume_numbering_resets: Vec<NumberingJump>,
 }
 
 #[derive(Debug, Serialize)]
@@ -137,7 +143,7 @@ struct ChapterReference {
     heading_line: usize,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 struct NumberingJump {
     previous: u32,
     current: u32,
@@ -930,7 +936,31 @@ fn write_human_report(
 fn diagnose(result: &TxtStructure) -> StructureDiagnostics {
     let mut diagnostics = StructureDiagnostics::default();
     let mut seen = std::collections::HashMap::<(Option<u32>, String), ChapterReference>::new();
+    let mut previous_volume: Option<u32> = None;
     for (volume_index, volume) in result.book.volumes.iter().enumerate() {
+        if let Some(current) = volume_number(&volume.name) {
+            let heading_line = volume
+                .chapters
+                .first()
+                .map_or(volume.start_line, |chapter| chapter.source.start_line);
+            if let Some(previous) = previous_volume {
+                let issue = NumberingJump {
+                    previous,
+                    current,
+                    volume_index,
+                    chapter_index: 0,
+                    heading_line,
+                };
+                if current > previous.saturating_add(1) {
+                    diagnostics.volume_numbering_gaps.push(issue);
+                } else if current == previous {
+                    diagnostics.duplicate_volume_numbering.push(issue);
+                } else if current < previous {
+                    diagnostics.volume_numbering_resets.push(issue);
+                }
+            }
+            previous_volume = Some(current);
+        }
         seen.clear();
         let mut previous_number: Option<u32> = None;
         for (chapter_index, chapter) in volume.chapters.iter().enumerate() {
@@ -966,13 +996,21 @@ fn diagnose(result: &TxtStructure) -> StructureDiagnostics {
             if let (Some(previous), Some(current)) = (previous_number, chapter.number)
                 && current != previous.saturating_add(1)
             {
-                diagnostics.numbering_jumps.push(NumberingJump {
+                let issue = NumberingJump {
                     previous,
                     current,
                     volume_index,
                     chapter_index,
                     heading_line: chapter.source.start_line,
-                });
+                };
+                diagnostics.numbering_jumps.push(issue.clone());
+                if current > previous.saturating_add(1) {
+                    diagnostics.numbering_gaps.push(issue);
+                } else if current == previous {
+                    diagnostics.duplicate_numbering.push(issue);
+                } else {
+                    diagnostics.numbering_resets.push(issue);
+                }
             }
             previous_number = chapter.number.or(previous_number);
         }
@@ -1119,6 +1157,7 @@ fn heading_files(options: &HeadingOptions, stdout: &mut impl Write) -> io::Resul
                         let kind = match suggestion.kind {
                             HeadingKind::A => "A · 固定前后缀中的中文序号",
                             HeadingKind::B => "B · 固定题干后的括号分节号",
+                            HeadingKind::GapCandidate => "C · 缺号区间中的疑似章首",
                         };
                         writeln!(
                             stdout,

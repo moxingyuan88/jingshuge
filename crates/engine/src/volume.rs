@@ -21,6 +21,12 @@ static PREFIX: LazyLock<Regex> = LazyLock::new(|| {
     ))
     .expect("valid volume prefix")
 });
+static NUMBERED_VOLUME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"^(?:第\s*)?({VOL_NUM})\s*[卷部篇集册]|^卷\s*({VOL_NUM})"
+    ))
+    .expect("valid numbered volume expression")
+});
 static PLAIN_PREFIX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         r"^{PLAIN}(?:\s*[0-9０-９一二三四五六七八九十百千零〇两Ⅰ-Ⅻ]{{1,3}})?"
@@ -79,6 +85,16 @@ fn volume_prefix(s: &str) -> Option<regex::Match<'_>> {
 pub(crate) fn volume_key(name: &str) -> String {
     let key = volume_prefix(name).map_or(name, |m| m.as_str());
     key.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+/// Return the explicit ordinal from a named volume when its prefix carries
+/// one.  A missing ordinal means that the volume is implicit or uses a plain
+/// name such as `上卷`.
+#[must_use]
+pub fn volume_number(name: &str) -> Option<u32> {
+    let captures = NUMBERED_VOLUME.captures(name.trim())?;
+    let raw = captures.get(1).or_else(|| captures.get(2))?.as_str();
+    parse_number(raw)
 }
 
 fn volume_tail(name: &str) -> &str {
@@ -226,7 +242,7 @@ impl VolumeContext {
 
     pub(crate) fn split(&self, s: &str, mode: RecognitionMode) -> Option<(String, String)> {
         let s = s.trim();
-        if s.len() > 180 || !s.contains(['第', '卷', '部', '篇']) || utf16_len(s) > 60 {
+        if s.len() > 180 || !s.contains(['第', '卷', '部', '篇', '集']) || utf16_len(s) > 60 {
             return None;
         }
         split_line(s, mode, Some(self))
@@ -382,7 +398,7 @@ fn loose_parts(s: &str, chapter: &str) -> Option<(String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{VolumeContext, volume_heading, volume_key};
+    use super::{VolumeContext, volume_heading, volume_key, volume_number};
     use crate::chapter_candidate::RecognitionMode::{Loose, Strict};
 
     #[test]
@@ -405,6 +421,9 @@ mod tests {
         }
         assert_eq!(volume_key("第二卷 山河"), volume_key("第二卷：再会"));
         assert_ne!(volume_key("上卷"), volume_key("下卷"));
+        assert_eq!(volume_number("第一篇 初雪"), Some(1));
+        assert_eq!(volume_number("卷二 夜雨"), Some(2));
+        assert_eq!(volume_number("上卷"), None);
     }
 
     #[test]
@@ -465,6 +484,8 @@ mod tests {
             ("上卷　第二章 海边", "上卷", "第二章 海边"),
             ("卷一文集 第221章", "卷一文集", "第221章"),
             ("天明之卷第一章 城门", "天明之卷", "第一章 城门"),
+            ("第一集 第一章 开端", "第一集", "第一章 开端"),
+            ("第二篇 第三章 远行", "第二篇", "第三章 远行"),
         ] {
             assert_eq!(
                 ctx.split(line, Strict),

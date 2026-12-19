@@ -22,6 +22,7 @@ pub mod heading_review;
 pub mod structure;
 pub mod txt_inspection;
 mod volume;
+pub use volume::volume_number;
 pub mod workflow;
 
 /// Returns the crate version embedded at build time.
@@ -37,6 +38,7 @@ mod tests {
     #[test]
     fn exposes_a_versioned_engine_contract() {
         assert_eq!(ENGINE_API_VERSION, 8);
-        assert_eq!(engine_version(), "2.0.4");
+        assert_eq!(engine_version(), "2.0.5");
     }
 }
+

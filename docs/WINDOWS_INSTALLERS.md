@@ -1,13 +1,13 @@
-# Windows 安装包与免安装版（2.0.4）
+# Windows 安装包与免安装版（2.0.5）
 
 ## 产物
 
 | 类型 | 文件名 | 说明 |
 | --- | --- | --- |
-| 安装程序（图形界面与命令行） | `净书阁-2.0.4-图形与命令行版-安装程序.exe` | 当前用户安装，简体中文 |
-| 免安装版（图形界面与命令行） | `净书阁-2.0.4-图形与命令行版-免安装.zip` | 解压后含图形界面与命令行工具 |
+| 安装程序（图形界面与命令行） | `净书阁-2.0.5-图形与命令行版-安装程序.exe` | 当前用户安装，简体中文 |
+| 免安装版（图形界面与命令行） | `净书阁-2.0.5-图形与命令行版-免安装.zip` | 解压后含图形界面与命令行工具 |
 
-2.0.4 发布文件保存在仓库外的交接目录 `Releases/2.0.4/`，文件名和说明均使用中文。Git 仓库不提交二进制发行包。旧版本文件保留在各自目录。安装器和便携包未代码签名。
+2.0.5 发布文件保存在仓库外的交接目录 `Releases/2.0.5/`，文件名和说明均使用中文。Git 仓库不提交二进制发行包。旧版本文件保留在各自目录。安装器和便携包未代码签名。
 
 ## 构建流程
 
@@ -18,22 +18,22 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_windows.ps1 -Configuration release
 
 # 2. 生成图形界面与命令行合并版免安装包（每次使用新的输出目录）
-$packages = Join-Path $PWD 'target\packages\v2.0.4'
-powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.4 -OutputDirectory $packages
+$packages = Join-Path $PWD 'target\packages\v2.0.5'
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.5 -OutputDirectory $packages
 python -B tool\verify_portable.py $packages
 
 # 3. 单独生成一个 GUI+CLI 目录，供 NSIS 安装器消费
-$cliPackage = Join-Path $PWD 'target\packages\v2.0.4-cli'
-powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.4 -OutputDirectory $cliPackage
+$cliPackage = Join-Path $PWD 'target\packages\v2.0.5-cli'
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.5 -OutputDirectory $cliPackage
 python -B tool\verify_portable.py $cliPackage
 
 # 4. 生成 NSIS 安装器（输出路径必须位于 target\installers 且不存在）
-python -B tool\package_nsis.py $cliPackage --output target\installers\v2.0.4\jingshuge-2.0.4-windows-x64-setup-with-cli.exe
+python -B tool\package_nsis.py $cliPackage --output target\installers\v2.0.5\jingshuge-2.0.5-windows-x64-setup-with-cli.exe
 ```
 
 要点：
 
-- `package_windows.ps1` 默认 `-Version '2.0.4'`，版本正则接受 `N.N.N` 与 `N.N.N-alpha.N`，文件保留 UTF-8 BOM；每次必须使用新的输出目录。
+- `package_windows.ps1` 默认 `-Version '2.0.5'`，版本正则接受 `N.N.N` 与 `N.N.N-alpha.N`，文件保留 UTF-8 BOM；每次必须使用新的输出目录。
 - 免安装包内含 `jingshuge.exe`（桌面端）、`jingshuge_engine.dll`、`jingshuge-cli.exe`、`boko.exe`、Flutter 资源、VC++ x64 运行库、五款字体（宋体、黑体、楷体、仿宋、圆体）、许可证索引、`LICENSE`、`NOTICE`、`licenses/THIRD_PARTY_NOTICES.md`、`licenses/vc-runtime/README.md`、`files.sha256.json` 与 `开始阅读.md`。
 - `package_nsis.py` 从已校验的 GUI+CLI 便携目录生成单文件安装器：安装器与卸载器图标使用桌面应用图标 `apps/desktop/windows/runner/resources/app_icon.ico`（`MUI_ICON`/`MUI_UNICON`），写入 `VIProductVersion`（稳定版补齐为 `X.X.X.0`）、开始菜单快捷方式、可选桌面快捷方式与 HKCU 卸载项；输出同名 `.json` 记录字节数与 SHA-256。
 - `.gitattributes` 固定 `third_party/boko/**` 与 `third_party/rust-license-supplements/**` 不转换换行，避免 Windows 克隆后许可哈希校验失败。
@@ -66,26 +66,27 @@ python -B tool\package_nsis.py $cliPackage --output target\installers\v2.0.4\jin
 ```powershell
 $dest = Join-Path $env:TEMP ("jsg-install-" + [guid]::NewGuid().ToString("N"))
 Start-Process -FilePath "<安装器路径>" -ArgumentList '/S', "/D=$dest" -Wait
-& "$dest\jingshuge-cli.exe" --version     # 净书阁 CLI 2.0.4 / Rust 引擎 2.0.4（已发布版 API v8）
-(Get-Item "$dest\jingshuge.exe").VersionInfo   # 文件/产品版本 2.0.4
+& "$dest\jingshuge-cli.exe" --version     # 净书阁 CLI 2.0.5 / Rust 引擎 2.0.5（已发布版 API v8）
+(Get-Item "$dest\jingshuge.exe").VersionInfo   # 文件/产品版本 2.0.5
 Start-Process -FilePath "$dest\uninstall.exe" -ArgumentList '/S' -Wait
 ```
 
-卸载后应清理安装目录、开始菜单快捷方式、桌面快捷方式（若安装时勾选）与 HKCU `Software\Microsoft\Windows\CurrentVersion\Uninstall\JingShuGe-2.0.4-with-cli`。
+卸载后应清理安装目录、开始菜单快捷方式、桌面快捷方式（若安装时勾选）与 HKCU `Software\Microsoft\Windows\CurrentVersion\Uninstall\JingShuGe-2.0.5-with-cli`。
 
 自动识别目录验证：先静默安装到临时目录 A（`/D=A` 会写入 `InstallLocation`），再以不带 `/D` 的参数静默运行同一安装器，安装应落到 A 而不是默认目录。运行中处理验证：可用同名测试进程模拟，静默安装会写入并随后清理 `update-stop.request`，保存失败或超时必须停止安装并保留运行进程。
 
 ## 覆盖安装与升级
 
-- 同版本（如 2.0.4 重新打包）可直接运行新安装包覆盖安装：安装器逐文件删除并替换清单内文件，同名快捷方式与卸载项会被重写，不会产生重复快捷方式；旧版“净书阁 V2 *.lnk”快捷方式会被清理（已实测）。
+- 同版本（如 2.0.5 重新打包）可直接运行新安装包覆盖安装：安装器逐文件删除并替换清单内文件，同名快捷方式与卸载项会被重写，不会产生重复快捷方式；旧版“净书阁 V2 *.lnk”快捷方式会被清理（已实测）。
 - 从 2.0.0 升级：安装器会自动识别 2.0.0 的安装目录并预填，直接继续即可；2.0.0 不会监听中止请求，应先手动退出，2.0.0 本身没有会话自动保存，升级后从首页开始。
 - 安装目录中不属于安装清单的文件不会被删除；卸载器也只删除安装清单内文件，若目录仍有额外文件则保留目录。
-- 从旧 alpha 预览版升级：安装器同样会自动识别目录，旧卸载注册项会被清理；仍建议先在 Windows“设置 → 应用”卸载旧预览版，再安装 2.0.4。
+- 从旧 alpha 预览版升级：安装器同样会自动识别目录，旧卸载注册项会被清理；仍建议先在 Windows“设置 → 应用”卸载旧预览版，再安装 2.0.5。
 
 ## 使用与卸载
 
 - 安装器默认安装到 `%LOCALAPPDATA%\Programs\jingshuge`（检测到旧安装时使用旧目录），不修改 PATH，不创建文件关联，不添加开机启动项。
 - 免安装版解压后运行 `jingshuge.exe`；CLI 请在 PowerShell 中运行 `.\jingshuge-cli.exe --help`，不要双击（命令结束后窗口会关闭）。
-- 安装后应用列表、开始菜单与桌面快捷方式名称均为“净书阁”，版本信息为 2.0.4；开始菜单快捷方式位于“净书阁”文件夹内。
+- 安装后应用列表、开始菜单与桌面快捷方式名称均为“净书阁”，版本信息为 2.0.5；开始菜单快捷方式位于“净书阁”文件夹内。
 - 卸载：Windows“设置 → 应用 → 已安装的应用”中选择“净书阁”，或运行安装目录下 `uninstall.exe`。
-- 旧版本预览包与历史构建保留在原输出目录，不会被 2.0.4 构建覆盖。
+- 旧版本预览包与历史构建保留在原输出目录，不会被 2.0.5 构建覆盖。
+

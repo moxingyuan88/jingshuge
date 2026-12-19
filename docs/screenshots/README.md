@@ -1,6 +1,6 @@
 # 界面截图
 
-本目录图片由 `apps/desktop/test/visual_smoke_test.dart` 使用合成书稿数据渲染，不含任何真实语料、书名、作者、正文或本机路径。当前对应 2.0.4。
+本目录图片由 `apps/desktop/test/visual_smoke_test.dart` 使用合成书稿数据渲染，不含任何真实语料、书名、作者、正文或本机路径。当前对应 2.0.5。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -24,3 +24,4 @@ flutter test test/visual_smoke_test.dart
 ```
 
 未设置 `JINGSHUGE_DOCS_SHOTS_DIR` 时该用例自动跳过；截图只写入指定目录，不进入构建产物或发布包。
+

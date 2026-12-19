@@ -19,7 +19,7 @@ Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 
 | --- | --- | --- | --- |
 | `inspect` | TXT | 检查编码、字符、行数和行级候选 | 候选标题和正文 |
 | `structure` | TXT | 基于整本上下文生成卷、章和原文范围 | 卷名、章节标题和正文 |
-| `headings` | TXT | 只读列出两类非标准章首复核候选，不改变默认分章分卷 | 正文、卷章标题 |
+| `headings` | TXT | 只读列出非标准章首和缺号区间复核候选，不改变默认分章分卷 | 正文、卷章标题 |
 | `verify` | EPUB | 检查 ZIP、mimetype、OPF、spine、导航、封面和常见残留 | 正文内容 |
 | `review` | TXT、EPUB、DOCX | 在原稿上生成清理建议和文本指纹 | 原文和替换内容 |
 | `export` | TXT、EPUB、DOCX | 另存为 UTF-8 TXT、EPUB 3、AZW3 或 KFX | 只报告结果，默认保留每一行 |
@@ -42,7 +42,7 @@ python -B tool\batch_export.py books.json --cli .\jingshuge-cli.exe --state batc
 
 `--preview N` 范围为 0 至 2000，只用于 `inspect`。`--titles` 仅用于 `structure`。`review --text` 会在本机终端或 JSON 中显示被标记行的原文，行内修改还显示替换内容。整行删除时没有替换内容。`--protect` 可多次指定，对原始行做区分大小写的字面子串匹配。命中保护词的整行保留。详见[正文清理规则](CLEANUP_RULES.md)。
 
-`headings` 只返回候选行号、旧版式类别和序号，供人工复核非标准章首；不会修改原文，也不会改变默认分章、分卷或导出目录。候选规则与限制见引擎实现及测试。
+`headings` 只返回候选行号、版式类别和序号，供人工复核非标准章首或缺号区间候选；不会修改原文，也不会改变默认分章、分卷或导出目录。候选规则与限制见引擎实现及测试。
 
 `review` 与 `export` 还支持 `--ad-word`（自定义广告词）、`--allow-line`（整行精确白名单）、`--cleanup-rule`（逐行自定义规则）和 `--rules-file`（UTF-8 规则文件，每行一条，空行和 `#` 注释跳过），均可重复。规则格式为 `查找 => 替换` 或 `/正则/标志 => 替换`，正则支持 `g/i/m/s/u/x` 和 `$1` 捕获，替换留空且整行清空时删除该行；格式或正则无效时该本报错并停止。复核与导出必须提供相同的自定义选项；具体护栏和与旧版的差异见[正文清理规则](CLEANUP_RULES.md)。
 
@@ -145,7 +145,7 @@ $plan.rows | Format-List line, reason, delete_line, original, replacement
 | `stage` | 关键结果字段 |
 | --- | --- |
 | `line_candidates_only` | `encoding`、`strict_candidate_count`、`loose_candidate_count`、`preview` |
-| `book_structure` | `encoding`、`book.volumes`、`book.total_lines`，章节范围见 `chapters[].source`；另有顶层 `volumes[]`（`volume_index`、`name`、`start_line`、`chapters[]`，章内含 `volume_index`、`chapter_index`、`heading_line`、`start_line`、`end_line_exclusive`）、`diagnostics.duplicate_chapters`、`diagnostics.numbering_jumps` 和 `oversized_chapters[]`（`volume`、`chapter`、`number`、`start_line`、`end_line_exclusive`、`body_units`，不含标题） |
+| `book_structure` | `encoding`、`book.volumes`、`book.total_lines`，章节范围见 `chapters[].source`；另有顶层 `volumes[]`（`volume_index`、`name`、`start_line`、`chapters[]`，章内含 `volume_index`、`chapter_index`、`heading_line`、`start_line`、`end_line_exclusive`）、`diagnostics.duplicate_chapters`、`diagnostics.numbering_jumps`、`diagnostics.numbering_gaps`、`diagnostics.duplicate_numbering`、`diagnostics.numbering_resets`、`diagnostics.volume_numbering_gaps`、`diagnostics.duplicate_volume_numbering`、`diagnostics.volume_numbering_resets` 和 `oversized_chapters[]`（`volume`、`chapter`、`number`、`start_line`、`end_line_exclusive`、`body_units`，不含标题） |
 | `book_verify` | 每个文件返回 `checks`（13 项明细）、`valid`、`chapters`、`volumes`、`leftovers`、`warnings`、`errors`、`elapsed_ms` |
 | `cleanup_review` | `fingerprint`、`volumes`、`chapters`、`total`、`rows[].line/reason/delete_line`，指定 `--text` 后还含非空的 `original`、`replacement` |
 | `book_export` | `output`、`applied`、`output_bytes`、`volumes`、`chapters`、`source_hash`、`output_hash`。后者为实际输出文件字节的 SHA-256 |

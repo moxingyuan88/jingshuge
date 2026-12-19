@@ -1,6 +1,6 @@
 {
-  "version": "2.0.4",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.4",
-  "notes": "2.0.4：完善 EPUB、DOCX 导入和书目继承，加入外部章节清单、批量续跑、会话恢复、手机预览、阅读器样书与 EPUB 质量检查；修复安装器同名文件清理问题，并完成 Windows 打包验收。",
+  "version": "2.0.5",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.5",
+  "notes": "2.0.5：吸收缺号区间复核、编号分类诊断和卷号诊断，修复中文连续数字解析，完善集篇卷章边界，发布图形界面与命令行合并版安装程序和免安装包。",
   "date": "2026-12-19"
 }

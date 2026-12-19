@@ -10,7 +10,7 @@ param(
   [string]$OutputDirectory,
   [switch]$WithCliOnly,
   [string]$SigningThumbprint,
-[string]$Version = '2.0.4'
+[string]$Version = '2.0.5'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -241,3 +241,4 @@ $cliNote
 $manifestJson = '[' + (($manifest | ForEach-Object { ConvertTo-Json -InputObject $_ -Depth 4 -Compress }) -join ',') + ']'
 Set-Content -LiteralPath (Join-Path $OutputDirectory 'packages.json') -Value $manifestJson -Encoding utf8
 Write-Output "Portable packages created at $OutputDirectory"
+

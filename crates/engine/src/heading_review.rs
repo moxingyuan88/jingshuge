@@ -7,6 +7,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::chapter_candidate::parse_number;
+use crate::chapter_candidate::utf16_len;
 use crate::structure::{BookStructure, check_line_budget, parse_book};
 use crate::txt_inspection::{TxtInspectionError, logical_lines, with_decoded};
 
@@ -17,6 +18,9 @@ pub enum HeadingKind {
     A,
     /// A recurring title stem and an ordinal inside full-width parentheses.
     B,
+    /// A short heading found between two accepted chapters where its number
+    /// fills a single-book numbering gap. It remains a review suggestion.
+    GapCandidate,
 }
 
 /// A pointer back to the unmodified physical line, without manuscript text.
@@ -197,6 +201,101 @@ fn prose(lines: &[&str], boundaries: &[Boundary], i: usize) -> Option<bool> {
     None
 }
 
+fn gap_heading(line: &str) -> Option<u32> {
+    let text = line.trim();
+    let rest = text.strip_prefix('第').unwrap_or(text);
+    let mut end = 0;
+    for (index, character) in rest.char_indices() {
+        let numeral = matches!(
+            character,
+            '0'..='9'
+                | '０'..='９'
+                | '零' | '〇' | '一' | '二' | '两' | '兩' | '三' | '四' | '五'
+                | '六' | '七' | '八' | '九' | '十' | '百' | '千' | '万' | '萬'
+                | '亿' | '億' | '廿' | '卅' | '卌' | '壹' | '贰' | '貳' | '叁'
+                | '參' | '肆' | '伍' | '陆' | '陸' | '柒' | '捌' | '玖' | '拾'
+                | '佰' | '仟'
+        );
+        if !numeral {
+            end = index;
+            break;
+        }
+    }
+    if end == 0 {
+        end = rest.len();
+    }
+    let raw = &rest[..end];
+    let tail = rest[end..].trim_start();
+    if raw.is_empty()
+        || tail.is_empty()
+        || !rest[end..].chars().next().is_some_and(char::is_whitespace)
+        || utf16_len(tail) > 34
+        || tail.contains(['。', '！', '？', '；'])
+    {
+        return None;
+    }
+    parse_number(raw).filter(|number| *number > 0)
+}
+
+fn gap_candidates(
+    lines: &[&str],
+    boundaries: &[Boundary],
+    book: &BookStructure,
+) -> Vec<HeadingSuggestion> {
+    let mut output = Vec::new();
+    for volume in &book.volumes {
+        for pair in volume.chapters.windows(2) {
+            let Some(previous) = pair[0].number else {
+                continue;
+            };
+            let Some(current) = pair[1].number else {
+                continue;
+            };
+            if current <= previous.saturating_add(1) || current - previous > 5 {
+                continue;
+            }
+            let expected = (previous + 1)..current;
+            for (index, line) in lines
+                .iter()
+                .enumerate()
+                .take(pair[1].source.start_line.saturating_sub(1))
+                .skip(pair[0].source.start_line)
+            {
+                if boundaries[index] != Boundary::None {
+                    continue;
+                }
+                let Some(number) = gap_heading(line) else {
+                    continue;
+                };
+                if !expected.contains(&number) {
+                    continue;
+                }
+                let body_units: usize = lines[index + 1..]
+                    .iter()
+                    .enumerate()
+                    .take_while(|(offset, _)| {
+                        boundaries
+                            .get(index + 1 + *offset)
+                            .copied()
+                            .unwrap_or(Boundary::None)
+                            == Boundary::None
+                    })
+                    .map(|(_, value)| value.encode_utf16().count())
+                    .sum();
+                if body_units < 200 {
+                    continue;
+                }
+                output.push(HeadingSuggestion {
+                    line: index + 1,
+                    number,
+                    kind: HeadingKind::GapCandidate,
+                });
+            }
+        }
+    }
+    output
+}
+
 #[derive(Default)]
 struct Series<'a> {
     key: Option<Pattern<'a>>,
@@ -271,6 +370,8 @@ fn scan(text: &str, book: &BookStructure) -> Vec<HeadingSuggestion> {
         });
     }
     series.flush(&mut output);
+    output.extend(gap_candidates(&lines, &boundaries, book));
+    output.sort_by_key(|suggestion| suggestion.line);
     output
 }
 

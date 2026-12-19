@@ -132,6 +132,23 @@ fn accepted_volume_or_chapter_interrupts_a_series() {
 }
 
 #[test]
+fn gap_candidates_are_reported_without_changing_the_outline() {
+    let body = "这是缺号章节的正文，内容足够长。".repeat(24);
+    let text = format!("第一章 开始\n已有正文。\n第二 缺号标题\n{body}\n第三章 结束\n结尾。\n");
+    let book = parse_book(&text);
+    assert_eq!(book.chapter_count(), 2);
+    let suggestions = review(&text);
+    assert_eq!(
+        suggestions,
+        [HeadingSuggestion {
+            line: 3,
+            number: 2,
+            kind: HeadingKind::GapCandidate,
+        }]
+    );
+}
+
+#[test]
 fn unrelated_groups_and_resets_do_not_merge_or_repeat() {
     let text = make(&[
         "铜铃一记 小院",

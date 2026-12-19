@@ -807,6 +807,37 @@ pub(crate) fn parse_number(value: &str) -> Option<u32> {
         });
     }
 
+    // A sequence made only from Chinese digit characters is a decimal
+    // numeral.  Treating each character as the current digit would turn
+    // `二〇一` into `一`.  Unit based forms such as `二百零一` continue
+    // through the place value parser below.
+    let digits = value
+        .chars()
+        .map(|character| match character {
+            '０'..='９' => Some(u32::from(character) - u32::from('０')),
+            '0'..='9' => character.to_digit(10),
+            '零' | '〇' => Some(0),
+            '一' | '壹' => Some(1),
+            '二' | '两' | '兩' | '贰' | '貳' => Some(2),
+            '三' | '叁' | '參' | '叄' => Some(3),
+            '四' | '肆' => Some(4),
+            '五' | '伍' => Some(5),
+            '六' | '陆' | '陸' => Some(6),
+            '七' | '柒' => Some(7),
+            '八' | '捌' => Some(8),
+            '九' | '玖' => Some(9),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>();
+    if let Some(digits) = digits {
+        if digits.is_empty() {
+            return None;
+        }
+        return digits.into_iter().try_fold(0_u32, |number, digit| {
+            number.checked_mul(10)?.checked_add(digit)
+        });
+    }
+
     let roman = match value {
         "Ⅰ" => Some(1),
         "Ⅱ" => Some(2),
@@ -908,7 +939,7 @@ pub(crate) fn utf16_len(text: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{CandidateKind, RecognitionMode, RuleId, recognize};
+    use super::{CandidateKind, RecognitionMode, RuleId, parse_number, recognize};
 
     fn strict(line: &str) -> Option<super::ChapterCandidate> {
         recognize(line, RecognitionMode::Strict)
@@ -972,6 +1003,20 @@ mod tests {
         let second_ancient = strict("曲礼上第十二").expect("multi-character ancient number");
         assert_eq!(second_ancient.number, Some(12));
         assert_eq!(second_ancient.kind, CandidateKind::Ancient);
+    }
+
+    #[test]
+    fn parses_chinese_digit_sequences_as_decimal_numbers() {
+        for (raw, expected) in [
+            ("二〇一", 201),
+            ("二〇二", 202),
+            ("貳〇壹", 201),
+            ("２０３", 203),
+            ("二百零一", 201),
+            ("廿一", 21),
+        ] {
+            assert_eq!(parse_number(raw), Some(expected), "{raw}");
+        }
     }
 
     #[test]

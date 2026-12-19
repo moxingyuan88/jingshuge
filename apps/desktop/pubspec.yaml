@@ -1,7 +1,7 @@
 name: jingshuge_desktop
 description: "Windows desktop workspace for JingShuGe."
 publish_to: 'none'
-version: 2.0.4
+version: 2.0.5
 
 environment:
   sdk: ^3.14.3
@@ -42,3 +42,4 @@ flutter:
         - asset: assets/fonts/yuanti.ttf
   shaders:
     - packages/material_ui/shaders/ink_sparkle.frag
+

@@ -61,6 +61,30 @@ fn default_json_preserves_order_and_spans_without_titles_names_or_body() {
 }
 
 #[test]
+fn diagnostics_separate_gaps_duplicates_resets_and_volume_gaps() {
+    let mut fixture = Fixture::new();
+    fixture.file(
+        "编号诊断.txt",
+        "第一卷 甲\n第一章 开始\n正文\n第三章 跳号\n正文\n第三章 同号\n正文\n第二章 回退\n正文\n第二卷 乙\n第一章 续\n正文\n第二章 再续\n正文\n第三章 终\n正文\n第四卷 丙\n第一章 结尾\n正文\n第二章 结束\n正文\n第三章 完\n正文\n",
+    );
+    let report = json(&fixture.run(["structure", "--json", "编号诊断.txt"]), 0);
+    let diagnostics = &report["results"][0]["result"]["diagnostics"];
+    assert_eq!(diagnostics["numbering_gaps"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        diagnostics["duplicate_numbering"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(diagnostics["numbering_resets"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        diagnostics["volume_numbering_gaps"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn explicit_titles_in_json_include_named_volumes_and_headings_only() {
     let mut fixture = Fixture::new();
     fixture.file("测试.txt", BOOK);
