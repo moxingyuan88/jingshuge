@@ -2,9 +2,12 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jingshuge_android/core/engine/book_metadata.dart';
 import 'package:jingshuge_android/core/engine/book_probe.dart';
 import 'package:jingshuge_android/core/engine/engine_failure.dart';
 import 'package:jingshuge_android/core/engine/engine_gateway.dart';
+import 'package:jingshuge_android/core/engine/export_options.dart';
+import 'package:jingshuge_android/core/engine/manual_revision.dart';
 import 'package:jingshuge_android/features/home/home_controller.dart';
 
 import 'support/fakes.dart';
@@ -22,6 +25,24 @@ class _FailingEngine implements EngineGateway {
     required String path,
   }) async =>
       throw const EngineFailure(code: 'input.not_found', message: '书稿不存在。');
+
+  @override
+  Future<ReviewSuggestionsPage> reviewBook(
+    BookProbeResult book, {
+    int offset = 0,
+  }) async => const ReviewSuggestionsPage(total: 0, rows: []);
+
+  @override
+  Future<BodyLinePreview> previewLine(BookProbeResult book, int line) async =>
+      throw const EngineFailure(code: 'input.stale', message: '书稿已变更。');
+
+  @override
+  Future<EpubExportReceipt> exportEpub(ExportRequest request) async =>
+      const EpubExportReceipt(
+        outputPath: '/cache/export.epub',
+        outputBytes: 0,
+        applied: 0,
+      );
 }
 
 void main() {
@@ -59,6 +80,8 @@ void main() {
   test('pickAndProbe stores summary and maps failures', () async {
     const sample = BookProbeResult(
       name: '样书.txt',
+      path: '/cache/sample.txt',
+      fingerprint: 'sample-fingerprint',
       sourceFormat: 'txt',
       encoding: 'UTF-8',
       inputBytes: 2048,
@@ -66,6 +89,7 @@ void main() {
       volumeCount: 1,
       chapterCount: 2,
       candidateCount: 12,
+      volumes: [],
     );
     var file = XFile('cache/sample.txt', name: '样书.txt');
     final controller = HomeController(
@@ -102,5 +126,48 @@ void main() {
     expect(controller.probing, isFalse);
     expect(controller.probe, isNull);
     expect(controller.probeError, isNull);
+  });
+
+  test('export forwards metadata, layout and manual edits to the engine', () async {
+    final engine = FakeEngine();
+    final controller = HomeController(
+      platform: FakePlatform(),
+      engine: engine,
+      pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.pickAndProbe();
+    await controller.loadReview();
+    await controller.exportEpub(
+      const ExportOptions(
+        title: '样书',
+        author: '测试作者',
+        metadata: BookMetadataInput(
+          translator: '测试译者',
+          publisher: '合成出版社',
+          isbn: '9780000000002',
+          subjects: ['测试主题'],
+          description: '合成简介',
+        ),
+        manualRevisions: [
+          ManualRevision(line: 3, kind: ManualRevisionKind.replace, replacement: '改后'),
+          ManualRevision(line: 7, kind: ManualRevisionKind.join),
+        ],
+      ),
+    );
+
+    final request = engine.lastRequest;
+    expect(request?.options.metadata.translator, '测试译者');
+    expect(request?.options.metadata.publisher, '合成出版社');
+    expect(request?.options.metadata.isbn, '9780000000002');
+    expect(request?.options.metadata.subjects, ['测试主题']);
+    expect(request?.options.metadata.description, '合成简介');
+    expect(request?.options.manualRevisions.length, 2);
+  });
+
+  test('subject line splits on Chinese and ASCII separators', () {
+    expect(BookMetadataInput.splitSubjects('甲，乙、丙;丁  '), ['甲', '乙', '丙', '丁']);
+    expect(BookMetadataInput.splitSubjects('   '), isEmpty);
   });
 }

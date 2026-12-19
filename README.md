@@ -3,10 +3,10 @@
 **去芜存菁，净字成书**
 
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](#许可证与版权)
-[![Version](https://img.shields.io/badge/version-2.0.5-6b7a58.svg)](#)
+[![Version](https://img.shields.io/badge/version-2.0.6-6b7a58.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-4a6fa5.svg)](#已知限制)
 
-净书阁的 Flutter 桌面 + Rust 引擎重构版，当前版本 **2.0.5**（桌面 `2.0.5`，引擎与 CLI `2.0.5`）。
+净书阁的 Flutter 桌面 + Rust 引擎重构版，当前版本 **2.0.6**（桌面 `2.0.6`，引擎与 CLI `2.0.6`）。
 
 ![净书阁主界面](docs/screenshots/01-home.png)
 
@@ -32,23 +32,24 @@
 
 ## 功能概览
 
-> 当前源码和本地验收包已包含会话恢复、批量导出、章节清单、手机预览、EPUB 质量检查和阅读器适配夹具。正式包、校验值与发布说明见 [GitHub Releases v2.0.5](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.5)，命令行用法见[命令行指南](docs/CLI.md)。
+> 当前源码和本地验收包已包含会话恢复、批量导出、章节清单、手机预览、EPUB 质量检查和阅读器适配夹具。正式包、校验值与发布说明见 [GitHub Releases v2.0.6](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.6)，命令行用法见[命令行指南](docs/CLI.md)。
 
 Windows 桌面端支持导入 TXT、EPUB、DOCX，本机解析并另存为 EPUB 3、AZW3、KFX 或 UTF-8 TXT。界面为六步工作流：**选择文件 → 章节分卷 → 清理正文 → 书籍信息 → 排版 → 导出**，初始窗口 1180 × 860、最小 940 × 640，支持浅色 / 深色 / 跟随系统。
 
 - **章节分卷**：显示编码、行数、卷数、章节数、平均字数、卷表与卷名，可按章名或章号查找并设为卷首；超过 2 万字的章节在列表上方告警。
 - **清理正文**：三栏复核（问题分类、200 行原文窗口、处理后预览），支持逐条接受/保留、整类清除/保留、手工改行/接句、保护词、自定义广告词/整行白名单/自定义规则，以及“超大章”人工确认与批量切分（自然标题优先、最少刀数、段落补齐）。
 - **书籍信息**：书名、作者、译者、出版社、ISBN、语言、分类、简介；PNG 封面与 8 款自绘版式（山河远照 `horizon`、立轴画卷 `scroll`、线装题签 `bind`、素笺朱栏 `jian`、青绿山水 `qinglv`、朱墙鎏金 `gong`、水墨寒江 `shuimo`、月下风竹 `bamboo`）× 5 套配色（宣纸 `xuan`、绢金 `silk`、黛青 `dai`、朱砂 `zhu`、墨黑 `mo`），与 1.1.9 版式一致，并兼容旧版 key（`label→bind`、`ruled→jian`、`mountain→qinglv`、`gold→gong`、`ink→shuimo`、`jin→silk`）。
-- **排版**：标准 / 舒朗 / 紧凑 / 自定义预设，五款内置字体（宋体、黑体、楷体、仿宋、圆体，各为 SIL OFL 1.1 子集修改版并已改名）与系统默认字体（选内置字体时可按需嵌入 EPUB）、字号、行高、边距、首行缩进、正文目录页、自定义 CSS。阅读器排版可选**两端对齐 / 无缩进 / 保留换行**：前两者写入内联样式与全角空格缩进、显式标题居中、去除 `pre-wrap`，并为分卷生成独立 `epub:type="part"` 页面；可勾选**合并软换行（空行分段）**与**刷新书籍标识**（避免阅读器沿用旧缓存）。
+- **排版**：标准 / 舒朗 / 紧凑 / 自定义预设，五款内置字体（宋体、黑体、楷体、仿宋、圆体，各为 SIL OFL 1.1 子集修改版并已改名）与系统默认字体（选内置字体时可按需嵌入 EPUB）、字号、行高、边距、首行缩进、正文目录页、自定义 CSS。可先选择**目标阅读器**（通用 / 微信读书 / 多看阅读 / Readest）一键套用推荐值：合并软换行、不生成目录页，并用书内 CSS 把左右页边距与首行缩进交还给阅读器（微信读书另加 `p{margin:0}` 压缩段间距），之后仍可继续手调或用自定义 CSS 覆盖。阅读器排版可选**两端对齐 / 无缩进 / 保留换行**：前两者写入内联样式与全角空格缩进、显式标题居中、去除 `pre-wrap`，并为分卷生成独立 `epub:type="part"` 页面；可勾选**合并软换行（空行分段）**与**刷新书籍标识**（避免阅读器沿用旧缓存）。
 - **导出**：EPUB 3、AZW3、KFX（由随包 boko 0.6.0 从中间 EPUB 转换）、UTF-8 TXT；导出前核对书稿指纹与卷章结构，不覆盖已有目标，任务可取消。封面会同时写入 `cover.xhtml` 首页与 OPF `<meta name="cover">`，作者写入 `aut` 角色；支持 JPEG/WebP 封面自动转为 PNG。
-- **设置与更新**：设置抽屉分常用、排版与目录、正文清理、数据与更新四组；“数据与更新 → 版本与更新”提供手动“检查更新”（启动时默认每七天检查一次，可关闭。单次检查总预算 3 秒，仅查询版本 JSON，记录最近检查时间，不自动下载安装）。版本地址为仓库根目录 `version.json` 的 GitHub raw 与 jsDelivr 镜像，当前 `2.0.5` 会提示“已是最新版 v2.0.5。”；有新版本且地址为 http/https 时显示“去下载”。
+- **设置与更新**：设置抽屉分常用、排版与目录、正文清理、数据与更新四组；“数据与更新 → 版本与更新”提供手动“检查更新”（启动时默认每七天检查一次，可关闭。单次检查总预算 3 秒，仅查询版本 JSON，记录最近检查时间，不自动下载安装）。版本地址为仓库根目录 `version.json` 的 GitHub raw 与 jsDelivr 镜像，当前 `2.0.6` 会提示“已是最新版 v2.0.6。”；有新版本且地址为 http/https 时显示“去下载”。
 - **应用图标**：与 1.1.9 原样一致（256×256 PNG 与 6 帧 ICO）。
 
 ## 代码结构
 
 - `crates/engine`：解码、候选规则、整本上下文、分章分卷、清理与修订、电子书读写、AZW3/KFX 调用、Flutter 桥接 API。
 - `crates/cli`：直接依赖同一 Rust 核心的命令行工具。
-- `apps/desktop`：Flutter 桌面界面，通过 flutter_rust_bridge 调用 Rust。
+- `apps/desktop`：Flutter Windows 桌面应用，通过 flutter_rust_bridge 调用 Rust。
+- `apps/android`：独立 Flutter Android 应用，共享 Rust 引擎，支持书稿分析、清理建议复核和 EPUB 导出。
 - `tool`：构建、绑定生成、打包、校验与回归脚本。
 - `third_party/boko`：固定版本 boko 0.6.0 二进制、许可与源码归档。
 - 真实语料、配置、本机报告与构建产物不进入仓库。
@@ -86,12 +87,12 @@ Pop-Location
 # 构建 Release（同时编译 engine 与 CLI、Flutter 桌面端，并跑真实桥接冒烟测试）
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_windows.ps1 -Configuration release
 
-# 打包图形界面与命令行合并版免安装包（默认版本 2.0.5）
-powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.5 -OutputDirectory "$PWD\target\packages\v2.0.5"
-python -B tool\verify_portable.py target\packages\v2.0.5
+# 打包图形界面与命令行合并版免安装包（默认版本 2.0.6）
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.6 -OutputDirectory "$PWD\target\packages\v2.0.6"
+python -B tool\verify_portable.py target\packages\v2.0.6
 
 # 从已校验的合并版免安装包生成安装程序（输出必须是不存在的新路径）
-python -B tool\package_nsis.py target\packages\v2.0.5 --output target\installers\v2.0.5\jingshuge-2.0.5-windows-x64-setup-with-cli.exe
+python -B tool\package_nsis.py target\packages\v2.0.6 --output target\installers\v2.0.6\jingshuge-2.0.6-windows-x64-setup-with-cli.exe
 ```
 
 首次克隆如果本地没有 Cargo 缓存，先在仓库根目录联网执行一次 `cargo fetch --locked`（或去掉 `--offline`）再运行离线测试。
@@ -104,13 +105,13 @@ python -B tool\package_nsis.py target\packages\v2.0.5 --output target\installers
 - [阅读器适配清单](docs/READER_COMPATIBILITY.md)提供合成样书、EPUBCheck 检查和验收表。微信读书、多看阅读、Readest 和 Kindle 等仍待实机验收。
 - 工作区的“以后都保留”按完整行匹配。当前行立即保留，其他匹配项在重新打开书稿时生效。
 - 发布新版本时需同步更新仓库根目录 `version.json`（`version`/`url`/`notes`/`date`），并保持 `apps/desktop/lib/workspace/update_check.dart` 的地址可用。
-- Android 引擎可构建但桌面端优先，暂无 Android 应用。
+- Android 应用位于 [`apps/android`](apps/android/)，支持 TXT/EPUB/DOCX 导入、章节预览、清理建议复核、EPUB 导出并交由用户选择阅读器打开。Android 不提供 TXT、AZW3 或 KFX 导出。
 
 ## 许可证与版权
 
 本项目按 **GNU GPL-3.0-or-later** 发布，版权归 `JingShuGe contributors` 所有，许可证全文见 [`LICENSE`](LICENSE)，版权与第三方组件声明见 [`NOTICE`](NOTICE)，Flutter / Dart 等第三方许可文本见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。GitHub 的许可证识别目录只提供 GPL-3.0 条目，仓库页面可能只显示 `GPL-3.0`；这不改变本项目 GPL-3.0-or-later 的授权，以本段、`NOTICE` 与 `Cargo.toml` 的 `license` 字段为准。
 
-**对应源码**：<https://github.com/moxingyuan88/jingshuge>（标签 `v2.0.5`，也可在 GitHub 的 Code → Download ZIP 获取）。获取源码后按本文件“构建、测试与打包”章节即可自行构建；boko 0.6.0 的对应源码归档随 Windows 包放在 `licenses/boko/source/`。
+**对应源码**：<https://github.com/moxingyuan88/jingshuge>（标签 `v2.0.6`，也可在 GitHub 的 Code → Download ZIP 获取）。获取源码后按本文件“构建、测试与打包”章节即可自行构建；boko 0.6.0 的对应源码归档随 Windows 包放在 `licenses/boko/source/`。
 
 | 部分 | 来源 / 许可 |
 | --- | --- |
@@ -135,9 +136,10 @@ python -B tool\package_nsis.py target\packages\v2.0.5 --output target\installers
 - [可维护性与质量门禁](docs/MAINTAINABILITY.md)
 - [阅读器适配与实机验收](docs/READER_COMPATIBILITY.md)
 - [回归指南](docs/REGRESSION_GUIDE.md)
-- [Windows 安装包与免安装版（2.0.5）](docs/WINDOWS_INSTALLERS.md)
+- [Windows 安装包与免安装版（2.0.6）](docs/WINDOWS_INSTALLERS.md)
 <!-- docs-index:end -->
 
+- [Android 应用说明](apps/android/README.md)
 - [更新日志](CHANGELOG.md)
 - [引擎规则覆盖表](crates/engine/ENGINE_RULE_COVERAGE.md)
 - [界面截图说明](docs/screenshots/README.md)

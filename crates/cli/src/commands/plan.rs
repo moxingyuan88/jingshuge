@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use jingshuge_engine::api::{BookMetadata, DesktopPlan, LayoutPlan, VolumeStart};
 use serde::Deserialize;
 
+use super::reader::{ReaderProfile, compose_css};
+
 const PLAN_LIMIT: u64 = 2 * 1024 * 1024;
 const COVER_LIMIT: u64 = 16 * 1024 * 1024;
 const FONT_LIMIT: u64 = 32 * 1024 * 1024;
@@ -76,6 +78,7 @@ struct LayoutFile {
     font_file: String,
     toc_page: bool,
     custom_css: String,
+    reader_profile: String,
     #[serde(default = "default_reader_layout")]
     reader_layout: String,
     merge_lines: bool,
@@ -95,6 +98,7 @@ impl Default for LayoutFile {
             font_file: String::new(),
             toc_page: false,
             custom_css: String::new(),
+            reader_profile: String::new(),
             reader_layout: default_reader_layout(),
             merge_lines: false,
             refresh_identifier: false,
@@ -158,6 +162,32 @@ pub(crate) fn load(path: &Path) -> Result<LoadedPlan, String> {
             .to_ascii_lowercase();
         (read_bounded(&font_path, FONT_LIMIT, "字体")?, extension)
     };
+    let profile = ReaderProfile::parse(&file.layout.reader_profile)?;
+    let mut layout = LayoutPlan {
+        font_size_percent: file.layout.font_size_percent,
+        line_height_percent: file.layout.line_height_percent,
+        page_margin_tenths: file.layout.page_margin_tenths,
+        first_line_indent_tenths: file.layout.first_line_indent_tenths,
+        font_name: file.layout.font_name,
+        font_bytes,
+        font_extension,
+        toc_page: file.layout.toc_page,
+        custom_css: file.layout.custom_css,
+        reader_layout: file.layout.reader_layout,
+        merge_lines: file.layout.merge_lines,
+        refresh_identifier: file.layout.refresh_identifier,
+    };
+    // A preset supplies recommended structure and CSS; explicit plan values
+    // are intentionally overridden so the CLI matches the desktop one-tap
+    // behaviour. The plan's custom CSS still comes last and can override it.
+    if let Some(recommendation) = profile.recommendation() {
+        recommendation
+            .reader_layout
+            .clone_into(&mut layout.reader_layout);
+        layout.merge_lines = recommendation.merge_lines;
+        layout.toc_page = recommendation.toc_page;
+        layout.custom_css = compose_css(recommendation.css, &layout.custom_css);
+    }
     let plan = DesktopPlan {
         keep_lines: file.keep_lines,
         author: file.author,
@@ -178,20 +208,7 @@ pub(crate) fn load(path: &Path) -> Result<LoadedPlan, String> {
             subjects: file.metadata.subjects,
             description: file.metadata.description,
         },
-        layout: LayoutPlan {
-            font_size_percent: file.layout.font_size_percent,
-            line_height_percent: file.layout.line_height_percent,
-            page_margin_tenths: file.layout.page_margin_tenths,
-            first_line_indent_tenths: file.layout.first_line_indent_tenths,
-            font_name: file.layout.font_name,
-            font_bytes,
-            font_extension,
-            toc_page: file.layout.toc_page,
-            custom_css: file.layout.custom_css,
-            reader_layout: file.layout.reader_layout,
-            merge_lines: file.layout.merge_lines,
-            refresh_identifier: file.layout.refresh_identifier,
-        },
+        layout,
     };
     Ok(LoadedPlan {
         edition: jingshuge_engine::workflow::Edition {
@@ -239,6 +256,46 @@ mod tests {
             let error = load(&path).err().unwrap();
             assert!(error.contains(expected), "{error}");
         }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn applies_reader_profile_before_custom_css() {
+        let dir = temp_dir("reader");
+        let path = dir.join("plan.json");
+        fs::write(
+            &path,
+            r#"{
+                "schema_version": 1,
+                "layout": {
+                    "reader_profile": "wechat",
+                    "reader_layout": "preserve",
+                    "merge_lines": false,
+                    "custom_css": "p{color:#333}"
+                }
+            }"#,
+        )
+        .unwrap();
+        let loaded = load(&path).unwrap();
+        assert_eq!(loaded.plan.layout.reader_layout, "standard");
+        assert!(loaded.plan.layout.merge_lines);
+        assert!(!loaded.plan.layout.toc_page);
+        assert!(
+            loaded
+                .plan
+                .layout
+                .custom_css
+                .starts_with("body{margin:0;padding:0}")
+        );
+        assert!(loaded.plan.layout.custom_css.ends_with("p{color:#333}"));
+
+        fs::write(
+            &path,
+            r#"{"schema_version":1,"layout":{"reader_profile":"kindle"}}"#,
+        )
+        .unwrap();
+        let error = load(&path).err().unwrap();
+        assert!(error.contains("reader_profile"), "{error}");
         fs::remove_dir_all(dir).unwrap();
     }
 

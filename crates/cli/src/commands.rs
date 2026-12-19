@@ -12,6 +12,7 @@ use crate::reports::{FileOutcome, FileReport};
 
 mod args;
 mod plan;
+mod reader;
 pub(crate) use args::parse;
 
 #[derive(Debug, Eq, PartialEq)]

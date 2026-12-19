@@ -1,5 +1,88 @@
 package com.jingshuge.app
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    private val channelName = "com.jingshuge/epub"
+    private val createDocumentRequest = 7401
+    private var pendingExport: MethodChannel.Result? = null
+    private var exportSource: File? = null
+    private var suggestedName: String = "净书阁导出.epub"
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler { call, result ->
+                if (call.method != "saveAndOpenEpub") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                if (pendingExport != null) {
+                    result.error("export_in_progress", "已有文件保存窗口打开。", null)
+                    return@setMethodCallHandler
+                }
+                val sourcePath = call.argument<String>("sourcePath")
+                val source = sourcePath?.let(::File)
+                if (source == null || !source.isFile) {
+                    result.error("missing_export", "找不到已生成的 EPUB 文件。", null)
+                    return@setMethodCallHandler
+                }
+                exportSource = source
+                suggestedName = call.argument<String>("suggestedName") ?: "净书阁导出.epub"
+                pendingExport = result
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/epub+zip"
+                    putExtra(Intent.EXTRA_TITLE, suggestedName)
+                }
+                try {
+                    startActivityForResult(intent, createDocumentRequest)
+                } catch (error: Exception) {
+                    pendingExport = null
+                    exportSource = null
+                    result.error("save_picker_unavailable", "无法打开系统文件保存窗口。", null)
+                }
+            }
+    }
+
+    @Deprecated("The document picker returns its URI through this activity result.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != createDocumentRequest) return
+        val result = pendingExport ?: return
+        pendingExport = null
+        val source = exportSource
+        exportSource = null
+        val destination: Uri? = data?.data
+        if (resultCode != Activity.RESULT_OK || destination == null || source == null) {
+            result.success(false)
+            return
+        }
+        try {
+            val output = contentResolver.openOutputStream(destination, "wt")
+                ?: throw IllegalStateException("无法写入所选文件。")
+            source.inputStream().use { input -> output.use { input.copyTo(it) } }
+
+            val view = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(destination, "application/epub+zip")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (view.resolveActivity(packageManager) == null) {
+                result.error("no_reader", "EPUB 已保存，但没有可打开它的阅读器应用。", null)
+                return
+            }
+            startActivity(Intent.createChooser(view, "选择阅读器打开 EPUB").apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+            result.success(true)
+        } catch (error: Exception) {
+            result.error("save_or_open_failed", "保存或打开 EPUB 时遇到问题。", null)
+        }
+    }
+}

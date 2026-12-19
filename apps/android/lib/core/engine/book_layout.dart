@@ -1,0 +1,79 @@
+import 'package:jingshuge_reader_profile/reader_profile.dart';
+
+/// Presentation settings forwarded to the shared engine's `LayoutPlan`.
+///
+/// Zero metric values keep the engine defaults, matching the pre-settings
+/// behaviour of the Android export.
+class BookLayoutInput {
+  const BookLayoutInput({
+    this.fontSizePercent = 0,
+    this.lineHeightPercent = 0,
+    this.pageMarginTenths = 0,
+    this.firstLineIndentTenths = 0,
+    this.readerLayout = standard,
+    this.readerProfile = ReaderProfile.generic,
+    this.tocPage = true,
+    this.mergeLines = false,
+    this.refreshIdentifier = true,
+  });
+
+  static const String standard = 'standard';
+  static const String preserve = 'preserve';
+  static const String noIndent = 'no-indent';
+
+  static const Map<String, String> readerLayoutLabels = {
+    standard: '标准段落',
+    preserve: '保留原样',
+    noIndent: '不缩进',
+  };
+
+  static const int minFontSizePercent = 50;
+  static const int maxFontSizePercent = 300;
+  static const int defaultFontSizePercent = 100;
+
+  static const int minLineHeightPercent = 100;
+  static const int maxLineHeightPercent = 300;
+  static const int defaultLineHeightPercent = 160;
+
+  static const int minPageMarginTenths = 0;
+  static const int maxPageMarginTenths = 200;
+  static const int defaultPageMarginTenths = 40;
+
+  static const int minIndentTenths = 0;
+  static const int maxIndentTenths = 100;
+  static const int defaultIndentTenths = 20;
+
+  /// Body font size in percent; 0 keeps the engine default.
+  final int fontSizePercent;
+
+  /// Line height in percent; 0 keeps the engine default.
+  final int lineHeightPercent;
+
+  /// Page margin in tenths of an em; 0 keeps the engine default.
+  final int pageMarginTenths;
+
+  /// First-line indent in tenths of an em; 0 keeps the engine default.
+  final int firstLineIndentTenths;
+
+  /// One of [standard], [preserve] or [noIndent].
+  final String readerLayout;
+
+  /// Target reader whose recommended CSS is appended to the stylesheet.
+  final ReaderProfile readerProfile;
+
+  /// Insert a readable table of contents page before the body.
+  final bool tocPage;
+
+  /// Merge consecutive source lines into paragraphs.
+  final bool mergeLines;
+
+  /// Mix the export time into the EPUB identifier.
+  final bool refreshIdentifier;
+
+  /// True when every metric falls back to the engine default.
+  bool get usesDefaultMetrics =>
+      fontSizePercent == 0 &&
+      lineHeightPercent == 0 &&
+      pageMarginTenths == 0 &&
+      firstLineIndentTenths == 0;
+}

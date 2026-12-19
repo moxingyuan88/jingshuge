@@ -343,6 +343,7 @@ class ReviewFlowState extends State<ReviewFlow> {
   late bool _tocPage = widget.preferences.tocPage;
   bool _phonePreview = false;
   String _readerLayout = 'standard';
+  late ReaderProfile _readerProfile = widget.preferences.readerProfile;
   bool _mergeLines = false;
   bool _refreshIdentifier = false;
   String _layoutPreset = '自定义';
@@ -405,6 +406,10 @@ class ReviewFlowState extends State<ReviewFlow> {
     _draft.addAll(widget.preferences.protectedWords);
     _customEntries = List.unmodifiable(widget.preferences.customCleanupEntries);
     _layoutPreset = _matchingLayoutPreset();
+    final profile = widget.preferences.readerProfile;
+    if (profile.mergeLines != null) _mergeLines = profile.mergeLines!;
+    if (profile.readerLayout != null) _readerLayout = profile.readerLayout!;
+    if (profile.tocPage != null) _tocPage = profile.tocPage!;
     _large = _largeChaptersFrom(widget.inspection);
     final showTab = widget.startOnExport
         ? _Tab.save
@@ -438,7 +443,6 @@ class ReviewFlowState extends State<ReviewFlow> {
     super.setState(fn);
     widget.onStateChanged?.call();
   }
-
 
   @override
   void didUpdateWidget(covariant ReviewFlow oldWidget) {
@@ -588,7 +592,6 @@ class ReviewFlowState extends State<ReviewFlow> {
     super.dispose();
   }
 
-
   void _switch(_Tab tab) {
     setState(() {
       _tab = tab;
@@ -672,7 +675,6 @@ class ReviewFlowState extends State<ReviewFlow> {
     return '自定义';
   }
 
-
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
@@ -696,6 +698,4 @@ class ReviewFlowState extends State<ReviewFlow> {
       ),
     );
   }
-
-
 }

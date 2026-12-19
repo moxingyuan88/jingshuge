@@ -1,0 +1,7 @@
+name: jingshuge_reader_profile
+description: Reader-specific typography presets shared by the desktop and Android apps.
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.3

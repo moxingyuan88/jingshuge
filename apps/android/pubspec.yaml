@@ -1,7 +1,7 @@
 name: jingshuge_android
-description: "净书阁安卓端基础框架：独立应用，复用主仓库的 Rust 引擎与生成绑定。"
+description: "净书阁 Android 基础应用，共享仓库 Rust 引擎与生成绑定。"
 publish_to: 'none'
-version: 2.0.5+1
+version: 0.1.0+1
 
 environment:
   sdk: ^3.14.3
@@ -13,6 +13,10 @@ dependencies:
   material_ui: 1.13.0
   path_provider: ^2.1.6
   flutter_rust_bridge: 2.13.0
+  jingshuge_cover_art:
+    path: ../../packages/cover_art
+  jingshuge_reader_profile:
+    path: ../../packages/reader_profile
 
 dev_dependencies:
   flutter_test:

@@ -28,6 +28,15 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    // Dependency AARs (jni_flutter) still carry an armeabi-v7a helper library,
+    // but the shared engine only ships arm64-v8a and x86_64. Drop the leftover
+    // so 32-bit devices are rejected at install time instead of crashing.
+    packaging {
+        jniLibs {
+            excludes += "lib/armeabi-v7a/**"
+        }
+    }
 }
 
 kotlin {

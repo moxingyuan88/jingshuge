@@ -617,41 +617,44 @@ void main() {
     expect(fake.lastManualEdits.single.replacement, '甲段\n乙段');
   });
 
-  testWidgets('manual revisions can be undone and do not conflict with accept', (
-    tester,
-  ) async {
-    final fake = _Fake();
-    await fake.open(tester);
-    Future<void> addManual() async {
-      await tap(tester, '按行号修订');
-      await tester.enterText(find.byKey(const ValueKey('body-line')), '10');
-      await tap(tester, '预览原文');
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('body-replacement')),
-        '手工修订10',
+  testWidgets(
+    'manual revisions can be undone and do not conflict with accept',
+    (tester) async {
+      final fake = _Fake();
+      await fake.open(tester);
+      Future<void> addManual() async {
+        await tap(tester, '按行号修订');
+        await tester.enterText(find.byKey(const ValueKey('body-line')), '10');
+        await tap(tester, '预览原文');
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('body-replacement')),
+          '手工修订10',
+        );
+        await tap(tester, '加入修订');
+        await tester.pumpAndSettle();
+      }
+
+      await addManual();
+      expect(find.byKey(const ValueKey('review-undo-manual-10')), findsWidgets);
+      await tester.tap(
+        find.byKey(const ValueKey('review-undo-manual-10')).first,
       );
-      await tap(tester, '加入修订');
       await tester.pumpAndSettle();
-    }
+      expect(find.byKey(const ValueKey('review-undo-manual-10')), findsNothing);
 
-    await addManual();
-    expect(find.byKey(const ValueKey('review-undo-manual-10')), findsWidgets);
-    await tester.tap(find.byKey(const ValueKey('review-undo-manual-10')).first);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('review-undo-manual-10')), findsNothing);
-
-    await addManual();
-    await tester.enterText(find.byKey(const ValueKey('revision')), '改写10');
-    await tester.pump();
-    await tap(tester, '采纳修订');
-    await tap(tester, '导出');
-    await tap(tester, '开始导出');
-    expect(fake.lastEdits.single.line, 10);
-    expect(fake.lastEdits.single.replacement, '改写10');
-    expect(fake.lastManualEdits.where((edit) => edit.line == 10), isEmpty);
-    expect(fake.lastJoins, isEmpty);
-  });
+      await addManual();
+      await tester.enterText(find.byKey(const ValueKey('revision')), '改写10');
+      await tester.pump();
+      await tap(tester, '采纳修订');
+      await tap(tester, '导出');
+      await tap(tester, '开始导出');
+      expect(fake.lastEdits.single.line, 10);
+      expect(fake.lastEdits.single.replacement, '改写10');
+      expect(fake.lastManualEdits.where((edit) => edit.line == 10), isEmpty);
+      expect(fake.lastJoins, isEmpty);
+    },
+  );
 
   testWidgets('a keep choice clears a manual revision on the same line', (
     tester,
@@ -845,6 +848,25 @@ void main() {
     expect(plan.layout!.readerLayout, 'standard');
     expect(plan.layout!.mergeLines, isFalse);
     expect(plan.layout!.refreshIdentifier, isFalse);
+  });
+
+  testWidgets('reader presets apply recommendations and append their CSS', (
+    tester,
+  ) async {
+    final fake = _Fake();
+    await fake.open(tester, size: const Size(1180, 900));
+    await tap(tester, '排版');
+    expect(find.textContaining('不做任何预设调整'), findsOneWidget);
+    await tap(tester, '微信读书');
+    expect(find.textContaining('微信读书会重排正文'), findsOneWidget);
+    await tap(tester, '导出');
+    await tap(tester, '开始导出');
+    final layout = fake.lastPlan!.layout!;
+    expect(layout.mergeLines, isTrue);
+    expect(layout.tocPage, isFalse);
+    expect(layout.readerLayout, 'standard');
+    expect(layout.customCss, contains('body{margin:0;padding:0}'));
+    expect(layout.customCss, contains('p{margin:0;text-indent:0'));
   });
 
   testWidgets('AZW3 and KFX formats reach the writer', (tester) async {

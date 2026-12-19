@@ -80,6 +80,7 @@ def payload(cli):
         files[path] = synthetic_font(family, postscript_name, cff=path.endswith(".otf"))
     if cli:
         files["jingshuge-cli.exe"] = b"command"
+        files["txt2epub.cmd"] = b'@echo off\r\n"%~dp0jingshuge-cli.exe" %*\r\n'
     missing = {"name": "bridge", "version": "1"}
     text = row("example-1/LICENSE", b"notice")
     files["licenses/rust/" + text["path"]] = b"notice"
@@ -204,7 +205,7 @@ class PortableTests(unittest.TestCase):
         self.assertIs(gui["includes_cli"], False)
         self.assertIs(cli["includes_cli"], True)
         self.assertEqual(gui["files"], len(payload(False)))
-        self.assertEqual(cli["files"], gui["files"] + 1)
+        self.assertEqual(cli["files"], gui["files"] + 2)
         self.assertEqual(gui["covered_missing_packages"], 1)
         self.assertEqual(gui["boko_version"], "0.6.0")
         self.assertEqual(gui["boko_covered_missing_packages"], 1)

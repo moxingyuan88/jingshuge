@@ -6,6 +6,8 @@ import 'engine_failure.dart';
 class BookProbeResult {
   const BookProbeResult({
     required this.name,
+    required this.path,
+    required this.fingerprint,
     required this.sourceFormat,
     required this.encoding,
     required this.inputBytes,
@@ -13,9 +15,14 @@ class BookProbeResult {
     required this.volumeCount,
     required this.chapterCount,
     required this.candidateCount,
+    required this.volumes,
+    this.suggestedTitle,
+    this.suggestedAuthor,
   });
 
   final String name;
+  final String path;
+  final String fingerprint;
   final String sourceFormat;
   final String encoding;
   final int inputBytes;
@@ -23,6 +30,73 @@ class BookProbeResult {
   final int volumeCount;
   final int chapterCount;
   final int candidateCount;
+  final List<BookVolume> volumes;
+  final String? suggestedTitle;
+  final String? suggestedAuthor;
+
+  /// Points the same parsed book at another file with identical bytes.
+  BookProbeResult withPath(String path) => BookProbeResult(
+    name: name,
+    path: path,
+    fingerprint: fingerprint,
+    sourceFormat: sourceFormat,
+    encoding: encoding,
+    inputBytes: inputBytes,
+    lineCount: lineCount,
+    volumeCount: volumeCount,
+    chapterCount: chapterCount,
+    candidateCount: candidateCount,
+    volumes: volumes,
+    suggestedTitle: suggestedTitle,
+    suggestedAuthor: suggestedAuthor,
+  );
+}
+
+class BookVolume {
+  const BookVolume({required this.name, required this.chapters});
+
+  final String name;
+  final List<BookChapter> chapters;
+}
+
+class BookChapter {
+  const BookChapter({
+    required this.title,
+    required this.startLine,
+    required this.characterCount,
+  });
+
+  final String title;
+  final int startLine;
+  final int characterCount;
+}
+
+class CleanupSuggestion {
+  const CleanupSuggestion({
+    required this.line,
+    required this.reason,
+    required this.original,
+    required this.replacement,
+    required this.deleteLine,
+  });
+
+  final int line;
+  final String reason;
+  final String original;
+  final String replacement;
+  final bool deleteLine;
+}
+
+class EpubExportReceipt {
+  const EpubExportReceipt({
+    required this.outputPath,
+    required this.outputBytes,
+    required this.applied,
+  });
+
+  final String outputPath;
+  final int outputBytes;
+  final int applied;
 }
 
 /// Reader-facing failure raised by [probeBookFile].
@@ -45,6 +119,8 @@ Future<BookProbeResult> probeBookFile({
     final inspection = workspace.inspection;
     return BookProbeResult(
       name: name,
+      path: path,
+      fingerprint: workspace.fingerprint,
       sourceFormat: workspace.sourceFormat,
       encoding: _encodingLabel(workspace.sourceFormat, inspection.encoding),
       inputBytes: inspection.inputBytes,
@@ -53,6 +129,22 @@ Future<BookProbeResult> probeBookFile({
       chapterCount: workspace.chapterCount,
       candidateCount:
           inspection.strictCandidateCount + inspection.looseOnlyCandidateCount,
+      volumes: [
+        for (final volume in workspace.volumes)
+          BookVolume(
+            name: volume.name,
+            chapters: [
+              for (final chapter in volume.chapters)
+                BookChapter(
+                  title: chapter.title,
+                  startLine: chapter.startLine,
+                  characterCount: chapter.characterCount,
+                ),
+            ],
+          ),
+      ],
+      suggestedTitle: workspace.suggestedTitle,
+      suggestedAuthor: workspace.suggestedAuthor,
     );
   } on Object catch (error) {
     final failure = mapEngineFailure(error, fallback: '书稿解析暂时未能完成，请重试。');

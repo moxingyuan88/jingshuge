@@ -79,6 +79,20 @@ class InstallerScriptTests(unittest.TestCase):
         self.assertIn("EnableWindow $0 0", script)
         self.assertIn("EnableWindow $0 1", script)
 
+    def test_ai_setup_always_runs_on_install_and_uninstall(self):
+        script = self.script()
+        self.assertNotIn("AiSetupCheckbox", script)
+        install, uninstall = script.split('Section "Uninstall"', 1)
+        self.assertIn(
+            'nsExec::Exec \'"$INSTDIR\\jingshuge-cli.exe" ai-setup\'', install)
+        self.assertLess(install.index('SetOutPath "$INSTDIR"'),
+                        install.index("ai-setup'"))
+        self.assertIn('IfFileExists "$INSTDIR\\jingshuge-cli.exe" 0 ai_setup_removed', uninstall)
+        self.assertIn(
+            'nsExec::Exec \'"$INSTDIR\\jingshuge-cli.exe" ai-setup --remove\'', uninstall)
+        self.assertLess(uninstall.index("ai-setup --remove"),
+                        uninstall.index('Delete "$INSTDIR\\'))
+
     def test_architecture_and_uninstall_key_cleanup(self):
         script = self.script()
         self.assertIn("${IfNot} ${RunningX64}", script)

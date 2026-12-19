@@ -220,6 +220,35 @@ extension _FlowLayout on ReviewFlowState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          '目标阅读器',
+          style: TextStyle(
+            fontSize: 12.5,
+            color: palette.inkSoft,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 6),
+        DeskSegmented<ReaderProfile>(
+          value: _readerProfile,
+          options: [
+            for (final profile in ReaderProfile.values)
+              (profile, profile.label),
+          ],
+          compact: true,
+          expand: true,
+          onChanged: _selectReaderProfile,
+        ),
+        const SizedBox(height: 5),
+        Text(
+          _readerProfile.hint,
+          style: TextStyle(
+            fontSize: 10.5,
+            height: 1.45,
+            color: palette.inkFaint,
+          ),
+        ),
+        const SizedBox(height: 10),
         DeskSegmented<String>(
           value: _layoutPreset,
           options: const [
@@ -432,16 +461,28 @@ extension _FlowLayout on ReviewFlowState {
           ),
           const SizedBox(height: 5),
           Text(
-            '追加到电子书样式表，最多 64 KiB。',
+            '预设样式在前，这里的规则最后追加，合计最多 64 KiB。',
             style: TextStyle(fontSize: 10.5, color: palette.inkFaint),
           ),
         ],
         const SizedBox(height: 5),
         Text(
-          '字体只在选中时嵌入 EPUB，AZW3/KFX 由该 EPUB 转换；TXT 不受排版影响。两端对齐/无缩进使用内联样式与全角空格缩进，阅读器兼容性更好；保留换行沿用原始空白。',
+          '目标阅读器预设会把左右边距与首行缩进交给阅读器，此时边距滑杆不生效，可用自定义 CSS 覆盖。字体只在选中时嵌入 EPUB，AZW3/KFX 由该 EPUB 转换；TXT 不受排版影响。两端对齐/无缩进使用内联样式与全角空格缩进，阅读器兼容性更好；保留换行沿用原始空白。',
           style: TextStyle(fontSize: 11, height: 1.5, color: palette.inkFaint),
         ),
       ],
+    );
+  }
+
+  void _selectReaderProfile(ReaderProfile profile) {
+    setState(() {
+      _readerProfile = profile;
+      if (profile.mergeLines != null) _mergeLines = profile.mergeLines!;
+      if (profile.readerLayout != null) _readerLayout = profile.readerLayout!;
+      if (profile.tocPage != null) _tocPage = profile.tocPage!;
+    });
+    widget.onPreferencesChanged?.call(
+      widget.preferences.copyWith(readerProfile: profile),
     );
   }
 }

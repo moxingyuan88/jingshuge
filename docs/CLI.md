@@ -17,6 +17,8 @@ Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 
 
 | 命令 | 输入 | 作用 | 默认隐藏 |
 | --- | --- | --- | --- |
+| `capabilities` | 无 | 输出机器可读或中文能力清单，供 AI 助手识别命令、格式、示例与退出码 | 无 |
+| `ai-setup` | 无 | Windows 下让本机 AI 助手找到净书阁：用户 PATH、App Paths 与 Claude Code / Codex 全局说明；`--remove` 撤回 | 无 |
 | `inspect` | TXT | 检查编码、字符、行数和行级候选 | 候选标题和正文 |
 | `structure` | TXT | 基于整本上下文生成卷、章和原文范围 | 卷名、章节标题和正文 |
 | `headings` | TXT | 只读列出非标准章首和缺号区间复核候选，不改变默认分章分卷 | 正文、卷章标题 |
@@ -25,6 +27,12 @@ Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 
 | `export` | TXT、EPUB、DOCX | 另存为 UTF-8 TXT、EPUB 3、AZW3 或 KFX | 只报告结果，默认保留每一行 |
 
 每条命令均支持多个输入文件、`--json` 和 `--`。文件名以连字符开头时放在 `--` 后。输出包含用户指定的路径，向外分享报告前请检查文件名和路径。`inspect` 的宽松候选数包含严格候选，候选数、分章数和清理建议数都不能代替人工准确率评估。
+
+`capabilities` 输出工具名片：`.\jingshuge-cli.exe capabilities --json` 返回 JSON，`.\jingshuge-cli.exe capabilities` 返回中文摘要。内容包括输入/输出格式、常用命令示例、退出码、阅读器预设与 `docs/CLI.md` 提示，便于 AI 助手在找到程序后直接学会调用，不必猜参数。
+
+`ai-setup` 只改当前用户的设置：把命令行程序所在目录加入用户 PATH（已有则去重后置末）、写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\jingshuge-cli.exe`，并广播环境变量变更。它只在 `%USERPROFILE%\.claude\CLAUDE.md` 和 `%USERPROFILE%\.codex\AGENTS.md` 已经存在时，追加 `<!-- jingshuge-ai:begin -->` 与 `<!-- jingshuge-ai:end -->` 之间的说明段；文件不存在会跳过，不会新建。重复运行会替换该段而不是重复追加。安装版每次安装都会自动执行它，卸载时自动执行 `ai-setup --remove` 撤回全部改动并删除标记段；免安装版可手动运行。非 Windows 平台直接报错退出。
+
+安装包与免安装包还带 `txt2epub.cmd` 别名：`txt2epub export --out "成品.epub" "书稿.txt"` 与 `jingshuge-cli.exe export ...` 完全等价，参数相同。已加入 PATH 后，在终端直接输入 `jingshuge-cli` 或 `txt2epub` 即可。
 
 ## 从诊断到复核
 
@@ -79,12 +87,15 @@ python -B tool\batch_export.py books.json --cli .\jingshuge-cli.exe --state batc
     "font_file": "",
     "toc_page": false,
     "custom_css": "",
+    "reader_profile": "generic",
     "reader_layout": "standard",
     "merge_lines": false,
     "refresh_identifier": false
   }
 }
 ```
+
+`layout.reader_profile` 可选 `generic`（默认，不改动）、`wechat`（微信读书）、`duokan`（多看阅读）或 `readest`。非 `generic` 时，计划中的 `reader_layout`、`merge_lines`、`toc_page` 会被替换为该阅读器的推荐值（两端对齐、合段、无目录页），推荐 CSS 追加在自定义 CSS 之前：`body{margin:0;padding:0}` 把左右边距交还给阅读器，微信读书另加 `p{margin:0}` 压缩段间距，多看与 Readest 加 `p{text-indent:0}` 避免缩进叠加。自定义 CSS 仍排在最后，可覆盖预设；合计超过 64 KiB 时引擎拒绝导出。`reader_profile` 也与桌面排版页、安卓排版卡片适用同一套推荐值。
 
 `layout.reader_layout` 可选 `standard`（默认，两端对齐 + 全角空格缩进）、`no-indent`（两端对齐无缩进）或 `preserve`（保留原始换行的旧输出）；`merge_lines` 按空行分段合并软换行；`refresh_identifier` 在标识中混入导出时间以刷新阅读器缓存。`layout.font_name` 可指定已安装字体族；同时给出 `font_file` 时嵌入该 TTF/OTF（需填写 `font_name`）。`toc_page` 生成可点击正文目录页。`cover` 仅接受 PNG（桌面端可直接选 JPEG/WebP 自动转 PNG）。
 

@@ -5,9 +5,9 @@ class ScopeCard extends StatelessWidget {
   const ScopeCard({super.key});
 
   static const _items = <String>[
-    '已接入：共享 Rust 引擎加载、应用私有目录、file_selector 选书与 analyze_txt_book 解析。',
-    '待接入：书稿私有副本导入、章节分卷与清理界面、EPUB/TXT 保存与 SAF 分享流程。',
-    '暂不包含：AZW3 / KFX 转换（boko 暂无 Android 产物）。',
+    '支持导入、章节预览、清理建议复核与 EPUB 导出。',
+    '保存后可从系统应用列表选择阅读器打开。',
+    '当前不支持 TXT、AZW3 或 KFX 导出。',
   ];
 
   @override
@@ -29,7 +29,7 @@ class ScopeCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text('基础框架范围', style: theme.textTheme.titleMedium),
+                  child: Text('手机版功能', style: theme.textTheme.titleMedium),
                 ),
               ],
             ),

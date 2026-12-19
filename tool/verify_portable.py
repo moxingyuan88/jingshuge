@@ -27,6 +27,7 @@ ARCHIVE = re.compile(
 )
 MANIFEST = "files.sha256.json"
 CLI = "jingshuge-cli.exe"
+CLI_ALIAS = "txt2epub.cmd"
 GUIDE = "开始阅读.md"
 RUST = "licenses/rust/"
 SUPPLEMENTS = "licenses/supplements/"
@@ -371,6 +372,7 @@ def _package(folder: Path, archive: ZipFile, cli: bool) -> tuple[dict, dict]:
     cli_files = {name for name in files if name.rsplit("/", 1)[-1].casefold() == CLI}
     _require(cli_files == ({CLI} if cli else set()) and (not cli or files[CLI][0] > 0),
              "wrong_cli_variant")
+    _require(not cli or files.get(CLI_ALIAS, (0,))[0] > 0, "missing_cli_alias")
     for name, member in members.items():
         original = folder / name
         _require(member.file_size == original.stat().st_size, "file_size_mismatch")
@@ -393,7 +395,8 @@ def _package(folder: Path, archive: ZipFile, cli: bool) -> tuple[dict, dict]:
             boko_rust, _json(stream), files, BOKO_RUST, BOKO_SUPPLEMENTS
         )
     boko_notices = {f"boko_{key}": value for key, value in boko_notices.items()}
-    common = {name: entry for name, entry in files.items() if name not in (GUIDE, CLI)}
+    common = {name: entry for name, entry in files.items()
+              if name not in (GUIDE, CLI, CLI_ALIAS)}
     return {"includes_cli": cli, "files": len(files), **notices, **boko, **boko_notices}, common
 
 

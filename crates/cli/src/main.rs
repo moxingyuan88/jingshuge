@@ -10,6 +10,7 @@ use std::process::ExitCode;
 use jingshuge_engine::txt_inspection::MAX_PREVIEW;
 use jingshuge_engine::{ENGINE_API_VERSION, engine_version};
 
+mod ai_setup;
 mod commands;
 mod reports;
 mod verify;
@@ -18,6 +19,8 @@ const USAGE: &str = "净书阁命令行工具
 用法
   jingshuge --help
   jingshuge --version
+  jingshuge capabilities [--json]
+  jingshuge ai-setup [--remove]
   jingshuge inspect [--json] [--preview N] [--] <file>...
   jingshuge structure [--json] [--titles] [--] <file>...
   jingshuge headings [--json] [--] <file>...
@@ -27,6 +30,8 @@ const USAGE: &str = "净书阁命令行工具
   jingshuge export [--json] [--apply-all | --accept 1,3] [--protect 关键词]... [--ad-word 词组]... [--allow-line 整行]... [--cleanup-rule 规则]... [--rules-file 文件] [--watermarks]
 [--fingerprint 哈希] [--title 书名] [--plan 计划.json] (--out 输出文件 | --out-dir 已有目录 --format txt|epub|azw3|kfx) [--] <file>...
 inspect 检查 TXT 编码与行级章节候选，宽松候选包含严格候选。
+capabilities 输出能力清单，供 AI 助手快速了解命令、格式、示例与退出码。
+ai-setup 仅用于 Windows：把命令行程序所在目录加入当前用户 PATH、注册 App Paths，并在已存在的 Claude Code（CLAUDE.md）与 Codex（AGENTS.md）全局说明中追加带标记的说明；--remove 撤回这些改动。
 structure 按整本上下文对 TXT 分章和分卷。
 headings 只读列出两类非标准章首复核候选；不改变默认分章和分卷。
 verify 检查 EPUB 的 ZIP、mimetype、OPF、导航、正文 XHTML、封面和常见残留提示。
@@ -40,8 +45,10 @@ export 可用 --replace 行号 文字、--join 行号 或 --rename-heading 行�
 export 可用 --progress 显示阶段，--cancel-file 路径 在标记出现时停止，取消退出码 130。
 多文件 export 可用 --state-file 路径保存批次状态，重启时加 --resume。
 --out-dir 按原文件名加 -整理 后缀导出，须同时指定 --format。
+--plan 计划.json 的 layout.reader_profile 可选 generic|wechat|duokan|readest：套用该阅读器的段落、合段与目录页建议，并把推荐 CSS 追加在自定义 CSS 之前。
 AZW3/KFX 由随包 boko 0.6.0 转换，输出未加密文件；boko.exe 须与程序同目录，或通过 JINGSHUGE_BOKO 指定。
 --json 输出结构化 JSON。
+安装包内含 txt2epub.cmd 别名，参数与命令行程序相同。
 --preview N 仅用于 inspect，显示至多 N 个候选标题，默认 0，上限 2000。
 --titles 仅用于 structure，显示默认隐藏的卷名和章节标题。
 -- 后的参数均作为文件路径，可用于以连字符开头的文件名。
@@ -51,6 +58,8 @@ AZW3/KFX 由随包 boko 0.6.0 转换，输出未加密文件；boko.exe 须与�
 enum Command {
     Help,
     Version,
+    Capabilities { json: bool },
+    AiSetup { remove: bool },
     Inspect(InspectOptions),
     Structure(StructureOptions),
     Headings(HeadingOptions),
@@ -112,6 +121,28 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Comm
         } else {
             Err("版本参数必须单独使用。")
         };
+    }
+    if command == "capabilities" || command == "--capabilities" {
+        let mut json = false;
+        for argument in arguments {
+            if argument == "--json" && !json {
+                json = true;
+            } else {
+                return Err("capabilities 仅支持可选的 --json。");
+            }
+        }
+        return Ok(Command::Capabilities { json });
+    }
+    if command == "ai-setup" {
+        let mut remove = false;
+        for argument in arguments {
+            if argument == "--remove" && !remove {
+                remove = true;
+            } else {
+                return Err("ai-setup 仅支持可选的 --remove。");
+            }
+        }
+        return Ok(Command::AiSetup { remove });
     }
     if !matches!(
         command.to_str(),
@@ -222,6 +253,79 @@ fn usage() -> std::borrow::Cow<'static, str> {
     }
 }
 
+/// Machine-readable tool card. AI assistants that found the binary consume
+/// this instead of guessing flags from the long help text.
+fn capabilities_json() -> String {
+    serde_json::json!({
+        "tool": "净书阁",
+        "binary": "jingshuge-cli.exe",
+        "aliases": ["jingshuge", "txt2epub"],
+        "version": env!("CARGO_PKG_VERSION"),
+        "summary": "本机书稿整理与格式转换：TXT、EPUB、DOCX 转为 EPUB 3、AZW3、KFX 或 UTF-8 TXT。",
+        "input_formats": ["txt", "epub", "docx"],
+        "output_formats": ["epub", "azw3", "kfx", "txt"],
+        "json_flag": "--json",
+        "exit_codes": {
+            "0": "全部成功",
+            "1": "文件或输出失败",
+            "2": "参数错误",
+            "130": "用户取消"
+        },
+        "reader_profiles": ["generic", "wechat", "duokan", "readest"],
+        "commands": [
+            {
+                "name": "inspect",
+                "usage": "jingshuge inspect --json \"书稿.txt\"",
+                "purpose": "检查编码、行数与章节候选"
+            },
+            {
+                "name": "review",
+                "usage": "jingshuge review --json --text \"书稿.txt\"",
+                "purpose": "生成正文清理建议与文本指纹"
+            },
+            {
+                "name": "export",
+                "usage": "jingshuge export --json --apply-all --out-dir out --format epub \"书稿.txt\"",
+                "purpose": "清理并转换为 EPUB、AZW3、KFX 或 TXT"
+            },
+            {
+                "name": "export_plan",
+                "usage": "jingshuge export --json --plan plan.json --out \"成品.epub\" \"书稿.txt\"",
+                "purpose": "按计划设置书目、封面、字体与排版；layout.reader_profile 可选 generic|wechat|duokan|readest"
+            },
+            {
+                "name": "verify",
+                "usage": "jingshuge verify --json \"成品.epub\"",
+                "purpose": "检查 EPUB 结构、导航与封面"
+            }
+        ],
+        "notes": [
+            "导出默认不覆盖已有文件。",
+            "路径可包含中文，PowerShell 中请加引号。",
+            "完整文字说明见 docs/CLI.md。"
+        ],
+        "help": "jingshuge --help"
+    })
+    .to_string()
+}
+
+fn capabilities_text() -> String {
+    format!(
+        "净书阁 CLI {} · 能力清单\n\
+         输入：TXT、EPUB、DOCX\n\
+         输出：EPUB 3、AZW3、KFX、UTF-8 TXT\n\
+         常用命令\n\
+         \x20 jingshuge export --json --apply-all --out-dir out --format epub \"书稿.txt\"\n\
+         \x20 jingshuge export --json --plan plan.json --out \"成品.epub\" \"书稿.txt\"\n\
+         \x20 jingshuge review --json --text \"书稿.txt\"\n\
+         阅读器预设：generic、wechat、duokan、readest（计划中的 layout.reader_profile）\n\
+         退出码：0 成功，1 文件或输出失败，2 参数错误，130 取消\n\
+         完整用法：jingshuge --help\n\
+         机器可读：jingshuge capabilities --json",
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
 fn run(
     arguments: impl IntoIterator<Item = OsString>,
     stdout: &mut impl Write,
@@ -273,6 +377,15 @@ fn execute(command: &Command, stdout: &mut impl Write) -> io::Result<u8> {
             )?;
             Ok(0)
         }
+        Command::Capabilities { json } => {
+            if *json {
+                writeln!(stdout, "{}", capabilities_json())?;
+            } else {
+                writeln!(stdout, "{}", capabilities_text())?;
+            }
+            Ok(0)
+        }
+        Command::AiSetup { remove } => ai_setup::run(*remove, stdout),
         Command::Inspect(options) => reports::inspect_files(options, stdout),
         Command::Structure(options) => reports::structure_files(options, stdout),
         Command::Headings(options) => reports::heading_files(options, stdout),
@@ -294,6 +407,74 @@ mod tests {
             Command::Inspect(options) => options,
             _ => panic!("expected inspect command"),
         }
+    }
+
+    #[test]
+    fn capabilities_accepts_only_an_optional_json_flag() {
+        for arguments in [&["capabilities"][..], &["--capabilities"][..]] {
+            assert_eq!(parse(arguments), Ok(Command::Capabilities { json: false }));
+        }
+        for arguments in [
+            &["capabilities", "--json"][..],
+            &["--capabilities", "--json"][..],
+        ] {
+            assert_eq!(
+                parse(arguments).unwrap(),
+                Command::Capabilities { json: true }
+            );
+        }
+        for arguments in [
+            &["capabilities", "book.txt"][..],
+            &["capabilities", "--json", "--json"][..],
+            &["capabilities", "--help"][..],
+        ] {
+            assert!(parse(arguments).is_err());
+        }
+    }
+
+    #[test]
+    fn ai_setup_accepts_only_an_optional_remove_flag() {
+        assert_eq!(parse(&["ai-setup"]), Ok(Command::AiSetup { remove: false }));
+        assert_eq!(
+            parse(&["ai-setup", "--remove"]),
+            Ok(Command::AiSetup { remove: true })
+        );
+        for arguments in [
+            &["ai-setup", "book.txt"][..],
+            &["ai-setup", "--json"][..],
+            &["ai-setup", "--remove", "--remove"][..],
+            &["--ai-setup"][..],
+        ] {
+            assert!(parse(arguments).is_err());
+        }
+    }
+
+    #[test]
+    fn capabilities_json_lists_formats_and_reader_profiles() {
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let code = run(
+            [OsString::from("capabilities"), OsString::from("--json")],
+            &mut stdout,
+            &mut stderr,
+        );
+        assert_eq!(code, 0);
+        assert_eq!(stderr, Vec::<u8>::new());
+        let value: serde_json::Value =
+            serde_json::from_slice(&stdout).expect("valid capabilities JSON");
+        assert_eq!(
+            value["output_formats"],
+            serde_json::json!(["epub", "azw3", "kfx", "txt"])
+        );
+        assert_eq!(
+            value["reader_profiles"],
+            serde_json::json!(["generic", "wechat", "duokan", "readest"])
+        );
+        assert!(
+            value["commands"]
+                .as_array()
+                .is_some_and(|rows| rows.len() >= 4)
+        );
     }
 
     #[test]

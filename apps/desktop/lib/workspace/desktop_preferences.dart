@@ -12,6 +12,7 @@ class DesktopPreferences {
     this.layoutLineHeight = 180,
     this.layoutMargin = 11,
     this.layoutIndent = 20,
+    this.readerProfile = ReaderProfile.generic,
     this.tocPage = false,
     this.customCss = '',
     this.coverStyle = 'scroll',
@@ -36,6 +37,7 @@ class DesktopPreferences {
   final int layoutLineHeight;
   final int layoutMargin;
   final int layoutIndent;
+  final ReaderProfile readerProfile;
   final bool tocPage;
   final String customCss;
   final String coverStyle;
@@ -86,6 +88,7 @@ class DesktopPreferences {
     int? layoutLineHeight,
     int? layoutMargin,
     int? layoutIndent,
+    ReaderProfile? readerProfile,
     bool? tocPage,
     String? customCss,
     String? coverStyle,
@@ -107,6 +110,7 @@ class DesktopPreferences {
     layoutLineHeight: layoutLineHeight ?? this.layoutLineHeight,
     layoutMargin: layoutMargin ?? this.layoutMargin,
     layoutIndent: layoutIndent ?? this.layoutIndent,
+    readerProfile: readerProfile ?? this.readerProfile,
     tocPage: tocPage ?? this.tocPage,
     customCss: customCss ?? this.customCss,
     coverStyle: coverStyle ?? this.coverStyle,
@@ -171,6 +175,7 @@ class DesktopPreferences {
         layoutLineHeight: boundedInt('layoutLineHeight', 180, 100, 300),
         layoutMargin: boundedInt('layoutMargin', 11, 1, 40),
         layoutIndent: boundedInt('layoutIndent', 20, 0, 40),
+        readerProfile: ReaderProfile.fromId(value['readerProfile']),
         tocPage: value['tocPage'] == true,
         customCss: css is String && css.length <= 65536 ? css : '',
         coverStyle: normalizeDeskCoverStyle(value['coverStyle']),
@@ -237,6 +242,7 @@ class DesktopPreferences {
     'layoutLineHeight': layoutLineHeight,
     'layoutMargin': layoutMargin,
     'layoutIndent': layoutIndent,
+    'readerProfile': readerProfile.id,
     'tocPage': tocPage,
     'customCss': customCss,
     'coverStyle': coverStyle,

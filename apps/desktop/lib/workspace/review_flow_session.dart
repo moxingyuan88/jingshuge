@@ -53,6 +53,7 @@ extension ReviewFlowSession on ReviewFlowState {
         'indent': _indent,
         'tocPage': _tocPage,
         'customCss': _customCss.text,
+        'readerProfile': _readerProfile.id,
         'readerLayout': _readerLayout,
         'mergeLines': _mergeLines,
         'refreshIdentifier': _refreshIdentifier,
@@ -258,6 +259,9 @@ extension ReviewFlowSession on ReviewFlowState {
             : widget.preferences.tocPage;
         final css = layout is Map ? layout['customCss'] : null;
         _customCss.text = css is String && css.length <= 65536 ? css : '';
+        _readerProfile = ReaderProfile.fromId(
+          layout is Map ? layout['readerProfile'] : null,
+        );
         final savedReaderLayout = layout is Map ? layout['readerLayout'] : null;
         _readerLayout =
             savedReaderLayout is String &&

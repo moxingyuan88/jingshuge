@@ -5,6 +5,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_desktop/workspace/desktop_data.dart';
 
 void main() {
+  test('reader presets compose preset CSS before the user CSS', () {
+    expect(ReaderProfile.fromId('missing'), ReaderProfile.generic);
+    expect(ReaderProfile.fromId('wechat'), ReaderProfile.wechat);
+    expect(ReaderProfile.generic.composeCss('p{color:red}'), 'p{color:red}');
+    expect(
+      ReaderProfile.wechat.composeCss(''),
+      contains('body{margin:0;padding:0}'),
+    );
+
+    final composed = ReaderProfile.wechat.composeCss('body{margin:2em}');
+    expect(
+      composed.indexOf('body{margin:0'),
+      lessThan(composed.indexOf('body{margin:2em}')),
+    );
+    expect(ReaderProfile.readest.mergeLines, isTrue);
+    expect(ReaderProfile.readest.tocPage, isFalse);
+  });
+
   test(
     'preferences decode legacy appearance and validate persisted values',
     () {
@@ -46,6 +64,7 @@ void main() {
           'layoutLineHeight': 0,
           'layoutMargin': 999,
           'layoutIndent': 999,
+          'readerProfile': 'unknown',
           'tocPage': 'yes',
           'customCss': 'x' * 70000,
           'coverStyle': 'missing',
@@ -66,6 +85,7 @@ void main() {
       expect(invalid.layoutLineHeight, 180);
       expect(invalid.layoutMargin, 11);
       expect(invalid.layoutIndent, 20);
+      expect(invalid.readerProfile, ReaderProfile.generic);
       expect(invalid.tocPage, isFalse);
       expect(invalid.coverStyle, 'scroll');
       expect(invalid.coverPalette, 'xuan');
@@ -85,6 +105,7 @@ void main() {
         layoutLineHeight: 200,
         layoutMargin: 16,
         layoutIndent: 15,
+        readerProfile: ReaderProfile.wechat,
         tocPage: true,
         coverStyle: 'qinglv',
         coverPalette: 'dai',
@@ -104,6 +125,7 @@ void main() {
       expect(decoded.layoutLineHeight, 200);
       expect(decoded.layoutMargin, 16);
       expect(decoded.layoutIndent, 15);
+      expect(decoded.readerProfile, ReaderProfile.wechat);
       expect(decoded.tocPage, isTrue);
       expect(decoded.coverStyle, 'qinglv');
       expect(decoded.coverPalette, 'dai');
@@ -228,76 +250,80 @@ void main() {
     expect(safeExportFileBase('a<b>c'), 'a b c');
   });
 
-  test('legacy desktop data migrates once without overwriting new files', () async {
-    final directory = await Directory.systemTemp.createTemp('jingshuge-migrate-');
-    addTearDown(() => directory.delete(recursive: true));
-    final legacy = Directory('${directory.path}/.jingshuge');
-    await legacy.create(recursive: true);
-    await File('${legacy.path}/preferences.json').writeAsString(
-      '{"version":2,"themeMode":"dark"}',
-    );
-    await File('${legacy.path}/history.json').writeAsString(
-      '[{"output":"old.txt","timestamp":"1"}]',
-    );
-    await File('${legacy.path}/plans.json').writeAsString('[{"name":"旧方案"}]');
-    final reports = Directory('${legacy.path}/reports');
-    await reports.create();
-    await File('${reports.path}/one.json').writeAsString('{"ok":true}');
+  test(
+    'legacy desktop data migrates once without overwriting new files',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'jingshuge-migrate-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final legacy = Directory('${directory.path}/.jingshuge');
+      await legacy.create(recursive: true);
+      await File('${legacy.path}/preferences.json')
+          .writeAsString('{"version":2,"themeMode":"dark"}');
+      await File('${legacy.path}/history.json')
+          .writeAsString('[{"output":"old.txt","timestamp":"1"}]');
+      await File('${legacy.path}/plans.json').writeAsString('[{"name":"旧方案"}]');
+      final reports = Directory('${legacy.path}/reports');
+      await reports.create();
+      await File('${reports.path}/one.json').writeAsString('{"ok":true}');
 
-    final storeDirectory = Directory('${directory.path}/appdata/JingShuGe');
-    await storeDirectory.create(recursive: true);
-    await File(
-      '${storeDirectory.path}/preferences.json',
-    ).writeAsString('{"version":2,"themeMode":"light"}');
-    final store = DesktopStore(storeDirectory);
+      final storeDirectory = Directory('${directory.path}/appdata/JingShuGe');
+      await storeDirectory.create(recursive: true);
+      await File('${storeDirectory.path}/preferences.json')
+          .writeAsString('{"version":2,"themeMode":"light"}');
+      final store = DesktopStore(storeDirectory);
 
-    expect(
-      await migrateLegacyDesktopData(store, legacyDirectory: legacy),
-      isTrue,
-    );
-    expect((await store.readPreferences()).themeMode, DeskThemeMode.light);
-    expect((await store.history()).single['output'], 'old.txt');
-    expect((await store.plans()).single['name'], '旧方案');
-    expect(
-      await File('${storeDirectory.path}/reports/one.json').readAsString(),
-      '{"ok":true}',
-    );
-    expect(await legacy.exists(), isTrue);
-    expect(
-      await migrateLegacyDesktopData(store, legacyDirectory: legacy),
-      isFalse,
-    );
-  });
+      expect(
+        await migrateLegacyDesktopData(store, legacyDirectory: legacy),
+        isTrue,
+      );
+      expect((await store.readPreferences()).themeMode, DeskThemeMode.light);
+      expect((await store.history()).single['output'], 'old.txt');
+      expect((await store.plans()).single['name'], '旧方案');
+      expect(
+        await File('${storeDirectory.path}/reports/one.json').readAsString(),
+        '{"ok":true}',
+      );
+      expect(await legacy.exists(), isTrue);
+      expect(
+        await migrateLegacyDesktopData(store, legacyDirectory: legacy),
+        isFalse,
+      );
+    },
+  );
 
-  test('corrupted settings and lists are quarantined before falling back', () async {
-    final directory = await Directory.systemTemp.createTemp('jingshuge-corrupt-');
-    addTearDown(() => directory.delete(recursive: true));
-    final store = DesktopStore(Directory('${directory.path}/appdata'));
-    await store.directory.create(recursive: true);
-    final preferences = File('${store.directory.path}/preferences.json')
-      ..writeAsStringSync('{bad');
-    final history = File('${store.directory.path}/history.json')
-      ..writeAsStringSync('{"not":"a list"}');
-    final plans = File('${store.directory.path}/plans.json')
-      ..writeAsStringSync('[broken');
+  test(
+    'corrupted settings and lists are quarantined before falling back',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'jingshuge-corrupt-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final store = DesktopStore(Directory('${directory.path}/appdata'));
+      await store.directory.create(recursive: true);
+      final preferences = File('${store.directory.path}/preferences.json')
+        ..writeAsStringSync('{bad');
+      final history = File('${store.directory.path}/history.json')
+        ..writeAsStringSync('{"not":"a list"}');
+      final plans = File('${store.directory.path}/plans.json')
+        ..writeAsStringSync('[broken');
 
-    expect((await store.readPreferences()).themeMode, DeskThemeMode.system);
-    expect(await store.history(), isEmpty);
-    expect(await store.plans(), isEmpty);
-    expect(preferences.existsSync(), isFalse);
-    expect(history.existsSync(), isFalse);
-    expect(plans.existsSync(), isFalse);
-    final backups = store.directory
-        .listSync()
-        .whereType<File>()
-        .where((file) => file.path.contains('.bad-'))
-        .toList();
-    expect(backups.length, 3);
-    expect(
-      backups.any((file) => file.readAsStringSync() == '{bad'),
-      isTrue,
-    );
-    await store.addHistory({'output': 'fresh.txt', 'timestamp': '2'});
-    expect((await store.history()).single['output'], 'fresh.txt');
-  });
+      expect((await store.readPreferences()).themeMode, DeskThemeMode.system);
+      expect(await store.history(), isEmpty);
+      expect(await store.plans(), isEmpty);
+      expect(preferences.existsSync(), isFalse);
+      expect(history.existsSync(), isFalse);
+      expect(plans.existsSync(), isFalse);
+      final backups = store.directory
+          .listSync()
+          .whereType<File>()
+          .where((file) => file.path.contains('.bad-'))
+          .toList();
+      expect(backups.length, 3);
+      expect(backups.any((file) => file.readAsStringSync() == '{bad'), isTrue);
+      await store.addHistory({'output': 'fresh.txt', 'timestamp': '2'});
+      expect((await store.history()).single['output'], 'fresh.txt');
+    },
+  );
 }

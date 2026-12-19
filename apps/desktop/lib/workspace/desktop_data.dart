@@ -1,15 +1,19 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:jingshuge_reader_profile/reader_profile.dart';
+
 import 'cover_styles.dart';
 
 export 'cover_styles.dart';
+
+export 'package:jingshuge_reader_profile/reader_profile.dart';
 
 part 'desktop_preferences.dart';
 part 'desktop_store.dart';
 part 'session_codec.dart';
 
-const kAppVersion = '2.0.5';
+const kAppVersion = '2.0.6';
 
 /// Export formats shared by settings, saved review plans and the export step.
 /// AZW3 and KFX are generated from the formatted EPUB through the bundled boko.
@@ -198,4 +202,3 @@ Future<void> _copyDirectory(Directory source, Directory target) async {
     }
   }
 }
-

@@ -1,9 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/engine/book_probe.dart';
 import '../../core/engine/engine_failure.dart';
 import '../../core/engine/engine_gateway.dart';
+import '../../core/engine/export_options.dart';
 import '../../core/files/book_picker.dart';
+import '../../core/library/book_library.dart';
 import '../../core/platform/app_platform.dart';
 
 /// UI-free state controller for the Android framework home page.
@@ -30,6 +35,15 @@ class HomeController extends ChangeNotifier {
   bool probing = false;
   BookProbeResult? probe;
   String? probeError;
+  bool reviewing = false;
+  bool exporting = false;
+  bool reviewLoaded = false;
+  int reviewTotal = 0;
+  List<CleanupSuggestion> reviewRows = const [];
+  final Set<int> acceptedLines = {};
+  String? reviewError;
+  String? exportMessage;
+  String privateCopyMessage = '选择书稿后会复制到应用私有目录。';
 
   String get platformId => _platform.id;
   String get engineLibrary => _engine.libraryName;
@@ -69,7 +83,14 @@ class HomeController extends ChangeNotifier {
     try {
       final file = await _pickBook();
       if (file == null) return;
-      probe = await _engine.probeBook(name: file.name, path: file.path);
+      final parsed = await _engine.probeBook(name: file.name, path: file.path);
+      probe = await _keepPrivateCopy(parsed, file.name);
+      reviewRows = const [];
+      acceptedLines.clear();
+      reviewLoaded = false;
+      reviewTotal = 0;
+      reviewError = null;
+      exportMessage = null;
     } on BookProbeFailure catch (error) {
       probe = null;
       probeError = error.message;
@@ -86,6 +107,154 @@ class HomeController extends ChangeNotifier {
     }
   }
 
+  /// Copies the picked draft into the private library so review, export and
+  /// session restore keep working after the system clears the app cache.
+  Future<BookProbeResult> _keepPrivateCopy(
+    BookProbeResult book,
+    String sourceName,
+  ) async {
+    try {
+      final directory = await _platform.dataDirectory();
+      if (directory == null) {
+        privateCopyMessage = '应用私有目录不可用，本次会话不会自动恢复。';
+        return book;
+      }
+      final copy = await BookLibrary(directory).store(
+        sourcePath: book.path,
+        fingerprint: book.fingerprint,
+        sourceName: sourceName,
+      );
+      if (copy == null) {
+        privateCopyMessage = '未能保存私有副本，本次会话不会自动恢复。';
+        return book;
+      }
+      privateCopyMessage = '已保存私有副本，清理缓存后仍可继续编辑。';
+      return book.withPath(copy);
+    } on Object catch (error) {
+      debugPrint('Android private copy failed: $error');
+      privateCopyMessage = '未能保存私有副本，本次会话不会自动恢复。';
+      return book;
+    }
+  }
+
+  /// Restores a parsed book saved by an earlier session.
+  void adoptProbe(BookProbeResult book, {Iterable<int> accepted = const []}) {
+    probe = book;
+    probeError = null;
+    reviewRows = const [];
+    reviewLoaded = false;
+    reviewTotal = 0;
+    reviewError = null;
+    exportMessage = null;
+    acceptedLines
+      ..clear()
+      ..addAll(accepted.where((line) => line > 0));
+    _notify();
+  }
+
+  Future<void> loadReview() async {
+    final book = probe;
+    if (book == null || reviewing) return;
+    reviewing = true;
+    reviewError = null;
+    _notify();
+    try {
+      final page = await _engine.reviewBook(book);
+      reviewRows = page.rows;
+      reviewLoaded = true;
+      reviewTotal = page.total;
+    } on Object catch (error) {
+      debugPrint('Android review failed: $error');
+      reviewError = '清理建议暂时无法载入，请重试。';
+    } finally {
+      reviewing = false;
+      _notify();
+    }
+  }
+
+  Future<void> loadMoreReview() async {
+    final book = probe;
+    if (book == null || reviewing || reviewRows.length >= reviewTotal) return;
+    reviewing = true;
+    _notify();
+    try {
+      final next = await _engine.reviewBook(book, offset: reviewRows.length);
+      reviewRows = [...reviewRows, ...next.rows];
+      reviewTotal = next.total;
+    } on Object catch (error) {
+      debugPrint('Android review page failed: $error');
+      reviewError = '更多清理建议暂时无法载入。';
+    } finally {
+      reviewing = false;
+      _notify();
+    }
+  }
+
+  void setSuggestionAccepted(int line, bool accepted) {
+    if (accepted) {
+      acceptedLines.add(line);
+    } else {
+      acceptedLines.remove(line);
+    }
+    exportMessage = null;
+    _notify();
+  }
+
+  Future<void> exportEpub(ExportOptions options) async {
+    final book = probe;
+    if (book == null || exporting) return;
+    if (!reviewLoaded) {
+      exportMessage = '请先载入清理建议并复核。';
+      _notify();
+      return;
+    }
+    if (options.title.trim().isEmpty) {
+      exportMessage = '请填写书名。';
+      _notify();
+      return;
+    }
+    exporting = true;
+    exportMessage = null;
+    _notify();
+    String? generatedPath;
+    try {
+      final receipt = await _engine.exportEpub(
+        ExportRequest(
+          book: book,
+          options: options,
+          accepted: [
+            for (final row in reviewRows)
+              if (acceptedLines.contains(row.line)) row,
+          ],
+        ),
+      );
+      generatedPath = receipt.outputPath;
+      final opened = await _platform.saveAndOpenEpub(
+        sourcePath: receipt.outputPath,
+        suggestedName: '${_safeName(options.title)}.epub',
+      );
+      exportMessage = opened ? 'EPUB 已保存，可从系统应用列表中选择阅读器打开。' : '你取消了保存，没有导出文件。';
+    } on PlatformException catch (error) {
+      exportMessage = error.message ?? 'EPUB 已生成，但保存或打开失败。';
+    } on EngineFailure catch (error) {
+      exportMessage = error.message;
+    } on Object catch (error) {
+      debugPrint('Android EPUB export failed: $error');
+      exportMessage = 'EPUB 导出失败，请检查空间后重试。';
+    } finally {
+      if (generatedPath != null) {
+        try {
+          final generated = File(generatedPath);
+          if (await generated.exists()) await generated.delete();
+        } on FileSystemException {
+          // The SAF copy remains available if this private cleanup fails.
+        }
+      }
+      exporting = false;
+      _notify();
+    }
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -95,4 +264,10 @@ class HomeController extends ChangeNotifier {
     _disposed = true;
     super.dispose();
   }
+}
+
+String _safeName(String value) {
+  final clean = value.trim().replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]'), '_');
+  final normalized = clean.replaceAll(RegExp(r'[. ]+$'), '');
+  return normalized.isEmpty ? '净书阁导出' : normalized;
 }

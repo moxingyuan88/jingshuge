@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app_platform.dart';
@@ -8,6 +9,8 @@ import 'app_platform.dart';
 /// in the app-private support directory.
 class AndroidPlatform implements AppPlatform {
   const AndroidPlatform();
+
+  static const _epubChannel = MethodChannel('com.jingshuge/epub');
 
   static const String engineLibraryName = 'libjingshuge_engine.so';
 
@@ -19,4 +22,15 @@ class AndroidPlatform implements AppPlatform {
 
   @override
   Future<Directory?> dataDirectory() => getApplicationSupportDirectory();
+
+  @override
+  Future<bool> saveAndOpenEpub({
+    required String sourcePath,
+    required String suggestedName,
+  }) async =>
+      await _epubChannel.invokeMethod<bool>('saveAndOpenEpub', {
+        'sourcePath': sourcePath,
+        'suggestedName': suggestedName,
+      }) ??
+      false;
 }

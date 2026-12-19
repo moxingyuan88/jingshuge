@@ -11,7 +11,12 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-if (-not $SharedRepo) { $SharedRepo = Join-Path (Split-Path -Parent $repoRoot) '仓库' }
+if (-not $SharedRepo) {
+  $SharedRepo = (git -C $repoRoot rev-parse --show-toplevel)
+  if ($LASTEXITCODE -ne 0 -or -not $SharedRepo) {
+    throw 'Cannot find the shared JingShuGe repository root.'
+  }
+}
 $SharedRepo = [System.IO.Path]::GetFullPath($SharedRepo)
 $engineManifest = Join-Path $SharedRepo 'crates\engine\Cargo.toml'
 if (-not (Test-Path -LiteralPath $engineManifest -PathType Leaf)) {

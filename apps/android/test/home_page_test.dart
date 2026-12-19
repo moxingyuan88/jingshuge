@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +12,8 @@ void main() {
       message: '净书阁 Rust 引擎已就绪，安卓',
       probeResult: const BookProbeResult(
         name: '样书.txt',
+        path: '/cache/sample.txt',
+        fingerprint: 'sample-fingerprint',
         sourceFormat: 'txt',
         encoding: 'UTF-8',
         inputBytes: 2048,
@@ -21,14 +21,13 @@ void main() {
         volumeCount: 1,
         chapterCount: 2,
         candidateCount: 12,
+        volumes: [],
       ),
     );
     await tester.pumpWidget(
       MaterialApp(
         home: HomePage(
-          platform: FakePlatform(
-            directory: Directory('/data/user/0/com.jingshuge.app/files'),
-          ),
+          platform: FakePlatform(),
           engine: engine,
           pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
         ),
@@ -36,16 +35,68 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('净书阁 · 安卓基础框架'), findsOneWidget);
+    expect(find.text('净书阁手机版'), findsOneWidget);
     expect(find.text('净书阁 Rust 引擎已就绪，安卓'), findsOneWidget);
     expect(find.textContaining('libjingshuge_engine.so'), findsOneWidget);
-    expect(find.text('/data/user/0/com.jingshuge.app/files'), findsOneWidget);
+    expect(find.text('未取得应用私有目录。'), findsOneWidget);
+    expect(find.text('会话恢复'), findsOneWidget);
 
-    await tester.tap(find.text('选择书稿并解析'));
+    await tester.ensureVisible(find.text('选择书稿'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选择书稿'));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('样书.txt'));
+    await tester.pumpAndSettle();
     expect(find.text('样书.txt'), findsOneWidget);
     expect(find.text('1 卷，2 章'), findsOneWidget);
     expect(find.text('12 条'), findsOneWidget);
+
+    for (final title in ['手工修订', '排版设置', '封面', '书目信息', '导出 EPUB']) {
+      await tester.scrollUntilVisible(
+        find.text(title),
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text(title), findsOneWidget);
+    }
+  });
+
+  testWidgets('reader preset applies its recommended layout values', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          platform: FakePlatform(),
+          engine: FakeEngine(),
+          pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('选择书稿'));
+    await tester.tap(find.text('选择书稿'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('排版设置'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('排版设置'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('通用').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('微信读书').last);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('微信读书会重排正文'), findsOneWidget);
   });
 }

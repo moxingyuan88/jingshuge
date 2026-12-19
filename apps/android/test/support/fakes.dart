@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:jingshuge_android/core/engine/book_probe.dart';
 import 'package:jingshuge_android/core/engine/engine_gateway.dart';
+import 'package:jingshuge_android/core/engine/export_options.dart';
 import 'package:jingshuge_android/core/platform/app_platform.dart';
 
 /// In-memory platform used by unit and widget tests.
@@ -18,6 +19,12 @@ class FakePlatform implements AppPlatform {
 
   @override
   Future<Directory?> dataDirectory() async => directory;
+
+  @override
+  Future<bool> saveAndOpenEpub({
+    required String sourcePath,
+    required String suggestedName,
+  }) async => true;
 }
 
 /// In-memory engine gateway with configurable responses.
@@ -26,6 +33,8 @@ class FakeEngine implements EngineGateway {
     this.message = '净书阁 Rust 引擎已就绪，安卓',
     this.probeResult = const BookProbeResult(
       name: '样书.txt',
+      path: '/cache/sample.txt',
+      fingerprint: 'sample-fingerprint',
       sourceFormat: 'txt',
       encoding: 'UTF-8',
       inputBytes: 2048,
@@ -33,11 +42,21 @@ class FakeEngine implements EngineGateway {
       volumeCount: 1,
       chapterCount: 2,
       candidateCount: 12,
+      volumes: [],
+    ),
+    this.linePreview = const BodyLinePreview(
+      line: 3,
+      original: '第一段原文',
+      next: '第二段原文',
     ),
   });
 
   final String message;
   final BookProbeResult probeResult;
+  final BodyLinePreview linePreview;
+
+  /// Records the most recent export request.
+  ExportRequest? lastRequest;
 
   @override
   String get libraryName => 'libjingshuge_engine.so';
@@ -49,5 +68,29 @@ class FakeEngine implements EngineGateway {
   Future<BookProbeResult> probeBook({
     required String name,
     required String path,
-  }) async => probeResult;
+  }) async => probeResult.withPath(path);
+
+  @override
+  Future<ReviewSuggestionsPage> reviewBook(
+    BookProbeResult book, {
+    int offset = 0,
+  }) async => const ReviewSuggestionsPage(total: 0, rows: []);
+
+  @override
+  Future<BodyLinePreview> previewLine(BookProbeResult book, int line) async =>
+      BodyLinePreview(
+        line: line,
+        original: linePreview.original,
+        next: linePreview.next,
+      );
+
+  @override
+  Future<EpubExportReceipt> exportEpub(ExportRequest request) async {
+    lastRequest = request;
+    return const EpubExportReceipt(
+      outputPath: '/cache/export.epub',
+      outputBytes: 0,
+      applied: 0,
+    );
+  }
 }

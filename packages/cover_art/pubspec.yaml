@@ -1,0 +1,13 @@
+name: jingshuge_cover_art
+description: 净书阁封面模板绘制，桌面端与安卓端共用。
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.9.0
+  flutter: ">=3.32.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: 1.13.0

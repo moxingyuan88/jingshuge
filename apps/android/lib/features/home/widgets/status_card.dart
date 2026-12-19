@@ -12,7 +12,7 @@ class HomeHeader extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('净书阁 · 安卓基础框架', style: theme.textTheme.headlineSmall),
+          Text('净书阁手机版', style: theme.textTheme.headlineSmall),
           const SizedBox(height: 6),
           Text(
             '复用主仓库的 Rust 引擎与生成绑定，与 Windows 桌面端保持独立。',

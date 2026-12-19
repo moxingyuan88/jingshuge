@@ -78,6 +78,10 @@ extension ReviewFlowExport on ReviewFlowState {
         subjects: subjects,
         description: _description.text.trim(),
       );
+      final customCss = _readerProfile.composeCss(_customCss.text);
+      if (utf8.encode(customCss).length > 65536) {
+        throw '预设样式与自定义 CSS 合计超过 64 KiB，请精简后再导出。';
+      }
       final layout = bridge.LayoutPlan(
         fontSizePercent: _fontSize,
         lineHeightPercent: _lineHeight,
@@ -87,7 +91,7 @@ extension ReviewFlowExport on ReviewFlowState {
         fontBytes: fontBytes,
         fontExtension: fontExtension,
         tocPage: _tocPage,
-        customCss: _customCss.text,
+        customCss: customCss,
         readerLayout: _readerLayout,
         mergeLines: _mergeLines,
         refreshIdentifier: _refreshIdentifier,
@@ -273,6 +277,7 @@ extension ReviewFlowExport on ReviewFlowState {
         'indent': _indent,
         'tocPage': _tocPage,
         'customCss': _customCss.text,
+        'readerProfile': _readerProfile.id,
         'readerLayout': _readerLayout,
         'mergeLines': _mergeLines,
         'refreshIdentifier': _refreshIdentifier,
@@ -545,6 +550,20 @@ extension ReviewFlowExport on ReviewFlowState {
               : widget.preferences.tocPage;
           final css = layout?['customCss'];
           _customCss.text = css is String && css.length <= 65536 ? css : '';
+          _readerProfile = ReaderProfile.fromId(layout?['readerProfile']);
+          final savedReaderLayout = layout?['readerLayout'];
+          if (savedReaderLayout is String &&
+              const [
+                'standard',
+                'no-indent',
+                'preserve',
+              ].contains(savedReaderLayout)) {
+            _readerLayout = savedReaderLayout;
+          }
+          final savedMerge = layout?['mergeLines'];
+          if (savedMerge is bool) _mergeLines = savedMerge;
+          final savedRefresh = layout?['refreshIdentifier'];
+          if (savedRefresh is bool) _refreshIdentifier = savedRefresh;
           _layoutPreset = _matchingLayoutPreset();
           if (savedOutput is String && savedOutput.trim().isNotEmpty) {
             _outputDirectory.text = savedOutput.trim();

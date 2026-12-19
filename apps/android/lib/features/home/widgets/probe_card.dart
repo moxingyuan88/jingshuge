@@ -36,13 +36,13 @@ class ProbeCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text('书稿解析试用', style: theme.textTheme.titleMedium),
+                  child: Text('导入书稿', style: theme.textTheme.titleMedium),
                 ),
               ],
             ),
             const SizedBox(height: 10),
             Text(
-              '选择 TXT、EPUB 或 DOCX，调用共享引擎执行 analyze_txt_book 并显示解析摘要。',
+              '选择 TXT、EPUB 或 DOCX。原稿只读取分析，不会被修改。',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.74),
               ),
@@ -57,7 +57,7 @@ class ProbeCard extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.upload_file_outlined, size: 18),
-              label: Text(busy ? '正在解析…' : '选择书稿并解析'),
+              label: Text(busy ? '正在读取书稿…' : '选择书稿'),
             ),
             if (result != null) _ProbeSummary(result: result!),
             if (error != null)
