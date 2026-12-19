@@ -1,6 +1,6 @@
 {
   "version": "2.0.4",
   "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.4",
-  "notes": "2.0.4：拆分 Rust 导出阶段并集中任务参数，补齐结构化错误与锁中毒恢复；模块化桌面工作流和封面模板；强化 CI 覆盖率、Windows 发布及仓库一致性门禁。",
+  "notes": "2.0.4：完善 EPUB、DOCX 导入和书目继承，加入外部章节清单、批量续跑、会话恢复、手机预览、阅读器样书与 EPUB 质量检查；修复安装器同名文件清理问题，并完成 Windows 打包验收。",
   "date": "2026-12-19"
 }
