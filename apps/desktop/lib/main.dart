@@ -22,11 +22,11 @@ Future<void> main(List<String> args) async {
 
   Map<String, dynamic>? session;
   if (resumeSession) {
-    session = await _desktopStore?.readSession();
-  } else {
-    // Only the installer's restart resumes a workflow; a normal launch starts
-    // fresh and drops any leftover session from an earlier run.
-    await _desktopStore?.clearSession();
+    try {
+      session = await _desktopStore?.readSession();
+    } on FileSystemException {
+      debugPrint('暂时无法读取上次工作流程。');
+    }
   }
 
   var engineConnected = false;
@@ -74,15 +74,21 @@ void _watchUpdateStop(GlobalKey<DeskHomeState> homeKey) {
   Timer.periodic(const Duration(milliseconds: 250), (timer) async {
     if (_updateStopping || !store.updateStopRequestFile.existsSync()) return;
     _updateStopping = true;
-    timer.cancel();
+
     try {
-      await handleUpdateStopRequest(store, () async {
-        await homeKey.currentState?.flushSession();
+      final stopped = await handleUpdateStopRequest(store, () async {
+        final state = homeKey.currentState;
+        if (state == null) throw StateError('工作流程尚未就绪');
+        await state.flushSession();
       });
+      if (stopped) {
+        timer.cancel();
+        exit(0);
+      }
     } on Object catch (error) {
       debugPrint('Update stop request failed: $error');
     } finally {
-      exit(0);
+      _updateStopping = false;
     }
   });
 }
@@ -182,7 +188,11 @@ Future<void> _loadAppearance() async {
   } on Object catch (error) {
     debugPrint('旧版数据迁移失败：$error');
   }
-  _appearance.value = await _desktopStore!.readPreferences();
+  try {
+    _appearance.value = await _desktopStore!.readPreferences();
+  } on FileSystemException {
+    debugPrint('暂时无法读取本机设置。');
+  }
 }
 
 Future<void> _setPreferences(DesktopPreferences next) async {

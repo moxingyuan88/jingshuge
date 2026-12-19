@@ -20,6 +20,8 @@ class DesktopPreferences {
     this.customAdWords = const <String>[],
     this.customAllowLines = const <String>[],
     this.customRules = const <String>[],
+    this.autoCheckUpdates = true,
+    this.lastUpdateCheckAt = '',
   });
 
   final DeskThemeMode themeMode;
@@ -48,6 +50,8 @@ class DesktopPreferences {
   final List<String> customAdWords;
   final List<String> customAllowLines;
   final List<String> customRules;
+  final bool autoCheckUpdates;
+  final String lastUpdateCheckAt;
 
   /// Internal transport through the existing allowlist FFI parameter.
   List<String> get customCleanupEntries => [
@@ -90,6 +94,8 @@ class DesktopPreferences {
     List<String>? customAdWords,
     List<String>? customAllowLines,
     List<String>? customRules,
+    bool? autoCheckUpdates,
+    String? lastUpdateCheckAt,
   }) => DesktopPreferences(
     themeMode: themeMode ?? this.themeMode,
     fontFamily: fontFamily ?? this.fontFamily,
@@ -109,6 +115,8 @@ class DesktopPreferences {
     customAdWords: customAdWords ?? this.customAdWords,
     customAllowLines: customAllowLines ?? this.customAllowLines,
     customRules: customRules ?? this.customRules,
+    autoCheckUpdates: autoCheckUpdates ?? this.autoCheckUpdates,
+    lastUpdateCheckAt: lastUpdateCheckAt ?? this.lastUpdateCheckAt,
   );
 
   factory DesktopPreferences.decode(String source) {
@@ -136,6 +144,8 @@ class DesktopPreferences {
       final adWords = value['customAdWords'];
       final allowLines = value['customAllowLines'];
       final rules = value['customRules'];
+      final autoCheck = value['autoCheckUpdates'];
+      final lastCheck = value['lastUpdateCheckAt'];
 
       int boundedInt(String key, int fallback, int min, int max) {
         final raw = value[key];
@@ -205,6 +215,10 @@ class DesktopPreferences {
                   .take(200)
                   .toList(growable: false)
             : const <String>[],
+        autoCheckUpdates: autoCheck is bool ? autoCheck : true,
+        lastUpdateCheckAt: lastCheck is String && lastCheck.length <= 40
+            ? lastCheck
+            : '',
       );
     } on Object {
       return const DesktopPreferences();
@@ -231,5 +245,7 @@ class DesktopPreferences {
     'customAdWords': customAdWords,
     'customAllowLines': customAllowLines,
     'customRules': customRules,
+    'autoCheckUpdates': autoCheckUpdates,
+    'lastUpdateCheckAt': lastUpdateCheckAt,
   });
 }

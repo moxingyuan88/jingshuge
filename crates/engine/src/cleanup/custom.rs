@@ -45,6 +45,7 @@ enum RuleKind {
 }
 
 struct Rule {
+    inline_only: bool,
     kind: RuleKind,
     replacement: String,
 }
@@ -218,6 +219,7 @@ impl CustomConfig {
         let mut changed = false;
         for rule in &self.rules {
             match rule.apply(&text, limit) {
+                Ok(Some(next)) if rule.inline_only && next.trim().is_empty() => {}
                 Ok(Some(next)) => {
                     text = next;
                     changed = true;
@@ -336,6 +338,8 @@ fn closing_slash(pattern: &str) -> Option<usize> {
 }
 
 fn parse_rule(index: usize, raw: &str) -> Result<(Rule, String), String> {
+    let inline_only = raw.starts_with("@inline ");
+    let raw = raw.strip_prefix("@inline ").unwrap_or(raw);
     let Some((pattern, replacement)) = raw.split_once("=>") else {
         return Err(format!("自定义规则第 {index} 条缺少“=>”。"));
     };
@@ -424,6 +428,7 @@ fn parse_rule(index: usize, raw: &str) -> Result<(Rule, String), String> {
     };
     Ok((
         Rule {
+            inline_only,
             kind,
             replacement: replacement.to_owned(),
         },

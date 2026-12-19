@@ -9,9 +9,9 @@
 
 ### EPUB 输入
 
-1. 从 `META-INF/container.xml` 的首个 `rootfile` 找到 OPF。根据 manifest 解析 spine 中的引用，按阅读顺序读取，包括标记为 `linear="no"` 的补充内容。只读取引用到的正文资源，不按 ZIP 条目顺序拼接。
+1. 从 `META-INF/container.xml` 优先选取 OEBPS package，缺少类型声明时回退到首个 rootfile。按 spine 阅读顺序跳过 `linear="no"` 及非文字资源。
 2. 支持符合 XML 语法的 XHTML、HTML 及 SVG 文字。保留段落、标题、列表、表格、换行、图片替代文字和内联文本。跳过导航、脚本、样式和注音标记里的辅助读音。常见 XHTML 空白、引号和破折号等命名实体由固定表转换。外部 XHTML 的普通段落会跨行内标签将相邻的 ASCII 空格、制表符或换行折叠为一个空格，忽略块级元素之间的排版缩进。全角空格、不换行空格、`pre` 内的空白与显式 `br` 换行会保留。自导 EPUB 有独立的逐行回读路径。
-3. 相对引用按包内目录解析，可含 UTF-8 百分号编码、片段和查询串。片段仅用于定位所在文件，当前未按外部 EPUB 的 nav、NCX 或页内锚点重建原目录。提取出的纯文本继续走共享 Rust 分章规则。
+3. 相对引用按包内目录解析，可含 UTF-8 百分号编码、片段和查询串。从 nav 或 NCX 提取目录提示，按包内路径对齐正文，补充缺少的可识别卷章标题。提取出的纯文本继续走共享 Rust 分章规则。
 
 ### DOCX 输入
 
@@ -21,13 +21,13 @@
 
 ### 当前限制
 
-输入以提取文字为目标。原书封面、图片二进制、CSS、字体、复杂表格布局、独立页眉页脚、脚注和尾注文件尚未迁移。Word 标题样式、自动编号和原书目录层级不会自动成为强制分章指令。图片中的文字需要另做 OCR。纯图片书稿若没有可提取文字，会明确提示。重排外部电子书时应在本机核对顺序、缩进、插图位置和附注，保留原件。
+外部 EPUB 及 DOCX 提取书名和作者，导出时可继承未指定的作者、出版社、简介及有效 PNG 封面。Word 读取 Heading 1–3、标题 1–3、outlineLvl 0–2 及标准脚注、尾注文件。正文图片保留替代文字或插图占位。重排不会复制原 CSS、正文图片二进制、复杂表格、任意嵌套目录或跨文件脚注跳转。请保留原件并检查章节顺序。
 
 ## EPUB 3 输出
 
 - ZIP 首条为不压缩的 `mimetype`，内容为 `application/epub+zip`。其余条目使用 Deflate，包含 OCF 容器、OPF 3.0、XHTML 阅读顺序、EPUB 3 导航、兼容旧阅读器的 NCX 和基础样式表。包内标注中文语言、书名、基于正文 SHA-256 的标识和 UTC 修改时间。
 - 桌面导出计划可以额外提供书名作者以外的书目信息、ISBN、语言、分类、简介、PNG 封面、译者角色、卷首调整、字号、行高、页边距、首行缩进、嵌入字体、正文目录页、自定义 CSS 以及阅读器排版（`reader_layout`/`merge_lines`/`refresh_identifier`）。嵌入字体时会在 EPUB 内同时写入 `fonts/OFL.txt`（SIL OFL 1.1 全文与字体版权声明）并登记到 manifest。未提供或全零的默认计划保持旧导出行为；CLI 默认不携带该计划，可用 `--plan plan.json` 传入。封面 PNG 会校验块结构、CRC、IHDR 与 64 百万像素上限（桌面选择时同时完整解码，JPEG/WebP 会转为 PNG）；自定义 CSS 在解码转义和去除注释后拒绝 `@import` 与外部链接。
-- 阅读器排版模式：空字符串/`preserve` 保持旧的 `pre-wrap` 与逐行 `<p>`；`standard` 与 `no-indent` 使用面向阅读器的样式表与内联 `align`/`style`（两端对齐、`white-space:normal`、`word-break:normal`、`line-break:strict`、标题显式居中）。`standard` 会在正文行首加全角空格（首行缩进为 0 时默认 2 个，否则按十分之一 em 换算），`no-indent` 不加缩进；两者都会去除源行首尾的空白，并不再追加 CSS `text-indent`。分卷 lead 页写入 `epub:type="part"`，没有 lead 的分卷生成独立 part 页。`merge_lines` 把连续非空原始行合并为段落，遇空行分段（英文/数字相邻处补一个空格）；`refresh_identifier` 将导出时间混入 `urn:sha256` 标识，便于阅读器刷新缓存。默认计划（旧行为）与 `no-indent` 模式的自身回读可逐字还原。
+- 阅读器排版模式：空字符串/`preserve` 保持旧的 `pre-wrap` 与逐行 `<p>`；`standard` 与 `no-indent` 使用面向阅读器的样式表与内联 `style`（两端对齐、`white-space:normal`、`word-break:normal`、`line-break:strict`、标题显式居中）。`standard` 会在正文行首加全角空格（首行缩进为 0 时默认 2 个，否则按十分之一 em 换算），`no-indent` 不加缩进；两者都会去除源行首尾的空白，并不再追加 CSS `text-indent`。分卷 lead 页写入 `epub:type="part"`，没有 lead 的分卷生成独立 part 页。`merge_lines` 把连续非空原始行合并为段落，遇空行分段（英文/数字相邻处补一个空格）；`refresh_identifier` 将导出时间混入 `urn:sha256` 标识，便于阅读器刷新缓存。默认计划（旧行为）与 `no-indent` 模式的自身回读可逐字还原。
 - 封面存在时额外写入 `cover.xhtml` 并置于 spine 首位（`data-jsg-skip="1"`，回读时跳过），OPF 中同时写入 `<meta name="cover" content="cover-image"/>` 与 `cover-image` 清单项；作者写入 `<dc:creator id="creator">` 并附加 `marc:relators` 的 `aut` 角色声明。
 - 卷、章有独立导航目标。初卷之前的材料单列入口。卷章同行时，两级目标指向同页的不同锚点。没有识别出章节但含正文的书稿仍能按全文导出。长段在行间分页，分页不会新增目录章。
 - 正文来自各卷前导区间和每章完整原文范围，按源顺序写入。标题行使用原始文本，导航标签使用结构中的卷名和章名。所有原文只在可见 XHTML 中写入一份。空行、制表符和缩进可保留，行末的 `data-eol` 属性区分 CR、LF、CRLF 和无尾换行。本程序回读自己生成且未被外部工具改写的 EPUB 时，按这些标记恢复换行。
@@ -78,4 +78,4 @@ cargo test -p jingshuge-engine ebook
 cargo clippy -p jingshuge-engine --all-targets -- -D warnings
 ```
 
-共享引擎现有 202 项测试（含 1 项 Windows boko sidecar 导出测试），CLI 现有 54 项测试。电子书测试覆盖默认兼容、元数据转义/角色/ISBN、布局单位与覆盖规则、TTF/OTF 内嵌、非法字体、自定义 CSS、正文目录页回读、阅读器排版/合并软换行/分卷 part 页/封面页与标识刷新，以及默认兼容；工作流测试核对元数据、排版、字体和目录页穿透导出链路，并验证 AZW3/KFX 输出签名、KFX 两级目录以及已有目标拒绝覆盖。原有中文路径、DOCX 关系与表格、兼容内容、EPUB 顺序、解压预算、导航锚点、混合换行和长书分页等用例继续保留。另用 W3C EPUBCheck 5.4.0 核验七份合成 EPUB；实体阅读器及多来源 EPUB/DOCX 的兼容性仍需单独验收。
+当前测试数以 `cargo test --workspace --locked` 输出为准。电子书测试覆盖默认兼容、元数据转义/角色/ISBN、布局单位与覆盖规则、TTF/OTF 内嵌、非法字体、自定义 CSS、正文目录页回读、阅读器排版/合并软换行/分卷 part 页/封面页与标识刷新，以及默认兼容；工作流测试核对元数据、排版、字体和目录页穿透导出链路，并验证 AZW3/KFX 输出签名、KFX 两级目录以及已有目标拒绝覆盖。原有中文路径、DOCX 关系与表格、兼容内容、EPUB 顺序、解压预算、导航锚点、混合换行和长书分页等用例继续保留。另用 W3C EPUBCheck 5.4.0 核验七份合成 EPUB；实体阅读器及多来源 EPUB/DOCX 的兼容性仍需单独验收。

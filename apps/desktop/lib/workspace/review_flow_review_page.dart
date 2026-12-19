@@ -673,6 +673,48 @@ extension _FlowReviewPage on ReviewFlowState {
                     ),
                   ),
                 ),
+                if (widget.onPreferencesChanged != null &&
+                    row.original.trim().isNotEmpty &&
+                    row.original.trim().runes.length <= 200)
+                  Tooltip(
+                    message: '将这行加入设置中的整行白名单，下次复核起生效',
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed:
+                          widget.preferences.customAllowLines.contains(
+                                row.original.trim(),
+                              ) ||
+                              widget.preferences.customAllowLines.length >= 2000
+                          ? null
+                          : () {
+                              setState(() {
+                                _keepLine(row.line);
+                                _edit.text = row.original;
+                                _draftLine = null;
+                              });
+                              widget.onPreferencesChanged!(
+                                widget.preferences.copyWith(
+                                  customAllowLines: [
+                                    ...widget.preferences.customAllowLines,
+                                    row.original.trim(),
+                                  ],
+                                ),
+                              );
+                            },
+                      child: Text(
+                        widget.preferences.customAllowLines.contains(
+                              row.original.trim(),
+                            )
+                            ? '已加入白名单'
+                            : '以后都保留',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  ),
                 const SizedBox(width: 6),
                 Text(
                   status,

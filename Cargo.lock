@@ -504,9 +504,11 @@ name = "jingshuge-cli"
 version = "2.0.4"
 dependencies = [
  "jingshuge-engine",
+ "roxmltree",
  "serde",
  "serde_json",
  "sha2",
+ "zip",
 ]
 
 [[package]]

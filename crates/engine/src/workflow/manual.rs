@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 pub enum Revision {
     Replace(usize, String),
     JoinNext(usize),
+    RenameHeading(usize, String),
 }
 
 pub(super) fn preview(
@@ -60,7 +61,7 @@ pub(super) fn plan(
     }
     for edit in edits {
         let line = match edit {
-            Revision::Replace(n, _) | Revision::JoinNext(n) => *n,
+            Revision::Replace(n, _) | Revision::JoinNext(n) | Revision::RenameHeading(n, _) => *n,
         };
         if line == 0 || line > book.total_lines || requested.insert(line, edit).is_some() {
             return Err("修订行号越界或重复。".into());
@@ -74,6 +75,29 @@ pub(super) fn plan(
         let Some(edit) = requested.get(&line) else {
             continue;
         };
+        if let Revision::RenameHeading(_, value) = edit {
+            if !protected.contains(&line)
+                || cleanup::allowlisted(raw, allow)
+                || allow.contains(&cleanup::encode_custom_allow_line(raw.trim()))
+            {
+                return Err("标题修订只能作用于未加入白名单的卷章标题。".into());
+            }
+            if value.trim().is_empty()
+                || value.contains(['\r', '\n', '\0'])
+                || crate::book_context::is_separator(value.trim())
+                || crate::chapter_candidate::matches_ad_chapter_title(value.trim())
+                || value.len() > cleanup::MAX_REVIEW_LINE_BYTES
+            {
+                return Err("新标题必须是非空、单行且不含广告标题或分隔线。".into());
+            }
+            let replacement = rename(raw, value.trim(), book, line)?;
+            changes.push(Suggestion {
+                line,
+                reason: "标题修订".into(),
+                replacement,
+            });
+            continue;
+        }
         check(&protected, allow, line, raw)?;
         let replacement = match edit {
             Revision::Replace(_, value) => value.clone(),
@@ -96,6 +120,7 @@ pub(super) fn plan(
                 });
                 continue;
             }
+            Revision::RenameHeading(_, _) => unreachable!(),
         };
         if !multiline && (replacement.is_empty() || replacement.contains('\n')) {
             return Err("请提供非空、单行正文。".into());
@@ -125,4 +150,34 @@ pub(super) fn plan(
         });
     }
     Ok(changes)
+}
+
+fn rename(raw: &str, value: &str, book: &BookStructure, line: usize) -> Result<String, String> {
+    use crate::chapter_candidate::{RecognitionMode, recognize};
+    let volume = book
+        .volumes
+        .iter()
+        .any(|v| v.start_line == line && !v.name.is_empty());
+    let candidate = if volume {
+        if crate::volume::volume_heading(value, RecognitionMode::Strict).is_none() {
+            return Err("修订卷名时请提供完整卷标题。".into());
+        }
+        value.to_owned()
+    } else if recognize(value, RecognitionMode::Loose).is_some() {
+        value.to_owned()
+    } else {
+        let original =
+            recognize(raw, RecognitionMode::Loose).ok_or("请提供含原章号的完整章标题。")?;
+        let prefix = raw
+            .trim()
+            .strip_suffix(&original.title)
+            .ok_or("请提供含原章号的完整章标题。")?;
+        format!("{} {value}", prefix.trim_end())
+    };
+    if candidate.len() > cleanup::MAX_REVIEW_LINE_BYTES
+        || crate::structure::is_heading_ad(&candidate)
+    {
+        return Err("新标题过长或包含推广内容。".into());
+    }
+    Ok(candidate)
 }

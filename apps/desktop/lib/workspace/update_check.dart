@@ -21,6 +21,15 @@ const String kUpdatePageUrl =
     'https://github.com/moxingyuan88/jingshuge/releases';
 
 const Duration kUpdateTimeout = Duration(seconds: 3);
+const Duration kAutomaticUpdateInterval = Duration(days: 7);
+
+bool automaticUpdateDue(String? lastCheckAt, {DateTime? now}) {
+  if (lastCheckAt == null || lastCheckAt.trim().isEmpty) return true;
+  final parsed = DateTime.tryParse(lastCheckAt);
+  if (parsed == null) return true;
+  final current = now ?? DateTime.now().toUtc();
+  return current.toUtc().difference(parsed.toUtc()) >= kAutomaticUpdateInterval;
+}
 
 /// Version JSON is tiny; cap the response body so a broken or malicious server
 /// cannot exhaust memory in the main isolate.

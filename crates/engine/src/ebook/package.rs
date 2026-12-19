@@ -84,7 +84,7 @@ enum PageKind {
 fn heading_open(modern: bool, eol: &str) -> String {
     if modern {
         format!(
-            r#"<h1 id="chapter" align="center" style="text-align:center;white-space:normal" data-eol="{eol}">"#
+            r#"<h1 id="chapter" style="text-align:center;white-space:normal" data-eol="{eol}">"#
         )
     } else {
         format!(r#"<h1 id="chapter" data-eol="{eol}">"#)
@@ -103,13 +103,13 @@ fn paragraph_open(modern: bool, anchored: bool, style: Style, eol: &str) -> Stri
     }
     match style {
         Style::Plain => format!(
-            r#"<p{id} align="justify" style="text-align:justify;text-justify:inter-ideograph;white-space:normal;word-break:normal;line-break:strict" data-eol="{eol}">"#
+            r#"<p{id} style="text-align:justify;text-justify:inter-ideograph;white-space:normal;word-break:normal;line-break:strict" data-eol="{eol}">"#
         ),
         Style::Note => format!(
             r#"<p{id} class="note" style="font-size:.9em;margin-left:1em;white-space:normal;text-align:justify" data-eol="{eol}">"#
         ),
         Style::Verse => format!(
-            r#"<p{id} class="verse" align="center" style="text-align:center;font-style:italic;white-space:normal" data-eol="{eol}">"#
+            r#"<p{id} class="verse" style="text-align:center;font-style:italic;white-space:normal" data-eol="{eol}">"#
         ),
     }
 }
@@ -614,7 +614,7 @@ fn crc32(bytes: &[u8]) -> u32 {
 }
 
 /// Validate PNG signature, chunk layout, CRCs, IHDR fields and pixel bounds.
-fn valid_png(bytes: &[u8]) -> bool {
+pub(super) fn valid_png(bytes: &[u8]) -> bool {
     if bytes.len() < 8 + 25 + 12 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return false;
     }
@@ -894,7 +894,10 @@ struct Package<'a> {
     nav: String,
     points: String,
     order: usize,
-    nested: bool,
+    play_order: usize,
+    previous_target: Option<(usize, &'static str)>,
+    depth: u8,
+    chapter_links: bool,
     language: String,
     author: Option<String>,
     metadata_before_language: String,
@@ -947,7 +950,10 @@ impl<'a> Package<'a> {
             nav: String::new(),
             points: String::new(),
             order: 0,
-            nested: false,
+            play_order: 0,
+            previous_target: None,
+            depth: 1,
+            chapter_links: false,
             language,
             author,
             metadata_before_language,
@@ -1010,14 +1016,20 @@ impl<'a> Package<'a> {
         };
         self.order += 1;
         let k = self.order;
+        // A group and its first chapter share one target and NCX play order.
+        if self.previous_target != Some((id, anchor)) {
+            self.play_order += 1;
+            self.previous_target = Some((id, anchor));
+        }
+        let play = self.play_order;
         write!(
             self.nav,
             r#"<li><a href="p{id}.xhtml#{anchor}">{title}</a>"#
         )
         .unwrap();
-        write!(self.points, r#"<navPoint id="n{k}" playOrder="{k}"><navLabel><text>{title}</text></navLabel><content src="p{id}.xhtml#{anchor}"/>"#).unwrap();
+        write!(self.points, r#"<navPoint id="n{k}" playOrder="{play}"><navLabel><text>{title}</text></navLabel><content src="p{id}.xhtml#{anchor}"/>"#).unwrap();
         if children {
-            self.nested = true;
+            self.depth = self.depth.max(2);
             self.nav.push_str("<ol>");
         }
         if self.nav.len() + self.points.len() > 32 * 1024 * 1024 {
@@ -1072,11 +1084,23 @@ impl<'a> Package<'a> {
                 }
             }
         };
+        let top = if self.chapter_links
+            && content.starts_with("<h1")
+            && matches!(kind, PageKind::Body)
+        {
+            if self.toc_page {
+                r#"<div data-jsg-nav="1" style="text-align:right"><a href="p1.xhtml#toc">返回目录</a></div>"#
+            } else {
+                r#"<div data-jsg-nav="1" style="text-align:right"><a href="nav.xhtml#toc">返回目录</a></div>"#
+            }
+        } else {
+            ""
+        };
         let html = format!(
             r#"<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"{namespace} xml:lang="{language}" lang="{language}">
 <head><title>{title}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
-<body{body}>{content}</body></html>"#
+<body{body}>{top}{content}</body></html>"#
         );
         self.add(&format!("EPUB/p{id}.xhtml"), &html)?;
         write!(
@@ -1255,7 +1279,7 @@ impl<'a> Package<'a> {
         // The `id="chapter"` target keeps boko's element-anchor conversion valid
         // if a grouped volume has no lead page of its own.
         let html = format!(
-            r#"<section epub:type="part"><h1 id="chapter" align="center" style="text-align:center;white-space:normal">{name}</h1></section>"#
+            r#"<section epub:type="part"><h1 id="chapter" style="text-align:center;white-space:normal">{name}</h1></section>"#
         );
         self.page(name, &html, PageKind::PartTitle)
     }
@@ -1279,7 +1303,7 @@ impl<'a> Package<'a> {
             );
             self.add("EPUB/p1.xhtml", &toc)?;
         }
-        let depth = if self.nested { 2 } else { 1 };
+        let depth = self.depth;
         let entries = &self.nav;
         let nav = format!(
             r#"<?xml version="1.0" encoding="utf-8"?>
@@ -1340,6 +1364,9 @@ impl<'a> Package<'a> {
         let before = &self.metadata_before_language;
         let after = &self.metadata_after_language;
         let items = &self.items;
+        if self.chapter_links && !self.toc_page {
+            self.spine.push_str(r#"<itemref idref="nav" linear="no"/>"#);
+        }
         let spine = &self.spine;
         let opf = format!(
             r#"<?xml version="1.0" encoding="utf-8"?>
@@ -1405,27 +1432,120 @@ pub(crate) fn epub_with_progress(
     plan: Option<&DesktopPlan>,
     progress: &mut impl FnMut(&str) -> Result<(), String>,
 ) -> Result<Vec<u8>, String> {
-    epub_with_progress_mode(text, book, title, plan, progress, false)
+    epub_with_progress_mode(
+        text,
+        book,
+        title,
+        plan,
+        progress,
+        false,
+        &crate::workflow::Edition::default(),
+    )
 }
 
-/// Build an EPUB whose navigation targets are body elements, for boko 0.6.0.
-pub(crate) fn epub_with_progress_anchored(
-    text: &str,
-    book: &BookStructure,
-    title: &str,
-    plan: Option<&DesktopPlan>,
-    progress: &mut impl FnMut(&str) -> Result<(), String>,
-) -> Result<Vec<u8>, String> {
-    epub_with_progress_mode(text, book, title, plan, progress, true)
+fn metadata_only(text: &str) -> bool {
+    logical_lines(text).all(|line| {
+        let line = line.trim();
+        line.is_empty()
+            || line.split_once(['：', ':']).is_some_and(|(key, value)| {
+                matches!(
+                    key.trim(),
+                    "书名" | "作者" | "原名" | "译者" | "出版社" | "分类" | "ISBN"
+                ) && value.trim().chars().count() <= 200
+            })
+    })
 }
 
-fn epub_with_progress_mode(
+fn edition_metadata(edition: &crate::workflow::Edition) -> Result<String, String> {
+    let mut tags = String::new();
+    if let Some(date) = metadata_text("出版日期", &edition.date, 10)? {
+        let valid = || -> Option<()> {
+            let mut fields = date.split('-');
+            let year = fields.next()?.parse::<u32>().ok()?;
+            let month = fields.next()?.parse::<usize>().ok()?;
+            let day = fields.next()?.parse::<usize>().ok()?;
+            let leap =
+                year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+            let max = [
+                0,
+                31,
+                28 + usize::from(leap),
+                31,
+                30,
+                31,
+                30,
+                31,
+                31,
+                30,
+                31,
+                30,
+                31,
+            ]
+            .get(month)
+            .copied()?;
+            (year > 0 && day > 0 && day <= max && date == format!("{year:04}-{month:02}-{day:02}"))
+                .then_some(())
+        };
+        valid().ok_or("出版日期应为有效的 YYYY-MM-DD 日期。")?;
+        write!(tags, "<dc:date>{date}</dc:date>").unwrap();
+    }
+    if let Some(series) = metadata_text("系列", &edition.series, 512)? {
+        write!(tags,r##"<meta property="belongs-to-collection" id="series">{series}</meta><meta refines="#series" property="collection-type">series</meta><meta name="calibre:series" content="{series}"/>"##).unwrap();
+        if let Some(index) = edition.series_index {
+            write!(tags,r##"<meta refines="#series" property="group-position">{index}</meta><meta name="calibre:series_index" content="{index}"/>"##).unwrap();
+        }
+    } else if edition.series_index.is_some() {
+        return Err("系列序号需要系列名。".into());
+    }
+    Ok(tags)
+}
+
+fn write_chapters(
+    source: &mut Source<'_>,
+    out: &mut Package<'_>,
+    volume: &crate::structure::Volume,
+    nested: bool,
+    size: usize,
+) -> Result<(), String> {
+    for (j, c) in volume.chapters.iter().enumerate() {
+        let body = source.take(&c.source)?;
+        let mut name = label(&c.title)?;
+        if name.trim().is_empty() {
+            name = format!("第{}章", c.number.map_or(j + 1, |n| n as usize));
+        } else if let Some(n) = c.number {
+            name = format!("{n}　{name}");
+        }
+        let subgroups = size > 0 && size < volume.chapters.len();
+        if subgroups && j.is_multiple_of(size) {
+            if nested {
+                out.depth = 3;
+            }
+            let end = (j + size).min(volume.chapters.len());
+            let group = if j + 1 == end {
+                format!("第 {end} 章")
+            } else {
+                format!("第 {}–{end} 章", j + 1)
+            };
+            out.open_link(&group, true, true)?;
+        }
+        out.open_link(&name, true, false)?;
+        out.section(body, &name, true, false)?;
+        out.close_link(false);
+        if subgroups && ((j + 1).is_multiple_of(size) || j + 1 == volume.chapters.len()) {
+            out.close_link(true);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn epub_with_progress_mode(
     text: &str,
     book: &BookStructure,
     title: &str,
     plan: Option<&DesktopPlan>,
     progress: &mut impl FnMut(&str) -> Result<(), String>,
     element_anchors: bool,
+    edition: &crate::workflow::Edition,
 ) -> Result<Vec<u8>, String> {
     if text.trim().is_empty() || title.trim().is_empty() {
         return Err("书名和书稿正文不能为空。".into());
@@ -1445,6 +1565,9 @@ fn epub_with_progress_mode(
         line: 1,
     };
     let mut out = Package::new(progress, plan, element_anchors)?;
+    out.metadata_after_language
+        .push_str(&edition_metadata(edition)?);
+    out.chapter_links = edition.chapter_links;
     for (i, volume) in book.volumes.iter().enumerate() {
         let mut lead = source.take(&volume.lead)?;
         if !(volume.lead.start_line..=volume.lead.end_line_exclusive).contains(&volume.start_line) {
@@ -1462,9 +1585,14 @@ fn epub_with_progress_mode(
                 offset += line.len();
                 offset += ending(&lead[offset..]).1;
             }
-            out.open_link("卷前内容", false, false)?;
+            let visible = !metadata_only(&lead[..offset]);
+            if visible {
+                out.open_link("卷前内容", false, false)?;
+            }
             out.section(&lead[..offset], "卷前内容", false, false)?;
-            out.close_link(false);
+            if visible {
+                out.close_link(false);
+            }
             lead = &lead[offset..];
         }
         let grouped = book.volumes.len() > 1 || !volume.name.is_empty();
@@ -1492,22 +1620,16 @@ fn epub_with_progress_mode(
                 out.close_link(false);
             }
         } else if !lead.is_empty() {
-            out.open_link(&name, false, false)?;
-            out.section(lead, &name, false, false)?;
-            out.close_link(false);
-        }
-        for (j, c) in volume.chapters.iter().enumerate() {
-            let body = source.take(&c.source)?;
-            let mut name = label(&c.title)?;
-            if name.trim().is_empty() {
-                name = format!("第{}章", c.number.map_or(j + 1, |n| n as usize));
-            } else if let Some(n) = c.number {
-                name = format!("{n}　{name}");
+            let visible = volume.chapters.is_empty() || !metadata_only(lead);
+            if visible {
+                out.open_link(&name, false, false)?;
             }
-            out.open_link(&name, true, false)?;
-            out.section(body, &name, true, false)?;
-            out.close_link(false);
+            out.section(lead, &name, false, false)?;
+            if visible {
+                out.close_link(false);
+            }
         }
+        write_chapters(&mut source, &mut out, volume, nested, edition.group_size)?;
         if nested {
             out.close_link(true);
         }
@@ -1515,6 +1637,14 @@ fn epub_with_progress_mode(
     if source.byte != text.len() || source.line - 1 != book.total_lines {
         return Err(INVALID_SPAN.into());
     }
+    out.finish(&title, &publication_id(text, plan, edition)?)
+}
+
+fn publication_id(
+    text: &str,
+    plan: Option<&DesktopPlan>,
+    edition: &crate::workflow::Edition,
+) -> Result<String, String> {
     let identifier = if plan.is_some_and(|plan| plan.layout.refresh_identifier) {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -1524,8 +1654,13 @@ fn epub_with_progress_mode(
         hasher.update(b"\0");
         hasher.update(stamp.to_le_bytes());
         format!("urn:sha256:{:x}", hasher.finalize())
+    } else if let Some(id) = metadata_text("书籍标识符", &edition.identifier, 512)? {
+        if id.contains(char::is_whitespace) {
+            return Err("标识符不能含空白。".into());
+        }
+        id
     } else {
         format!("urn:sha256:{:x}", Sha256::digest(text.as_bytes()))
     };
-    out.finish(&title, &identifier)
+    Ok(identifier)
 }

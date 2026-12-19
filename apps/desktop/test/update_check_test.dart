@@ -25,6 +25,12 @@ UpdateChecker _checker(
 );
 
 void main() {
+  test('weekly update check observes UTC boundary', () {
+    final now = DateTime.utc(2026, 12, 19);
+    expect(automaticUpdateDue('', now: now), isTrue);
+    expect(automaticUpdateDue('2026-12-12T00:00:01Z', now: now), isFalse);
+    expect(automaticUpdateDue('2026-12-12T08:00:00+08:00', now: now), isTrue);
+  });
   test(
     'default endpoints and published version.json match current version',
     () {

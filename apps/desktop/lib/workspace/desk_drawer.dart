@@ -98,6 +98,12 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
     });
     final result = await (widget.checker ?? const UpdateChecker()).check();
     if (!mounted) return;
+    _change(
+      prefs.copyWith(
+        lastUpdateCheckAt: DateTime.now().toUtc().toIso8601String(),
+      ),
+    );
+    if (!mounted) return;
     setState(() {
       _checkingUpdate = false;
       _updateResult = result;

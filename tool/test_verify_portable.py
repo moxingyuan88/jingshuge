@@ -238,6 +238,7 @@ class PortableTests(unittest.TestCase):
 
     def test_legal_texts_and_renamed_fonts_are_checked(self):
         cases = [
+            (verify.GUIDE, b"Windows x64 $signatureText", "unexpanded_signature_status"),
             ("LICENSE", b"x" * len(payload(False)["LICENSE"]), "invalid_license_text"),
             ("NOTICE", b"x" * len(payload(False)["NOTICE"]), "invalid_notice_text"),
             ("licenses/THIRD_PARTY_NOTICES.md",

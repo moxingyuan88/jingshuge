@@ -874,3 +874,107 @@ fn invalid_combinations_exit_two_and_do_not_create_outputs() {
     }
     assert_eq!(fs::read_dir(&fixture.directory).unwrap().count(), 1);
 }
+
+#[test]
+fn confirmed_headings_survive_cleanup_and_metadata_stays_out_of_navigation() {
+    use std::io::{Read, Write};
+    let mut fixture = Fixture::new();
+    fixture.file("source.txt","书名：试排\r\n作者：合成\r\n起风\r\n前文[https://abc.example]连着后文。\r\n--------\r\n雨停\r\n结束。\r\n");
+    let hash=json(&fixture.run(["review","--json","source.txt"]),0)["results"][0]["result"]["fingerprint"].as_str().unwrap().to_owned();
+    fixture.file("plan.json",r#"{"schema_version":1,"chapters":[{"line":3,"title":"起风"},{"line":6,"title":"雨停"}],"metadata":{"date":"2024-02-29","series":"山&水","series_index":1,"identifier":"urn:synthetic:one"},"layout":{"chapter_links":true}}"#);
+    let out = fixture.output("out.epub");
+    let args = [
+        "export",
+        "--json",
+        "--plan",
+        "plan.json",
+        "--watermarks",
+        "--out",
+        "out.epub",
+        "source.txt",
+    ];
+    json(&fixture.run(args), 1);
+    assert!(!out.exists());
+    let mut valid = args.to_vec();
+    valid.extend(["--fingerprint", &hash]);
+    let data = json(&fixture.run(valid), 0);
+    assert_eq!(data["results"][0]["result"]["applied"], 2);
+    let audit = json(&fixture.run(["verify", "--json", "out.epub"]), 0);
+    assert_eq!(audit["results"][0]["chapters"], 2);
+    let checks = &audit["results"][0]["checks"];
+    assert_eq!(checks.as_object().unwrap().len(), 13);
+    assert_eq!(checks["导航"], "通过");
+    assert_eq!(checks["封面"], "未声明");
+    let mut zip = zip::ZipArchive::new(fs::File::open(&out).unwrap()).unwrap();
+    let mut read = |name: &str| {
+        let mut s = String::new();
+        zip.by_name(name).unwrap().read_to_string(&mut s).unwrap();
+        s
+    };
+    assert!(!read("EPUB/nav.xhtml").contains("卷前内容"));
+    assert!(read("EPUB/package.opf").contains("山&amp;水"));
+    assert!(read("EPUB/p2.xhtml").contains("前文连着后文。"));
+    assert!(read("EPUB/p3.xhtml").contains("返回目录"));
+    // Leave every linked resource present but break a fragment in the nav.
+    let broken = fixture.output("broken.epub");
+    let mut writer = zip::ZipWriter::new(fs::File::create(&broken).unwrap());
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).unwrap();
+        let name = entry.name().unwrap().into_owned();
+        let opts = zip::write::SimpleFileOptions::default().compression_method(entry.compression());
+        writer.start_file(&name, opts).unwrap();
+        if name == "EPUB/nav.xhtml" {
+            let mut nav = String::new();
+            entry.read_to_string(&mut nav).unwrap();
+            writer
+                .write_all(nav.replace("#chapter", "#missing").as_bytes())
+                .unwrap();
+        } else {
+            std::io::copy(&mut entry, &mut writer).unwrap();
+        }
+    }
+    writer.finish().unwrap();
+    let bad = json(&fixture.run(["audit", "--json", "broken.epub"]), 1);
+    assert_eq!(bad["results"][0]["checks"]["导航"], "失败");
+    assert_eq!(bad["results"][0]["checks"]["NCX"], "通过");
+}
+
+#[test]
+fn rename_keeps_chapter_number_and_guards_volume_boundaries() {
+    let mut fixture = Fixture::new();
+    fixture.file(
+        "book.txt",
+        "第一卷 春景\n第一章 晨\n合成正文。\n第二章 雨\n合成正文。\n第三章 霞\n合成正文。\n第二卷 秋景\n第一章 叶\n合成正文。\n第二章 月\n合成正文。\n第三章 水\n合成正文。",
+    );
+    let report = json(&fixture.run(["review", "--json", "book.txt"]), 0);
+    let hash = report["results"][0]["result"]["fingerprint"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let out = fixture.output("renamed.txt");
+    let run = |name: &str| {
+        fixture.run([
+            "export",
+            "--json",
+            "--fingerprint",
+            &hash,
+            "--rename-heading",
+            "1",
+            "第一卷 春日",
+            "--rename-heading",
+            "2",
+            name,
+            "--out",
+            "renamed.txt",
+            "book.txt",
+        ])
+    };
+    json(&run("第八章 改号"), 1);
+    assert!(!out.exists());
+    json(&run("晨光"), 0);
+    assert!(
+        fs::read_to_string(out)
+            .unwrap()
+            .starts_with("第一卷 春日\n第一章 晨光\n")
+    );
+}

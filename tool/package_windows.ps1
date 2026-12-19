@@ -9,6 +9,7 @@ param(
   [string]$BokoDirectory,
   [string]$OutputDirectory,
   [switch]$WithCliOnly,
+  [string]$SigningThumbprint,
 [string]$Version = '2.0.4'
 )
 
@@ -178,16 +179,27 @@ foreach ($includeCli in $variants) {
     Copy-Item -LiteralPath $CliExecutable -Destination (Join-Path $packageFolder 'jingshuge-cli.exe')
   }
   $cliNote = if ($includeCli) {
-    '本包还含独立命令行工具 jingshuge-cli.exe。请从 PowerShell 或命令提示符运行，不要双击它；双击后控制台会在命令结束时关闭，看起来像窗口闪退。先运行 .\jingshuge-cli.exe --help 查看说明。可先用 .\jingshuge-cli.exe review --text "书稿.txt" 复核建议，再用 .\jingshuge-cli.exe export --out "新书.epub" "书稿.txt" 原样转换；--out 和 --format 支持 txt、epub、azw3、kfx。只有明确指定 --accept 或 --apply-all 才会应用建议。多本另存请用 --out-dir 和 --format。图形界面请双击 jingshuge.exe。'
+    '本包还含独立命令行工具 jingshuge-cli.exe。请从 PowerShell 或命令提示符运行，不要双击它；双击后控制台会在命令结束时关闭，看起来像窗口闪退。先运行 .\jingshuge-cli.exe --help 查看说明。可先用 .\jingshuge-cli.exe review --text "书稿.txt" 复核建议，再用 .\jingshuge-cli.exe export --out "新书.epub" "书稿.txt" 原样转换；--out 和 --format 支持 txt、epub、azw3、kfx。--accept 或 --apply-all 会应用所选建议，--plan 默认应用未明确保留的建议。多本另存请用 --out-dir 和 --format。图形界面请双击 jingshuge.exe。'
   } else {
     '本包仅含图形界面。'
   }
+  $signatureText = '未经代码签名'
+  if ($SigningThumbprint) {
+    foreach ($name in @('jingshuge.exe','jingshuge_engine.dll','jingshuge-cli.exe')) {
+      $binary = Join-Path $packageFolder $name
+      if (Test-Path -LiteralPath $binary -PathType Leaf) {
+        & (Join-Path $PSScriptRoot 'verify_signature.ps1') -Path $binary -Thumbprint $SigningThumbprint -Sign
+      }
+    }
+    $signatureText = '净书阁程序和引擎已通过代码签名及时间戳校验'
+  }
+
   @"
 # 净书阁 $Version
 
 去芜存菁，净字成书
 
-完整解压文件夹后双击 jingshuge.exe 启动图形界面。请保留旁边的 DLL、boko.exe 和 data 文件夹。此包适用于 Windows x64，未经代码签名。
+完整解压文件夹后双击 jingshuge.exe 启动图形界面。请保留旁边的 DLL、boko.exe 和 data 文件夹。此包适用于 Windows x64，$signatureText。
 
 1. “选择文件”：选择或拖入一本 TXT、EPUB 或 DOCX，书稿只在本机处理；已载入后仍可直接拖入新书稿更换，也可点击“更换书稿”。
 2. “章节分卷”：查看编码、行数、卷数、章节数、平均字数和每章字数；可按章名或章号查找，并将章节设为卷首。

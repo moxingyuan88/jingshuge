@@ -124,6 +124,7 @@ class ReviewFlow extends StatefulWidget {
     this.initialTabIndex = 0,
     this.initialSession,
     this.onStateChanged,
+    this.onPreferencesChanged,
     this.onStepChanged,
     this.onExportComplete,
     this.onExportLocation,
@@ -156,6 +157,7 @@ class ReviewFlow extends StatefulWidget {
   final int initialTabIndex;
   final Map<String, dynamic>? initialSession;
   final VoidCallback? onStateChanged;
+  final ValueChanged<DesktopPreferences>? onPreferencesChanged;
   bool get embedded => onStepChanged != null;
   final ValueChanged<int>? onStepChanged;
   final ValueChanged<String>? onExportComplete;
@@ -339,6 +341,7 @@ class ReviewFlowState extends State<ReviewFlow> {
   late int _margin = widget.preferences.layoutMargin;
   late int _indent = widget.preferences.layoutIndent;
   late bool _tocPage = widget.preferences.tocPage;
+  bool _phonePreview = false;
   String _readerLayout = 'standard';
   bool _mergeLines = false;
   bool _refreshIdentifier = false;

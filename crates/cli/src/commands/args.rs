@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::ffi::OsString;
+use std::fs;
 use std::path::PathBuf;
 
 use jingshuge_engine::cleanup::{
@@ -109,12 +110,15 @@ fn value(args: &mut impl Iterator<Item = OsString>) -> Parsed<OsString> {
                     | "--ad-word"
                     | "--allow-line"
                     | "--cleanup-rule"
+                    | "--rules-file"
+                    | "--watermarks"
                     | "--out"
                     | "--out-dir"
                     | "--format"
                     | "--apply-all"
                     | "--accept"
                     | "--replace"
+                    | "--rename-heading"
                     | "--join"
                     | "--progress"
                     | "--cancel-file"
@@ -137,6 +141,25 @@ fn string(args: &mut impl Iterator<Item = OsString>) -> Parsed<String> {
     value(args)?
         .into_string()
         .map_err(|_| "选项值必须是有效文本。")
+}
+
+fn add_rules(path: PathBuf, protect: &mut Vec<String>) -> Parsed<()> {
+    if fs::metadata(&path).map_err(|_| "规则文件不可读取。")?.len() > 2 * 1024 * 1024 {
+        return Err("规则文件过大。");
+    }
+    let content = fs::read_to_string(path).map_err(|_| "规则文件不可读取。")?;
+    for line in content
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
+        if line.starts_with('#') {
+            continue;
+        }
+        protect.push(encode_custom_rule(line));
+    }
+    Ok(())
 }
 
 pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> Parsed<Options> {
@@ -162,6 +185,8 @@ pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> P
             Some("--ad-word") => protect.push(encode_custom_ad_word(&string(&mut args)?)),
             Some("--allow-line") => protect.push(encode_custom_allow_line(&string(&mut args)?)),
             Some("--cleanup-rule") => protect.push(encode_custom_rule(&string(&mut args)?)),
+            Some("--watermarks") => protect.push(encode_custom_rule(r"@inline /(?:\[(?:最新网址[：:]?)?https?:\/\/[A-Za-z0-9._~:?&=%#\/-]+\]|【(?:最新网址[：:]?)?https?:\/\/[A-Za-z0-9._~:?&=%#\/-]+】|首发更新[@＠][A-Za-z0-9.]{2,40})/i =>")),
+            Some("--rules-file") => add_rules(value(&mut args)?.into(), &mut protect)?,
             Some("--progress") if export && !config.progress => config.progress = true,
             Some("--cancel-file") if export && config.cancel_file.is_none() => {
                 config.cancel_file = Some(value(&mut args)?.into());
@@ -171,7 +196,7 @@ pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> P
             }
             Some("--resume") if export && !config.resume => config.resume = true,
             Some("--resume") if export && config.resume => return Err("--resume 不能重复指定。"),
-            Some("--replace" | "--join") if export => {
+            Some("--replace" | "--join" | "--rename-heading") if export => {
                 let n = string(&mut args)?;
                 let line = n
                     .parse::<usize>()
@@ -180,6 +205,8 @@ pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> P
                     .ok_or("请输入有效行号。")?;
                 let edit = if arg == "--join" {
                     Revision::JoinNext(line)
+                } else if arg == "--rename-heading" {
+                    Revision::RenameHeading(line, string(&mut args)?)
                 } else {
                     Revision::Replace(line, string(&mut args)?)
                 };

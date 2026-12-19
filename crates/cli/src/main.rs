@@ -3,9 +3,11 @@
 
 use std::env;
 use std::ffi::{OsStr, OsString};
-use std::io::{self, Write};
+use std::fs::File;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Instant;
 
 use jingshuge_engine::heading_review::{HeadingKind, HeadingSuggestion, review_txt};
 use jingshuge_engine::structure::{TxtStructure, structure_txt};
@@ -14,7 +16,9 @@ use jingshuge_engine::txt_inspection::{
     TXT_INSPECTION_SCHEMA_VERSION, TxtEncoding, TxtInspection, TxtInspectionError, inspect_txt,
 };
 use jingshuge_engine::{ENGINE_API_VERSION, engine_version};
+use roxmltree::Document;
 use serde::Serialize;
+use zip::{CompressionMethod, ZipArchive};
 
 mod commands;
 
@@ -25,18 +29,22 @@ const USAGE: &str = "净书阁命令行工具
   jingshuge inspect [--json] [--preview N] [--] <file>...
   jingshuge structure [--json] [--titles] [--] <file>...
   jingshuge headings [--json] [--] <file>...
-  jingshuge review [--json] [--text] [--protect 关键词]... [--ad-word 词组]... [--allow-line 整行]... [--cleanup-rule 规则]... [--] <file>...
-  jingshuge export [--json] [--apply-all | --accept 1,3] [--protect 关键词]... [--ad-word 词组]... [--allow-line 整行]... [--cleanup-rule 规则]...
+  jingshuge verify [--json] [--] <file>...
+  jingshuge audit [--json] [--] <file>...
+  jingshuge review [--json] [--text] [--protect 关键词]... [--ad-word 词组]... [--allow-line 整行]... [--cleanup-rule 规则]... [--rules-file 文件] [--watermarks] [--] <file>...
+  jingshuge export [--json] [--apply-all | --accept 1,3] [--protect 关键词]... [--ad-word 词组]... [--allow-line 整行]... [--cleanup-rule 规则]... [--rules-file 文件] [--watermarks]
 [--fingerprint 哈希] [--title 书名] [--plan 计划.json] (--out 输出文件 | --out-dir 已有目录 --format txt|epub|azw3|kfx) [--] <file>...
 inspect 检查 TXT 编码与行级章节候选，宽松候选包含严格候选。
 structure 按整本上下文对 TXT 分章和分卷。
 headings 只读列出两类非标准章首复核候选；不改变默认分章和分卷。
+verify 检查 EPUB 的 ZIP、mimetype、OPF、导航、正文 XHTML、封面和常见残留提示。
+audit 是 verify 的同义命令。
 review 复核 TXT、EPUB 或 DOCX 清理建议，默认隐藏正文，--text 显示建议涉及的原文和替换内容。
 export 将上述书稿另存为 TXT、EPUB、AZW3 或 KFX，默认不清理，不覆盖已有文件。--title 指定电子书书名。
 --protect 可重复，保护含指定关键词的整行。--apply-all 接受全部建议，--accept 按原稿行号接受建议。
---ad-word 可重复，添加 2–30 字的自定义广告词（整行或行首水印形态）；--allow-line 可重复，整行白名单（去首尾空白精确匹配）；--cleanup-rule 可重复，逐行自定义规则，格式“查找 => 替换”或“/正则/标志 => 替换”，正则支持 g/i/m/s/u/x，替换可留空，整行清空则删除该行。
+--ad-word 可重复，添加 2–30 字的自定义广告词（整行或行首水印形态）；--allow-line 可重复，整行白名单（去首尾空白精确匹配）；--cleanup-rule 可重复，逐行自定义规则，格式“查找 => 替换”或“/正则/标志 => 替换”，正则支持 g/i/m/s/u/x，替换可留空，整行清空则删除该行；--rules-file 从 UTF-8 文件逐行读取同样的规则，空行和 # 开头的注释会跳过。
 --accept 须搭配 review 返回的 --fingerprint。--accept、--fingerprint 和 --out 仅适用于单文件。
-export 可用 --replace 行号 文字 或 --join 行号 手动改行或接下一行，需 --fingerprint。
+export 可用 --replace 行号 文字、--join 行号 或 --rename-heading 行号 新标题，需 --fingerprint；标题修订只作用于已识别的卷章标题。
 export 可用 --progress 显示阶段，--cancel-file 路径 在标记出现时停止，取消退出码 130。
 多文件 export 可用 --state-file 路径保存批次状态，重启时加 --resume。
 --out-dir 按原文件名加 -整理 后缀导出，须同时指定 --format。
@@ -54,6 +62,7 @@ enum Command {
     Inspect(InspectOptions),
     Structure(StructureOptions),
     Headings(HeadingOptions),
+    Verify(VerifyOptions),
     Workflow(Box<commands::Options>),
 }
 
@@ -75,6 +84,85 @@ struct StructureOptions {
 struct HeadingOptions {
     json: bool,
     files: Vec<PathBuf>,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+struct VerifyOptions {
+    json: bool,
+    files: Vec<PathBuf>,
+}
+
+#[derive(Debug, Serialize)]
+struct VerifyReport {
+    checks: std::collections::BTreeMap<&'static str, &'static str>,
+    path: String,
+    format: &'static str,
+    valid: bool,
+    chapters: usize,
+    volumes: usize,
+    leftovers: usize,
+    elapsed_ms: u128,
+    warnings: Vec<String>,
+    errors: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct VerifyBatch {
+    schema_version: u8,
+    stage: &'static str,
+    results: Vec<VerifyReport>,
+}
+
+#[derive(Debug, Serialize)]
+struct StructureResult {
+    #[serde(flatten)]
+    structure: TxtStructure,
+    /// A flat, script friendly outline. `book.volumes` remains for backwards
+    /// compatibility, while this view makes ownership and heading locations
+    /// explicit for callers consuming `structure --json`.
+    volumes: Vec<StructureVolume>,
+    diagnostics: StructureDiagnostics,
+}
+
+#[derive(Debug, Serialize, Default)]
+struct StructureDiagnostics {
+    duplicate_chapters: Vec<ChapterReference>,
+    numbering_jumps: Vec<NumberingJump>,
+}
+
+#[derive(Debug, Serialize)]
+struct ChapterReference {
+    volume_index: usize,
+    chapter_index: usize,
+    heading_line: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct NumberingJump {
+    previous: u32,
+    current: u32,
+    volume_index: usize,
+    chapter_index: usize,
+    heading_line: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct StructureVolume {
+    volume_index: usize,
+    name: String,
+    start_line: usize,
+    chapters: Vec<StructureChapter>,
+}
+
+#[derive(Debug, Serialize)]
+struct StructureChapter {
+    volume_index: usize,
+    chapter_index: usize,
+    title: String,
+    number: Option<u32>,
+    heading_line: usize,
+    start_line: usize,
+    end_line_exclusive: usize,
 }
 
 #[derive(Serialize)]
@@ -136,7 +224,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Comm
     }
     if !matches!(
         command.to_str(),
-        Some("inspect" | "structure" | "headings" | "review" | "export")
+        Some("inspect" | "structure" | "headings" | "verify" | "audit" | "review" | "export")
     ) {
         return Err("未知命令，请查看用法。");
     }
@@ -205,6 +293,8 @@ fn parse_files(
             "structure 至少需要一个 TXT 文件。"
         } else if command == "headings" {
             "headings 至少需要一个 TXT 文件。"
+        } else if command == "verify" || command == "audit" {
+            "verify/audit 至少需要一个 EPUB 文件。"
         } else {
             "inspect 至少需要一个 TXT 文件。"
         });
@@ -217,6 +307,8 @@ fn parse_files(
         }))
     } else if command == "headings" {
         Ok(Command::Headings(HeadingOptions { json, files }))
+    } else if command == "verify" || command == "audit" {
+        Ok(Command::Verify(VerifyOptions { json, files }))
     } else {
         Ok(Command::Inspect(InspectOptions {
             json,
@@ -293,8 +385,454 @@ fn execute(command: &Command, stdout: &mut impl Write) -> io::Result<u8> {
         Command::Inspect(options) => inspect_files(options, stdout),
         Command::Structure(options) => structure_files(options, stdout),
         Command::Headings(options) => heading_files(options, stdout),
+        Command::Verify(options) => verify_files(options, stdout),
         Command::Workflow(options) => commands::execute(options, stdout),
     }
+}
+
+fn verify_files(options: &VerifyOptions, stdout: &mut impl Write) -> io::Result<u8> {
+    let reports: Vec<_> = options.files.iter().map(|path| verify_file(path)).collect();
+    let failed = reports.iter().any(|report| !report.valid);
+    if options.json {
+        serde_json::to_writer_pretty(
+            &mut *stdout,
+            &VerifyBatch {
+                schema_version: 1,
+                stage: "book_verify",
+                results: reports,
+            },
+        )?;
+        writeln!(stdout)?;
+    } else {
+        writeln!(stdout, "EPUB 只读质量检查，原文件保持不变。")?;
+        for report in &reports {
+            writeln!(stdout, "\n文件　{}", report.path)?;
+            writeln!(
+                stdout,
+                "结果　{}",
+                if report.valid { "通过" } else { "失败" }
+            )?;
+            writeln!(
+                stdout,
+                "结构　{} 卷，{} 章，残留提示 {} 条",
+                report.volumes, report.chapters, report.leftovers
+            )?;
+            for (check, status) in &report.checks {
+                writeln!(stdout, "  {check}　{status}")?;
+            }
+            for warning in &report.warnings {
+                writeln!(stdout, "警告　{warning}")?;
+            }
+            for error in &report.errors {
+                writeln!(stdout, "错误　{error}")?;
+            }
+        }
+    }
+    Ok(u8::from(failed))
+}
+
+#[allow(clippy::too_many_lines)]
+fn verify_file(path: &Path) -> VerifyReport {
+    let mut report = VerifyReport {
+        checks: [
+            "输入",
+            "压缩包",
+            "mimetype",
+            "容器",
+            "包文档",
+            "资源清单",
+            "导航",
+            "NCX",
+            "书目",
+            "阅读顺序",
+            "正文",
+            "封面",
+            "残留",
+        ]
+        .into_iter()
+        .map(|name| (name, "未检查"))
+        .collect(),
+        path: path.to_string_lossy().into_owned(),
+        format: "epub",
+        valid: true,
+        chapters: 0,
+        volumes: 0,
+        leftovers: 0,
+        elapsed_ms: 0,
+        warnings: Vec::new(),
+        errors: Vec::new(),
+    };
+    let fail = |report: &mut VerifyReport, check: &'static str, message: &str| {
+        report.checks.insert(check, "失败");
+        report.valid = false;
+        report.errors.push(message.to_owned());
+    };
+    let started = Instant::now();
+    let finish = |report: &mut VerifyReport| {
+        report.elapsed_ms = started.elapsed().as_millis();
+    };
+    report.checks.insert("输入", "通过");
+    if !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("epub"))
+    {
+        fail(&mut report, "输入", "verify 目前只接受 EPUB 文件。");
+        finish(&mut report);
+        return report;
+    }
+    let Ok(file) = File::open(path) else {
+        fail(&mut report, "输入", "文件不可读取。");
+        finish(&mut report);
+        return report;
+    };
+    report.checks.insert("压缩包", "通过");
+    let Ok(mut zip) = ZipArchive::new(file) else {
+        fail(&mut report, "压缩包", "文件不是有效的 ZIP/EPUB。");
+        finish(&mut report);
+        return report;
+    };
+    if zip.len() > 20_000
+        || zip.has_duplicate_names()
+        || zip
+            .decompressed_size()
+            .is_none_or(|n| n > 256 * 1024 * 1024)
+    {
+        fail(&mut report, "压缩包", "EPUB 解压预算超限或存在重名条目。");
+        finish(&mut report);
+        return report;
+    }
+    report.checks.insert("mimetype", "通过");
+    match zip.by_index(0) {
+        Ok(mut entry) => {
+            let mut mime = Vec::new();
+            if entry.name().ok().as_deref() != Some("mimetype")
+                || entry.compression() != CompressionMethod::Stored
+                || entry.size() != 20
+                || entry.by_ref().take(21).read_to_end(&mut mime).is_err()
+                || mime != b"application/epub+zip"
+            {
+                fail(
+                    &mut report,
+                    "mimetype",
+                    "mimetype 必须是第一个未压缩的 application/epub+zip 文件。",
+                );
+            }
+        }
+        Err(_) => fail(&mut report, "mimetype", "EPUB 缺少 ZIP 第一个条目。"),
+    }
+    report.checks.insert("容器", "通过");
+    let container = match read_zip_text(&mut zip, "META-INF/container.xml") {
+        Ok(text) => text,
+        Err(error) => {
+            fail(&mut report, "容器", &error);
+            finish(&mut report);
+            return report;
+        }
+    };
+    let Ok(container_doc) = Document::parse(&container) else {
+        fail(&mut report, "容器", "container.xml 不是合法 XML。");
+        finish(&mut report);
+        return report;
+    };
+    let Some(rootfile) = container_doc
+        .descendants()
+        .filter(|node| node.has_tag_name("rootfile"))
+        .find(|node| node.attribute("media-type") == Some("application/oebps-package+xml"))
+    else {
+        fail(
+            &mut report,
+            "容器",
+            "container.xml 缺少 EPUB package rootfile。",
+        );
+        finish(&mut report);
+        return report;
+    };
+    let Some(opf_path) = rootfile.attribute("full-path") else {
+        fail(&mut report, "容器", "EPUB rootfile 缺少 full-path。");
+        finish(&mut report);
+        return report;
+    };
+    report.checks.insert("包文档", "通过");
+    let opf = match read_zip_text(&mut zip, opf_path) {
+        Ok(text) => text,
+        Err(error) => {
+            fail(&mut report, "包文档", &error);
+            finish(&mut report);
+            return report;
+        }
+    };
+    let Ok(opf_doc) = Document::parse(&opf) else {
+        fail(&mut report, "包文档", "package.opf 不是合法 XML。");
+        finish(&mut report);
+        return report;
+    };
+    let opf_dir = opf_path.rsplit_once('/').map_or("", |part| part.0);
+    report.checks.insert("资源清单", "通过");
+    let mut manifest = std::collections::HashMap::new();
+    let mut nav_path = None;
+    let mut ncx = None;
+    let mut cover_path = None;
+    for item in opf_doc
+        .descendants()
+        .filter(|node| node.has_tag_name("item"))
+    {
+        let Some(id) = item.attribute("id").filter(|id| !id.is_empty()) else {
+            fail(&mut report, "资源清单", "OPF 资源缺少 id。");
+            continue;
+        };
+        let Some(href) = item.attribute("href") else {
+            fail(&mut report, "资源清单", "OPF manifest item 缺少 href。");
+            continue;
+        };
+        let path = join_zip_path(opf_dir, href);
+        let media = item.attribute("media-type").unwrap_or_default().to_owned();
+        let properties = item.attribute("properties").unwrap_or_default();
+        if properties
+            .split_ascii_whitespace()
+            .any(|value| value == "nav")
+        {
+            nav_path = Some(path.clone());
+        }
+        if media == "application/x-dtbncx+xml" {
+            ncx = Some(path.clone());
+        }
+        if properties
+            .split_ascii_whitespace()
+            .any(|value| value == "cover-image")
+        {
+            cover_path = Some(path.clone());
+        }
+        if media.is_empty() || manifest.contains_key(id) || !zip_has(&mut zip, &path) {
+            fail(
+                &mut report,
+                "资源清单",
+                "OPF 资源缺失、类型为空或 id 重复。",
+            );
+        }
+        manifest.insert(id.to_owned(), (path, media));
+    }
+    report.checks.insert("导航", "通过");
+    if nav_path.is_none() {
+        fail(&mut report, "导航", "OPF manifest 缺少 EPUB 3 nav。");
+    }
+    report
+        .checks
+        .insert("NCX", if ncx.is_some() { "通过" } else { "提示" });
+    if ncx.is_none() {
+        report.warnings.push("OPF 未声明 NCX 导航。".into());
+    }
+    for (path, tag, key, check) in [
+        (nav_path, "a", "href", "导航"),
+        (ncx, "content", "src", "NCX"),
+    ] {
+        if let Some(resource) = path
+            && !navigation_valid(&mut zip, &resource, tag, key)
+        {
+            fail(
+                &mut report,
+                check,
+                "导航 XML 无效、无条目或目标资源及锚点缺失。",
+            );
+        }
+    }
+    report.checks.insert("书目", "通过");
+    for tag in ["title", "identifier", "language"] {
+        if !opf_doc
+            .descendants()
+            .any(|n| n.has_tag_name(tag) && n.text().is_some_and(|v| !v.trim().is_empty()))
+        {
+            fail(&mut report, "书目", "OPF 缺少书名、标识符或语言。");
+        }
+    }
+    report.checks.insert("阅读顺序", "通过");
+    let Some(spine) = opf_doc
+        .descendants()
+        .find(|node| node.has_tag_name("spine"))
+    else {
+        fail(&mut report, "阅读顺序", "OPF 缺少 spine。");
+        finish(&mut report);
+        return report;
+    };
+    if !spine.children().any(|n| n.has_tag_name("itemref")) {
+        fail(&mut report, "阅读顺序", "spine 不能为空。");
+    }
+    let mut visited = std::collections::HashSet::new();
+    for itemref in spine.children().filter(|node| node.has_tag_name("itemref")) {
+        let Some(idref) = itemref.attribute("idref") else {
+            fail(&mut report, "阅读顺序", "spine itemref 缺少 idref。");
+            continue;
+        };
+        let Some((path, media)) = manifest.get(idref) else {
+            fail(
+                &mut report,
+                "阅读顺序",
+                "spine 引用了不存在的 manifest item。",
+            );
+            continue;
+        };
+        if !visited.insert(path) {
+            continue;
+        }
+        if !media.ends_with("xhtml+xml") && media != "text/html" {
+            continue;
+        }
+        if report.checks["正文"] == "未检查" {
+            report.checks.insert("正文", "通过");
+            report.checks.insert("残留", "通过");
+        }
+        let source = match read_zip_text(&mut zip, path) {
+            Ok(source) => source,
+            Err(error) => {
+                fail(&mut report, "正文", &error);
+                continue;
+            }
+        };
+        let Ok(document) = Document::parse(&source) else {
+            fail(&mut report, "正文", "spine XHTML 不是合法 XML。");
+            continue;
+        };
+        report.chapters += document
+            .descendants()
+            .filter(|node| {
+                node.has_tag_name("h1")
+                    && !node.ancestors().any(|n| {
+                        n.has_tag_name("nav")
+                            || n.attribute(("http://www.idpf.org/2007/ops", "type")) == Some("part")
+                    })
+            })
+            .count();
+        report.volumes += usize::from(document.descendants().any(|node| {
+            node.attribute(("http://www.idpf.org/2007/ops", "type"))
+                .is_some_and(|types| types.split_whitespace().any(|v| v == "part"))
+        }));
+        for needle in [
+            "请退出转码页面",
+            "最快更新请浏览器输入",
+            "首发更新@",
+            "本章未完",
+        ] {
+            report.leftovers += source.matches(needle).count();
+        }
+    }
+    if report.checks["正文"] == "未检查" {
+        fail(&mut report, "正文", "阅读顺序中没有可读取的正文页面。");
+    }
+    if report.leftovers > 0 {
+        report.checks.insert("残留", "提示");
+        report
+            .warnings
+            .push("正文仍含常见推广或分页残留提示，请人工复核。".into());
+    }
+    report.checks.insert(
+        "封面",
+        if cover_path.is_some() {
+            "通过"
+        } else {
+            "未声明"
+        },
+    );
+    if let Some(cover_path) = cover_path
+        && !zip_has(&mut zip, &cover_path)
+    {
+        fail(
+            &mut report,
+            "封面",
+            "OPF 声明 cover-image，但封面文件不存在。",
+        );
+    }
+    finish(&mut report);
+    report
+}
+
+fn navigation_valid<R: Read + io::Seek>(
+    zip: &mut ZipArchive<R>,
+    path: &str,
+    tag: &str,
+    key: &str,
+) -> bool {
+    let Ok(text) = read_zip_text(zip, path) else {
+        return false;
+    };
+    let Ok(doc) = Document::parse(&text) else {
+        return false;
+    };
+    let dir = path.rsplit_once('/').map_or("", |p| p.0);
+    let mut targets = std::collections::HashMap::<String, std::collections::HashSet<&str>>::new();
+    for node in doc.descendants().filter(|n| n.has_tag_name(tag)) {
+        let Some(href) = node.attribute(key) else {
+            return false;
+        };
+        let (file, anchor) = href.split_once('#').unwrap_or((href, ""));
+        if href.is_empty() || href.ends_with('#') {
+            return false;
+        }
+        let target = if file.is_empty() {
+            path.to_owned()
+        } else {
+            join_zip_path(dir, file)
+        };
+        let anchors = targets.entry(target).or_default();
+        if !anchor.is_empty() {
+            anchors.insert(anchor);
+        }
+    }
+    !targets.is_empty()
+        && targets.into_iter().all(|(resource, mut ids)| {
+            if ids.is_empty() {
+                return zip_has(zip, &resource);
+            }
+            let Ok(source) = read_zip_text(zip, &resource) else {
+                return false;
+            };
+            let Ok(page) = Document::parse(&source) else {
+                return false;
+            };
+            for id in page.descendants().filter_map(|node| node.attribute("id")) {
+                ids.remove(id);
+            }
+            ids.is_empty()
+        })
+}
+
+fn read_zip_text<R: Read + io::Seek>(
+    zip: &mut ZipArchive<R>,
+    path: &str,
+) -> Result<String, String> {
+    let mut entry = zip
+        .by_name(path)
+        .map_err(|_| format!("EPUB 缺少资源 {path}。"))?;
+    let mut bytes = Vec::new();
+    let size = entry.size();
+    if size > 64 * 1024 * 1024 {
+        return Err("EPUB 单个资源超过 64 MiB。".into());
+    }
+    entry
+        .by_ref()
+        .take(size + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| format!("无法读取 EPUB 资源 {path}。"))?;
+    if bytes.len() as u64 != size {
+        return Err("EPUB 资源长度不匹配。".into());
+    }
+    String::from_utf8(bytes).map_err(|_| format!("EPUB 资源 {path} 不是 UTF-8。"))
+}
+
+fn zip_has<R: Read + io::Seek>(zip: &mut ZipArchive<R>, path: &str) -> bool {
+    zip.by_name(path).is_ok()
+}
+
+fn join_zip_path(dir: &str, href: &str) -> String {
+    let mut parts = Vec::new();
+    for part in dir.split('/').chain(href.split('/')) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            value => parts.push(value),
+        }
+    }
+    parts.join("/")
 }
 
 fn inspect_files(options: &InspectOptions, stdout: &mut impl Write) -> io::Result<u8> {
@@ -389,11 +927,98 @@ fn write_human_report(
     Ok(())
 }
 
-fn structure_file(path: &Path, titles: bool) -> FileReport<TxtStructure> {
+fn diagnose(result: &TxtStructure) -> StructureDiagnostics {
+    let mut diagnostics = StructureDiagnostics::default();
+    let mut seen = std::collections::HashMap::<(Option<u32>, String), ChapterReference>::new();
+    for (volume_index, volume) in result.book.volumes.iter().enumerate() {
+        seen.clear();
+        let mut previous_number: Option<u32> = None;
+        for (chapter_index, chapter) in volume.chapters.iter().enumerate() {
+            let key = (
+                chapter.number,
+                chapter
+                    .title
+                    .split_whitespace()
+                    .collect::<String>()
+                    .to_lowercase(),
+            );
+            if let Some(first) = seen.get(&key) {
+                diagnostics.duplicate_chapters.push(ChapterReference {
+                    volume_index: first.volume_index,
+                    chapter_index: first.chapter_index,
+                    heading_line: first.heading_line,
+                });
+                diagnostics.duplicate_chapters.push(ChapterReference {
+                    volume_index,
+                    chapter_index,
+                    heading_line: chapter.source.start_line,
+                });
+            } else {
+                seen.insert(
+                    key,
+                    ChapterReference {
+                        volume_index,
+                        chapter_index,
+                        heading_line: chapter.source.start_line,
+                    },
+                );
+            }
+            if let (Some(previous), Some(current)) = (previous_number, chapter.number)
+                && current != previous.saturating_add(1)
+            {
+                diagnostics.numbering_jumps.push(NumberingJump {
+                    previous,
+                    current,
+                    volume_index,
+                    chapter_index,
+                    heading_line: chapter.source.start_line,
+                });
+            }
+            previous_number = chapter.number.or(previous_number);
+        }
+    }
+    diagnostics
+}
+
+fn structure_file(path: &Path, titles: bool) -> FileReport<StructureResult> {
     let outcome = match structure_txt(path) {
         Ok(mut result) => {
-            // Redact before either output path sees the outline. Empty strings
-            // are skipped by the engine's name/title serialization attributes.
+            let volumes = result
+                .book
+                .volumes
+                .iter()
+                .enumerate()
+                .map(|(volume_index, volume)| StructureVolume {
+                    volume_index,
+                    name: if titles {
+                        volume.name.clone()
+                    } else {
+                        String::new()
+                    },
+                    start_line: volume.start_line,
+                    chapters: volume
+                        .chapters
+                        .iter()
+                        .enumerate()
+                        .map(|(chapter_index, chapter)| StructureChapter {
+                            volume_index,
+                            chapter_index,
+                            title: if titles {
+                                chapter.title.clone()
+                            } else {
+                                String::new()
+                            },
+                            number: chapter.number,
+                            heading_line: chapter.source.start_line,
+                            start_line: chapter.source.start_line,
+                            end_line_exclusive: chapter.source.end_line_exclusive,
+                        })
+                        .collect(),
+                })
+                .collect();
+            let diagnostics = diagnose(&result);
+            // Redact titles after diagnostics have been computed so the
+            // default JSON remains safe to share without losing indices.
             if !titles {
                 for volume in &mut result.book.volumes {
                     volume.name.clear();
@@ -402,7 +1027,13 @@ fn structure_file(path: &Path, titles: bool) -> FileReport<TxtStructure> {
                     }
                 }
             }
-            FileOutcome::Success { result }
+            FileOutcome::Success {
+                result: StructureResult {
+                    structure: result,
+                    volumes,
+                    diagnostics,
+                },
+            }
         }
         Err(error) => FileOutcome::Failure { error },
     };
@@ -417,7 +1048,7 @@ fn structure_files(options: &StructureOptions, stdout: &mut impl Write) -> io::R
     // current outline in memory and serialize each dynamic value with serde.
     let mut out = io::BufWriter::new(stdout);
     if options.json {
-        out.write_all(br#"{"schema_version":1,"stage":"book_structure","results":["#)?;
+        out.write_all(br#"{"schema_version":2,"stage":"book_structure","results":["#)?;
     } else {
         writeln!(out, "TXT 只读分章和分卷，原文件保持不变。")?;
         if !options.titles {
@@ -438,7 +1069,7 @@ fn structure_files(options: &StructureOptions, stdout: &mut impl Write) -> io::R
             match &report.outcome {
                 FileOutcome::Failure { error } => write_human_error(error, &mut out)?,
                 FileOutcome::Success { result } => {
-                    write_structure(result, options.titles, &mut out)?;
+                    write_structure(&result.structure, options.titles, &mut out)?;
                 }
             }
         }

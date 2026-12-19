@@ -65,7 +65,7 @@ foreach ($case in $mode) {
 $summary=[ordered]@{schemaVersion=1;cliSha256=(Get-FileHash $cli -Algorithm SHA256).Hash.ToLowerInvariant();samples=$samples}
 $summary | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $dir 'extreme-results.json') -Encoding utf8
 $invalid = @($samples | Where-Object {
-  $_.exitCode -ne 0 -or $_.jsonSchemaVersion -ne 1 -or $_.peakWorkingSetBytes -le 0 -or
+  $_.exitCode -ne 0 -or $_.jsonSchemaVersion -ne $(if ($_.operation -eq 'structure') { 2 } else { 1 }) -or $_.peakWorkingSetBytes -le 0 -or
   ($_.operation -eq 'export' -and !$_.outputSha256)
 })
 if ($invalid.Count -gt 0) {

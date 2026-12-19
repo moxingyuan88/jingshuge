@@ -669,12 +669,12 @@ class _WelcomePanel extends StatelessWidget {
                                     _FormatChip(
                                       letter: 'E',
                                       name: 'EPUB',
-                                      note: '按自带目录还原',
+                                      note: '提取文字',
                                     ),
                                     _FormatChip(
                                       letter: 'D',
                                       name: 'DOCX',
-                                      note: 'Word 2007+',
+                                      note: '提取文字',
                                     ),
                                   ],
                                 ),

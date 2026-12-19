@@ -151,23 +151,30 @@ def create_script(folder: Path, version: str, output: Path,
         '  SetShellVarContext current',
         '  CreateDirectory "$APPDATA\\JingShuGe"',
         '  Delete "$APPDATA\\JingShuGe\\update-stop.request"',
+        '  Delete "$APPDATA\\JingShuGe\\update-stop.error"',
+        '  ClearErrors',
         '  FileOpen $0 "$APPDATA\\JingShuGe\\update-stop.request" w',
+        '  IfErrors stop_failed',
         '  FileWrite $0 "stop"',
         '  FileClose $0',
+        '  IfErrors stop_failed',
         '  StrCpy $2 0',
         '  stop_wait:',
+        '    IfFileExists "$APPDATA\\JingShuGe\\update-stop.error" stop_failed',
         '    Call CheckRunning',
         '    StrCmp $Running 0 stop_finish',
         '    Sleep 250',
         '    IntOp $2 $2 + 1',
         '    IntCmp $2 16 stop_force stop_wait stop_wait',
         '  stop_force:',
-        '    nsExec::ExecToStack \'taskkill /F /IM jingshuge.exe\'',
-        '    Pop $0',
-        '    Pop $1',
-        '    Sleep 500',
-        '    Call CheckRunning',
+        '    Goto stop_failed',
         '  stop_finish:',
+        '    IfFileExists "$APPDATA\\JingShuGe\\update-stop.error" stop_failed stop_success',
+        '  stop_failed:',
+        '    Delete "$APPDATA\\JingShuGe\\update-stop.request"',
+        '    StrCpy $Running 1',
+        '    Return',
+        '  stop_success:',
         '    Delete "$APPDATA\\JingShuGe\\update-stop.request"',
         'FunctionEnd',
         'Function RunningPageCreate',
@@ -202,7 +209,7 @@ def create_script(folder: Path, version: str, output: Path,
         '    GetDlgItem $0 $HWNDPARENT 1',
         '    EnableWindow $0 1',
         '  ${Else}',
-        '    ${NSD_SetText} $RunningStatusLabel "未能中止净书阁，请先在任务管理器中结束 jingshuge.exe 后重试。"',
+        '    ${NSD_SetText} $RunningStatusLabel "未能确认工作流程已保存。请检查磁盘空间和权限，手动保存后重试。"',
         '    EnableWindow $StopButton 1',
         '  ${EndIf}',
         'FunctionEnd',
@@ -237,7 +244,7 @@ def create_script(folder: Path, version: str, output: Path,
         '  ${If} $Running == 1',
         '    Call StopJingShuGe',
         '    ${If} $Running == 1',
-        '      MessageBox MB_OK|MB_ICONSTOP "净书阁正在运行，安装已中止。请退出净书阁后重试。" /SD IDOK',
+        '      MessageBox MB_OK|MB_ICONSTOP "未能确认工作流程已保存，安装已中止。请手动保存并退出净书阁后重试。" /SD IDOK',
         '      Abort',
         '    ${EndIf}',
         '    StrCpy $StoppedRunning 1',
@@ -247,7 +254,7 @@ def create_script(folder: Path, version: str, output: Path,
     ]
     for file, installed_name in files:
         lines.append(f'  SetOutPath "$INSTDIR\\{file.parent}"')
-        lines.append(f'  Delete "$INSTDIR\\{installed_name}"')
+        lines.append(f'  Delete "$INSTDIR\\{file}"')
         lines.append(f'  File "/oname={installed_name}" "{folder / file}"')
     lines += [
         '  SetOutPath "$INSTDIR"',
@@ -329,7 +336,7 @@ def create_script(folder: Path, version: str, output: Path,
     return '\n'.join(lines) + '\n'
 
 
-def build(source: Path, output: Path, compiler: Path) -> dict:
+def build(source: Path, output: Path, compiler: Path, signing_thumbprint: str | None = None) -> dict:
     source = source.resolve(strict=True)
     output = output.resolve()
     if (OUTPUT_ROOT.resolve() not in output.parents or output.exists()
@@ -344,6 +351,11 @@ def build(source: Path, output: Path, compiler: Path) -> dict:
         raise ValueError('invalid_package_version')
     version = match[1]
     folder = source / packages[0]['file'].removesuffix('.zip')
+    if signing_thumbprint:
+        signer = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                  str(Path(__file__).with_name("verify_signature.ps1").resolve()), "-Thumbprint", signing_thumbprint]
+        for name in ("jingshuge.exe", "jingshuge-cli.exe", "jingshuge_engine.dll"):
+            subprocess.run([*signer, "-Path", str(folder / name)], check=True, timeout=90)
     compiler = compiler.resolve(strict=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='nsis-', dir=OUTPUT_ROOT) as temp:
@@ -354,6 +366,8 @@ def build(source: Path, output: Path, compiler: Path) -> dict:
                                 capture_output=True, text=True, errors='replace', timeout=300)
         if result.returncode:
             raise RuntimeError((result.stdout + result.stderr)[-12000:])
+    if signing_thumbprint:
+        subprocess.run([*signer, "-Path", str(output), "-Sign"], check=True, timeout=120)
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
     report = {
         'schema_version': 1,
@@ -375,9 +389,10 @@ def main(argv=None) -> int:
     parser.add_argument('source', type=Path)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--compiler', type=Path, help='Override automatic NSIS detection')
+    parser.add_argument('--signing-thumbprint', help='Sign and verify using a local code signing certificate')
     args = parser.parse_args(argv)
     try:
-        report = build(args.source, args.output, find_compiler(args.compiler))
+        report = build(args.source, args.output, find_compiler(args.compiler), args.signing_thumbprint)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print('NSIS build failed:', error, file=sys.stderr)
         return 1

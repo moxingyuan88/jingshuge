@@ -6,8 +6,11 @@ class DesktopStore {
   final Directory directory;
   Future<void> _tail = Future.value();
 
+  Future<void> _lastWrite = Future.value();
+
   Future<void> _enqueue(Future<void> Function() operation) {
-    final pending = _tail.then((_) => operation());
+    final pending = _tail.then((_) => _withWriteLock(operation));
+    _lastWrite = pending;
     _tail = pending.catchError((Object _) {});
     return pending;
   }
@@ -21,12 +24,20 @@ class DesktopStore {
   File get _session =>
       File('${directory.path}${Platform.pathSeparator}session.json');
 
+  File get _writeLock =>
+      File('${directory.path}${Platform.pathSeparator}.store.lock');
+  String? _cachedCover;
+  File? _cachedFile;
+  bool recoveredCorruptData = false;
+
   /// Written by the installer right before it stops a running app, so the app
   /// can flush the current workflow and exit cleanly before files are replaced.
   File get updateStopRequestFile =>
       File('${directory.path}${Platform.pathSeparator}update-stop.request');
 
-  Future<DesktopPreferences> readPreferences() async {
+  Future<DesktopPreferences> readPreferences() =>
+      _withWriteLock(_readPreferences);
+  Future<DesktopPreferences> _readPreferences() async {
     try {
       if (!await _preferences.exists()) return const DesktopPreferences();
       final raw = await _preferences.readAsString();
@@ -36,7 +47,7 @@ class DesktopStore {
         throw const FormatException();
       }
       return DesktopPreferences.decode(raw);
-    } on Object {
+    } on FormatException {
       await _quarantine(_preferences);
       return const DesktopPreferences();
     }
@@ -53,6 +64,7 @@ class DesktopStore {
         target = File('${file.path}.bad-$stamp-$suffix');
       }
       await file.rename(target.path);
+      recoveredCorruptData = true;
     } on Object {
       // A failed backup must never block startup.
     }
@@ -61,7 +73,7 @@ class DesktopStore {
   Future<void> writePreferences(DesktopPreferences value) async =>
       _enqueue(() => _atomicWrite(_preferences, value.encode()));
 
-  Future<void> clearHistory() => _enqueue(() => _atomicWrite(_history, '[]'));
+  Future<void> clearHistory() => _enqueue(() => _writeList(_history, []));
 
   Future<void> addHistory(Map<String, Object?> entry) => _enqueue(() async {
     final entries = await _readList(_history);
@@ -79,62 +91,137 @@ class DesktopStore {
       ])
         if (entry.containsKey(key)) key: entry[key],
     });
-    await _atomicWrite(_history, jsonEncode(entries.take(100).toList()));
+    await _writeList(_history, entries.take(100).toList());
   });
 
   Future<List<Map<String, dynamic>>> history() async =>
-      (await _readList(_history)).whereType<Map<String, dynamic>>().toList();
+      (await _withWriteLock(() => _readList(_history)))
+          .whereType<Map<String, dynamic>>()
+          .toList();
 
   Future<List<Map<String, dynamic>>> plans() async =>
-      (await _readList(_plans)).whereType<Map<String, dynamic>>().toList();
+      (await _withWriteLock(() => _readList(_plans)))
+          .whereType<Map<String, dynamic>>()
+          .toList();
 
   Future<void> savePlan(Map<String, Object?> plan) => _enqueue(() async {
     final plans = await _readList(_plans);
     plans.removeWhere((entry) => entry is Map && entry['name'] == plan['name']);
     plans.insert(0, plan);
-    await _atomicWrite(_plans, jsonEncode(plans.take(50).toList()));
+    await _writeList(_plans, plans.take(50).toList());
   });
 
   Future<void> deletePlan(String name) => _enqueue(() async {
     final plans = await _readList(_plans);
     plans.removeWhere((entry) => entry is Map && entry['name'] == name);
-    await _atomicWrite(_plans, jsonEncode(plans));
+    await _writeList(_plans, plans);
   });
 
-  Future<void> clearPlans() => _enqueue(() => _atomicWrite(_plans, '[]'));
+  Future<void> clearPlans() => _enqueue(() => _writeList(_plans, []));
 
-  Future<Map<String, dynamic>?> readSession() async {
+  File _coverFile(String name) =>
+      File('${directory.path}${Platform.pathSeparator}$name');
+
+  Future<Map<String, dynamic>?> readSession() => _withWriteLock(() async {
+    if (!await _session.exists()) return null;
     try {
-      final decoded = jsonDecode(await _session.readAsString());
-      if (decoded is Map<String, dynamic>) return decoded;
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      final session = _SessionCodec.decode(await _session.readAsString());
+      final review = session['review'];
+      if (review is Map && review.containsKey('coverFile')) {
+        final name = review.remove('coverFile');
+        if (name is! String || !_SessionCodec.isCover(name)) {
+          throw const FormatException();
+        }
+        final file = _coverFile(name);
+        if (!await file.exists()) {
+          review['coverPng'] = '';
+          recoveredCorruptData = true;
+        } else {
+          if (await file.length() > _SessionCodec.limit) {
+            throw const FormatException();
+          }
+          final bytes = await file.readAsBytes();
+          if (bytes.length > _SessionCodec.limit) throw const FormatException();
+          review['coverPng'] = _cachedCover = base64Encode(bytes);
+          _cachedFile = file;
+        }
+      }
+      return session;
+    } on FormatException {
+      await _quarantine(_session);
       return null;
-    } on Object {
-      return null;
+    }
+  });
+
+  Future<void> writeSession(Map<String, Object?> session) => _enqueue(() async {
+    final copy = _SessionCodec.encode(session);
+    final review = copy['review'];
+    File? current;
+    if (review is Map) {
+      final encoded = review.remove('coverPng') ?? '';
+      if (encoded is! String) throw const FormatException();
+      if (encoded.isEmpty) {
+        review['coverPng'] = '';
+      } else {
+        if (_cachedCover == encoded &&
+            _cachedFile != null &&
+            await _cachedFile!.exists()) {
+          current = _cachedFile!;
+        } else {
+          final bytes = _SessionCodec.coverBytes(encoded);
+          current = _coverFile(
+            'session-cover-$pid-${DateTime.now().microsecondsSinceEpoch}.bin',
+          );
+          await current.writeAsBytes(bytes, flush: true);
+          _cachedCover = encoded;
+          _cachedFile = current;
+        }
+        review['coverFile'] = current.uri.pathSegments.last;
+      }
+    }
+    // Publish the reference only after its immutable bytes are durable.
+    await _atomicWrite(_session, jsonEncode(copy));
+    await _pruneCovers(current);
+  });
+
+  Future<void> _pruneCovers(File? current) async {
+    if (current == null) {
+      _cachedFile = null;
+      _cachedCover = null;
+    }
+    await for (final file in directory.list(followLinks: false)) {
+      if (file is File &&
+          file.path != current?.path &&
+          _SessionCodec.isCover(file.uri.pathSegments.last)) {
+        try {
+          await file.delete();
+        } on FileSystemException {
+          /* retry on next save */
+        }
+      }
     }
   }
 
-  Future<void> writeSession(Map<String, Object?> session) =>
-      _enqueue(() => _atomicWrite(_session, jsonEncode(session)));
-
   Future<void> clearSession() => _enqueue(() async {
-    try {
-      if (await _session.exists()) await _session.delete();
-    } on Object {
-      // A missing or locked session file must not block app start or export.
-    }
+    if (await _session.exists()) await _session.delete();
+    await _pruneCovers(null);
   });
 
   /// Waits until every queued write has finished.
-  Future<void> flush() => _tail;
+  Future<void> flush() => _lastWrite;
 
   Future<List<dynamic>> _readList(File file) async {
     if (!await file.exists()) return <dynamic>[];
     try {
-      final decoded = jsonDecode(await file.readAsString());
-      if (decoded is! List) throw const FormatException();
+      final raw = jsonDecode(await file.readAsString());
+      final decoded = raw is Map && raw['schemaVersion'] == 2
+          ? raw['entries']
+          : raw;
+      if (decoded is! List || decoded.any((item) => item is! Map)) {
+        throw const FormatException();
+      }
       return decoded;
-    } on Object {
+    } on FormatException {
       await _quarantine(file);
       return <dynamic>[];
     }
@@ -145,6 +232,30 @@ class DesktopStore {
     final temporary = File('${target.path}.$pid.tmp');
     await temporary.writeAsString(contents, flush: true);
     await temporary.rename(target.path);
+  }
+
+  Future<void> _writeList(File file, List<dynamic> entries) =>
+      _atomicWrite(file, jsonEncode({'schemaVersion': 2, 'entries': entries}));
+
+  Future<T> _withWriteLock<T>(Future<T> Function() operation) async {
+    await directory.create(recursive: true);
+    final file = await _writeLock.open(mode: FileMode.append);
+    try {
+      final elapsed = Stopwatch()..start();
+      while (true) {
+        try {
+          await file.lock(FileLock.exclusive);
+          break;
+        } on FileSystemException {
+          if (elapsed.elapsed >= const Duration(seconds: 3)) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
+      }
+      return await operation();
+    } finally {
+      // Closing the handle releases the OS lock even after an exception.
+      await file.close();
+    }
   }
 }
 
@@ -182,10 +293,11 @@ Future<bool> handleUpdateStopRequest(
       if (request.existsSync()) await request.delete();
       if (await errorFile.exists()) await errorFile.delete();
     } else {
-      await errorFile.writeAsString('更新前保存工作流程失败，安装器可能强制结束程序。', flush: true);
+      await errorFile.writeAsString('更新前保存工作流程失败，请检查磁盘空间和写入权限。', flush: true);
+      if (request.existsSync()) await request.delete();
     }
   } on Object {
-    // The installer also removes the request file after stopping the app.
+    return false;
   }
-  return true;
+  return failure == null;
 }

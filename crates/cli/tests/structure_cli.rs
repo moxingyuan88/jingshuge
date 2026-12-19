@@ -15,7 +15,13 @@ fn default_json_preserves_order_and_spans_without_titles_names_or_body() {
     let output = fixture.run(["structure", "中文 书稿.txt", "--json", "--", "-第二本.TXT"]);
     let report = json(&output, 0);
     assert_eq!(report.as_object().unwrap().len(), 3);
-    assert_eq!(report["schema_version"], 1);
+    assert_eq!(report["schema_version"], 2);
+    let view = &report["results"][0]["result"];
+    assert_eq!(view["volumes"][1]["chapters"][0]["heading_line"], 9);
+    assert_eq!(
+        view["diagnostics"]["numbering_jumps"],
+        serde_json::json!([])
+    );
     assert_eq!(report["stage"], "book_structure");
     let results = report["results"].as_array().unwrap();
     assert_eq!(results.len(), 2);

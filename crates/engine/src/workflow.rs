@@ -16,6 +16,21 @@ pub(crate) fn with_document<T>(
     path: &Path,
     consume: impl FnOnce(&str, TxtEncoding, u64, &str) -> Result<T, EngineError>,
 ) -> Result<T, EngineError> {
+    with_source(path, |text, enc, size, format, _| {
+        consume(text, enc, size, format)
+    })
+}
+
+pub(crate) fn with_source<T>(
+    path: &Path,
+    consume: impl FnOnce(
+        &str,
+        TxtEncoding,
+        u64,
+        &str,
+        crate::ebook::SourceInfo,
+    ) -> Result<T, EngineError>,
+) -> Result<T, EngineError> {
     let ext = path
         .extension()
         .and_then(|x| x.to_str())
@@ -24,12 +39,12 @@ pub(crate) fn with_document<T>(
     if ext == "txt" {
         txt_inspection::with_decoded(path, |text, enc, size| {
             structure::check_line_budget(text).map_err(|e| read_error(&e))?;
-            consume(text, enc, size, "txt")
+            consume(text, enc, size, "txt", crate::ebook::SourceInfo::default())
         })
         .map_err(|e| read_error(&e))?
     } else if matches!(ext.as_str(), "epub" | "docx") {
-        let (text, size) = crate::ebook::import_checked(path)?;
-        consume(&text, TxtEncoding::Utf8, size, &ext)
+        let (text, size, info) = crate::ebook::import_checked(path)?;
+        consume(&text, TxtEncoding::Utf8, size, &ext, info)
     } else {
         Err(EngineError::new(
             "input.unsupported",
@@ -63,6 +78,8 @@ pub struct Review {
     pub rows: Vec<ReviewRow>,
 }
 
+mod edition;
+pub use edition::{Edition, Heading};
 mod manual;
 mod outline_guard;
 mod split;
@@ -375,24 +392,6 @@ fn adjust_volumes(
     Ok(())
 }
 
-fn render(
-    text: &str,
-    book: &BookStructure,
-    title: &str,
-    plan: Option<&crate::api::DesktopPlan>,
-    element_anchors: bool,
-    progress: &mut impl FnMut(&str) -> Result<(), String>,
-) -> Result<Vec<u8>, String> {
-    if text.trim().is_empty() {
-        return Err("没有可导出的正文，请检查书稿和已选建议。".into());
-    }
-    if element_anchors {
-        crate::ebook::epub_with_progress_anchored(text, book, title, plan, progress)
-    } else {
-        crate::ebook::epub_with_progress(text, book, title, plan, progress)
-    }
-}
-
 fn render_text(text: &str) -> Result<Vec<u8>, String> {
     if text.trim().is_empty() {
         return Err("没有可导出的正文，请检查书稿和已选建议。".into());
@@ -406,17 +405,22 @@ fn render_book(
     title: &str,
     format: &str,
     plan: Option<&crate::api::DesktopPlan>,
+    edition: &Edition,
     progress: &mut impl FnMut(&str) -> Result<(), String>,
 ) -> Result<Vec<u8>, String> {
     if format == "txt" {
         return render_text(text);
     }
     if format == "epub" {
-        return render(text, book, title, plan, false, progress);
+        return crate::ebook::epub_with_progress_mode(
+            text, book, title, plan, progress, false, edition,
+        );
     }
     if format == "azw3" || format == "kfx" {
         // boko's KFX navigation needs element anchors instead of `<body id="start">`.
-        let epub = render(text, book, title, plan, true, progress)?;
+        let epub = crate::ebook::epub_with_progress_mode(
+            text, book, title, plan, progress, true, edition,
+        )?;
         return crate::boko::convert(&epub, format, progress);
     }
     Err("请选择扩展名为 .txt、.epub、.azw3 或 .kfx 的新文件。".into())
@@ -450,6 +454,19 @@ pub(crate) fn export_checked(
     path: &Path,
     output: &Path,
     options: &ExportOptions<'_>,
+    progress: impl FnMut(&str) -> Result<(), String>,
+) -> Result<ExportReceipt, EngineError> {
+    export_edition(path, output, options, &Edition::default(), progress)
+}
+
+/// Export with an optional externally confirmed outline and publication metadata.
+/// # Errors
+/// Rejects invalid plans, mismatched manuscripts and existing destinations.
+pub fn export_edition(
+    path: &Path,
+    output: &Path,
+    options: &ExportOptions<'_>,
+    edition: &Edition,
     mut progress: impl FnMut(&str) -> Result<(), String>,
 ) -> Result<ExportReceipt, EngineError> {
     progress("读取书稿")?;
@@ -462,8 +479,36 @@ pub(crate) fn export_checked(
         return Err("请选择扩展名为 .txt、.epub、.azw3 或 .kfx 的新文件。".into());
     }
     validate_output_path(output, &ext)?;
-    with_document(path, |text, _, _, _| {
-        export_document(text, output, options, &ext, &mut progress)
+    with_source(path, |text, _, _, format, info| {
+        let mut inherited = None;
+        if format != "txt" && ext != "txt" {
+            let mut plan = match options.selection {
+                Selection::Desktop(_, _, plan) => plan.clone(),
+                _ => crate::api::DesktopPlan::default(),
+            };
+            if plan.cover_png.is_empty() {
+                plan.cover_png = info.cover;
+            }
+            if plan.author.trim().is_empty() {
+                plan.author = info.author.unwrap_or_default();
+            }
+            if plan.metadata.publisher.is_empty() {
+                plan.metadata.publisher = info.publisher.unwrap_or_default();
+            }
+            if plan.metadata.description.is_empty() {
+                plan.metadata.description = info.description.unwrap_or_default();
+            }
+            inherited = Some(plan);
+        }
+        export_document(
+            text,
+            output,
+            options,
+            &ext,
+            edition,
+            inherited.as_ref(),
+            &mut progress,
+        )
     })
 }
 
@@ -601,25 +646,63 @@ fn export_document(
     output: &Path,
     options: &ExportOptions<'_>,
     ext: &str,
+    edition: &Edition,
+    inherited: Option<&crate::api::DesktopPlan>,
     progress: &mut impl FnMut(&str) -> Result<(), String>,
 ) -> Result<ExportReceipt, EngineError> {
     progress("核对指纹")?;
     let source_hash = checked(text, options.expected)?;
     crate::cleanup::validate_custom(options.allow).map_err(EngineError::cleanup)?;
     progress("解析卷章")?;
-    let mut book = structure::parse_with_progress(text, progress)?;
-    progress("检查修订")?;
-    let plan = plan_revisions(text, &book, options)?;
-    let multiline = options.selection.permits_multiline();
-    let (content, split_mapping) = apply_revisions(text, &mut book, &plan, multiline, progress)?;
+    let (mut book, content, split_mapping, applied) = if edition.chapters.is_empty() {
+        let mut book = structure::parse_with_progress(text, progress)?;
+        progress("检查修订")?;
+        let plan = plan_revisions(text, &book, options)?;
+        let (content, mapping) = apply_revisions(
+            text,
+            &mut book,
+            &plan,
+            options.selection.permits_multiline(),
+            progress,
+        )?;
+        (book, content, mapping, plan.selected.len())
+    } else {
+        if options.expected.is_none() || !matches!(options.selection, Selection::Desktop([], [], _))
+        {
+            return Err("确认章节清单需要 --fingerprint 与导出计划。".into());
+        }
+        let book = edition::locked(text, &edition.chapters)?;
+        let mut changes = cleanup::suggest(text, &book, options.allow);
+        let selected = select(&mut changes, &options.selection)?;
+        let content = cleanup::apply(text, &changes, &selected);
+        let removed: Vec<_> = changes
+            .iter()
+            .filter(|c| c.replacement.is_empty() && selected.contains(&c.line))
+            .map(|c| c.line)
+            .collect();
+        let mut headings = edition.chapters.clone();
+        for h in &mut headings {
+            h.line -= removed.partition_point(|&line| line < h.line);
+        }
+        let after = edition::locked(&content, &headings)?;
+        (after, content, None, selected.len())
+    };
     progress("生成文件")?;
     let desktop_plan =
         desktop_export_plan(&mut book, &options.selection, split_mapping.as_deref(), ext)?;
-    let data = render_book(&content, &book, options.title, ext, desktop_plan, progress)?;
+    let data = render_book(
+        &content,
+        &book,
+        options.title,
+        ext,
+        inherited.or(desktop_plan),
+        edition,
+        progress,
+    )?;
     progress("核对输出")?;
     let receipt = ExportReceipt {
         output_bytes: data.len(),
-        applied: plan.selected.len(),
+        applied,
         volumes: book.volumes.len(),
         chapters: book.chapter_count(),
         source_hash,

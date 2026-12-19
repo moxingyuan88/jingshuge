@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:jingshuge_desktop/src/rust/api.dart' as api;
 import 'package:jingshuge_desktop/workspace/book_inspection.dart';
 import 'package:jingshuge_desktop/workspace/desk_home.dart';
@@ -155,9 +156,8 @@ Widget _app(
   home: DeskHome(
     key: key,
     engineConnected: true,
-    bookPicker: () async => XFile(
-      <String>['synthetic', '合成书稿.txt'].join(Platform.pathSeparator),
-    ),
+    bookPicker: () async =>
+        XFile(<String>['synthetic', '合成书稿.txt'].join(Platform.pathSeparator)),
     inspectionService: (_) async => _inspection,
     preferences: const DesktopPreferences(outputDirectory: 'synthetic-output'),
     store: store,
@@ -176,6 +176,40 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
 }
 
 void main() {
+  testWidgets('keyboard focus and fallback text at high DPI', (tester) async {
+    tester.view.physicalSize = const Size(2360, 1720);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final key = GlobalKey<DeskHomeState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DeskTheme.lightFor(fontFamily: 'UnavailableSyntheticFont'),
+        home: DeskHome(
+          key: key,
+          engineConnected: true,
+          bookPicker: () async => XFile('synthetic.txt'),
+          inspectionService: (_) async => _inspection,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final target = find.text('把 TXT、EPUB 或 DOCX 拖到这里');
+    expect(target, findsOneWidget);
+    for (var index = 0; index < 20; index++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      if (Focus.of(tester.element(target)).hasFocus) break;
+    }
+    expect(Focus.of(tester.element(target)).hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await _pumpUntil(
+      tester,
+      () => find.text('检查完成，可以进入章节分卷。').evaluate().isNotEmpty,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'workflow session survives a stop and restores on the resumed launch',
     (tester) async {
@@ -195,23 +229,14 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, '下一步'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '下一步'));
-      await _pumpUntil(
-        tester,
-        () => find.text('正在本机检查书稿…').evaluate().isEmpty,
-      );
+      await _pumpUntil(tester, () => find.text('正在本机检查书稿…').evaluate().isEmpty);
       await tester.tap(find.text('保留原文').last);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '下一步'));
       await tester.pumpAndSettle();
       expect(find.text('第 4 步 / 共 6 步'), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const ValueKey('epub-title')),
-        '恢复书名',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey('epub-author')),
-        '恢复作者',
-      );
+      await tester.enterText(find.byKey(const ValueKey('epub-title')), '恢复书名');
+      await tester.enterText(find.byKey(const ValueKey('epub-author')), '恢复作者');
       await tester.enterText(
         find.byKey(const ValueKey('book-translator')),
         '恢复译者',
@@ -317,13 +342,8 @@ void main() {
       'volumeStarts': <String, Object?>{},
       'review': <String, Object?>{'version': 1, 'format': 'not-a-format'},
     };
-    await tester.pumpWidget(
-      _app(key, store: store, initialSession: session),
-    );
-    await _pumpUntil(
-      tester,
-      () => find.text('正在本机检查书稿…').evaluate().isEmpty,
-    );
+    await tester.pumpWidget(_app(key, store: store, initialSession: session));
+    await _pumpUntil(tester, () => find.text('正在本机检查书稿…').evaluate().isEmpty);
     await _pumpUntil(
       tester,
       () => find.text('第 4 步 / 共 6 步').evaluate().isNotEmpty,
@@ -333,61 +353,67 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('update stop request flushes the workflow and cleans the request', () async {
-    final directory = await Directory.systemTemp.createTemp(
-      'jingshuge-update-stop-',
-    );
-    addTearDown(() => directory.delete(recursive: true));
-    final store = DesktopStore(Directory('${directory.path}/appdata'));
-    await store.updateStopRequestFile.parent.create(recursive: true);
-    await store.updateStopRequestFile.writeAsString('stop');
-    var flushed = false;
-    final handled = await handleUpdateStopRequest(store, () async {
-      flushed = true;
-      await store.writeSession(<String, Object?>{
-        'version': 1,
-        'path': 'synthetic.txt',
+  test(
+    'update stop request flushes the workflow and cleans the request',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'jingshuge-update-stop-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final store = DesktopStore(Directory('${directory.path}/appdata'));
+      await store.updateStopRequestFile.parent.create(recursive: true);
+      await store.updateStopRequestFile.writeAsString('stop');
+      var flushed = false;
+      final handled = await handleUpdateStopRequest(store, () async {
+        flushed = true;
+        await store.writeSession(<String, Object?>{
+          'version': 1,
+          'path': 'synthetic.txt',
+        });
       });
-    });
-    expect(handled, isTrue);
-    expect(flushed, isTrue);
-    expect(store.updateStopRequestFile.existsSync(), isFalse);
-    expect(
-      (await DesktopStore(store.directory).readSession())?['path'],
-      'synthetic.txt',
-    );
-    expect(
-      await handleUpdateStopRequest(store, () async {
-        fail('flush must not run without a stop request');
-      }),
-      isFalse,
-    );
-    await store.clearSession();
-    expect(await store.readSession(), isNull);
-  });
+      expect(handled, isTrue);
+      expect(flushed, isTrue);
+      expect(store.updateStopRequestFile.existsSync(), isFalse);
+      expect(
+        (await DesktopStore(store.directory).readSession())?['path'],
+        'synthetic.txt',
+      );
+      expect(
+        await handleUpdateStopRequest(store, () async {
+          fail('flush must not run without a stop request');
+        }),
+        isFalse,
+      );
+      await store.clearSession();
+      expect(await store.readSession(), isNull);
+    },
+  );
 
-  test('update stop request retries and records failure when session flush fails', () async {
-    final directory = await Directory.systemTemp.createTemp(
-      'jingshuge-update-stop-fail-',
-    );
-    addTearDown(() => directory.delete(recursive: true));
-    final store = DesktopStore(Directory('${directory.path}/appdata'));
-    await store.updateStopRequestFile.parent.create(recursive: true);
-    await store.updateStopRequestFile.writeAsString('stop');
-    var attempts = 0;
-    final handled = await handleUpdateStopRequest(store, () async {
-      attempts++;
-      throw StateError('disk full');
-    });
-    expect(handled, isTrue);
-    expect(attempts, 2);
-    expect(store.updateStopRequestFile.existsSync(), isTrue);
-    final errorFile = File(
-      '${store.directory.path}${Platform.pathSeparator}update-stop.error',
-    );
-    expect(errorFile.existsSync(), isTrue);
-    expect(errorFile.readAsStringSync(), contains('保存工作流程失败'));
-  });
+  test(
+    'update stop request retries and records failure when session flush fails',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'jingshuge-update-stop-fail-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final store = DesktopStore(Directory('${directory.path}/appdata'));
+      await store.updateStopRequestFile.parent.create(recursive: true);
+      await store.updateStopRequestFile.writeAsString('stop');
+      var attempts = 0;
+      final handled = await handleUpdateStopRequest(store, () async {
+        attempts++;
+        throw StateError('disk full');
+      });
+      expect(handled, isFalse);
+      expect(attempts, 2);
+      expect(store.updateStopRequestFile.existsSync(), isFalse);
+      final errorFile = File(
+        '${store.directory.path}${Platform.pathSeparator}update-stop.error',
+      );
+      expect(errorFile.existsSync(), isTrue);
+      expect(errorFile.readAsStringSync(), contains('保存工作流程失败'));
+    },
+  );
 
   test('DesktopStore reads missing or malformed sessions as absent', () async {
     final directory = await Directory.systemTemp.createTemp(
@@ -400,4 +426,49 @@ void main() {
     await File('${store.directory.path}/session.json').writeAsString('{bad');
     expect(await store.readSession(), isNull);
   });
+
+  test(
+    'distinct stores serialize history and publish covers only once',
+    () async {
+      final folder = await Directory.systemTemp.createTemp('store-lock-');
+      addTearDown(() => folder.delete(recursive: true));
+      final first = DesktopStore(folder);
+      final second = DesktopStore(folder);
+      await Future.wait([
+        for (var i = 0; i < 20; i++)
+          (i.isEven ? first : second).addHistory({'timestamp': i}),
+      ]);
+      expect(
+        (await first.history())
+            .map((entry) => entry['timestamp'])
+            .toSet()
+            .length,
+        20,
+      );
+      final session = {
+        'version': 1,
+        'path': 'synthetic.txt',
+        'review': {'coverPng': 'AQID'},
+      };
+      await first.writeSession(session);
+      final file = folder.listSync().whereType<File>().singleWhere(
+        (f) => f.path.endsWith('.bin'),
+      );
+      expect(await file.readAsBytes(), [1, 2, 3]);
+      await first.writeSession(session);
+      expect(file.existsSync(), isTrue);
+      expect((await second.readSession())!['review']['coverPng'], 'AQID');
+      expect(
+        await File('${folder.path}/session.json').readAsString(),
+        isNot(contains('AQID')),
+      );
+      await first.writeSession({
+        'version': 1,
+        'path': 'synthetic.txt',
+        'review': {'coverPng': ''},
+      });
+      expect(file.existsSync(), isFalse);
+      expect((await second.readSession())!['review']['coverPng'], '');
+    },
+  );
 }

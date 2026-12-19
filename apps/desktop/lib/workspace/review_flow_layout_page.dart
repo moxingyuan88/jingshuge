@@ -42,13 +42,27 @@ extension _FlowLayout on ReviewFlowState {
         .firstOrNull
         ?.title;
     final paragraphs = _chapterPreview
-        .split(RegExp(r'\n\s*\n+'))
-        .map((text) => text.trim())
+        .split(_mergeLines ? RegExp(r'\n\s*\n+') : RegExp(r'\n'))
+        .map(
+          (text) => _mergeLines
+              ? text
+                    .replaceAllMapped(
+                      RegExp(r'([A-Za-z0-9])\n(?=[A-Za-z0-9])'),
+                      (match) => '${match[1]} ',
+                    )
+                    .replaceAll('\n', '')
+                    .trim()
+              : _readerLayout == 'preserve'
+              ? text
+              : text.trim(),
+        )
         .where((text) => text.isNotEmpty)
         .take(28);
     final size = 15.5 * _fontSize / 100;
     final height = _lineHeight / 100;
-    final indent = size * _indent / 10;
+    final indent = _readerLayout != 'standard'
+        ? 0.0
+        : size * (_indent == 0 ? 2 : (_indent / 10).ceil());
     final bodyStyle = TextStyle(
       fontFamily: family,
       fontFamilyFallback: const ['净书阁宋体', 'SimSun'],
@@ -71,6 +85,9 @@ extension _FlowLayout on ReviewFlowState {
             TextSpan(text: text),
           ],
         ),
+        textAlign: _readerLayout == "preserve"
+            ? TextAlign.start
+            : TextAlign.justify,
         style: bodyStyle,
       ),
     );
@@ -79,71 +96,92 @@ extension _FlowLayout on ReviewFlowState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DeskSectionTitle(
-            '本书预览',
-            note: chapterTitle?.trim().isNotEmpty == true
-                ? chapterTitle!.trim()
-                : '第一章',
-            compact: true,
+          Row(
+            children: [
+              Expanded(
+                child: DeskSectionTitle(
+                  '本书预览',
+                  note: chapterTitle?.trim().isNotEmpty == true
+                      ? chapterTitle!.trim()
+                      : '第一章',
+                  compact: true,
+                ),
+              ),
+              TextButton(
+                onPressed: () => setState(() => _phonePreview = !_phonePreview),
+                child: Text(_phonePreview ? '恢复宽屏' : '手机预览'),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           Expanded(
-            child: Container(
-              decoration: BoxDecoration(
-                color: palette.cardRaised,
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: palette.line),
-                boxShadow: [
-                  BoxShadow(
-                    color: palette.shadowSoft,
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  18 + _margin * 1.4,
-                  22,
-                  18 + _margin * 1.4,
-                  22,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: _phonePreview ? 375 : double.infinity,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      chapterTitle?.trim().isNotEmpty == true
-                          ? chapterTitle!.trim()
-                          : '第一章',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: family,
-                        fontFamilyFallback: const ['净书阁宋体', 'SimSun'],
-                        fontSize: size * 1.28,
-                        height: 1.45,
-                        fontWeight: FontWeight.w600,
-                        color: palette.ink,
+                child: SizedBox.expand(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: palette.cardRaised,
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(color: palette.line),
+                      boxShadow: [
+                        BoxShadow(
+                          color: palette.shadowSoft,
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        18 + _margin * 1.4,
+                        22,
+                        18 + _margin * 1.4,
+                        22,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            chapterTitle?.trim().isNotEmpty == true
+                                ? chapterTitle!.trim()
+                                : '第一章',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: family,
+                              fontFamilyFallback: const ['净书阁宋体', 'SimSun'],
+                              fontSize: size * 1.28,
+                              height: 1.45,
+                              fontWeight: FontWeight.w600,
+                              color: palette.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          if (_chapterPreviewLoading)
+                            const DeskLoadingIndicator(
+                              title: '正在读取第一章',
+                              detail: '只读取预览所需的少量正文。',
+                            )
+                          else if (_chapterPreview.isEmpty)
+                            Text('本章暂无正文预览。', style: bodyStyle)
+                          else
+                            for (final text in paragraphs) paragraph(text),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    if (_chapterPreviewLoading)
-                      const DeskLoadingIndicator(
-                        title: '正在读取第一章',
-                        detail: '只读取预览所需的少量正文。',
-                      )
-                    else if (_chapterPreview.isEmpty)
-                      Text('本章暂无正文预览。', style: bodyStyle)
-                    else
-                      for (final text in paragraphs) paragraph(text),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 7),
           Text(
-            '使用本书第一章检查字体、行高、页边距和缩进效果。',
+            _phonePreview
+                ? '375 逻辑像素预览，实际效果取决于阅读器。'
+                : '使用本书第一章检查字体、行高、页边距和缩进效果。',
             style: TextStyle(
               fontSize: 11.5,
               height: 1.5,

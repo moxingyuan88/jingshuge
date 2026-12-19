@@ -106,10 +106,18 @@ pub(super) fn map_outline(
     if before.volumes.len() != after.volumes.len() {
         return None;
     }
+    let renamed: HashSet<_> = changes
+        .iter()
+        .filter(|c| c.reason == "标题修订" && selected.contains(&c.line))
+        .map(|c| c.line)
+        .collect();
     let mut mapping = Vec::new();
     let mut after_base = 0;
     for (left, right) in before.volumes.iter().zip(&after.volumes) {
-        if left.name != right.name || shifted(&shifts, left.start_line) != right.start_line {
+        if (left.name != right.name
+            && (right.name.is_empty() || !renamed.contains(&left.start_line)))
+            || shifted(&shifts, left.start_line) != right.start_line
+        {
             return None;
         }
         let mut at = 0;
@@ -118,7 +126,8 @@ pub(super) fn map_outline(
             let mut matched = false;
             while at < right.chapters.len() {
                 let candidate = &right.chapters[at];
-                if candidate.title == chapter.title
+                if (candidate.title == chapter.title
+                    || renamed.contains(&chapter.source.start_line))
                     && candidate.number == chapter.number
                     && candidate.source.start_line == wanted
                 {

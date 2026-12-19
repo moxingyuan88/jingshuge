@@ -28,6 +28,13 @@ class InstallerScriptTests(unittest.TestCase):
         return package_nsis.create_script(
             self.folder, version, self.output, **kwargs)
 
+    def test_nested_license_never_deletes_the_root_license(self):
+        nested = Path("data") / "LICENSE"
+        (self.folder / nested).write_text("third party", encoding="utf-8")
+        install = self.script().split('Section "Uninstall"', 1)[0]
+        self.assertEqual(install.count(r'Delete "$INSTDIR\LICENSE"'), 1)
+        self.assertIn(f'Delete "$INSTDIR\\{nested}"', install)
+
     def test_installer_uses_the_desktop_icon(self):
         script = self.script()
         icon = package_nsis.APP_ICON.resolve().as_posix()
@@ -67,7 +74,8 @@ class InstallerScriptTests(unittest.TestCase):
         self.assertIn("Function StopJingShuGe", script)
         self.assertIn("$APPDATA\\JingShuGe\\update-stop.request", script)
         self.assertIn('tasklist /FI "IMAGENAME eq jingshuge.exe" /NH | find /I "jingshuge.exe" >nul', script)
-        self.assertIn("taskkill /F /IM jingshuge.exe", script)
+        self.assertNotIn("taskkill /F /IM jingshuge.exe", script)
+        self.assertIn("update-stop.error", script)
         self.assertIn("EnableWindow $0 0", script)
         self.assertIn("EnableWindow $0 1", script)
 

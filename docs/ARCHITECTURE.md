@@ -86,6 +86,6 @@ Windows 已验证 Flutter 3.50.3、Dart 3.14.3、Rust 1.100.1、MSVC 和 Windows
 
 `tool/package_windows.ps1` 默认生成含 CLI 和不含 CLI 两种便携 ZIP；加 `-WithCliOnly` 时只生成含 CLI 版本，校验器允许单包目录且要求该包包含 CLI。脚本校验并携带固定版本的 `boko.exe`、官方源码归档、许可与依赖声明；`verify_portable.py` 同时核对 boko 固定文件、许可证覆盖和项目许可索引。2.0.4 正式交付提供含 CLI 的 NSIS 安装包与免安装包，见[Windows 安装包说明](WINDOWS_INSTALLERS.md)。安装器使用桌面应用图标，自动识别已安装目录；检测到运行中的净书阁时先写入 `%APPDATA%\JingShuGe\update-stop.request` 让程序把当前工作流程写入 `session.json` 后退出，安装完成后以 `--resume-session` 启动并恢复流程。包内一致性、运行时冒烟、签名和实际窗口交互分别验收。实际升级、配置迁移和多机兼容性仍待验证。
 
-## 尚未接入的能力
+## 能力边界
 
-目前支持按行复核、手工改行与接句、手动卷首、书目信息、字体嵌入、排版、EPUB/AZW3/KFX 与 TXT 输出；尚未完成注释、诗词、三级目录、简繁转换、章顶导航及完整保留外部书籍版式。KFX 已能导出未加密文件，并在合成样例中保留卷前/卷/章目录，但实体 Kindle、Fire、移动应用与长中文书冻结场景尚未验收，仍属实验性格式；评估背景见历史归档文档。Android 两种 ABI 的引擎已可构建，x86_64 原生加载已验证；boko 暂无 Android 产物，Android 本地 AZW3/KFX 尚未支持。内容 URI、文件权限、移动端 Dart FFI 和 APK 尚待实施。
+目前支持按行复核、手工改行与接句、手动卷首、书目信息、字体嵌入、排版、EPUB/AZW3/KFX 与 TXT 输出；引擎识别诗词和尾注，CLI 计划支持三级目录与章顶导航，圈码转章末注与简繁转换见 [CLI 指南](CLI.md)。外部书籍按文字重新排版，插图保留为文字占位。KFX 已能导出未加密文件，并在合成样例中保留卷前/卷/章目录，但实体 Kindle、Fire、移动应用与长中文书冻结场景尚未验收，仍属实验性格式；评估背景见历史归档文档。Android 两种 ABI 的引擎已可构建，x86_64 原生加载已验证；boko 暂无 Android 产物，Android 本地 AZW3/KFX 尚未支持。内容 URI、文件权限、移动端 Dart FFI 和 APK 尚待实施。

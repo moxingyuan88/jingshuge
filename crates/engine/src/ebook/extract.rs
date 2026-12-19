@@ -22,7 +22,9 @@ fn attr<'a>(node: Element<'a>, name: &str) -> Result<&'a str, String> {
 }
 
 #[derive(Default)]
-struct Text(String);
+struct Text(String, usize, usize);
+
+type PageLabels = HashMap<String, (String, bool)>;
 
 impl Text {
     fn push(&mut self, s: &str) -> Result<(), String> {
@@ -41,15 +43,197 @@ impl Text {
     }
 }
 
-pub(super) fn epub_text(archive: &mut Archive) -> Result<String, String> {
+fn metadata(root: Element<'_>, info: &mut super::SourceInfo) {
+    let field = |name: &str, limit: usize| {
+        root.children()
+            .find(|n| n.has_tag_name(name))
+            .and_then(|n| n.text())
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && s.len() <= limit)
+            .map(str::to_owned)
+    };
+    info.title = field("title", 384);
+    info.author = field("creator", 384);
+    info.publisher = field("publisher", 256);
+    info.description = field("description", 4096);
+}
+
+fn read_cover(archive: &mut Archive, root: Element<'_>, dir: &str, info: &mut super::SourceInfo) {
+    let legacy = root
+        .descendants()
+        .find(|n| n.has_tag_name("meta") && n.attribute("name") == Some("cover"))
+        .and_then(|n| n.attribute("content"));
+    let item = root.descendants().find(|n| {
+        n.has_tag_name("item")
+            && (n
+                .attribute("properties")
+                .is_some_and(|p| p.split_whitespace().any(|v| v == "cover-image"))
+                || (legacy.is_some() && n.attribute("id") == legacy))
+    });
+    if let Some(href) = item.and_then(|n| n.attribute("href"))
+        && let Ok(path) = part(dir, href)
+        && archive
+            .zip
+            .by_name(&path)
+            .is_ok_and(|f| f.size() <= 16 * 1024 * 1024)
+        && let Ok(bytes) = archive.bytes(&path)
+        && super::package::valid_png(&bytes)
+    {
+        info.cover = bytes;
+    }
+}
+
+fn navigation(
+    archive: &mut Archive,
+    manifest: Element<'_>,
+    dir: &str,
+) -> HashMap<String, PageLabels> {
+    let mut labels = HashMap::<String, PageLabels>::new();
+    let mut files: Vec<_> = manifest
+        .children()
+        .filter(|n| n.has_tag_name("item"))
+        .collect();
+    files.sort_by_key(|n| n.attribute("media-type") == Some("application/x-dtbncx+xml"));
+    for item in files {
+        let ncx = item.attribute("media-type") == Some("application/x-dtbncx+xml");
+        if !ncx
+            && !item
+                .attribute("properties")
+                .is_some_and(|p| p.split_whitespace().any(|v| v == "nav"))
+        {
+            continue;
+        }
+        let Ok(path) = part(dir, item.attribute("href").unwrap_or("")) else {
+            continue;
+        };
+        let Ok(source) = archive.read(&path) else {
+            continue;
+        };
+        let Ok(doc) = xml(&source) else {
+            continue;
+        };
+        let base = path.rsplit_once('/').map_or("", |p| p.0);
+        for n in doc
+            .descendants()
+            .filter(|n| n.has_tag_name(if ncx { "navPoint" } else { "li" }))
+            .take(MAX_ENTRIES)
+        {
+            let Ok(link) = child(n, if ncx { "content" } else { "a" }) else {
+                continue;
+            };
+            let Some(href) = link.attribute(if ncx { "src" } else { "href" }) else {
+                continue;
+            };
+            let Ok(target) = part(base, href) else {
+                continue;
+            };
+            if !ncx
+                && !n.ancestors().any(|a| {
+                    a.has_tag_name("nav")
+                        && a.attribute(("http://www.idpf.org/2007/ops", "type"))
+                            .is_none_or(|ty| ty.split_whitespace().any(|t| t == "toc"))
+                })
+            {
+                continue;
+            }
+            let name = if ncx {
+                child(n, "navLabel")
+                    .and_then(|l| child(l, "text"))
+                    .ok()
+                    .and_then(|t| t.text())
+            } else {
+                link.text()
+            };
+            let Some(title) = name
+                .map(str::trim)
+                .filter(|v| !v.is_empty() && v.len() <= 384 && !v.contains(['\r', '\n']))
+            else {
+                continue;
+            };
+            let group = n
+                .children()
+                .any(|c| c.has_tag_name(if ncx { "navPoint" } else { "ol" }));
+            let fragment = href.split_once('#').map_or("", |(_, id)| id);
+            labels
+                .entry(target)
+                .or_default()
+                .entry(fragment.to_owned())
+                .or_insert_with(|| (title.to_owned(), group));
+        }
+        if !labels.is_empty() {
+            break;
+        }
+    }
+    labels
+}
+
+fn apply_heading(out: &mut Text, start: usize, title: &str, volume: bool) -> Result<(), String> {
+    use crate::chapter_candidate::{RecognitionMode, recognize};
+    let Some(first) = out.0[start..].lines().next() else {
+        return Ok(());
+    };
+    if first.trim().is_empty() || title.is_empty() || title.len() > 384 {
+        return Ok(());
+    }
+    let counter = if volume { &mut out.2 } else { &mut out.1 };
+    *counter += 1;
+    let number = *counter;
+    if recognize(first, RecognitionMode::Strict).is_some()
+        || crate::volume::volume_heading(first, RecognitionMode::Strict).is_some()
+    {
+        return Ok(());
+    }
+    let mut prefix = if volume {
+        format!("第{number}卷 ")
+    } else {
+        format!("第{number}章 ")
+    };
+    if recognize(title, RecognitionMode::Strict).is_some()
+        || crate::volume::volume_heading(title, RecognitionMode::Strict).is_some()
+    {
+        prefix.clear();
+    }
+    if first.trim() != title {
+        prefix.push_str(title);
+        prefix.push('\n');
+    }
+    if out.0.len() + prefix.len() > MAX_TEXT {
+        return Err(super::LIMIT.into());
+    }
+    out.0.insert_str(start, &prefix);
+    Ok(())
+}
+
+pub(super) fn epub_text(
+    archive: &mut Archive,
+    info: &mut super::SourceInfo,
+) -> Result<String, String> {
     let container = archive.read("META-INF/container.xml")?;
     let container = xml(&container)?;
+    // Prefer the declared OEBPS package. Some EPUBs place a preview or a
+    // legacy package before the real package in container.xml.
     let root = child(child(container.root_element(), "rootfiles")?, "rootfile")?;
+    let root = container
+        .root_element()
+        .children()
+        .find(|node| node.has_tag_name("rootfiles"))
+        .and_then(|rootfiles| {
+            rootfiles.children().find(|node| {
+                node.has_tag_name("rootfile")
+                    && node.attribute("media-type") == Some("application/oebps-package+xml")
+            })
+        })
+        .unwrap_or(root);
     let opf = part("", attr(root, "full-path")?)?;
     let dir = opf.rsplit_once('/').map_or("", |p| p.0);
     let package = archive.read(&opf)?;
     let package = xml(&package)?;
     let manifest = child(package.root_element(), "manifest")?;
+    if let Ok(meta) = child(package.root_element(), "metadata") {
+        metadata(meta, info);
+    }
+    read_cover(archive, package.root_element(), dir, info);
+    let labels = navigation(archive, manifest, dir);
     let mut ids = HashMap::new();
     for item in manifest.children().filter(|n| n.has_tag_name("item")) {
         if ids.insert(attr(item, "id")?, item).is_some() {
@@ -62,7 +246,7 @@ pub(super) fn epub_text(archive: &mut Archive) -> Result<String, String> {
     let mut exact = false;
     for (i, entry) in spine
         .children()
-        .filter(|n| n.has_tag_name("itemref"))
+        .filter(|n| n.has_tag_name("itemref") && n.attribute("linear") != Some("no"))
         .enumerate()
     {
         if i >= MAX_ENTRIES {
@@ -76,11 +260,19 @@ pub(super) fn epub_text(archive: &mut Archive) -> Result<String, String> {
             media,
             "application/xhtml+xml" | "text/html" | "image/svg+xml"
         ) {
-            return Err("EPUB 阅读顺序中含暂不支持的正文格式。".into());
+            // Non-linear image, audio and embedded document resources are
+            // valid EPUB spine entries. They do not contribute text, so skip
+            // them while retaining the readable document order.
+            continue;
         }
         let href = part(dir, attr(item, "href")?)?;
         let source = archive.read(&href)?;
-        exact = page(&source, &mut out, exact)?;
+        let start = out.0.len();
+        let targets = labels.get(&href);
+        exact = page(&source, &mut out, exact, targets)?;
+        if !exact && let Some((title, group)) = targets.and_then(|m| m.get("")) {
+            apply_heading(&mut out, start, title, *group)?;
+        }
     }
     if !exact && out.0.ends_with('\n') {
         out.0.pop();
@@ -88,7 +280,12 @@ pub(super) fn epub_text(archive: &mut Archive) -> Result<String, String> {
     Ok(out.0)
 }
 
-fn page(source: &str, out: &mut Text, previous_exact: bool) -> Result<bool, String> {
+fn page(
+    source: &str,
+    out: &mut Text,
+    previous_exact: bool,
+    labels: Option<&PageLabels>,
+) -> Result<bool, String> {
     // XHTML 1.x often declares the public HTML DTD. Discard the declaration,
     // never fetch it and never accept an internal subset or custom entities.
     static HTML_DOCTYPE: LazyLock<Regex> = LazyLock::new(|| {
@@ -128,7 +325,7 @@ fn page(source: &str, out: &mut Text, previous_exact: bool) -> Result<bool, Stri
         out.boundary()?;
     }
     let mut pending_space = false;
-    html_node(body, out, 0, false, &mut pending_space)?;
+    html_node(body, out, 0, false, &mut pending_space, labels)?;
     out.boundary()?;
     Ok(false)
 }
@@ -137,6 +334,9 @@ fn original_lines(body: Element<'_>, out: &mut Text) -> Result<(), String> {
     const BAD: &str = "电子书的原文行标记已损坏。";
     for line in body.children() {
         if line.is_text() && line.text().is_some_and(|t| t.trim().is_empty()) {
+            continue;
+        }
+        if line.has_tag_name("div") && line.attribute("data-jsg-nav") == Some("1") {
             continue;
         }
         if !line.has_tag_name("p") && !line.has_tag_name("h1") {
@@ -186,6 +386,7 @@ fn html_node(
     depth: usize,
     pre: bool,
     pending_space: &mut bool,
+    labels: Option<&PageLabels>,
 ) -> Result<(), String> {
     if depth > MAX_DEPTH {
         return Err("电子书 XHTML 嵌套层级过深。".into());
@@ -210,48 +411,65 @@ fn html_node(
     if name == "img" {
         return html_text(
             out,
-            n.attribute("alt").unwrap_or_default(),
+            n.attribute("alt")
+                .filter(|s| !s.is_empty())
+                .unwrap_or("〔插图〕"),
             pre,
             pending_space,
         );
     }
-    let block = matches!(
-        name,
-        "p" | "div"
-            | "section"
-            | "header"
-            | "footer"
-            | "article"
-            | "aside"
-            | "h1"
-            | "h2"
-            | "h3"
-            | "h4"
-            | "h5"
-            | "h6"
-            | "li"
-            | "blockquote"
-            | "pre"
-            | "tr"
-            | "td"
-            | "th"
-            | "dt"
-            | "dd"
-            | "figure"
-            | "figcaption"
-            | "text"
-            | "hr"
-    );
+    let label = n.attribute("id").and_then(|id| labels?.get(id));
+    let block = label.is_some()
+        || matches!(
+            name,
+            "p" | "div"
+                | "section"
+                | "header"
+                | "footer"
+                | "article"
+                | "aside"
+                | "h1"
+                | "h2"
+                | "h3"
+                | "h4"
+                | "h5"
+                | "h6"
+                | "li"
+                | "blockquote"
+                | "pre"
+                | "tr"
+                | "td"
+                | "th"
+                | "dt"
+                | "dd"
+                | "figure"
+                | "figcaption"
+                | "text"
+                | "hr"
+        );
     if block {
         *pending_space = false;
         out.boundary()?;
     }
     let before = out.0.len();
     for c in n.children() {
-        html_node(c, out, depth + 1, pre || name == "pre", pending_space)?;
+        html_node(
+            c,
+            out,
+            depth + 1,
+            pre || name == "pre",
+            pending_space,
+            labels,
+        )?;
     }
     if block {
         *pending_space = false;
+    }
+    if let Some((title, volume)) = label {
+        if out.0.len() == before {
+            out.push(title)?;
+        }
+        apply_heading(out, before, title, *volume)?;
     }
     if name == "p" && out.0.len() == before {
         out.push("\n")?;
@@ -261,7 +479,15 @@ fn html_node(
     Ok(())
 }
 
-pub(super) fn docx_text(archive: &mut Archive) -> Result<String, String> {
+pub(super) fn docx_text(
+    archive: &mut Archive,
+    info: &mut super::SourceInfo,
+) -> Result<String, String> {
+    if let Ok(raw) = archive.read("docProps/core.xml")
+        && let Ok(doc) = xml(&raw)
+    {
+        metadata(doc.root_element(), info);
+    }
     let path = if archive.zip.index_for_name("_rels/.rels").is_some() {
         let relationships = archive.read("_rels/.rels")?;
         let relationships = xml(&relationships)?;
@@ -297,6 +523,36 @@ pub(super) fn docx_text(archive: &mut Archive) -> Result<String, String> {
         0,
         root.tag_name().namespace(),
     )?;
+    let dir = path.rsplit_once('/').map_or("", |p| p.0);
+    for kind in ["footnote", "endnote"] {
+        let notes_path = part(dir, &format!("{kind}s.xml"))?;
+        if archive.zip.index_for_name(&notes_path).is_none() {
+            continue;
+        }
+        let notes = archive.read(&notes_path)?;
+        let doc = xml(&notes)?;
+        for note in doc
+            .root_element()
+            .children()
+            .filter(|n| n.has_tag_name(kind))
+        {
+            if note
+                .attributes()
+                .any(|a| a.name() == "type" && a.value() != "normal")
+            {
+                continue;
+            }
+            if let Some(id) = note
+                .attributes()
+                .find(|a| a.name() == "id")
+                .and_then(|a| a.value().parse::<u32>().ok())
+            {
+                out.push(&format!("〔注{id}〕"))?;
+                word_node(note, &mut out, 0, note.tag_name().namespace())?;
+                out.boundary()?;
+            }
+        }
+    }
     if out.0.ends_with('\n') {
         out.0.pop();
     }
@@ -369,12 +625,29 @@ fn word_node(n: Element<'_>, out: &mut Text, depth: usize, ns: Option<&str>) -> 
     if matches!(name, "oMath" | "oMathPara") {
         return word_math(n, out, ns);
     }
+    let start = out.0.len();
     let word = n.tag_name().namespace() == ns;
     if word {
         match name {
             // Paragraph tab stops are formatting, unlike a tab in a text run.
             "pPr" | "rPr" | "sdtPr" | "tblPr" | "trPr" | "tcPr" | "sectPr" | "rt" | "del"
             | "moveFrom" | "instrText" | "delText" => return Ok(()),
+            "drawing" | "pict"
+                if n.descendants()
+                    .any(|node| node.has_tag_name("blip") || node.has_tag_name("imagedata")) =>
+            {
+                return out.push("〔插图〕");
+            }
+            "footnoteReference" | "endnoteReference" => {
+                if let Some(id) = n
+                    .attributes()
+                    .find(|a| a.name() == "id")
+                    .and_then(|a| a.value().parse::<u32>().ok())
+                {
+                    out.push(&format!("〔注{id}〕"))?;
+                }
+                return Ok(());
+            }
             "altChunk" => {
                 return Err("DOCX 含外部或嵌入式文档，请先在 Word 中将其合并为正文。".into());
             }
@@ -393,6 +666,30 @@ fn word_node(n: Element<'_>, out: &mut Text, depth: usize, ns: Option<&str>) -> 
     }
     for c in n.children().filter(Node::is_element) {
         word_node(c, out, depth + 1, ns)?;
+    }
+    if word
+        && name == "p"
+        && let Ok(props) = child(n, "pPr")
+    {
+        let heading = props.children().any(|prop| {
+            let Some(value) = prop
+                .attributes()
+                .find(|a| a.name() == "val")
+                .map(|a| a.value())
+            else {
+                return false;
+            };
+            (prop.has_tag_name("outlineLvl") && matches!(value, "0" | "1" | "2"))
+                || (prop.has_tag_name("pStyle")
+                    && matches!(
+                        value.to_ascii_lowercase().replace(' ', "").as_str(),
+                        "heading1" | "heading2" | "heading3" | "标题1" | "标题2" | "标题3"
+                    ))
+        });
+        if heading && out.0.len() - start <= 384 {
+            let title = out.0[start..].trim().to_owned();
+            apply_heading(out, start, &title, false)?;
+        }
     }
     if word && name == "p" {
         out.push("\n")?;

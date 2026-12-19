@@ -223,11 +223,13 @@ fn workspace(
 /// Returns a reader-facing message for invalid or oversized inputs and I/O.
 #[allow(clippy::needless_pass_by_value)] // FFI needs an owned String.
 pub fn analyze_txt_book(path: String) -> Result<TxtWorkspace, EngineError> {
-    crate::workflow::with_document(Path::new(&path), |text, encoding, bytes, format| {
+    crate::workflow::with_source(Path::new(&path), |text, encoding, bytes, format, info| {
         let inspection = txt_inspection::inspect_decoded(text, encoding, bytes, None);
         let mut result = workspace(text, inspection, structure::parse_book(text), 512, 10_000);
         result.fingerprint = crate::workflow::fingerprint(text);
         result.source_format = format.into();
+        result.suggested_title = info.title;
+        result.suggested_author = info.author;
         for raw in txt_inspection::logical_lines(text).take(40) {
             let line = raw.trim();
             if line.starts_with('第') {
@@ -567,7 +569,7 @@ pub struct LayoutPlan {
     pub refresh_identifier: bool,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct DesktopPlan {
     pub keep_lines: Vec<u64>,
     pub author: String,
@@ -577,6 +579,7 @@ pub struct DesktopPlan {
     pub layout: LayoutPlan,
 }
 
+#[derive(Clone)]
 pub struct VolumeStart {
     pub chapter_index: usize,
     pub name: String,

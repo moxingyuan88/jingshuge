@@ -108,11 +108,8 @@ fn epub_uses_spine_instead_of_zip_or_manifest_order() {
         ("OEBPS/text/甲.xhtml", a.as_bytes()),
     ]);
     let text = imported("书 稿.EPUB", &bytes).unwrap();
-    assert_eq!(
-        text,
-        "第一章 初遇\n甲乙&丙\n丁\u{a0}戊\n&nbsp;\n图注\n第二章 重逢\n末段。"
-    );
-    assert_eq!(parse_book(&text).chapter_count(), 2);
+    assert_eq!(text, "第一章 初遇\n甲乙&丙\n丁\u{a0}戊\n&nbsp;\n图注");
+    assert_eq!(parse_book(&text).chapter_count(), 1);
 }
 
 #[test]
@@ -1165,13 +1162,13 @@ fn reader_layout_modes_emit_inline_markup_and_modern_css() {
     ));
     assert!(page.contains(r#"<body id="start" data-jsg-lines="1" style="text-align:justify">"#));
     assert!(page.contains(
-        r#"<h1 id="chapter" align="center" style="text-align:center;white-space:normal" data-eol="n">第一章 甲</h1>"#
+        r#"<h1 id="chapter" style="text-align:center;white-space:normal" data-eol="n">第一章 甲</h1>"#
     ));
     assert!(page.contains(
-        r#"<p align="justify" style="text-align:justify;text-justify:inter-ideograph;white-space:normal;word-break:normal;line-break:strict" data-eol="n">　　正文一。</p>"#
+        r#"<p style="text-align:justify;text-justify:inter-ideograph;white-space:normal;word-break:normal;line-break:strict" data-eol="n">　　正文一。</p>"#
     ));
     assert!(page.contains(
-        r#"<p align="justify" style="text-align:justify;text-justify:inter-ideograph;white-space:normal;word-break:normal;line-break:strict" data-eol="n"><br/></p>"#
+        r#"<p style="text-align:justify;text-justify:inter-ideograph;white-space:normal;word-break:normal;line-break:strict" data-eol="n"><br/></p>"#
     ));
 
     let no_indent = DesktopPlan {
@@ -1382,4 +1379,70 @@ fn invalid_fonts_are_rejected() {
     let mut huge = vec![0u8; 32 * 1024 * 1024 + 1];
     huge[..12].copy_from_slice(&[0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
     assert!(plan_error(&with("大字体", huge, "ttf")).contains("32 MiB"));
+}
+
+#[test]
+fn docx_imports_properties_heading_levels_images_and_notes() {
+    let doc = r#"<w:document xmlns:w="urn:word"><w:body>
+    <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>初春</w:t></w:r></w:p>
+    <w:p><w:r><w:t>风吹过。</w:t><w:drawing><w:blip/></w:drawing><w:footnoteReference w:id="1"/></w:r></w:p>
+    <w:p><w:pPr><w:outlineLvl w:val="1"/></w:pPr><w:r><w:t>秋日</w:t></w:r></w:p>
+    </w:body></w:document>"#;
+    let core = "<properties><title>合成样书</title><creator>合成作者</creator></properties>";
+    let notes = r#"<w:footnotes xmlns:w="urn:word"><w:footnote w:id="1"><w:p><w:r><w:t>注释文字。</w:t></w:r></w:p></w:footnote></w:footnotes>"#;
+    let bytes = make_zip(&[
+        ("docProps/core.xml", core.as_bytes()),
+        ("word/document.xml", doc.as_bytes()),
+        ("word/footnotes.xml", notes.as_bytes()),
+    ]);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("synthetic.docx");
+    fs::write(&path, bytes).unwrap();
+    let (text, _, info) = super::import_checked(&path).unwrap();
+    assert_eq!(info.title.as_deref(), Some("合成样书"));
+    assert_eq!(info.author.as_deref(), Some("合成作者"));
+    assert_eq!(
+        text,
+        "第1章 初春\n风吹过。〔插图〕〔注1〕\n第2章 秋日\n〔注1〕注释文字。"
+    );
+}
+
+#[test]
+fn epub_navigation_supplies_a_missing_heading_and_ignores_non_text_spine() {
+    let container = r#"<container><rootfiles><rootfile full-path="other.xml"/><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+    let opf = r#"<package><manifest><item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/>
+    <item id="pic" href="pic.png" media-type="image/png"/><item id="page" href="page.xhtml" media-type="application/xhtml+xml"/></manifest>
+    <spine><itemref idref="pic"/><itemref idref="page"/></spine></package>"#;
+    let nav =
+        r#"<html><body><nav><ol><li><a href="page.xhtml">春雨</a></li></ol></nav></body></html>"#;
+    let page = "<html><body><p>雨后初晴。</p><img src=\"pic.png\"/></body></html>";
+    let bytes = make_zip(&[
+        ("META-INF/container.xml", container.as_bytes()),
+        ("book.opf", opf.as_bytes()),
+        ("nav.xhtml", nav.as_bytes()),
+        ("page.xhtml", page.as_bytes()),
+    ]);
+    assert_eq!(
+        imported("test.epub", &bytes).unwrap(),
+        "第1章 春雨\n雨后初晴。\n〔插图〕"
+    );
+}
+
+#[test]
+fn imported_nav_resolves_several_targets_in_one_spine_item() {
+    let opf = r#"<package><manifest><item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/>
+    <item id="page" href="page.xhtml" media-type="application/xhtml+xml"/></manifest>
+    <spine><itemref idref="page"/></spine></package>"#;
+    let nav = r#"<html><body><nav><ol><li><a href="page.xhtml#a">春雨</a></li><li><a href="page.xhtml#b">夏日</a></li></ol></nav></body></html>"#;
+    let page = r#"<html><body><h2 id="a">春雨</h2><p>合成段落一。</p><h2 id="b">夏日</h2><p>合成段落二。</p></body></html>"#;
+    let bytes = make_zip(&[
+        ("META-INF/container.xml", CONTAINER.as_bytes()),
+        ("OEBPS/book.opf", opf.as_bytes()),
+        ("OEBPS/nav.xhtml", nav.as_bytes()),
+        ("OEBPS/page.xhtml", page.as_bytes()),
+    ]);
+    assert_eq!(
+        imported("test.epub", &bytes).unwrap(),
+        "第1章 春雨\n合成段落一。\n第2章 夏日\n合成段落二。"
+    );
 }

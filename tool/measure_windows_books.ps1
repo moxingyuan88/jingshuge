@@ -147,7 +147,7 @@ function Invoke-BookMeasurement([string[]]$Arguments) {
     $errors = $stderr.GetAwaiter().GetResult()
     if ($child.ExitCode -ne 0 -or !$peak) { throw "CLI measurement failed. $errors $payload" }
     $report = $payload | ConvertFrom-Json
-    if ($report.results.Count -ne 1 -or $report.schema_version -ne 1) { throw 'Unexpected CLI report.' }
+    if ($report.results.Count -ne 1 -or $report.schema_version -ne $(if ($report.stage -eq 'book_structure') { 2 } else { 1 })) { throw 'Unexpected CLI report.' }
     [pscustomobject]@{
       result = $report.results[0].result
       elapsedMs = [Math]::Round($clock.Elapsed.TotalMilliseconds, 2)

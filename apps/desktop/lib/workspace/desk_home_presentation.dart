@@ -4,12 +4,23 @@ extension DeskHomePresentation on DeskHomeState {
   Widget _convertBody(XFile? book, BookInspection? result) {
     final outline = result?.outline;
     final children = <Widget>[
-      _ChooseStep(
-        book: book,
-        state: _inspection,
-        dragging: _isDragging,
-        choosing: _isChoosingFile,
-        onChoose: _chooseBook,
+      Column(
+        children: [
+          Expanded(
+            child: _ChooseStep(
+              book: book,
+              state: _inspection,
+              dragging: _isDragging,
+              choosing: _isChoosingFile,
+              onChoose: _chooseBook,
+            ),
+          ),
+          if (book == null && widget.store != null)
+            TextButton(
+              onPressed: _sessionRestoring ? null : _recoverLastSession,
+              child: const Text('恢复上次工作流程'),
+            ),
+        ],
       ),
       if (outline != null)
         OutlineWorkspace(
@@ -42,6 +53,7 @@ extension DeskHomePresentation on DeskHomeState {
           startOnExport: _step == 5,
           initialSession: _restoreReview,
           onStateChanged: _scheduleSessionSave,
+          onPreferencesChanged: _setPreferences,
           onStepChanged: _reviewStepChanged,
           onExportComplete: _exportComplete,
           onExportLocation: _exportLocation,

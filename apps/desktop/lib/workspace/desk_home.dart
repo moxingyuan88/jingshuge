@@ -16,6 +16,7 @@ import 'desk_theme.dart';
 import 'desktop_data.dart';
 import 'outline_workspace.dart';
 import 'review_flow.dart';
+import 'session_save_controller.dart';
 import 'update_check.dart';
 
 part 'desk_home_presentation.dart';
@@ -88,7 +89,7 @@ class DeskHomeState extends State<DeskHome>
   String? _toastMessage;
   String? _toastOutput;
   Timer? _toastTimer;
-  Timer? _sessionTimer;
+  final _sessionController = SessionSaveController();
   bool _sessionRestoring = false;
   Map<String, dynamic>? _restoreReview;
 
@@ -103,6 +104,22 @@ class DeskHomeState extends State<DeskHome>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.store?.recoveredCorruptData == true) {
+        _showNotice('本地数据损坏，已尝试备份，部分设置可能需要重新填写。');
+      }
+      if (widget.store != null &&
+          _prefs.autoCheckUpdates &&
+          automaticUpdateDue(_prefs.lastUpdateCheckAt)) {
+        _setPreferences(
+          _prefs.copyWith(
+            lastUpdateCheckAt: DateTime.now().toUtc().toIso8601String(),
+          ),
+        );
+        unawaited(_checkWeekly());
+      }
+    });
     final session = widget.initialSession;
     if (session != null) {
       unawaited(_restoreSession(session));
@@ -120,7 +137,7 @@ class DeskHomeState extends State<DeskHome>
   @override
   void dispose() {
     _toastTimer?.cancel();
-    _sessionTimer?.cancel();
+    _sessionController.dispose();
     _settingsController.dispose();
     super.dispose();
   }
@@ -128,6 +145,31 @@ class DeskHomeState extends State<DeskHome>
   void _setPreferences(DesktopPreferences next) {
     setState(() => _localPreferences = next);
     widget.onPreferencesChanged?.call(next);
+  }
+
+  Future<void> _checkWeekly() async {
+    final result = await (widget.updateChecker ?? const UpdateChecker())
+        .check();
+    if (mounted &&
+        _prefs.autoCheckUpdates &&
+        result.state == UpdateCheckState.newer) {
+      _showNotice('发现新版本 ${result.latest}，可在设置中查看。');
+    }
+  }
+
+  Future<void> _recoverLastSession() async {
+    if (_sessionRestoring || _book != null) return;
+    try {
+      final saved = await widget.store?.readSession();
+      if (!mounted || _book != null) return;
+      if (saved == null) {
+        _showNotice('没有可恢复的工作流程。');
+      } else {
+        await _restoreSession(saved);
+      }
+    } on FileSystemException {
+      if (mounted) _showNotice('暂时无法读取上次的工作流程。');
+    }
   }
 
   void _openSettings() {
@@ -605,11 +647,7 @@ class DeskHomeState extends State<DeskHome>
 
   void _scheduleSessionSave() {
     if (_sessionRestoring || widget.store == null) return;
-    _sessionTimer?.cancel();
-    _sessionTimer = Timer(const Duration(milliseconds: 400), () {
-      _sessionTimer = null;
-      unawaited(_saveSession());
-    });
+    _sessionController.schedule(_saveSession);
   }
 
   Map<String, Object?>? _sessionSnapshot() {
@@ -633,9 +671,11 @@ class DeskHomeState extends State<DeskHome>
     };
   }
 
-  Future<void> _saveSession() async {
+  Future<void> _saveSession({bool strict = false}) async {
     final store = widget.store;
-    if (store == null || _sessionRestoring) return;
+    if (store == null) return;
+    if (_sessionRestoring && strict) throw StateError('恢复尚未完成');
+    if (_sessionRestoring) return;
     final session = _sessionSnapshot();
     try {
       if (session == null) {
@@ -643,21 +683,20 @@ class DeskHomeState extends State<DeskHome>
       } else {
         await store.writeSession(session);
       }
-    } on FileSystemException catch (error) {
-      debugPrint('无法保存工作流程：$error');
+    } on Object catch (error) {
+      if (strict) rethrow;
+      debugPrint('无法保存工作流程：${error.runtimeType}');
     }
   }
 
   /// Writes the current workflow immediately so the installer can stop the app
   /// without losing progress.
   Future<void> flushSession() async {
-    _sessionTimer?.cancel();
-    _sessionTimer = null;
-    try {
-      await _saveSession();
-    } on Object catch (error) {
-      debugPrint('无法保存工作流程：$error');
+    _sessionController.cancel();
+    if (_book != null && _inspection.inspection == null) {
+      throw StateError('书稿仍在载入或尚未完成检查。');
     }
+    if (_book != null) await _saveSession(strict: true);
     await widget.store?.flush();
   }
 

@@ -20,6 +20,7 @@ Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 
 | `inspect` | TXT | 检查编码、字符、行数和行级候选 | 候选标题和正文 |
 | `structure` | TXT | 基于整本上下文生成卷、章和原文范围 | 卷名、章节标题和正文 |
 | `headings` | TXT | 只读列出两类非标准章首复核候选，不改变默认分章分卷 | 正文、卷章标题 |
+| `verify` | EPUB | 检查 ZIP、mimetype、OPF、spine、导航、封面和常见残留 | 正文内容 |
 | `review` | TXT、EPUB、DOCX | 在原稿上生成清理建议和文本指纹 | 原文和替换内容 |
 | `export` | TXT、EPUB、DOCX | 另存为 UTF-8 TXT、EPUB 3、AZW3 或 KFX | 只报告结果，默认保留每一行 |
 
@@ -31,6 +32,9 @@ Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 
 .\jingshuge-cli.exe inspect --preview 5 "书稿.txt"
 .\jingshuge-cli.exe structure --titles "书稿.txt"
 .\jingshuge-cli.exe headings --json "书稿.txt"
+.\jingshuge-cli.exe verify --json "成品.epub"
+python -B tool\epub_mobile_preview.py "成品.epub" --output "成品-手机预览.html"
+python -B tool\batch_export.py books.json --cli .\jingshuge-cli.exe --state batch-state.json --jobs 2
 .\jingshuge-cli.exe review "书稿.txt" "第二本.epub" "草稿.docx"
 .\jingshuge-cli.exe review --text --protect "作者声明" "书稿.txt"
 .\jingshuge-cli.exe review --text --ad-word "示例书坊" --allow-line "整行保留" --cleanup-rule "广告 => 推广" "书稿.txt"
@@ -40,7 +44,7 @@ Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 
 
 `headings` 只返回候选行号、旧版式类别和序号，供人工复核非标准章首；不会修改原文，也不会改变默认分章、分卷或导出目录。候选规则与限制见引擎实现及测试。
 
-`review` 与 `export` 还支持 `--ad-word`（自定义广告词）、`--allow-line`（整行精确白名单）和 `--cleanup-rule`（逐行自定义规则），均可重复。规则格式为 `查找 => 替换` 或 `/正则/标志 => 替换`，正则支持 `g/i/m/s/u/x` 和 `$1` 捕获，替换留空且整行清空时删除该行；格式或正则无效时该本报错并停止。复核与导出必须提供相同的自定义选项；具体护栏和与旧版的差异见[正文清理规则](CLEANUP_RULES.md)。
+`review` 与 `export` 还支持 `--ad-word`（自定义广告词）、`--allow-line`（整行精确白名单）、`--cleanup-rule`（逐行自定义规则）和 `--rules-file`（UTF-8 规则文件，每行一条，空行和 `#` 注释跳过），均可重复。规则格式为 `查找 => 替换` 或 `/正则/标志 => 替换`，正则支持 `g/i/m/s/u/x` 和 `$1` 捕获，替换留空且整行清空时删除该行；格式或正则无效时该本报错并停止。复核与导出必须提供相同的自定义选项；具体护栏和与旧版的差异见[正文清理规则](CLEANUP_RULES.md)。
 
 ## 另存并选择建议
 
@@ -124,9 +128,9 @@ $plan.rows | Format-List line, reason, delete_line, original, replacement
 
 ## 研发版手动编辑与中止导出
 
-先以 `review --json` 取得书稿指纹。`export --fingerprint <指纹> --replace 2 "修订后的整行" --join 5 --out 新稿.txt 原稿.txt` 替换第 2 行并连接第 5、6 行。行号以解码或抽取的原稿为准，可重复给出不重叠的指令。接句只去掉中间换行，保留第二行行尾和两行所有空格，按两条已应用行修订计数。命令行文字可能留在终端历史中。
+先以 `review --json` 取得书稿指纹。`export --fingerprint <指纹> --replace 2 "修订后的整行" --join 5 --rename-heading 8 "新章名" --out 新稿.txt 原稿.txt` 替换第 2 行、连接第 5、6 行并修订第 8 行的已识别章节标题。行号以解码或抽取的原稿为准，可重复给出不重叠的指令。标题修订必须命中当前结构中的卷章标题，导出时会重新解析并校验章号、卷章数量和起点。接句只去掉中间换行，保留第二行行尾和两行所有空格，按两条已应用行修订计数。命令行文字可能留在终端历史中。
 
-手动模式与 `--accept`、`--apply-all` 互斥。禁止改动卷章标题、分隔线、保护词命中行、空白行、含 NUL 或超过 16 KiB 的行。替换文字必须非空、单行、无 NUL 且最多 16 KiB。另存前复查全部卷章。
+手动模式与 `--accept`、`--apply-all` 互斥。`--replace` 和 `--join` 不能改动卷章标题，`--rename-heading` 专门用于已识别标题。普通手动编辑仍禁止分隔线、保护词命中行、空白行、含 NUL 或超过 16 KiB 的行。替换文字必须非空、单行、无 NUL 且最多 16 KiB。另存前复查全部卷章。
 
 `export --progress` 向标准错误输出批次序号和阶段。可同时指定 `--cancel-file 停止.flag`，运行时在另一个窗口创建此文件。引擎在阶段切换、严格和宽松扫描及章界确认每 4096 行、EPUB 条目写入每 256 KiB、每 1 MiB 暂存写入前和文件同步后发布前检查标记；boko 转换期间轮询取消标记并终止子进程。读取、上下文计算和清理规划等操作仍需等待下一检查点。发布检查通过后不能撤回。
 
@@ -136,12 +140,13 @@ $plan.rows | Format-List line, reason, delete_line, original, replacement
 
 ## 脚本接口
 
-`--json` 在标准输出写入一个 JSON 对象。`schema_version` 当前为 1，`stage` 表明处理阶段，`results` 按输入顺序逐本返回。每项都有 `path`，成功时有 `result`，失败时有 `error`，两者互斥。普通批次报告只包含本次执行结果；带状态恢复且成功完成的报告包含状态中全部历史与本次结果。带状态批次若被取消，stdout 为空，退出码为 130，已完成项可从状态文件恢复。
+`--json` 在标准输出写入一个 JSON 对象。结构报告为 `schema_version: 2`，其余命令为 1，`stage` 表明处理阶段，`results` 按输入顺序逐本返回。验收结果直接包含 `valid` 及诊断字段。其他命令每项都有 `path`，成功时有 `result`，失败时有 `error`，两者互斥。普通批次报告只包含本次执行结果；带状态恢复且成功完成的报告包含状态中全部历史与本次结果。带状态批次若被取消，stdout 为空，退出码为 130，已完成项可从状态文件恢复。
 
 | `stage` | 关键结果字段 |
 | --- | --- |
 | `line_candidates_only` | `encoding`、`strict_candidate_count`、`loose_candidate_count`、`preview` |
-| `book_structure` | `encoding`、`book.volumes`、`book.total_lines`，章节范围见 `chapters[].source`；另有 `oversized_threshold` 与 `oversized_chapters[]`（`volume`、`chapter`、`number`、`start_line`、`end_line_exclusive`、`body_units`，不含标题） |
+| `book_structure` | `encoding`、`book.volumes`、`book.total_lines`，章节范围见 `chapters[].source`；另有顶层 `volumes[]`（`volume_index`、`name`、`start_line`、`chapters[]`，章内含 `volume_index`、`chapter_index`、`heading_line`、`start_line`、`end_line_exclusive`）、`diagnostics.duplicate_chapters`、`diagnostics.numbering_jumps` 和 `oversized_chapters[]`（`volume`、`chapter`、`number`、`start_line`、`end_line_exclusive`、`body_units`，不含标题） |
+| `book_verify` | 每个文件返回 `checks`（13 项明细）、`valid`、`chapters`、`volumes`、`leftovers`、`warnings`、`errors`、`elapsed_ms` |
 | `cleanup_review` | `fingerprint`、`volumes`、`chapters`、`total`、`rows[].line/reason/delete_line`，指定 `--text` 后还含非空的 `original`、`replacement` |
 | `book_export` | `output`、`applied`、`output_bytes`、`volumes`、`chapters`、`source_hash`、`output_hash`。后者为实际输出文件字节的 SHA-256 |
 
@@ -150,3 +155,50 @@ $plan.rows | Format-List line, reason, delete_line, original, replacement
 `structure` 将工作长度（`body_units`，UTF-16 单元，含行内空白和标点）严格大于 20,000 的章节列入 `oversized_chapters`，人类可读输出同时打印警告和起止行。该字段只做诊断，不改变分章；如提示存在特大单章，请先复核标题格式和缺失章界，再决定是否导出。`oversized_chapters` 不包含标题，标题仍只在显式 `--titles` 时由 `book` 返回。
 
 人工确认与人工切分目前只在桌面“清理正文 → 超大章”提供（`preview_large_lines`、`large_chapter_suggestions`、`preview_chapter_split` 经共享引擎供桌面调用）；CLI 没有交互式清理页，`structure` 仅只读告警，`export` 不会因超大章强制拦截。CLI `export` 的目录保护仍要求卷章目录不变，不能用 `--replace` 插入新章节标题来切分。
+
+## 外部章节清单、排版扩展与修订
+
+计划在原有 `schema_version: 1` 下支持以下可选字段。`chapters` 的 `line` 从 1 开始，按原始行号严格递增，`title` 必须与原行去掉两端空白后相同。此模式以清单为准，导出时必须传 `review --json` 的 `--fingerprint`。删掉分隔线后重新定位章首，并复查每个标题。`volume_starts` 按从 0 开始的全书章节序号分卷，番外可直接归到最后一卷。
+
+```json
+{
+  "schema_version": 1,
+  "chapters": [{"line": 3, "title": "山口"}, {"line": 8, "title": "溪桥"}],
+  "volume_starts": [{"chapter_index": 0, "name": "上卷"}],
+  "metadata": {"series": "山行", "series_index": 1, "date": "2026-12-19", "identifier": "urn:local:walk:1"},
+  "layout": {"chapter_links": true, "group_size": 50, "toc_page": true}
+}
+```
+
+`group_size` 大于 0 且卷内章节数超过该值时增加分组层级。`chapter_links` 在章顶加入“返回目录”。`refresh_identifier` 优先于固定标识。只有书名、作者等元数据的卷前页保留正文，不单列导航。`--rename-heading` 修订章名可只写新名称，卷名需带完整卷标。修订原稿后需重新复核并更新计划行号与指纹。
+
+## 规则预览与目录差异
+
+- `review --json --text --watermarks --rules-file rules.txt 稿件.txt` 只读预览，`total` 为该组合命中的建议行数。导出时使用相同选项。`--watermarks` 清理括号中的网址和带站点尾缀的首发标记。`@inline 水印 =>` 仅删片段，若会清空整行则跳过该规则。`/^整行$/ =>` 做整行匹配，`/前缀(.+)/ => $1` 保留捕获组。规则按行依次应用。
+- `python -B tool/manuscript.py 稿件.txt --cli target/release/jingshuge.exe --catalogue 目录.txt` 读取本机 UTF-8 目录，每行一个章名。统一中文数字、全角数字及前导零，按目录顺序消耗同名同号章节。`missing_indices` 为目录缺项，`extra_lines` 为多出的书稿行，`different_title_indices` 表示同号异名，均需人工复核。不会连接网站或自动改稿。
+- 换成 `--endnotes --script traditional --out 新稿.txt` 可把无歧义的 `①（注文）` 等移到各章末尾，并通过 Windows 语言服务转繁体。`simplified` 转简体。两个功能可单用，转换仅接受 UTF-8 TXT，输出须为新文件。诗词与章末注的样式由引擎识别。
+
+## 按书批量导出
+
+支持 JSON 或 UTF-8 CSV。CSV 首行写字段名，必填 input，空单元格表示未指定。数组、对象和 watermarks 列按 JSON 解析，包含逗号或引号的内容使用标准 CSV 引号转义。
+
+```json
+{"books":[
+  {"input":"甲.txt","title":"甲书","author":"合成作者","cover":"封面.png","rules_file":"规则.txt","format":"epub"},
+  {"input":"乙.txt","plan":"乙.json","output":"成品/乙.epub","protect":["后记"]}
+]}
+```
+
+`python -B tool/batch_export.py books.json --cli target/release/jingshuge.exe --state state.json --out-dir 成品 --jobs 2 --retry 1`。清单内路径相对清单，计划内资源相对计划。同名配置由清单覆盖，按书支持 `metadata`、`layout`、`volume_starts`、`chapters`、`fingerprint`、`watermarks`。省略 `output` 时按书名命名。按计划导出默认采纳未保护的清理建议。
+
+每本结束后原子更新状态。复跑校验 CLI、参数、源文件、规则、计划、字体、封面和输出摘要；发生冲突不覆盖已有目标。`retry_indices` 为失败项序号，`--only 2` 单独重跑第 2 本。状态中 `results` 键从 0 开始，记录输入输出哈希、改动数和卷章数。成功重导时 delta 列出清理条数、卷数和章节数的变化。发生冲突时保留上次成功记录和摘要差异，恢复原文件与配置即可续跑。请勿并行启动两个进程写同一状态文件。
+
+## 1.1.9 功能迁移范围
+
+| 旧版能力 | 当前入口与边界 |
+| --- | --- |
+| 验收与批次历史 | `verify` / `audit` 逐项检查输入、压缩包、mimetype、容器、包文档、资源清单、导航、NCX、书目、阅读顺序、正文、封面和残留。导航包含目标锚点校验，未执行的检查单独标记。批次历史留在本机状态文件，GUI 有导出历史。未沿用旧版开关和原报告格式。 |
+| 简繁与注释诗词 | `manuscript.py` 另存简繁与圈码注释。EPUB 输出保留诗词和尾注样式。 |
+| 分卷与章顶导航 | `volume_starts`、`group_size` 和 `chapter_links`，通过 CLI 计划启用。 |
+| 持久保留 | 复核页“以后都保留”将本行加入整行白名单，当前行立即保留，以后打开的书稿应用白名单。 |
+| 备份、恢复和更新 | 自动迁移旧数据、损坏文件隔离、系统文件锁、独立封面、首页恢复、每周更新开关。 |

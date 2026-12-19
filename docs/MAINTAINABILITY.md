@@ -35,6 +35,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 python -B tool/check_consistency.py
+python -B tool/check_doc_facts.py
 python -B tool/check_repository_hygiene.py
 python -B -m unittest discover -s tool -p "test_*.py"
 node --test tool/test_run_legacy_baseline.mjs tool/test_run_legacy_structure.mjs
@@ -62,11 +63,17 @@ try {
 }
 ```
 
+## 文档与存储
+
+`check_doc_facts.py` 检查维护文档相对链接、本机路径、版本、接口号和手写测试数。运行 `python -B tool/check_doc_facts.py --update-index` 可按文档标题重建 README 目录，默认只检查。版本日期按北京时间的发布日记录，测试数量以实际命令和 CI 日志为准。大输入基准保留为可复现入口，历史对照工具列在 [工具索引](../tool/README.md)。
+
+`session_save_controller.dart` 合并连续变更，`session_codec.dart` 读取旧版会话并生成 v2 存储格式。历史和方案兼容旧数组，下一次写入采用 `schemaVersion: 2` 与 `entries`。读改写和迁移持有系统文件锁。先保存不可变封面，再原子替换会话引用，最后清理旧封面。
+
 ## CI 的检查范围
 
 - `rust` 检查格式、Clippy 和工作区测试。`coverage` 使用 LLVM 统计 Rust 行覆盖率，排除生成的 `frb_generated.rs`，低于 85% 则失败，报告名为 `rust-coverage`。桥接行为另由真实 DLL 测试覆盖。
 - `tools` 运行 Python 和 Node 测试，核对版本号、发布链接、Rust 工具链、字体名称、资产路径和文件。隐私扫描覆盖 Git 跟踪文件及未忽略的新文件，仅识别已知语料标记和 Windows 用户目录。提交前仍要人工检查截图、书名和正文。
-- `desktop` 运行静态分析及含合成截图的 Flutter 测试。`windows_release` 运行实际 DLL、boko 导出、便携包校验与 NSIS 安装器生成。安装卸载和阅读器实机验收范围见 [安装器说明](WINDOWS_INSTALLERS.md) 和 [兼容性矩阵](READER_COMPATIBILITY.md)。
+- `desktop` 运行静态分析及含合成截图的 Flutter 测试。`windows_release` 运行实际 DLL、boko 导出、合成 EPUB 的 13 项验收和 EPUBCheck、便携包校验与 NSIS 安装器生成。安装卸载和阅读器实机验收范围见 [安装器说明](WINDOWS_INSTALLERS.md) 和 [兼容性矩阵](READER_COMPATIBILITY.md)。
 - 合成压力测试覆盖密集标题、超长行、大量空行与大文件的结构分析、复核和导出。非零退出、无效 JSON 版本、缺失内存读数或缺失导出文件都会失败。耗时和峰值工作集用于跨次比较，暂不设置依赖机器性能的硬阈值。CI 仅上传 `windows-synthetic-metrics` 汇总，原始合成输入留在被忽略的 `target/`。
 
 本地复现覆盖率时安装 `llvm-tools-preview` 和 `cargo-llvm-cov`，执行与工作流相同的命令。

@@ -91,6 +91,8 @@ def _text(archive: ZipFile, member: ZipInfo) -> str:
 
 def _legal_texts(archive: ZipFile, members: dict[str, ZipInfo],
                  files: dict[str, Fingerprint]) -> None:
+    guide = _text(archive, members[GUIDE])
+    _require("$signatureText" not in guide and "${signatureText}" not in guide, "unexpanded_signature_status")
     license_text = _text(archive, members["LICENSE"])
     _require("GNU GENERAL PUBLIC LICENSE" in license_text, "invalid_license_text")
     notice = _text(archive, members["NOTICE"])

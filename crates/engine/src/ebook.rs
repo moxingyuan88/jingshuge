@@ -17,7 +17,9 @@ mod package;
 mod tests;
 
 pub use package::epub;
-pub(crate) use package::{epub_with_progress, epub_with_progress_anchored};
+#[cfg(test)]
+pub(crate) use package::epub_with_progress;
+pub(crate) use package::epub_with_progress_mode;
 
 const MAX_ARCHIVE: u64 = 256 * 1024 * 1024;
 const MAX_ENTRIES: usize = 20_000;
@@ -33,7 +35,7 @@ struct Archive {
 }
 
 impl Archive {
-    fn read(&mut self, name: &str) -> Result<String, String> {
+    fn bytes(&mut self, name: &str) -> Result<Vec<u8>, String> {
         let file = self
             .zip
             .by_name(name)
@@ -56,6 +58,11 @@ impl Archive {
             return Err("电子书解压大小异常或超过限制。".into());
         }
         self.remaining -= size;
+        Ok(bytes)
+    }
+
+    fn read(&mut self, name: &str) -> Result<String, String> {
+        let mut bytes = self.bytes(name)?;
         if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
             let decoder = if bytes[0] == 0xff {
                 encoding_rs::UTF_16LE
@@ -81,11 +88,20 @@ impl Archive {
 /// ZIP entries are read in memory. No embedded links are opened.
 pub fn import(path: &Path) -> Result<String, String> {
     import_checked(path)
-        .map(|(text, _)| text)
+        .map(|(text, _, _)| text)
         .map_err(|e| e.message)
 }
 
-pub(crate) fn import_checked(path: &Path) -> Result<(String, u64), EngineError> {
+#[derive(Default)]
+pub(crate) struct SourceInfo {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub publisher: Option<String>,
+    pub description: Option<String>,
+    pub cover: Vec<u8>,
+}
+
+pub(crate) fn import_checked(path: &Path) -> Result<(String, u64, SourceInfo), EngineError> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -126,17 +142,18 @@ pub(crate) fn import_checked(path: &Path) -> Result<(String, u64), EngineError> 
         zip,
         remaining: MAX_EXPANDED,
     };
+    let mut info = SourceInfo::default();
     let text = if ext.eq_ignore_ascii_case("epub") {
-        extract::epub_text(&mut archive)?
+        extract::epub_text(&mut archive, &mut info)?
     } else {
-        extract::docx_text(&mut archive)?
+        extract::docx_text(&mut archive, &mut info)?
     };
     if text.trim().is_empty() {
         return Err("电子书中没有可提取的正文，暂不支持纯图片书稿。".into());
     }
     crate::structure::check_line_budget(&text)
         .map_err(|_| EngineError::new("input.limit_exceeded", "电子书正文超过 4,194,304 行。"))?;
-    Ok((text, meta.len()))
+    Ok((text, meta.len(), info))
 }
 
 // roxmltree descends recursively before a caller can inspect its tree.

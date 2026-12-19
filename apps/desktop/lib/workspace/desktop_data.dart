@@ -7,6 +7,7 @@ export 'cover_styles.dart';
 
 part 'desktop_preferences.dart';
 part 'desktop_store.dart';
+part 'session_codec.dart';
 
 const kAppVersion = '2.0.4';
 
@@ -138,41 +139,43 @@ Future<bool> migrateLegacyDesktopData(
     if (legacy.path == store.directory.path) return false;
     if (!await legacy.exists()) return false;
     await store.directory.create(recursive: true);
-    final marker = File(
-      '${store.directory.path}${Platform.pathSeparator}.legacy-migrated',
-    );
-    if (await marker.exists()) return false;
-    var copied = false;
-    for (final name in const [
-      'preferences.json',
-      'history.json',
-      'plans.json',
-    ]) {
-      final source = File('${legacy.path}${Platform.pathSeparator}$name');
-      final target = File(
-        '${store.directory.path}${Platform.pathSeparator}$name',
+    return await store._withWriteLock(() async {
+      final marker = File(
+        '${store.directory.path}${Platform.pathSeparator}.legacy-migrated',
       );
-      if (!await source.exists() || await target.exists()) continue;
-      final temporary = File('${target.path}.$pid.tmp');
-      await temporary.writeAsString(await source.readAsString(), flush: true);
-      await temporary.rename(target.path);
-      copied = true;
-    }
-    final reportsSource = Directory(
-      '${legacy.path}${Platform.pathSeparator}reports',
-    );
-    final reportsTarget = Directory(
-      '${store.directory.path}${Platform.pathSeparator}reports',
-    );
-    if (await reportsSource.exists() && !await reportsTarget.exists()) {
-      await _copyDirectory(reportsSource, reportsTarget);
-      copied = true;
-    }
-    await marker.writeAsString(
-      DateTime.now().toUtc().toIso8601String(),
-      flush: true,
-    );
-    return copied;
+      if (await marker.exists()) return false;
+      var copied = false;
+      for (final name in const [
+        'preferences.json',
+        'history.json',
+        'plans.json',
+      ]) {
+        final source = File('${legacy.path}${Platform.pathSeparator}$name');
+        final target = File(
+          '${store.directory.path}${Platform.pathSeparator}$name',
+        );
+        if (!await source.exists() || await target.exists()) continue;
+        final temporary = File('${target.path}.$pid.tmp');
+        await temporary.writeAsString(await source.readAsString(), flush: true);
+        await temporary.rename(target.path);
+        copied = true;
+      }
+      final reportsSource = Directory(
+        '${legacy.path}${Platform.pathSeparator}reports',
+      );
+      final reportsTarget = Directory(
+        '${store.directory.path}${Platform.pathSeparator}reports',
+      );
+      if (await reportsSource.exists() && !await reportsTarget.exists()) {
+        await _copyDirectory(reportsSource, reportsTarget);
+        copied = true;
+      }
+      await marker.writeAsString(
+        DateTime.now().toUtc().toIso8601String(),
+        flush: true,
+      );
+      return copied;
+    });
   } on Object {
     return false;
   }

@@ -58,6 +58,8 @@ jobs:
         run: node --test tool/test_run_legacy_baseline.mjs tool/test_run_legacy_structure.mjs
       - name: Shared value consistency
         run: python -B tool/check_consistency.py
+      - name: Documentation facts
+        run: python -B tool/check_doc_facts.py
       - name: Repository hygiene
         run: python -B tool/check_repository_hygiene.py
 
@@ -105,6 +107,18 @@ jobs:
       - name: Build Windows release and bridge smoke test
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tool/build_windows.ps1 -Configuration release
+      - name: Check synthetic reader fixtures
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'epubcheck.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'epubcheck'
+          Invoke-WebRequest 'https://github.com/w3c/epubcheck/releases/download/v5.4.0/epubcheck-5.4.0.zip' -OutFile $zip
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne '33350c61038e71dfb3d45a76aed04bf5481e6d5500cb780f6e98db8bbd15a28c') {
+            throw 'EPUBCheck checksum mismatch'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir
+          $jar = Join-Path $dir 'epubcheck-5.4.0/epubcheck.jar'
+          python -B tool/reader_samples.py --cli target/release/jingshuge.exe --output target/ci-readers --kindle --epubcheck $jar
       - name: Check synthetic CLI workloads
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tool/measure_windows_extremes.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

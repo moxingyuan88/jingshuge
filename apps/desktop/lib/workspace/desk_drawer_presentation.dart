@@ -430,6 +430,19 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
         const SizedBox(height: 18),
         _sectionTitle(context, '版本与更新'),
         _hint(context, '当前版本 v$kAppVersion。点击“检查更新”只查询版本号，不会自动下载或安装。'),
+        Material(
+          type: MaterialType.transparency,
+          child: SwitchListTile.adaptive(
+            key: const ValueKey('auto-check-updates'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: const Text('每周自动检查更新'),
+            subtitle: const Text('启动时最多每七天查询一次版本信息。'),
+            value: prefs.autoCheckUpdates,
+            onChanged: (value) =>
+                _change(prefs.copyWith(autoCheckUpdates: value)),
+          ),
+        ),
         Wrap(
           spacing: 8,
           runSpacing: 6,

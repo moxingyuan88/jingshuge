@@ -24,3 +24,10 @@
 - `check_external_text.py`、`verify_book_roundtrip.py`、`compare_txt_structure.py`、`run_txt_diagnostics.py`、`run_local_holdout.py`、`run_legacy_baseline.mjs`、`run_legacy_structure.mjs`：本地合成/外部语料对照，输入与报告应放在 Git 忽略目录，不得提交真实语料。
 - `check_heading_suggestions.py`、`build_local_baseline.py`、`build_manual_review_register.py`、`review_catalog_gaps.py`、`measure_windows_books.ps1`：标题复核、基线/评审清单与性能测量等研究/一次性工具。
 - `android_engine_probe.c`：Android 引擎探测辅助源码。
+
+## 本地整理与回归
+
+- `batch_export.py` 按书并行、重试与断点续跑。`manuscript.py` 做本机目录对照、简繁转换和圈码章末注。参数见 [CLI](../docs/CLI.md)。
+- `reader_samples.py` 生成合成样书和验收记录。`epub_mobile_preview.py` 生成静态窄屏文字预览。
+- `check_doc_facts.py` 检查维护文档。`verify_signature.ps1` 校验或签署暂存的 Windows 文件。
+- `measure_windows_books.ps1` 保留为本地 UTF-8 / GB18030 多容量基准，`measure_windows_extremes.ps1` 作为 CI 极端输入基准。两者仍可复用，未移入历史归档。

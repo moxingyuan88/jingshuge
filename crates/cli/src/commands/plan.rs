@@ -20,6 +20,7 @@ struct PlanFile {
     author: String,
     cover: String,
     volume_starts: Vec<VolumeStartFile>,
+    chapters: Vec<jingshuge_engine::workflow::Heading>,
     metadata: MetadataFile,
     layout: LayoutFile,
 }
@@ -33,6 +34,10 @@ struct MetadataFile {
     language: String,
     subjects: Vec<String>,
     description: String,
+    date: String,
+    identifier: String,
+    series: String,
+    series_index: Option<u32>,
 }
 
 impl Default for MetadataFile {
@@ -44,6 +49,10 @@ impl Default for MetadataFile {
             language: default_language(),
             subjects: Vec::new(),
             description: String::new(),
+            date: String::new(),
+            identifier: String::new(),
+            series: String::new(),
+            series_index: None,
         }
     }
 }
@@ -57,6 +66,7 @@ struct VolumeStartFile {
 
 #[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[allow(clippy::struct_excessive_bools)] // Independent JSON layout switches.
 struct LayoutFile {
     font_size_percent: u32,
     line_height_percent: u32,
@@ -70,6 +80,8 @@ struct LayoutFile {
     reader_layout: String,
     merge_lines: bool,
     refresh_identifier: bool,
+    chapter_links: bool,
+    group_size: usize,
 }
 
 impl Default for LayoutFile {
@@ -86,6 +98,8 @@ impl Default for LayoutFile {
             reader_layout: default_reader_layout(),
             merge_lines: false,
             refresh_identifier: false,
+            chapter_links: false,
+            group_size: 0,
         }
     }
 }
@@ -101,6 +115,7 @@ fn default_reader_layout() -> String {
 pub(crate) struct LoadedPlan {
     pub(crate) title: String,
     pub(crate) plan: DesktopPlan,
+    pub(crate) edition: jingshuge_engine::workflow::Edition,
 }
 
 fn resolve(base: &Path, value: &str) -> PathBuf {
@@ -179,6 +194,15 @@ pub(crate) fn load(path: &Path) -> Result<LoadedPlan, String> {
         },
     };
     Ok(LoadedPlan {
+        edition: jingshuge_engine::workflow::Edition {
+            chapters: file.chapters,
+            identifier: file.metadata.identifier,
+            series: file.metadata.series,
+            series_index: file.metadata.series_index,
+            date: file.metadata.date,
+            chapter_links: file.layout.chapter_links,
+            group_size: file.layout.group_size,
+        },
         title: file.title,
         plan,
     })

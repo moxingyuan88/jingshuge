@@ -115,7 +115,11 @@ impl Export {
             title,
         };
         let mut previous = String::new();
-        let receipt = workflow::export_with_progress(path, &output, &options, |stage| {
+        let default_edition = workflow::Edition::default();
+        let edition = loaded_plan
+            .as_ref()
+            .map_or(&default_edition, |p| &p.edition);
+        let receipt = workflow::export_edition(path, &output, &options, edition, |stage| {
             if let Some(flag) = &self.cancel_file
                 && flag.try_exists().map_err(|_| "取消标记不可访问。")?
             {
@@ -126,7 +130,8 @@ impl Export {
                 stage.clone_into(&mut previous);
             }
             Ok(())
-        })?;
+        })
+        .map_err(|e| e.message)?;
         Ok(Report::Export {
             output: output.to_string_lossy().into_owned(),
             receipt,

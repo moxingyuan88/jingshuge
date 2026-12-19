@@ -358,7 +358,7 @@ def _cli_result(completed: subprocess.CompletedProcess, path: Path) -> dict:
     _check(type(completed.returncode) is int and completed.returncode in (0, 1), "invalid_exit_code")
     _check(completed.stderr in (b"", "") and type(completed.stdout) in (bytes, str), "unexpected_cli_output")
     doc = diag._object(_json(completed.stdout), {"schema_version", "stage", "results"})
-    _check(diag._uint(doc["schema_version"]) == 1 and doc["stage"] == "book_structure", "invalid_cli_version")
+    _check(diag._uint(doc["schema_version"]) in (1, 2) and doc["stage"] == "book_structure", "invalid_cli_version")
     _check(type(doc["results"]) is list and len(doc["results"]) == 1, "result_count_mismatch")
     key = "error" if completed.returncode else "result"
     item = diag._object(doc["results"][0], {"path", key})
@@ -369,6 +369,11 @@ def _cli_result(completed: subprocess.CompletedProcess, path: Path) -> dict:
             _check(diag._uint(error["limit_lines"]) > 0, "invalid_line_limit")
             raise Failure("cli_too_many_lines")
         raise Failure("cli_" + diag._validate_error(item[key])["code"])
+    if doc["schema_version"] == 2:
+        result = item[key]
+        _check(isinstance(result, dict) and isinstance(result.get("volumes"), list)
+               and isinstance(result.get("diagnostics"), dict), "invalid_cli_outline")
+        return {k: v for k, v in result.items() if k not in ("volumes", "diagnostics")}
     return item[key]
 
 

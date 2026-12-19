@@ -556,6 +556,17 @@ fn legacy_extra(text: &str) -> Option<&'static str> {
 }
 
 pub(super) fn whole(text: &str) -> Option<&'static str> {
+    // Standalone paging fragments are common after web captures. Keep the
+    // match narrow so a sentence that discusses the phrase remains prose.
+    static PAGING_FRAGMENT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^(?:（\s*本章未完\s*[!！]）|\(\s*本章未完\s*[!！]\)|【本章未完[!！]】|\[本章未完[!！]\]|本章未完[!！])$")
+            .expect("valid paging fragment")
+    });
+    static RESIDUE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+        r"(?i)^(?:https?[:：]/{0,2}|首发更新[@＠]|请浏览器输入[：: ]*[a-z0-9./-]{1,60}(?:进行)?查看[。.]?)$"
+    ).expect("standalone web fragments")
+    });
     static BROWSER: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
         r"^(?:看《[^《》]{1,24}》)?最快更新请浏览器输入[-a-zA-Z0-9./:： ]+(?:到进行查看|进行查看|查看)?[。.]?$"
@@ -572,6 +583,12 @@ pub(super) fn whole(text: &str) -> Option<&'static str> {
     }
     if text.starts_with("更新时间") && is_heading_ad(text) {
         return Some("更新时间与字数记录");
+    }
+    if RESIDUE.is_match(text) {
+        return Some("网页推广残片");
+    }
+    if PAGING_FRAGMENT.is_match(text.trim()) {
+        return Some("分页残片");
     }
     if text.contains("最快更新请浏览器输入") && (BROWSER.is_match(text) || utf16_len(text) <= 60)
     {
