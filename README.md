@@ -76,7 +76,7 @@ docs/ARCHITECTURE.md                分层与扩展约定
    powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_apk.ps1 -Mode debug
    ```
 
-   或在本仓库根目录直接执行 `flutter build apk --debug`。
+   或在本仓库根目录直接执行 `flutter build apk --debug`。仓库位于中文交接路径时，`android/gradle.properties` 已设置 `android.overridePathCheck=true`（本项目无 CMake 原生编译）。如果 Gradle 或 Flutter 引擎包下载受阻，可先设置 `$env:FLUTTER_STORAGE_BASE_URL = 'https://storage.flutter-io.cn'`，再用本机 Gradle 执行 `cd android; gradle --no-daemon assembleDebug`；APK 输出在 `build/app/outputs/flutter-apk/app-debug.apk`。
 
 ## 当前范围与限制
 
