@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 JingShuGe contributors
 
-//! `ai-setup`：让本机的 AI 助手能找到净书阁命令行。
+//! `ai-setup`：把净书阁命令行加入当前用户的 PATH 与 `App Paths`。
 //!
-//! 只改当前用户范围：用户 PATH、`App Paths` 注册项，以及已存在的
-//! Claude Code / Codex 全局说明文件里的标记段。`--remove` 撤回全部改动。
+//! 只动自己的注册表范围，不改其他工具的说明文件。`--remove` 撤回这些设置，
+//! 并清理 2.0.6 曾写入 Claude Code / Codex 全局说明的 `jingshuge-ai` 标记段。
 
 use std::env;
 use std::fs;
@@ -43,18 +43,19 @@ pub fn run(remove: bool, stdout: &mut impl Write) -> io::Result<u8> {
         }
     }
 
-    let home = home_directory()?;
-    let block = if remove {
-        String::new()
+    let home = if remove {
+        Some(home_directory()?)
     } else {
-        hint_block(&executable)
+        None
     };
-    for target in hint_targets(&home) {
-        match update_hint(&target, &block, remove) {
-            Ok(outcome) => writeln!(stdout, "{outcome}：{}", target.display())?,
-            Err(error) => {
-                failures += 1;
-                writeln!(stdout, "未改动：{}（{error}）", target.display())?;
+    if let Some(home) = home {
+        for target in hint_targets(&home) {
+            match remove_legacy_hint(&target) {
+                Ok(outcome) => writeln!(stdout, "{outcome}：{}", target.display())?,
+                Err(error) => {
+                    failures += 1;
+                    writeln!(stdout, "未改动：{}（{error}）", target.display())?;
+                }
             }
         }
     }
@@ -88,89 +89,22 @@ fn exe_name(executable: &Path) -> String {
     )
 }
 
-fn hint_block(executable: &Path) -> String {
-    let name = exe_name(executable);
-    let path = executable.display();
-    format!(
-        "{BEGIN_MARKER}\n\
-         ## 净书阁（本机书稿转换工具）\n\
-         \n\
-         本机已安装“净书阁”，可把 TXT、EPUB、DOCX 书稿整理后转成 EPUB 3、AZW3、KFX 或 UTF-8 TXT。\n\
-         - 完整路径：`{path}`\n\
-         - 别名：同目录的 `txt2epub.cmd`，命令写 `txt2epub` 与 `{name}` 等价\n\
-         - 先读能力清单：`{name} capabilities --json`（命令找不到时用上面的完整路径）\n\
-         - 常用：`{name} export --json --apply-all --out-dir 输出目录 --format epub \"书稿.txt\"`\n\
-         - 手机阅读器排版：`--plan` 计划中的 `layout.reader_profile` 可选 generic、wechat、duokan、readest\n\
-         - 导出默认不覆盖已有文件；删除或覆盖用户原稿前先征得用户同意\n\
-         {END_MARKER}\n"
-    )
-}
-
-fn update_hint(path: &Path, block: &str, remove: bool) -> io::Result<&'static str> {
+fn remove_legacy_hint(path: &Path) -> io::Result<&'static str> {
     if !path.is_file() {
         return Ok("跳过（文件不存在）");
     }
     let original = fs::read_to_string(path)?;
-    let updated = if remove {
-        strip_hint(&original)
-    } else {
-        let updated = upsert_hint(&original, block);
-        (updated != original).then_some(updated)
-    };
-    let Some(updated) = updated else {
-        return Ok(if remove {
-            "没有标记，跳过"
-        } else {
-            "已是最新，未改动"
-        });
+    let Some(updated) = strip_hint(&original) else {
+        return Ok("没有旧版标记，跳过");
     };
     fs::write(path, updated)?;
-    Ok(if remove {
-        "已移除标记"
-    } else {
-        "已写入"
-    })
+    Ok("已移除旧版说明段")
 }
 
 fn markers(text: &str) -> Option<(usize, usize)> {
     let start = text.find(BEGIN_MARKER)?;
     let end = text[start..].find(END_MARKER)? + start + END_MARKER.len();
     Some((start, end))
-}
-
-fn upsert_hint(existing: &str, block: &str) -> String {
-    let newline = if existing.contains("\r\n") {
-        "\r\n"
-    } else {
-        "\n"
-    };
-    let block = block.replace('\n', newline);
-    if let Some((start, end)) = markers(existing) {
-        let rest = &existing[end..];
-        let rest = if block.ends_with(newline) && rest.starts_with(newline) {
-            &rest[newline.len()..]
-        } else {
-            rest
-        };
-        let mut updated = String::with_capacity(existing.len() + block.len());
-        updated.push_str(&existing[..start]);
-        updated.push_str(&block);
-        updated.push_str(rest);
-        return updated;
-    }
-    let mut updated = String::with_capacity(existing.len() + block.len() + 4);
-    updated.push_str(existing);
-    if !updated.is_empty() {
-        if !updated.ends_with('\n') {
-            updated.push_str(newline);
-        }
-        updated.push_str(newline);
-    }
-    updated.push_str(&block);
-    if !updated.ends_with('\n') {
-        updated.push_str(newline);
-    }
-    updated
 }
 
 fn strip_hint(existing: &str) -> Option<String> {
@@ -320,46 +254,10 @@ mod tests {
     const BLOCK: &str = "<!-- jingshuge-ai:begin -->\n说明\n<!-- jingshuge-ai:end -->\n";
 
     #[test]
-    fn appends_the_block_with_a_blank_line() {
-        assert_eq!(
-            upsert_hint("# 我的说明\n", BLOCK),
-            "# 我的说明\n\n<!-- jingshuge-ai:begin -->\n说明\n<!-- jingshuge-ai:end -->\n"
-        );
-        assert_eq!(
-            upsert_hint("", BLOCK),
-            "<!-- jingshuge-ai:begin -->\n说明\n<!-- jingshuge-ai:end -->\n"
-        );
-        assert_eq!(
-            upsert_hint("# 没有换行", BLOCK),
-            "# 没有换行\n\n<!-- jingshuge-ai:begin -->\n说明\n<!-- jingshuge-ai:end -->\n"
-        );
-    }
-
-    #[test]
-    fn repeated_runs_replace_instead_of_duplicating() {
-        let once = upsert_hint("# 我的说明\n", BLOCK);
-        let twice = upsert_hint(&once, BLOCK);
-        assert_eq!(once, twice);
-        assert_eq!(twice.matches(BEGIN_MARKER).count(), 1);
-        let replacement = "<!-- jingshuge-ai:begin -->\n新内容\n<!-- jingshuge-ai:end -->\n";
-        let updated = upsert_hint(&once, replacement);
-        assert!(updated.starts_with("# 我的说明\n\n"));
-        assert!(updated.ends_with(replacement));
-        assert_eq!(updated.matches(BEGIN_MARKER).count(), 1);
-    }
-
-    #[test]
-    fn crlf_files_keep_their_line_endings() {
-        let once = upsert_hint("# 说明\r\n", BLOCK);
-        assert!(once.ends_with("<!-- jingshuge-ai:end -->\r\n"));
-        assert_eq!(once.replace("\r\n", "").matches('\n').count(), 0);
-    }
-
-    #[test]
     fn removal_restores_the_original_text() {
         let original = "# 我的说明\n";
-        let installed = upsert_hint(original, BLOCK);
-        assert_eq!(strip_hint(&installed).as_deref(), Some(original));
+        let legacy = format!("{original}\n{BLOCK}");
+        assert_eq!(strip_hint(&legacy).as_deref(), Some(original));
         assert_eq!(strip_hint(original), None);
         assert_eq!(strip_hint("前文\n"), None, "没有标记时不应修改");
     }
@@ -371,21 +269,19 @@ mod tests {
     }
 
     #[test]
-    fn hint_targets_match_the_documented_locations() {
+    fn crlf_files_keep_their_line_endings() {
+        let text =
+            "# 说明\r\n\r\n<!-- jingshuge-ai:begin -->\r\n说明\r\n<!-- jingshuge-ai:end -->\r\n";
+        let updated = strip_hint(text).expect("应当移除标记段");
+        assert_eq!(updated, "# 说明\r\n");
+    }
+
+    #[test]
+    fn hint_targets_match_the_legacy_locations() {
         let home = Path::new(r"C:\Home\示例");
         let [claude, codex] = hint_targets(home);
         assert_eq!(claude, home.join(".claude").join("CLAUDE.md"));
         assert_eq!(codex, home.join(".codex").join("AGENTS.md"));
-    }
-
-    #[test]
-    fn block_lists_the_installed_path_and_commands() {
-        let block = hint_block(Path::new(r"C:\Program Files\净书阁\jingshuge-cli.exe"));
-        assert!(block.starts_with(BEGIN_MARKER));
-        assert!(block.ends_with(&format!("{END_MARKER}\n")));
-        assert!(block.contains("capabilities --json"));
-        assert!(block.contains("reader_profile"));
-        assert!(block.contains(r"C:\Program Files\净书阁\jingshuge-cli.exe"));
     }
 
     #[test]

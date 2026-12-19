@@ -11,7 +11,7 @@
 
 ## 找到可执行文件
 
-- 安装版：`%LOCALAPPDATA%\Programs\jingshuge\jingshuge-cli.exe`。安装时会自动运行 `ai-setup`，把它加入用户 PATH、注册 `App Paths` 并写入 Claude Code / Codex 的全局说明；卸载时自动撤回。免安装版可手动运行 `jingshuge-cli.exe ai-setup`（`--remove` 撤回）。同目录的 `txt2epub.cmd` 是等价别名，`txt2epub` 可代替命令名。
+- 安装版：`%LOCALAPPDATA%\Programs\jingshuge\jingshuge-cli.exe`。安装时会自动运行 `ai-setup`，把它加入用户 PATH 并注册 `App Paths`；卸载时自动撤回。免安装版可手动运行 `jingshuge-cli.exe ai-setup`（`--remove` 撤回）。同目录的 `txt2epub.cmd` 是等价别名，`txt2epub` 可代替命令名。
 - 免安装包：解压目录下的 `jingshuge-cli.exe`。
 - 源码：在仓库根目录运行 `cargo run -q -p jingshuge-cli -- --help`；或 `cargo build --release -p jingshuge-cli` 后使用 `target\release\jingshuge.exe`。
 - `jingshuge-cli.exe` 与 `jingshuge.exe` 是同一个命令行程序的不同分发文件名；桌面 GUI 是同目录的 `jingshuge.exe`（安装版）。

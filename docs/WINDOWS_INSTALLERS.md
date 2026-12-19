@@ -67,7 +67,7 @@ python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.0.6
 ## 安装器行为（本地未发布改动）
 
 - **自动识别已安装目录**：启动时读取 HKCU `Software\Microsoft\Windows\CurrentVersion\Uninstall` 下 `JingShuGe-*` 项的 `InstallLocation`（目录中须存在 `jingshuge.exe`），或回退检查默认目录 `%LOCALAPPDATA%\Programs\jingshuge`。检测到旧安装时，安装目录页直接预填旧目录，无需重新浏览；命令行 `/D=` 显式指定的目录优先。安装与卸载都会清理 `JingShuGe-*` 卸载注册项，应用列表只保留一条“净书阁”，卸载后不留旧版本悬空条目。安装器同时通过 `${RunningX64}` 检查 64 位系统。
-- **让本机 AI 助手识别净书阁（每次安装必做）**：文件复制完成后安装器执行 `"$INSTDIR\jingshuge-cli.exe" ai-setup`：把安装目录加入当前用户 PATH（重复项去重后置末）、写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\jingshuge-cli.exe`、广播环境变量变更，并在已存在的 `%USERPROFILE%\.claude\CLAUDE.md` 与 `%USERPROFILE%\.codex\AGENTS.md` 中追加 `<!-- jingshuge-ai:begin -->`…`<!-- jingshuge-ai:end -->` 说明段（不新建文件，重复安装只替换该段）。不再提供勾选项，静默安装 `/S` 同样执行。卸载时先执行 `ai-setup --remove` 撤回 PATH、注册表与说明段，再删除文件。
+- **让命令行可用（每次安装必做）**：文件复制完成后安装器执行 `"$INSTDIR\jingshuge-cli.exe" ai-setup`：把安装目录加入当前用户 PATH（重复项去重后置末）、写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\jingshuge-cli.exe`、广播环境变量变更。不改其他工具的配置文件。没有勾选项，静默安装 `/S` 同样执行。卸载时先执行 `ai-setup --remove` 撤回 PATH 与注册表，再删除文件；它也会清掉 2.0.6 曾写入 Claude Code / Codex 说明的 `jingshuge-ai` 标记段。
 - **检测运行中的净书阁**：若发现 `jingshuge.exe` 正在运行，会在文件复制前显示“净书阁正在运行”页面，下一步按钮初始禁用。点击“中止正在运行的净书阁”后，安装器写入 `%APPDATA%\JingShuGe\update-stop.request`，新版本程序看到后立即把当前工作流程写入 `%APPDATA%\JingShuGe\session.json` 并退出；若 4 秒内仍未退出（例如更早版本不监听请求），安装器会停止安装并清理请求文件。保存失败写入 `update-stop.error`，应用保持运行，检查磁盘空间与权限后重试。继续安装前还会再次检测进程，确保文件不被占用。
 - **更新后自动恢复流程**：若安装前中止了正在运行的净书阁，安装成功后安装器会以 `--resume-session` 参数自动启动新版本（静默安装 `/S` 不自动启动）。程序读取 `session.json` 恢复书稿路径、当前步骤、卷首设置、清理决定/保留原文/手工修订/人工切分/超大章确认、书目信息、排版、封面、输出目录与导出格式；书稿指纹不一致或会话损坏时回退到新载入状态并提示。普通启动可在首页手动恢复，封面单独保存在会话目录。
 - 会话文件只保存在本机 `%APPDATA%\JingShuGe\`，不写入仓库或发布包；导出完成后流程回到首页。
@@ -84,7 +84,7 @@ python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.0.6
 
 `python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.0.6` 只读核对 GitHub Release 的附件集合、ASCII 文件名、中文显示名、`SHA256SUMS.txt`、安装清单与 `RELEASE_NOTES_2.0.6.md` 是否一致。
 
-`python -B -m unittest tool.test_package_nsis -v` 检查 NSIS 脚本生成内容（桌面图标、自动识别目录、运行检测/中止/恢复参数、始终执行的 AI 识别设置与卸载清理、版本元数据）。
+`python -B -m unittest tool.test_package_nsis -v` 检查 NSIS 脚本生成内容（桌面图标、自动识别目录、运行检测/中止/恢复参数、始终执行的命令行接入设置与卸载清理、版本元数据）。
 
 安装器可做本机静默安装/卸载验证（不会启动 GUI）：
 
@@ -96,7 +96,7 @@ Start-Process -FilePath "<安装器路径>" -ArgumentList '/S', "/D=$dest" -Wait
 Start-Process -FilePath "$dest\uninstall.exe" -ArgumentList '/S' -Wait
 ```
 
-卸载后应清理安装目录、开始菜单快捷方式、桌面快捷方式（若安装时勾选）、HKCU `Software\Microsoft\Windows\CurrentVersion\Uninstall\JingShuGe-2.0.6-with-cli`，以及安装时写入的用户 PATH 条目、`App Paths\jingshuge-cli.exe` 和两份全局说明中的 `jingshuge-ai` 标记段。
+卸载后应清理安装目录、开始菜单快捷方式、桌面快捷方式（若安装时勾选）、HKCU `Software\Microsoft\Windows\CurrentVersion\Uninstall\JingShuGe-2.0.6-with-cli`，以及安装时写入的用户 PATH 条目与 `App Paths\jingshuge-cli.exe`；`ai-setup --remove` 还会顺带清理 2.0.6 遗留的 `jingshuge-ai` 说明标记段。
 
 自动识别目录验证：先静默安装到临时目录 A（`/D=A` 会写入 `InstallLocation`），再以不带 `/D` 的参数静默运行同一安装器，安装应落到 A 而不是默认目录。运行中处理验证：可用同名测试进程模拟，静默安装会写入并随后清理 `update-stop.request`，保存失败或超时必须停止安装并保留运行进程。
 

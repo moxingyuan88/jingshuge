@@ -1,6 +1,6 @@
 {
   "version": "2.0.6",
   "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.6",
-  "notes": "2.0.6：新增微信读书、多看阅读、Readest 等目标阅读器排版预设；命令行新增能力名片、ai-setup 与 txt2epub 别名，安装器会自动把命令行接入 PATH 和 AI 助手说明；发布图形界面与命令行合并版安装程序和免安装包。",
+  "notes": "2.0.6：新增微信读书、多看阅读、Readest 等目标阅读器排版预设；命令行新增能力名片、ai-setup 与 txt2epub 别名，安装器会自动把命令行接入 PATH 和 App Paths；发布图形界面与命令行合并版安装程序和免安装包。",
   "date": "2026-12-20"
 }

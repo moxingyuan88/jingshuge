@@ -179,7 +179,7 @@ $aliasPath = Join-Path $packageFolder 'txt2epub.cmd'
 @echo off
 "%~dp0jingshuge-cli.exe" %*
 '@ | Set-Content -LiteralPath $aliasPath -Encoding ascii
-$cliNote = '本包还含独立命令行工具 jingshuge-cli.exe（同目录的 txt2epub.cmd 是它的别名，命令前写 txt2epub 效果相同）。请从 PowerShell 或命令提示符运行，不要双击它；双击后控制台会在命令结束时关闭，看起来像窗口闪退。先运行 .\jingshuge-cli.exe --help 查看说明。可先用 .\jingshuge-cli.exe review --text "书稿.txt" 复核建议，再用 .\jingshuge-cli.exe export --out "新书.epub" "书稿.txt" 原样转换；--out 和 --format 支持 txt、epub、azw3、kfx。--accept 或 --apply-all 会应用所选建议，--plan 默认应用未明确保留的建议。多本另存请用 --out-dir 和 --format。安装版会把命令行目录加入用户 PATH 并写入 AI 助手说明，安装完可直接运行 jingshuge-cli 或 txt2epub；免安装版可选运行 .\jingshuge-cli.exe ai-setup 完成同样设置。图形界面请双击 jingshuge.exe。'
+$cliNote = '本包还含独立命令行工具 jingshuge-cli.exe（同目录的 txt2epub.cmd 是它的别名，命令前写 txt2epub 效果相同）。请从 PowerShell 或命令提示符运行，不要双击它；双击后控制台会在命令结束时关闭，看起来像窗口闪退。先运行 .\jingshuge-cli.exe --help 查看说明。可先用 .\jingshuge-cli.exe review --text "书稿.txt" 复核建议，再用 .\jingshuge-cli.exe export --out "新书.epub" "书稿.txt" 原样转换；--out 和 --format 支持 txt、epub、azw3、kfx。--accept 或 --apply-all 会应用所选建议，--plan 默认应用未明确保留的建议。多本另存请用 --out-dir 和 --format。安装版会把命令行目录加入用户 PATH 并注册 App Paths，安装完可直接运行 jingshuge-cli 或 txt2epub；免安装版可选运行 .\jingshuge-cli.exe ai-setup 完成同样设置。图形界面请双击 jingshuge.exe。'
 $signatureText = '未经代码签名'
 if ($SigningThumbprint) {
   foreach ($name in @('jingshuge.exe','jingshuge_engine.dll','jingshuge-cli.exe')) {

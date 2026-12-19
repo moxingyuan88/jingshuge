@@ -258,7 +258,7 @@ def create_script(folder: Path, version: str, output: Path,
         lines.append(f'  File "/oname={installed_name}" "{folder / file}"')
     lines += [
         '  SetOutPath "$INSTDIR"',
-        '  DetailPrint "让本机 AI 助手识别净书阁"',
+        '  DetailPrint "把命令行工具加入当前用户 PATH"',
         "  nsExec::Exec '\"$INSTDIR\\jingshuge-cli.exe\" ai-setup'",
         '  Pop $0',
         '  CreateDirectory "$SMPROGRAMS\\净书阁"',
