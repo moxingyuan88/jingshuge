@@ -11,7 +11,7 @@
 ### 命令行与 AI 助手识别
 
 - 新增 `capabilities [--json]` 能力名片，列出输入输出格式、常用命令示例、退出码与阅读器预设，便于 AI 助手在找到程序后直接调用。
-- 新增 `ai-setup [--remove]`：Windows 下把命令行目录加入当前用户 PATH、注册 `App Paths`，并在已存在的 Claude Code（`CLAUDE.md`）与 Codex（`AGENTS.md`）全局说明中追加带标记的说明段。安装器每次安装自动执行，卸载自动撤回。
+- 新增 `ai-setup [--remove]`：Windows 下把命令行目录加入当前用户 PATH、注册 `App Paths`，并在已存在的 Claude Code（`CLAUDE.md`）与 Codex（`AGENTS.md`）全局说明中追加带标记的说明段。安装器每次安装自动执行，卸载自动撤回。该说明段写入已在 2.0.6 之后的源码中撤回，不再读取或修改其他工具的说明文件；`CLAUDE.md` / `AGENTS.md` 与标记段仅作为 2.0.6 的历史记录。
 - 安装包新增 `txt2epub.cmd` 别名，命令写 `txt2epub` 与 `jingshuge-cli.exe` 等价。
 
 ### 结构与其他
