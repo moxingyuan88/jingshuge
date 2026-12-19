@@ -3,8 +3,9 @@
 
 //! `ai-setup`：把净书阁命令行加入当前用户的 PATH 与 `App Paths`。
 //!
-//! 只动自己的注册表范围，不改其他工具的说明文件。`--remove` 撤回这些设置，
-//! 并清理 2.0.6 曾写入 Claude Code / Codex 全局说明的 `jingshuge-ai` 标记段。
+//! 只动自己的注册表范围，不改其他工具的说明文件。`--remove` 撤回这些设置；
+//! 安装和 `--remove` 都会清掉 2.0.6 曾写入 Claude Code / Codex 全局说明的
+//! `jingshuge-ai` 标记段，帮助升级用户恢复原文件。
 
 use std::env;
 use std::fs;
@@ -43,18 +44,17 @@ pub fn run(remove: bool, stdout: &mut impl Write) -> io::Result<u8> {
         }
     }
 
-    let home = if remove {
-        Some(home_directory()?)
-    } else {
-        None
-    };
-    if let Some(home) = home {
+    if let Ok(home) = home_directory() {
         for target in hint_targets(&home) {
             match remove_legacy_hint(&target) {
-                Ok(outcome) => writeln!(stdout, "{outcome}：{}", target.display())?,
+                Ok(true) => writeln!(stdout, "已清理旧版说明段：{}", target.display())?,
+                Ok(false) if remove => {
+                    writeln!(stdout, "没有旧版标记，跳过：{}", target.display())?;
+                }
+                Ok(false) => {}
                 Err(error) => {
                     failures += 1;
-                    writeln!(stdout, "未改动：{}（{error}）", target.display())?;
+                    writeln!(stdout, "未清理：{}（{error}）", target.display())?;
                 }
             }
         }
@@ -89,16 +89,16 @@ fn exe_name(executable: &Path) -> String {
     )
 }
 
-fn remove_legacy_hint(path: &Path) -> io::Result<&'static str> {
+fn remove_legacy_hint(path: &Path) -> io::Result<bool> {
     if !path.is_file() {
-        return Ok("跳过（文件不存在）");
+        return Ok(false);
     }
     let original = fs::read_to_string(path)?;
     let Some(updated) = strip_hint(&original) else {
-        return Ok("没有旧版标记，跳过");
+        return Ok(false);
     };
     fs::write(path, updated)?;
-    Ok("已移除旧版说明段")
+    Ok(true)
 }
 
 fn markers(text: &str) -> Option<(usize, usize)> {
