@@ -62,6 +62,8 @@ python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.0.6
 
 ## 签名与校验（本地新增）
 
+项目已决定不做代码签名：开源小工具，购买和维护证书不划算，安装器与便携包保持未签名。以下流程保留，将来需要时再启用。
+
 签名构建需在当前用户证书库安装带私钥的有效代码签名证书。便携包命令传 `-SigningThumbprint <指纹>`，NSIS 传 `--signing-thumbprint <同一指纹>`。先在暂存目录签 GUI、CLI 与引擎 DLL，确认签名有效、发布者及时间戳匹配，再计算 ZIP 哈希。安装器构建会复核这些签名并在生成报告前签署安装器。`verify_signature.ps1 -Path <文件> -Thumbprint <指纹>` 可只读校验。不传参数仍生成未签名的测试产物。勿在发布目录原地签名。
 
 ## 安装器行为（本地未发布改动）

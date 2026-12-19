@@ -97,7 +97,7 @@ python -B tool\package_nsis.py target\packages\v2.0.6 --output target\installers
 
 首次克隆如果本地没有 Cargo 缓存，先在仓库根目录联网执行一次 `cargo fetch --locked`（或去掉 `--offline`）再运行离线测试。
 
-`build_windows.ps1` 会自动选择临时 ASCII 盘符规避 MSBuild 中文路径问题。`package_windows.ps1` 保留 UTF-8 BOM，版本正则接受 `N.N.N` 与 `N.N.N-alpha.N`，并校验 boko 固定文件、收集 Rust 依赖许可；同时生成 `txt2epub.cmd` 命令行别名。安装器使用与桌面应用相同的图标，会自动识别已安装目录；检测到净书阁正在运行时提供“中止正在运行的净书阁”按钮，程序先保存当前工作流程再退出，安装完成后自动重新打开并恢复该流程；安装时自动执行 `jingshuge-cli.exe ai-setup` 把命令行接入用户 PATH 与 `App Paths`（不改其他工具配置），卸载时自动撤回；同时校验 64 位系统并清理旧版卸载注册项。正式版本号格式统一为 `2.x.x`，不再附带构建号。安装器与免安装包均未代码签名。GitHub Release 附件文件名使用 `jingshuge-版本-windows-x64-setup-with-cli.exe` 等稳定 ASCII 名，安装清单的 `file` 字段也写这个名称；Release 标题、说明与资产显示名使用中文，并附 `SHA256SUMS.txt`、`RELEASE_NOTES_版本.md` 与安装清单 `.json`。详细校验与发布流程见[Windows 安装包与打包说明](docs/WINDOWS_INSTALLERS.md)，回归与测试入口见[回归指南](docs/REGRESSION_GUIDE.md)。
+`build_windows.ps1` 会自动选择临时 ASCII 盘符规避 MSBuild 中文路径问题。`package_windows.ps1` 保留 UTF-8 BOM，版本正则接受 `N.N.N` 与 `N.N.N-alpha.N`，并校验 boko 固定文件、收集 Rust 依赖许可；同时生成 `txt2epub.cmd` 命令行别名。安装器使用与桌面应用相同的图标，会自动识别已安装目录；检测到净书阁正在运行时提供“中止正在运行的净书阁”按钮，程序先保存当前工作流程再退出，安装完成后自动重新打开并恢复该流程；安装时自动执行 `jingshuge-cli.exe ai-setup` 把命令行接入用户 PATH 与 `App Paths`（不改其他工具配置），卸载时自动撤回；同时校验 64 位系统并清理旧版卸载注册项。正式版本号格式统一为 `2.x.x`，不再附带构建号。安装器与免安装包均未代码签名，项目不计划签名。GitHub Release 附件文件名使用 `jingshuge-版本-windows-x64-setup-with-cli.exe` 等稳定 ASCII 名，安装清单的 `file` 字段也写这个名称；Release 标题、说明与资产显示名使用中文，并附 `SHA256SUMS.txt`、`RELEASE_NOTES_版本.md` 与安装清单 `.json`。详细校验与发布流程见[Windows 安装包与打包说明](docs/WINDOWS_INSTALLERS.md)，回归与测试入口见[回归指南](docs/REGRESSION_GUIDE.md)。
 
 ## 已知限制
 
