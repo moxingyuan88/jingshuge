@@ -31,7 +31,7 @@ const USAGE: &str = "净书阁命令行工具
 [--fingerprint 哈希] [--title 书名] [--plan 计划.json] (--out 输出文件 | --out-dir 已有目录 --format txt|epub|azw3|kfx) [--] <file>...
 inspect 检查 TXT 编码与行级章节候选，宽松候选包含严格候选。
 capabilities 输出能力清单，供 AI 助手快速了解命令、格式、示例与退出码。
-ai-setup 仅用于 Windows：把命令行程序所在目录加入当前用户 PATH 并注册 App Paths；--remove 撤回这些设置。安装和卸载都会顺手清理 2.0.6 曾写入 AI 助手说明文件的标记段。
+ai-setup 仅用于 Windows：把命令行程序所在目录加入当前用户 PATH 并注册 App Paths；--remove 撤回这些设置。
 structure 按整本上下文对 TXT 分章和分卷。
 headings 只读列出两类非标准章首复核候选；不改变默认分章和分卷。
 verify 检查 EPUB 的 ZIP、mimetype、OPF、导航、正文 XHTML、封面和常见残留提示。

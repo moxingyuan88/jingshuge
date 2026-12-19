@@ -18,7 +18,7 @@ Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 
 | 命令 | 输入 | 作用 | 默认隐藏 |
 | --- | --- | --- | --- |
 | `capabilities` | 无 | 输出机器可读或中文能力清单，供 AI 助手识别命令、格式、示例与退出码 | 无 |
-| `ai-setup` | 无 | Windows 下把命令行加入当前用户 PATH 并注册 App Paths；`--remove` 撤回并清理旧版说明段 | 无 |
+| `ai-setup` | 无 | Windows 下把命令行加入当前用户 PATH 并注册 App Paths；`--remove` 撤回 | 无 |
 | `inspect` | TXT | 检查编码、字符、行数和行级候选 | 候选标题和正文 |
 | `structure` | TXT | 基于整本上下文生成卷、章和原文范围 | 卷名、章节标题和正文 |
 | `headings` | TXT | 只读列出非标准章首和缺号区间复核候选，不改变默认分章分卷 | 正文、卷章标题 |
@@ -32,7 +32,7 @@ Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 
 
 `ai-setup` 只改当前用户自己的设置：把命令行程序所在目录加入用户 PATH（已有则去重后置末）、写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\jingshuge-cli.exe`，并广播环境变量变更。它不修改其他工具的配置文件。安装版每次安装都会自动执行它，卸载时自动执行 `ai-setup --remove` 撤回这些设置；免安装版可手动运行。非 Windows 平台直接报错退出。
 
-`ai-setup`（安装时调用）与 `ai-setup --remove`（卸载时调用）都会顺带检查 `%USERPROFILE%\.claude\CLAUDE.md` 与 `%USERPROFILE%\.codex\AGENTS.md`，如果发现 2.0.6 写入的 `<!-- jingshuge-ai:begin -->`…`<!-- jingshuge-ai:end -->` 标记段就删掉并把文件恢复原样，没有标记就跳过。安装过程本身不再向这些文件写入任何内容。
+`ai-setup` 不读取、也不修改任何其他工具的配置文件；`--remove` 只撤回 PATH 与 App Paths，不碰别的东西。
 
 安装包与免安装包还带 `txt2epub.cmd` 别名：`txt2epub export --out "成品.epub" "书稿.txt"` 与 `jingshuge-cli.exe export ...` 完全等价，参数相同。已加入 PATH 后，在终端直接输入 `jingshuge-cli` 或 `txt2epub` 即可。
 

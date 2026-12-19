@@ -3,18 +3,13 @@
 
 //! `ai-setup`：把净书阁命令行加入当前用户的 PATH 与 `App Paths`。
 //!
-//! 只动自己的注册表范围，不改其他工具的说明文件。`--remove` 撤回这些设置；
-//! 安装和 `--remove` 都会清掉 2.0.6 曾写入 Claude Code / Codex 全局说明的
-//! `jingshuge-ai` 标记段，帮助升级用户恢复原文件。
+//! 只改当前用户自己的系统设置，不读取也不修改任何其他工具的配置文件。
+//! `--remove` 撤回这些设置。
 
 use std::env;
-use std::fs;
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-
-const BEGIN_MARKER: &str = "<!-- jingshuge-ai:begin -->";
-const END_MARKER: &str = "<!-- jingshuge-ai:end -->";
 
 pub fn run(remove: bool, stdout: &mut impl Write) -> io::Result<u8> {
     if !cfg!(windows) {
@@ -43,43 +38,7 @@ pub fn run(remove: bool, stdout: &mut impl Write) -> io::Result<u8> {
             writeln!(stdout, "系统设置未完成：{error}")?;
         }
     }
-
-    if let Ok(home) = home_directory() {
-        for target in hint_targets(&home) {
-            match remove_legacy_hint(&target) {
-                Ok(true) => writeln!(stdout, "已清理旧版说明段：{}", target.display())?,
-                Ok(false) if remove => {
-                    writeln!(stdout, "没有旧版标记，跳过：{}", target.display())?;
-                }
-                Ok(false) => {}
-                Err(error) => {
-                    failures += 1;
-                    writeln!(stdout, "未清理：{}（{error}）", target.display())?;
-                }
-            }
-        }
-    }
     Ok(u8::from(failures > 0))
-}
-
-fn home_directory() -> io::Result<PathBuf> {
-    if let Some(profile) = env::var_os("USERPROFILE") {
-        return Ok(PathBuf::from(profile));
-    }
-    match (env::var_os("HOMEDRIVE"), env::var_os("HOMEPATH")) {
-        (Some(mut drive), Some(path)) => {
-            drive.push(path);
-            Ok(PathBuf::from(drive))
-        }
-        _ => Err(io::Error::other("无法确定当前用户的主目录。")),
-    }
-}
-
-fn hint_targets(home: &Path) -> [PathBuf; 2] {
-    [
-        home.join(".claude").join("CLAUDE.md"),
-        home.join(".codex").join("AGENTS.md"),
-    ]
 }
 
 fn exe_name(executable: &Path) -> String {
@@ -87,45 +46,6 @@ fn exe_name(executable: &Path) -> String {
         || "jingshuge-cli.exe".to_owned(),
         |value| value.to_string_lossy().into_owned(),
     )
-}
-
-fn remove_legacy_hint(path: &Path) -> io::Result<bool> {
-    if !path.is_file() {
-        return Ok(false);
-    }
-    let original = fs::read_to_string(path)?;
-    let Some(updated) = strip_hint(&original) else {
-        return Ok(false);
-    };
-    fs::write(path, updated)?;
-    Ok(true)
-}
-
-fn markers(text: &str) -> Option<(usize, usize)> {
-    let start = text.find(BEGIN_MARKER)?;
-    let end = text[start..].find(END_MARKER)? + start + END_MARKER.len();
-    Some((start, end))
-}
-
-fn strip_hint(existing: &str) -> Option<String> {
-    let (start, end) = markers(existing)?;
-    let newline = if existing.contains("\r\n") {
-        "\r\n"
-    } else {
-        "\n"
-    };
-    let prefix = existing[..start].trim_end_matches(['\r', '\n']);
-    let suffix = existing[end..].trim_start_matches(['\r', '\n']);
-    let mut updated = String::with_capacity(existing.len());
-    updated.push_str(prefix);
-    if !prefix.is_empty() {
-        updated.push_str(newline);
-        if !suffix.is_empty() {
-            updated.push_str(newline);
-        }
-    }
-    updated.push_str(suffix);
-    Some(updated)
 }
 
 fn update_system(directory: &Path, name: &str, remove: bool) -> io::Result<()> {
@@ -251,37 +171,15 @@ if ($current -ne '') {
 mod tests {
     use super::*;
 
-    const BLOCK: &str = "<!-- jingshuge-ai:begin -->\n说明\n<!-- jingshuge-ai:end -->\n";
-
     #[test]
-    fn removal_restores_the_original_text() {
-        let original = "# 我的说明\n";
-        let legacy = format!("{original}\n{BLOCK}");
-        assert_eq!(strip_hint(&legacy).as_deref(), Some(original));
-        assert_eq!(strip_hint(original), None);
-        assert_eq!(strip_hint("前文\n"), None, "没有标记时不应修改");
-    }
-
-    #[test]
-    fn removal_keeps_surrounding_text() {
-        let text = "前文\n\n<!-- jingshuge-ai:begin -->\n说明\n<!-- jingshuge-ai:end -->\n\n后文\n";
-        assert_eq!(strip_hint(text).as_deref(), Some("前文\n\n后文\n"));
-    }
-
-    #[test]
-    fn crlf_files_keep_their_line_endings() {
-        let text =
-            "# 说明\r\n\r\n<!-- jingshuge-ai:begin -->\r\n说明\r\n<!-- jingshuge-ai:end -->\r\n";
-        let updated = strip_hint(text).expect("应当移除标记段");
-        assert_eq!(updated, "# 说明\r\n");
-    }
-
-    #[test]
-    fn hint_targets_match_the_legacy_locations() {
-        let home = Path::new(r"C:\Home\示例");
-        let [claude, codex] = hint_targets(home);
-        assert_eq!(claude, home.join(".claude").join("CLAUDE.md"));
-        assert_eq!(codex, home.join(".codex").join("AGENTS.md"));
+    fn scripts_only_touch_the_user_environment_and_app_paths() {
+        for script in [INSTALL_SCRIPT, REMOVE_SCRIPT] {
+            assert!(!script.contains(".claude"));
+            assert!(!script.contains(".codex"));
+            assert!(!script.contains("CLAUDE.md"));
+            assert!(!script.contains("AGENTS.md"));
+            assert!(!script.contains("Get-Content"));
+        }
     }
 
     #[test]
