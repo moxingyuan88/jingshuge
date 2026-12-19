@@ -9,6 +9,7 @@ import '../../core/files/book_picker.dart';
 import '../../core/platform/app_platform.dart';
 import 'cover_controller.dart';
 import 'home_controller.dart';
+import 'home_layout.dart';
 import 'manual_revision_controller.dart';
 import 'session_controller.dart';
 import 'widgets/book_metadata_card.dart';
@@ -151,107 +152,150 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final media = MediaQuery.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('净书阁')),
-      body: SafeArea(
-        child: AnimatedBuilder(
-          animation: _listenable,
-          builder: (context, _) => ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      body: AnimatedBuilder(
+        animation: _listenable,
+        builder: (context, _) {
+          final plan = planHomeLayout(
+            size: media.size,
+            safeInsets: media.padding,
+            features: media.displayFeatures,
+            hasBook: _controller.probe != null,
+          );
+          final bottom = media.padding.bottom + 24;
+          final secondary = plan.secondary;
+          if (secondary == null) {
+            return ListView(
+              key: const ValueKey('home-single'),
+              padding: EdgeInsets.fromLTRB(
+                plan.primary.left,
+                12,
+                media.size.width - plan.primary.left - plan.primary.width,
+                bottom,
+              ),
+              children: [..._leftCards(context), ..._rightCards(context)],
+            );
+          }
+          final gap = secondary.left - (plan.primary.left + plan.primary.width);
+          return Row(
+            key: const ValueKey('home-two-pane'),
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const HomeHeader(),
-              StatusCard(
-                icon: Icons.memory_outlined,
-                title: 'Rust 引擎',
-                status: _controller.engineReady ? '已连接' : '未连接',
-                statusColor: _controller.engineReady
-                    ? colors.primary
-                    : colors.error,
-                lines: [
-                  _controller.engineMessage,
-                  '运行库：${_controller.engineLibrary}',
-                ],
+              SizedBox(width: plan.primary.left),
+              SizedBox(
+                width: plan.primary.width,
+                child: ListView(
+                  padding: EdgeInsets.only(top: 12, bottom: bottom),
+                  children: _leftCards(context),
+                ),
               ),
-              StatusCard(
-                icon: Icons.folder_shared_outlined,
-                title: '应用数据目录',
-                status: _controller.platformId,
-                statusColor: colors.primary,
-                lines: [
-                  _controller.storageMessage,
-                  _controller.privateCopyMessage,
-                ],
+              SizedBox(width: gap),
+              SizedBox(
+                width: secondary.width,
+                child: ListView(
+                  padding: EdgeInsets.only(top: 12, bottom: bottom),
+                  children: _rightCards(context),
+                ),
               ),
-              StatusCard(
-                icon: Icons.history,
-                title: '会话恢复',
-                status: _session.restoring
-                    ? '恢复中'
-                    : (_session.saveError == null ? '自动保存' : '需留意'),
-                statusColor: _session.saveError == null
-                    ? colors.primary
-                    : colors.error,
-                lines: [
-                  _session.notice ?? '编辑进度会自动保存，重启应用后可继续。',
-                  if (_session.saveError != null) _session.saveError!,
-                ],
-              ),
-              ProbeCard(
-                busy: _controller.probing,
-                onPick: _pickAndAnalyze,
-                result: _controller.probe,
-                error: _controller.probeError,
-              ),
-              if (_controller.probe != null) ...[
-                OutlineCard(book: _controller.probe!),
-                ReviewCard(
-                  loaded: _controller.reviewLoaded,
-                  loading: _controller.reviewing,
-                  total: _controller.reviewTotal,
-                  rows: _controller.reviewRows,
-                  acceptedLines: _controller.acceptedLines,
-                  error: _controller.reviewError,
-                  onLoad: _controller.loadReview,
-                  onLoadMore: _controller.loadMoreReview,
-                  onToggle: _controller.setSuggestionAccepted,
-                ),
-                ManualRevisionCard(controller: _manual),
-                LayoutCard(
-                  key: ValueKey('layout-$_draftGeneration'),
-                  initial: _layout,
-                  onChanged: (layout) {
-                    _layout = layout;
-                    _scheduleSave();
-                  },
-                ),
-                CoverCard(
-                  controller: _cover,
-                  onGenerateTemplate: () => _cover.generateFromTemplate(
-                    title: _titleController.text,
-                    author: _authorController.text,
-                  ),
-                ),
-                BookMetadataCard(
-                  key: ValueKey('metadata-$_draftGeneration'),
-                  initial: _metadata,
-                  onChanged: (metadata) {
-                    _metadata = metadata;
-                    _scheduleSave();
-                  },
-                ),
-                EpubExportCard(
-                  titleController: _titleController,
-                  authorController: _authorController,
-                  busy: _controller.exporting,
-                  status: _controller.exportMessage,
-                  onExport: _export,
-                ),
-              ],
             ],
-          ),
-        ),
+          );
+        },
       ),
     );
+  }
+
+  List<Widget> _leftCards(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final book = _controller.probe;
+    return [
+      const HomeHeader(),
+      StatusCard(
+        icon: Icons.memory_outlined,
+        title: 'Rust 引擎',
+        status: _controller.engineReady ? '已连接' : '未连接',
+        statusColor: _controller.engineReady ? colors.primary : colors.error,
+        lines: [
+          _controller.engineMessage,
+          '运行库：${_controller.engineLibrary}',
+        ],
+      ),
+      StatusCard(
+        icon: Icons.folder_shared_outlined,
+        title: '应用数据目录',
+        status: _controller.platformId,
+        statusColor: colors.primary,
+        lines: [_controller.storageMessage, _controller.privateCopyMessage],
+      ),
+      StatusCard(
+        icon: Icons.history,
+        title: '会话恢复',
+        status: _session.restoring
+            ? '恢复中'
+            : (_session.saveError == null ? '自动保存' : '需留意'),
+        statusColor: _session.saveError == null ? colors.primary : colors.error,
+        lines: [
+          _session.notice ?? '编辑进度会自动保存，重启应用后可继续。',
+          if (_session.saveError != null) _session.saveError!,
+        ],
+      ),
+      ProbeCard(
+        busy: _controller.probing,
+        onPick: _pickAndAnalyze,
+        result: book,
+        error: _controller.probeError,
+      ),
+      if (book != null) OutlineCard(book: book),
+    ];
+  }
+
+  List<Widget> _rightCards(BuildContext context) {
+    final book = _controller.probe;
+    if (book == null) return const [];
+    return [
+      ReviewCard(
+        loaded: _controller.reviewLoaded,
+        loading: _controller.reviewing,
+        total: _controller.reviewTotal,
+        rows: _controller.reviewRows,
+        acceptedLines: _controller.acceptedLines,
+        error: _controller.reviewError,
+        onLoad: _controller.loadReview,
+        onLoadMore: _controller.loadMoreReview,
+        onToggle: _controller.setSuggestionAccepted,
+      ),
+      ManualRevisionCard(controller: _manual),
+      LayoutCard(
+        key: ValueKey('layout-$_draftGeneration'),
+        initial: _layout,
+        onChanged: (layout) {
+          _layout = layout;
+          _scheduleSave();
+        },
+      ),
+      CoverCard(
+        controller: _cover,
+        onGenerateTemplate: () => _cover.generateFromTemplate(
+          title: _titleController.text,
+          author: _authorController.text,
+        ),
+      ),
+      BookMetadataCard(
+        key: ValueKey('metadata-$_draftGeneration'),
+        initial: _metadata,
+        onChanged: (metadata) {
+          _metadata = metadata;
+          _scheduleSave();
+        },
+      ),
+      EpubExportCard(
+        titleController: _titleController,
+        authorController: _authorController,
+        busy: _controller.exporting,
+        status: _controller.exportMessage,
+        onExport: _export,
+      ),
+    ];
   }
 }

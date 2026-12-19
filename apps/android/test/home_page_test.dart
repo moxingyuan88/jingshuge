@@ -99,4 +99,45 @@ void main() {
 
     expect(find.textContaining('微信读书会重排正文'), findsOneWidget);
   });
+
+  testWidgets('wide screen switches to two panes after a book is loaded', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          platform: FakePlatform(),
+          engine: FakeEngine(
+            probeResult: const BookProbeResult(
+              name: '样书.txt',
+              path: '/cache/sample.txt',
+              fingerprint: 'sample-fingerprint',
+              sourceFormat: 'txt',
+              encoding: 'UTF-8',
+              inputBytes: 2048,
+              lineCount: 120,
+              volumeCount: 1,
+              chapterCount: 2,
+              candidateCount: 12,
+              volumes: [],
+            ),
+          ),
+          pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-single')), findsOneWidget);
+
+    await tester.tap(find.text('选择书稿'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('home-two-pane')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-single')), findsNothing);
+    expect(find.text('Rust 引擎'), findsOneWidget);
+  });
 }

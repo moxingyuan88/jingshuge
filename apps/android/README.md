@@ -8,6 +8,8 @@ Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Win
 
 当前只提供 EPUB 导出。TXT 仅为导入格式，不支持 TXT、AZW3 或 KFX 导出。AZW3 和 KFX 后续再评估。模板封面使用系统默认字体（不打包桌面端字体，避免 APK 增大约 12 MB）。字体嵌入与自由编辑的自定义 CSS 尚未实现；已提供目标阅读器预设，手机端不复用桌面的 CSS 文本框，评估见 `docs/ARCHITECTURE.md`。
 
+界面按窗口宽度自适应：手机竖屏单栏并限制正文最大宽度；平板横屏与展开的折叠屏在载入书稿后改为双栏，左栏是状态与解析，右栏是复核、排版和导出；检测到竖直铰链或折痕时按它分栏，内容不压在铰链上；铰链两侧过窄则退回较宽一侧的单栏。状态栏与导航栏透明，图标颜色跟随系统明暗主题。
+
 ## 代码位置
 
 - `lib/core/platform/`：平台接口与 Android 实现。
@@ -17,7 +19,8 @@ Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Win
 - `lib/core/files/`：系统文件选择。
 - `lib/core/library/`：把导入书稿复制到应用私有目录，按引擎指纹命名，供复核、导出与会话恢复复用。
 - `lib/core/session/`：会话快照模型与存储，写到 `<应用私有目录>/session/`（`session.json` 与 `cover.png`）。
-- `lib/features/home/`：首页工作流。`HomeController` 管引擎、解析、私有副本、复核与导出；`ManualRevisionController`、`CoverController`、`SessionController` 分别管手工修订、封面和会话恢复，文件保持短小。
+- `lib/features/home/`：首页工作流。`HomeController` 管引擎、解析、私有副本、复核与导出；`ManualRevisionController`、`CoverController`、`SessionController` 分别管手工修订、封面和会话恢复，文件保持短小。`home_layout.dart` 只做横排布局计算（单栏、双栏、铰链分栏）。
+- `lib/app/system_bars.dart`：状态栏与导航栏样式，透明底、图标随主题明暗。
 - `lib/src/rust/`：桌面端同步来的生成绑定，忽略且不手改。
 - `android/app/src/main/jniLibs/`：校验后同步的引擎库，忽略且不入库。
 - `tool/`：共享引擎同步与 APK 构建脚本。
@@ -55,7 +58,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_apk.ps1 -Mode deb
 
 构建脚本默认同步共享文件，并固定 `--target-platform android-arm64,android-x64`，与共享引擎提供的两种 ABI 一致。`-SkipSync` 只适用于本地已准备好绑定及原生库的构建。APK 输出为 `build/app/outputs/flutter-apk/app-debug.apk`。
 
-本次复核：静态分析通过，38 项 Flutter 测试通过。调试 APK 版本 `0.1.0`，只包含 arm64-v8a 与 x86_64，与共享引擎提供的原生库保持一致。这不等于手机系统保存窗口和阅读器兼容性验收。调试 APK 使用调试签名。正式发布签名尚未配置。
+本次复核（2026-12-20）：静态分析通过，47 项 Flutter 测试通过，其中 9 项覆盖自适应布局与系统栏样式。调试 APK 版本 `0.1.0`，只包含 arm64-v8a 与 x86_64，与共享引擎提供的原生库保持一致。这不等于手机系统保存窗口、折叠屏/平板和阅读器兼容性验收。调试 APK 使用调试签名。正式发布签名尚未配置。
 
 首次在新环境构建时，请先设置下列镜像变量，否则 Flutter 引擎产物会从 `storage.googleapis.com` 拉取并在国内网络下长时间停滞：
 
