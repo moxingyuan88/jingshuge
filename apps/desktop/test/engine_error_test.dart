@@ -1,3 +1,4 @@
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_desktop/src/rust/api.dart' as rust;
 import 'package:jingshuge_desktop/workspace/rust_book_inspection.dart';
@@ -15,5 +16,11 @@ void main() {
       engineFailure(StateError('private details'), '读取失败').message,
       '读取失败',
     );
+    final bridgeFailure = engineFailure(
+      AnyhowException('private bridge details'),
+      '读取失败',
+    );
+    expect(bridgeFailure.code, 'engine.failed');
+    expect(bridgeFailure.message, '读取失败');
   });
 }

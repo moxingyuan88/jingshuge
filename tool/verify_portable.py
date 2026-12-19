@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 import re
 import stat
+import struct
 import sys
 from typing import BinaryIO
 from zipfile import BadZipFile, ZipFile, ZipInfo
@@ -36,6 +37,13 @@ BOKO_SUPPLEMENTS = BOKO + "supplements/"
 THIRD_PARTY_NOTICES = "licenses/THIRD_PARTY_NOTICES.md"
 VC_RUNTIME_NOTICE = "licenses/vc-runtime/README.md"
 FONT_LICENSE = "data/flutter_assets/assets/fonts/OFL.txt"
+FONT_ASSETS = {
+    "data/flutter_assets/assets/fonts/songti.otf": ("净书阁宋体", "JSGSong-Regular"),
+    "data/flutter_assets/assets/fonts/heiti.otf": ("净书阁黑体", "JSGHei-Regular"),
+    "data/flutter_assets/assets/fonts/kaiti.ttf": ("净书阁楷体", "JSGKai-Regular"),
+    "data/flutter_assets/assets/fonts/fangsong.ttf": ("净书阁仿宋", "JSGFangsong-Regular"),
+    "data/flutter_assets/assets/fonts/yuanti.ttf": ("净书阁圆体", "JSGYuan-Regular"),
+}
 REQUIRED = {
     "jingshuge.exe", "jingshuge_engine.dll", "flutter_windows.dll",
     "desktop_drop_plugin.dll", "file_selector_windows_plugin.dll",
@@ -48,13 +56,16 @@ REQUIRED = {
     BOKO_MANIFEST, BOKO + "source/boko-0.6.0-source.tar.gz",
     BOKO + "upstream/README.md", BOKO + "upstream/CHANGELOG.md",
     BOKO_RUST + "index.json", BOKO_SUPPLEMENTS + "index.json",
+    *FONT_ASSETS,
 }
 # Limit in-memory indexes, independently of streamed DLL and asset sizes.
 MAX_INDEX = 8 * 1024 * 1024
 MAX_LICENSE_TEXT = 256 * 1024
+MAX_FONT_BYTES = 16 * 1024 * 1024
 BAD_COMPONENT = re.compile(r'[\x00-\x1f<>:"\\|?*\ud800-\udfff]')
 DEVICE = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³])", re.I)
 OLD_FONT_ASSET = re.compile(r"(?:source-han-|lxgw-wenkai|zhuque-fangsong|975maru)", re.I)
+RESERVED_FONT_NAME = re.compile(r"source|思源|lxgw|wenkai|zhuque|朱雀|975maru", re.I)
 RENAMED_FONTS = ("净书阁宋体", "净书阁黑体", "净书阁楷体", "净书阁仿宋", "净书阁圆体")
 Fingerprint = tuple[int, str]
 
@@ -89,6 +100,103 @@ def _text(archive: ZipFile, member: ZipInfo) -> str:
     return raw.decode("utf-8-sig")
 
 
+def _font_bytes(archive: ZipFile, member: ZipInfo) -> bytes:
+    _require(member.file_size <= MAX_FONT_BYTES, "invalid_font_binary")
+    with archive.open(member) as stream:
+        raw = stream.read(MAX_FONT_BYTES + 1)
+    _require(len(raw) <= MAX_FONT_BYTES, "invalid_font_binary")
+    return raw
+
+
+def _font_names(data: bytes) -> tuple[set[str], set[str], set[str], set[str]]:
+    """Read family, PostScript, CFF and all relevant names without fonttool dependencies."""
+    def need(ok: object) -> None:
+        if not ok:
+            raise VerificationError("invalid_font_binary")
+
+    need(len(data) >= 12 and data[:4] in (b"OTTO", b"\x00\x01\x00\x00", b"true"))
+    count = struct.unpack(">H", data[4:6])[0]
+    need(0 < count <= 512 and 12 + count * 16 <= len(data))
+    tables = {}
+    for index in range(count):
+        record = data[12 + index * 16:28 + index * 16]
+        tag = record[:4]
+        offset, length = struct.unpack(">II", record[8:16])
+        need(tag not in tables and length > 0 and offset + length <= len(data))
+        tables[tag] = (offset, length)
+    need(b"name" in tables)
+    offset, length = tables[b"name"]
+    table = data[offset:offset + length]
+    need(len(table) >= 6)
+    _fmt, records, strings = struct.unpack(">HHH", table[:6])
+    need(6 + records * 12 <= len(table) and strings <= len(table))
+    families, postscript, all_names = set(), set(), set()
+    for index in range(records):
+        platform, encoding, _language, name_id, size, start = struct.unpack(
+            ">HHHHHH", table[6 + index * 12:18 + index * 12]
+        )
+        need(strings + start + size <= len(table))
+        if name_id not in (1, 4, 6, 16):
+            continue
+        raw = table[strings + start:strings + start + size]
+        try:
+            if platform == 3 or platform == 0:
+                value = raw.decode("utf-16-be")
+            elif platform == 1 and encoding == 0:
+                value = raw.decode("latin1")
+            else:
+                continue
+        except UnicodeDecodeError as error:
+            raise VerificationError("invalid_font_binary") from error
+        need(bool(value))
+        all_names.add(value)
+        if name_id in (1, 16):
+            families.add(value)
+        elif name_id == 6:
+            postscript.add(value)
+    cff_names: set[str] = set()
+    if b"CFF " in tables:
+        offset, length = tables[b"CFF "]
+        cff = data[offset:offset + length]
+        need(len(cff) >= 4)
+        header_size = cff[2]
+        need(header_size + 3 <= len(cff))
+        name_count, off_size = struct.unpack(">HB", cff[header_size:header_size + 3])
+        need(off_size in (1, 2, 3, 4) and name_count >= 1)
+        base = header_size + 3
+        need(base + (name_count + 1) * off_size <= len(cff))
+        offsets = []
+        for index in range(name_count + 1):
+            chunk = cff[base + index * off_size:base + (index + 1) * off_size]
+            offsets.append(int.from_bytes(chunk, "big"))
+        need(offsets[0] >= 1 and all(offsets[i] <= offsets[i + 1] for i in range(name_count)))
+        data_base = base + (name_count + 1) * off_size - 1
+        need(data_base + offsets[-1] <= len(cff))
+        for index in range(name_count):
+            raw = cff[data_base + offsets[index]:data_base + offsets[index + 1]]
+            try:
+                cff_names.add(raw.decode("ascii"))
+            except UnicodeDecodeError as error:
+                raise VerificationError("invalid_font_binary") from error
+    return families, postscript, cff_names, all_names
+
+
+def _fonts(archive: ZipFile, members: dict[str, ZipInfo]) -> None:
+    for path, (family, postscript_name) in FONT_ASSETS.items():
+        families, postscript, cff_names, all_names = _font_names(
+            _font_bytes(archive, members[path])
+        )
+        names = all_names | cff_names
+        _require(not any(RESERVED_FONT_NAME.search(name) for name in names),
+                 "reserved_font_name")
+        _require(family in families and postscript == {postscript_name}
+                 and cff_names <= {postscript_name}, "invalid_font_name")
+        if path.endswith(".otf"):
+            _require(cff_names == {postscript_name}, "invalid_font_name")
+        else:
+            _require(not cff_names, "invalid_font_name")
+
+
 def _legal_texts(archive: ZipFile, members: dict[str, ZipInfo],
                  files: dict[str, Fingerprint]) -> None:
     guide = _text(archive, members[GUIDE])
@@ -110,6 +218,7 @@ def _legal_texts(archive: ZipFile, members: dict[str, ZipInfo],
              and all(name in font_license for name in RENAMED_FONTS),
              "invalid_font_license")
     _require(all(not OLD_FONT_ASSET.search(name) for name in files), "reserved_font_asset")
+    _fonts(archive, members)
 
 
 def _path(name: object) -> str:

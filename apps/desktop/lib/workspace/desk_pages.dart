@@ -458,7 +458,7 @@ class DeskAboutView extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'boko 的源码归档、许可证与依赖声明随应用分发，可在安装目录的 licenses/boko 中查看。字体 OFL 文本随应用分发并随嵌入字体写入电子书；Rust 依赖、补充许可与 VC++ 运行库说明见安装目录 licenses 文件夹；完整声明另见包内 NOTICE 与 NOTICES。',
+                  'boko 的源码归档、许可证与依赖声明随应用分发，可在安装目录的 licenses/boko 中查看。字体 OFL 文本随应用分发并随嵌入字体写入电子书；Rust 依赖、补充许可与 VC++ 运行库说明见安装目录 licenses 文件夹；完整声明另见安装目录的 NOTICE、licenses/THIRD_PARTY_NOTICES.md 与 data/flutter_assets/NOTICES.Z。',
                   style: TextStyle(color: palette.inkFaint, height: 1.55),
                 ),
               ],

@@ -8,7 +8,6 @@ param(
   [string]$RustNoticesDirectory,
   [string]$BokoDirectory,
   [string]$OutputDirectory,
-  [switch]$WithCliOnly,
   [string]$SigningThumbprint,
 [string]$Version = '2.0.5'
 )
@@ -138,65 +137,56 @@ if (Test-Path -LiteralPath $OutputDirectory) {
 }
 New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
 $manifest = [System.Collections.Generic.List[object]]::new()
-# Release distribution uses one combined package. Keep the switch for old CI
-# callers, but do not generate a separate desktop-only archive anymore.
-$variants = @($true)
-foreach ($includeCli in $variants) {
-  $packageName = if ($includeCli) { "jingshuge-$Version-windows-x64-portable-with-cli" } else { "jingshuge-$Version-windows-x64-portable-gui" }
-  $packageFolder = Join-Path $OutputDirectory $packageName
-  New-Item -ItemType Directory -Path $packageFolder | Out-Null
-  Get-ChildItem -LiteralPath $BundleDirectory -File |
-    Where-Object { $_.Extension -eq '.dll' } |
-    ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $packageFolder }
-  Copy-Item -LiteralPath (Join-Path $BundleDirectory 'jingshuge_desktop.exe') -Destination (Join-Path $packageFolder 'jingshuge.exe')
-  Copy-Item -LiteralPath (Join-Path $BundleDirectory 'data') -Destination $packageFolder -Recurse
-  Get-ChildItem -LiteralPath $CrtDirectory -Filter '*.dll' -File |
-    ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $packageFolder }
-  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'windows-x64\boko.exe') -Destination (Join-Path $packageFolder 'boko.exe')
-  Copy-Item -LiteralPath (Join-Path $repositoryRoot 'LICENSE') -Destination $packageFolder
-  Copy-Item -LiteralPath (Join-Path $repositoryRoot 'NOTICE') -Destination $packageFolder
-  $licenseFolder = Join-Path $packageFolder 'licenses'
-  New-Item -ItemType Directory -Path $licenseFolder | Out-Null
-  Copy-Item -LiteralPath (Join-Path $repositoryRoot 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $licenseFolder 'THIRD_PARTY_NOTICES.md')
-  Copy-Item -LiteralPath (Join-Path $repositoryRoot 'third_party\vc-runtime') -Destination (Join-Path $licenseFolder 'vc-runtime') -Recurse
-  Copy-Item -LiteralPath $RustNoticesDirectory -Destination (Join-Path $licenseFolder 'rust') -Recurse
-  $supplementalLicenses = Join-Path $repositoryRoot 'third_party\rust-license-supplements'
-  if (Test-Path -LiteralPath $supplementalLicenses -PathType Container) {
-    Copy-Item -LiteralPath $supplementalLicenses -Destination (Join-Path $licenseFolder 'supplements') -Recurse
-  }
-  $bokoLicenseFolder = Join-Path $licenseFolder 'boko'
-  New-Item -ItemType Directory -Path $bokoLicenseFolder | Out-Null
-  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'LICENSE') -Destination (Join-Path $bokoLicenseFolder 'LICENSE')
-  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'UPSTREAM.md') -Destination (Join-Path $bokoLicenseFolder 'UPSTREAM.md')
-  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'manifest.json') -Destination (Join-Path $bokoLicenseFolder 'manifest.json')
-  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'licenses\README.md') -Destination (Join-Path $bokoLicenseFolder 'README.md')
-  $bokoUpstreamFolder = Join-Path $bokoLicenseFolder 'upstream'
-  New-Item -ItemType Directory -Path $bokoUpstreamFolder | Out-Null
-  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'README.md') -Destination (Join-Path $bokoUpstreamFolder 'README.md')
-  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'CHANGELOG.md') -Destination (Join-Path $bokoUpstreamFolder 'CHANGELOG.md')
-  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'source') -Destination (Join-Path $bokoLicenseFolder 'source') -Recurse
-  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'licenses\rust') -Destination (Join-Path $bokoLicenseFolder 'rust') -Recurse
-  Copy-Item -LiteralPath (Join-Path $BokoDirectory 'licenses\supplements') -Destination (Join-Path $bokoLicenseFolder 'supplements') -Recurse
-  if ($includeCli) {
-    Copy-Item -LiteralPath $CliExecutable -Destination (Join-Path $packageFolder 'jingshuge-cli.exe')
-  }
-  $cliNote = if ($includeCli) {
-    '本包还含独立命令行工具 jingshuge-cli.exe。请从 PowerShell 或命令提示符运行，不要双击它；双击后控制台会在命令结束时关闭，看起来像窗口闪退。先运行 .\jingshuge-cli.exe --help 查看说明。可先用 .\jingshuge-cli.exe review --text "书稿.txt" 复核建议，再用 .\jingshuge-cli.exe export --out "新书.epub" "书稿.txt" 原样转换；--out 和 --format 支持 txt、epub、azw3、kfx。--accept 或 --apply-all 会应用所选建议，--plan 默认应用未明确保留的建议。多本另存请用 --out-dir 和 --format。图形界面请双击 jingshuge.exe。'
-  } else {
-    '本包仅含图形界面。'
-  }
-  $signatureText = '未经代码签名'
-  if ($SigningThumbprint) {
-    foreach ($name in @('jingshuge.exe','jingshuge_engine.dll','jingshuge-cli.exe')) {
-      $binary = Join-Path $packageFolder $name
-      if (Test-Path -LiteralPath $binary -PathType Leaf) {
-        & (Join-Path $PSScriptRoot 'verify_signature.ps1') -Path $binary -Thumbprint $SigningThumbprint -Sign
-      }
+# Release distribution always ships one combined graphics and CLI package.
+$packageName = "jingshuge-$Version-windows-x64-portable-with-cli"
+$packageFolder = Join-Path $OutputDirectory $packageName
+New-Item -ItemType Directory -Path $packageFolder | Out-Null
+Get-ChildItem -LiteralPath $BundleDirectory -File |
+  Where-Object { $_.Extension -eq '.dll' } |
+  ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $packageFolder }
+Copy-Item -LiteralPath (Join-Path $BundleDirectory 'jingshuge_desktop.exe') -Destination (Join-Path $packageFolder 'jingshuge.exe')
+Copy-Item -LiteralPath (Join-Path $BundleDirectory 'data') -Destination $packageFolder -Recurse
+Get-ChildItem -LiteralPath $CrtDirectory -Filter '*.dll' -File |
+  ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $packageFolder }
+Copy-Item -LiteralPath (Join-Path $BokoDirectory 'windows-x64\boko.exe') -Destination (Join-Path $packageFolder 'boko.exe')
+Copy-Item -LiteralPath (Join-Path $repositoryRoot 'LICENSE') -Destination $packageFolder
+Copy-Item -LiteralPath (Join-Path $repositoryRoot 'NOTICE') -Destination $packageFolder
+$licenseFolder = Join-Path $packageFolder 'licenses'
+New-Item -ItemType Directory -Path $licenseFolder | Out-Null
+Copy-Item -LiteralPath (Join-Path $repositoryRoot 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $licenseFolder 'THIRD_PARTY_NOTICES.md')
+Copy-Item -LiteralPath (Join-Path $repositoryRoot 'third_party\vc-runtime') -Destination (Join-Path $licenseFolder 'vc-runtime') -Recurse
+Copy-Item -LiteralPath $RustNoticesDirectory -Destination (Join-Path $licenseFolder 'rust') -Recurse
+$supplementalLicenses = Join-Path $repositoryRoot 'third_party\rust-license-supplements'
+if (Test-Path -LiteralPath $supplementalLicenses -PathType Container) {
+  Copy-Item -LiteralPath $supplementalLicenses -Destination (Join-Path $licenseFolder 'supplements') -Recurse
+}
+$bokoLicenseFolder = Join-Path $licenseFolder 'boko'
+New-Item -ItemType Directory -Path $bokoLicenseFolder | Out-Null
+Copy-Item -LiteralPath (Join-Path $BokoDirectory 'LICENSE') -Destination (Join-Path $bokoLicenseFolder 'LICENSE')
+Copy-Item -LiteralPath (Join-Path $BokoDirectory 'UPSTREAM.md') -Destination (Join-Path $bokoLicenseFolder 'UPSTREAM.md')
+Copy-Item -LiteralPath (Join-Path $BokoDirectory 'manifest.json') -Destination (Join-Path $bokoLicenseFolder 'manifest.json')
+Copy-Item -LiteralPath (Join-Path $BokoDirectory 'licenses\README.md') -Destination (Join-Path $bokoLicenseFolder 'README.md')
+$bokoUpstreamFolder = Join-Path $bokoLicenseFolder 'upstream'
+New-Item -ItemType Directory -Path $bokoUpstreamFolder | Out-Null
+Copy-Item -LiteralPath (Join-Path $BokoDirectory 'README.md') -Destination (Join-Path $bokoUpstreamFolder 'README.md')
+Copy-Item -LiteralPath (Join-Path $BokoDirectory 'CHANGELOG.md') -Destination (Join-Path $bokoUpstreamFolder 'CHANGELOG.md')
+Copy-Item -LiteralPath (Join-Path $BokoDirectory 'source') -Destination (Join-Path $bokoLicenseFolder 'source') -Recurse
+Copy-Item -LiteralPath (Join-Path $BokoDirectory 'licenses\rust') -Destination (Join-Path $bokoLicenseFolder 'rust') -Recurse
+Copy-Item -LiteralPath (Join-Path $BokoDirectory 'licenses\supplements') -Destination (Join-Path $bokoLicenseFolder 'supplements') -Recurse
+Copy-Item -LiteralPath $CliExecutable -Destination (Join-Path $packageFolder 'jingshuge-cli.exe')
+$cliNote = '本包还含独立命令行工具 jingshuge-cli.exe。请从 PowerShell 或命令提示符运行，不要双击它；双击后控制台会在命令结束时关闭，看起来像窗口闪退。先运行 .\jingshuge-cli.exe --help 查看说明。可先用 .\jingshuge-cli.exe review --text "书稿.txt" 复核建议，再用 .\jingshuge-cli.exe export --out "新书.epub" "书稿.txt" 原样转换；--out 和 --format 支持 txt、epub、azw3、kfx。--accept 或 --apply-all 会应用所选建议，--plan 默认应用未明确保留的建议。多本另存请用 --out-dir 和 --format。图形界面请双击 jingshuge.exe。'
+$signatureText = '未经代码签名'
+if ($SigningThumbprint) {
+  foreach ($name in @('jingshuge.exe','jingshuge_engine.dll','jingshuge-cli.exe')) {
+    $binary = Join-Path $packageFolder $name
+    if (Test-Path -LiteralPath $binary -PathType Leaf) {
+      & (Join-Path $PSScriptRoot 'verify_signature.ps1') -Path $binary -Thumbprint $SigningThumbprint -Sign
     }
-    $signatureText = '净书阁程序和引擎已通过代码签名及时间戳校验'
   }
+  $signatureText = '净书阁程序和引擎已通过代码签名及时间戳校验'
+}
 
-  @"
+@"
 # 净书阁 $Version
 
 去芜存菁，净字成书
@@ -219,25 +209,24 @@ $cliNote
 项目许可证为 GPL-3.0-or-later（GPL-3.0 或更高版本），版权归 JingShuGe contributors 所有，见 LICENSE 与 NOTICE。对应源码见 https://github.com/moxingyuan88/jingshuge/tree/v$Version （可按仓库 README 的构建步骤自行构建）；boko 0.6.0 的对应源码归档随本包放在 licenses/boko/source。Flutter 及插件等第三方声明见 data/flutter_assets/NOTICES.Z，Flutter / Dart SDK 许可文本见 licenses/THIRD_PARTY_NOTICES.md；内置五款字体（宋体、黑体、楷体、仿宋、圆体，均为 SIL OFL 1.1 子集修改版并已改名）的版权、来源与许可见 data/flutter_assets/assets/fonts/OFL.txt。Rust 依赖许可文本与索引见 licenses/rust，注册源包未携带的官方许可补充见 licenses/supplements。AZW3/KFX 转换使用 boko 0.6.0（GPL-3.0-or-later）：其许可、官方源码归档、依赖许可与来源记录见 licenses/boko；请保留同目录的 boko.exe，无需另外安装 Kindle 工具。本包包含 Microsoft Visual C++ x64 运行库，版权归 Microsoft Corporation，再分发与许可说明见 licenses/vc-runtime/README.md。
 "@ | Set-Content -LiteralPath (Join-Path $packageFolder '开始阅读.md') -Encoding utf8
 
-  $files = @(Get-ChildItem -LiteralPath $packageFolder -Recurse -File | ForEach-Object {
-    [ordered]@{
-      path = $_.FullName.Substring($packageFolder.Length + 1).Replace('\', '/')
-      bytes = $_.Length
-      sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-    }
-  })
-  $files | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $packageFolder 'files.sha256.json') -Encoding utf8
-  $zipPath = "$packageFolder.zip"
-  # Windows PowerShell 5 Compress-Archive uses backslashes in ZIP member names.
-  & python -B -m zipfile -c $zipPath $packageFolder
-  if ($LASTEXITCODE -ne 0) { throw 'Portable ZIP creation failed.' }
-  $manifest.Add([ordered]@{
-    file = [System.IO.Path]::GetFileName($zipPath)
-    includes_cli = $includeCli
-    bytes = (Get-Item -LiteralPath $zipPath).Length
-    sha256 = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-  })
-}
+$files = @(Get-ChildItem -LiteralPath $packageFolder -Recurse -File | ForEach-Object {
+  [ordered]@{
+    path = $_.FullName.Substring($packageFolder.Length + 1).Replace('\', '/')
+    bytes = $_.Length
+    sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+  }
+})
+$files | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $packageFolder 'files.sha256.json') -Encoding utf8
+$zipPath = "$packageFolder.zip"
+# Windows PowerShell 5 Compress-Archive uses backslashes in ZIP member names.
+& python -B -m zipfile -c $zipPath $packageFolder
+if ($LASTEXITCODE -ne 0) { throw 'Portable ZIP creation failed.' }
+$manifest.Add([ordered]@{
+  file = [System.IO.Path]::GetFileName($zipPath)
+  includes_cli = $true
+  bytes = (Get-Item -LiteralPath $zipPath).Length
+  sha256 = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+})
 $manifestJson = '[' + (($manifest | ForEach-Object { ConvertTo-Json -InputObject $_ -Depth 4 -Compress }) -join ',') + ']'
 Set-Content -LiteralPath (Join-Path $OutputDirectory 'packages.json') -Value $manifestJson -Encoding utf8
 Write-Output "Portable packages created at $OutputDirectory"

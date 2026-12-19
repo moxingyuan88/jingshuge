@@ -32,7 +32,7 @@
 
 ## 功能概览
 
-> 当前源码和本地验收包已包含会话恢复、批量导出、章节清单、手机预览、EPUB 质量检查和阅读器适配夹具。正式包与校验值见交接目录的 `Releases/2.0.5/`，命令行用法见[命令行指南](docs/CLI.md)。
+> 当前源码和本地验收包已包含会话恢复、批量导出、章节清单、手机预览、EPUB 质量检查和阅读器适配夹具。正式包、校验值与发布说明见 [GitHub Releases v2.0.5](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.5)，命令行用法见[命令行指南](docs/CLI.md)。
 
 Windows 桌面端支持导入 TXT、EPUB、DOCX，本机解析并另存为 EPUB 3、AZW3、KFX 或 UTF-8 TXT。界面为六步工作流：**选择文件 → 章节分卷 → 清理正文 → 书籍信息 → 排版 → 导出**，初始窗口 1180 × 860、最小 940 × 640，支持浅色 / 深色 / 跟随系统。
 
@@ -87,7 +87,7 @@ Pop-Location
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_windows.ps1 -Configuration release
 
 # 打包图形界面与命令行合并版免安装包（默认版本 2.0.5）
-powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.5 -WithCliOnly -OutputDirectory "$PWD\target\packages\v2.0.5"
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.5 -OutputDirectory "$PWD\target\packages\v2.0.5"
 python -B tool\verify_portable.py target\packages\v2.0.5
 
 # 从已校验的合并版免安装包生成安装程序（输出必须是不存在的新路径）
@@ -96,7 +96,7 @@ python -B tool\package_nsis.py target\packages\v2.0.5 --output target\installers
 
 首次克隆如果本地没有 Cargo 缓存，先在仓库根目录联网执行一次 `cargo fetch --locked`（或去掉 `--offline`）再运行离线测试。
 
-`build_windows.ps1` 会自动选择临时 ASCII 盘符规避 MSBuild 中文路径问题。`package_windows.ps1` 保留 UTF-8 BOM，版本正则接受 `N.N.N` 与 `N.N.N-alpha.N`，并校验 boko 固定文件、收集 Rust 依赖许可。安装器使用与桌面应用相同的图标，会自动识别已安装目录；检测到净书阁正在运行时提供“中止正在运行的净书阁”按钮，程序先保存当前工作流程再退出，安装完成后自动重新打开并恢复该流程；同时校验 64 位系统并清理旧版卸载注册项。正式版本号格式统一为 `2.x.x`，不再附带构建号。安装器与免安装包均未代码签名。详细校验流程见[Windows 安装包与打包说明](docs/WINDOWS_INSTALLERS.md)，回归与测试入口见[回归指南](docs/REGRESSION_GUIDE.md)。
+`build_windows.ps1` 会自动选择临时 ASCII 盘符规避 MSBuild 中文路径问题。`package_windows.ps1` 保留 UTF-8 BOM，版本正则接受 `N.N.N` 与 `N.N.N-alpha.N`，并校验 boko 固定文件、收集 Rust 依赖许可。安装器使用与桌面应用相同的图标，会自动识别已安装目录；检测到净书阁正在运行时提供“中止正在运行的净书阁”按钮，程序先保存当前工作流程再退出，安装完成后自动重新打开并恢复该流程；同时校验 64 位系统并清理旧版卸载注册项。正式版本号格式统一为 `2.x.x`，不再附带构建号。安装器与免安装包均未代码签名。GitHub Release 附件文件名使用 `jingshuge-版本-windows-x64-portable-with-cli.zip` 等稳定 ASCII 名（GitHub 会剥离文件名中的非 ASCII 字符），界面显示名、发布标题与说明使用中文，并附 `SHA256SUMS.txt`、`RELEASE_NOTES_版本.md` 与安装清单 `.json`。详细校验与发布流程见[Windows 安装包与打包说明](docs/WINDOWS_INSTALLERS.md)，回归与测试入口见[回归指南](docs/REGRESSION_GUIDE.md)。
 
 ## 已知限制
 

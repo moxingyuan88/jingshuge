@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import stat
+import struct
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -37,6 +38,31 @@ def row(path, content):
     return {"path": path, "bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
 
 
+def synthetic_font(family, postscript, *, cff, cff_name=None):
+    """Build a minimal SFNT with a name table (and optional CFF Name INDEX)."""
+    names = [(1, family), (4, family), (6, postscript), (16, family)]
+    strings = b""
+    records = b""
+    base = 6 + 12 * len(names)
+    for name_id, text in names:
+        raw = text.encode("utf-16-be")
+        records += struct.pack(">HHHHHH", 3, 1, 0x409, name_id, len(raw), len(strings))
+        strings += raw
+    tables = [(b"name", struct.pack(">HHH", 0, len(names), base) + records + strings)]
+    if cff:
+        ps = (cff_name or postscript).encode("ascii")
+        names_index = struct.pack(">HB", 1, 1) + bytes([1, 1 + len(ps)]) + ps
+        tables.append((b"CFF ", bytes([1, 0, 4, 1]) + names_index))
+    header = (b"OTTO" if cff else b"\x00\x01\x00\x00") + struct.pack(">HHHH", len(tables), 0, 0, 0)
+    directory = b""
+    data = b""
+    offset = 12 + 16 * len(tables)
+    for tag, content in tables:
+        directory += tag + struct.pack(">III", 0, offset + len(data), len(content))
+        data += content
+    return header + directory + data
+
+
 def payload(cli):
     files = {path: b"payload" for path in verify.REQUIRED}
     files["开始阅读.md"] = b"with cli" if cli else b"gui"
@@ -50,6 +76,8 @@ def payload(cli):
         "SIL OPEN FONT LICENSE Version 1.1\n".encode("utf-8")
         + "、".join(verify.RENAMED_FONTS).encode("utf-8")
     )
+    for path, (family, postscript_name) in verify.FONT_ASSETS.items():
+        files[path] = synthetic_font(family, postscript_name, cff=path.endswith(".otf"))
     if cli:
         files["jingshuge-cli.exe"] = b"command"
     missing = {"name": "bridge", "version": "1"}
@@ -265,6 +293,30 @@ class PortableTests(unittest.TestCase):
         self.make(gui={**payload(False), "data/flutter_assets/assets/fonts/source-han-serif.otf": b"x"})
         self.rejected("reserved_font_asset")
         self.assertTrue(ofl)
+
+    def test_font_binaries_must_use_neutral_names(self):
+        songti = "data/flutter_assets/assets/fonts/songti.otf"
+        kaiti = "data/flutter_assets/assets/fonts/kaiti.ttf"
+        cases = [
+            (songti, synthetic_font("Source Han Serif SC", "JSGSong-Regular", cff=True),
+             "reserved_font_name"),
+            (songti, synthetic_font("净书阁宋体", "SourceHanSerif-Regular", cff=True),
+             "reserved_font_name"),
+            (songti, synthetic_font("净书阁宋体", "JSGSong-Regular", cff=True,
+                                     cff_name="Other-Regular"), "invalid_font_name"),
+            (songti, synthetic_font("旧字体", "JSGSong-Regular", cff=True), "invalid_font_name"),
+            (songti, synthetic_font("净书阁宋体", "WrongName", cff=True), "invalid_font_name"),
+            (kaiti, synthetic_font("净书阁楷体", "JSGKai-Regular", cff=True), "invalid_font_name"),
+            (songti, b"payload", "invalid_font_binary"),
+            (kaiti, b"\x00\x01\x00\x00" + b"\x00" * 8, "invalid_font_binary"),
+        ]
+        for path, data, code in cases:
+            with self.subTest(code=code):
+                self.make(gui={**payload(False), path: data})
+                self.rejected(code)
+        self.make(gui={**payload(False),
+                       kaiti: synthetic_font("净书阁楷体", "JSGKai-Regular", cff=False)})
+        verify.verify(self.root)
 
     def test_boko_executable_license_and_source_must_match_manifest(self):
         for path in ["boko.exe", "licenses/boko/LICENSE",

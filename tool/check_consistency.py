@@ -24,6 +24,7 @@ def version_values() -> dict[str, str]:
     release = json.loads(read("version.json"))
     tag = re.search(r"/releases/tag/v([^/]+)$", release["url"])
     badge = re.search(r"badge/version-(\d+\.\d+\.\d+)-", read("README.md"))
+    readme_version = re.search(r"当前版本\s*\*\*(\d+\.\d+\.\d+)\*\*", read("README.md"))
     found = {
         "Cargo.toml": cargo.group(1) if cargo else "",
         "pubspec.yaml": pubspec.group(1) if pubspec else "",
@@ -32,6 +33,7 @@ def version_values() -> dict[str, str]:
         "version.json": release["version"],
         "release URL": tag.group(1) if tag else "",
         "README badge": badge.group(1) if badge else "",
+        "README version": readme_version.group(1) if readme_version else "",
     }
     return found
 
@@ -60,11 +62,30 @@ def font_assets() -> set[str]:
     return errors
 
 
+def repository_facts(version: str) -> list[str]:
+    errors = []
+    engine = read("crates/engine/src/lib.rs")
+    declared = re.search(r"ENGINE_API_VERSION:\s*u32\s*=\s*(\d+)", engine)
+    asserted = re.search(r"assert_eq!\(ENGINE_API_VERSION,\s*(\d+)\)", engine)
+    if not declared or not asserted or declared.group(1) != asserted.group(1):
+        errors.append("crates/engine/src/lib.rs: ENGINE_API_VERSION 与测试断言不一致")
+    readme = read("README.md")
+    if "## 许可证与版权" not in readme or "GPL-3.0-or-later" not in readme:
+        errors.append("README.md: 缺少许可证与版权章节或 GPL-3.0-or-later 声明")
+    for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"):
+        if not (ROOT / name).is_file():
+            errors.append(f"缺少 {name}")
+    if f"## [{version}]" not in read("CHANGELOG.md"):
+        errors.append("CHANGELOG.md: 缺少当前版本的更新条目")
+    return errors
+
+
 def main() -> int:
     versions = version_values()
     if not versions or len(set(versions.values())) != 1:
         print("version mismatch:", versions, file=sys.stderr)
         return 1
+    version = next(iter(versions.values()))
     channel = re.search(r'^channel\s*=\s*"([^"]+)"', read("rust-toolchain.toml"), re.M)
     pinned = re.findall(r"^\s*toolchain:\s*(\S+)", read(".github/workflows/ci.yml"), re.M)
     if not channel or set(pinned) != {channel.group(1)}:
@@ -74,7 +95,11 @@ def main() -> int:
     if missing:
         print("font mismatch:", sorted(missing), file=sys.stderr)
         return 1
-    print(f"consistency ok: version {next(iter(versions.values()))}, fonts 5")
+    facts = repository_facts(version)
+    if facts:
+        print("repository facts:", facts, file=sys.stderr)
+        return 1
+    print(f"consistency ok: version {version}, fonts 5")
     return 0
 
 

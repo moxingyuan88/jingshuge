@@ -6,12 +6,13 @@
 - `package_windows.ps1`：只生成图形界面与命令行合并版免安装包，校验 boko 固定文件与哈希、收集依赖许可并写入许可文件与 `开始阅读.md`。
 - `package_nsis.py`：从已校验的便携目录生成 NSIS 单文件安装器与同名 `.json` 报告。
 - `package_installers.py` / `verify_installers.py`：历史 WiX/MSI 预览链路，当前 2.0.x 发布不使用；保留供回归/存档参考。
-- `verify_portable.py`：只读校验便携 ZIP/目录、清单、哈希、必需文件、许可文本与字体改名约束。
+- `verify_portable.py`：只读校验便携 ZIP/目录、清单、哈希、必需文件、许可文本及字体二进制 `name`/CFF 名称表中的中性新名。
+- `verify_release.py`：发布后只读核对 GitHub Release 附件名、中文显示名、安装清单、`SHA256SUMS.txt` 与发布说明。
 - `check_repository_hygiene.py`：扫描受 Git 跟踪及未忽略的新文件中的已知语料标识和 Windows 用户目录，作为 CI 文档隐私门禁。
 
 ## 构建与测试
 
-- `check_consistency.py` 检查版本、发布链接、Rust 工具链及五款字体声明与实物，见 [维护指南](../docs/MAINTAINABILITY.md)。
+- `check_consistency.py` 检查版本、发布链接、Rust 工具链、API 版本断言、README 许可章节、CHANGELOG 及五款字体声明与实物；`check_doc_facts.py` 同时拦截发布位置过期描述与已废弃的打包参数，见 [维护指南](../docs/MAINTAINABILITY.md)。
 - `generate_bridge.ps1`：按 `flutter_rust_bridge` 2.13.0 重新生成 Rust/Dart 桥接代码并格式化。
 - `collect_rust_notices.py`：按 Cargo 元数据收集 Rust 依赖许可文本与索引。
 - `build_windows.ps1`、`build_android_engine.ps1`、`test_android_engine.ps1`：桌面/Android 引擎构建与探测。

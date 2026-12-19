@@ -39,6 +39,34 @@ class ConsistencyTests(unittest.TestCase):
             self.assertEqual(check_consistency.main(), 0)
         self.assertIn("consistency ok", output.getvalue())
 
+    def test_readme_body_version_drift_fails(self):
+        original = check_consistency.read
+
+        def change(path):
+            text = original(path)
+            return text.replace("当前版本 **2.0.5**", "当前版本 **2.0.4**") if path == "README.md" else text
+
+        with patch.object(check_consistency, "read", side_effect=change), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(check_consistency.main(), 1)
+
+    def test_repository_facts_catch_api_license_and_changelog_drift(self):
+        for path, old, new, expected in [
+            ("crates/engine/src/lib.rs", "assert_eq!(ENGINE_API_VERSION, 8);",
+             "assert_eq!(ENGINE_API_VERSION, 9);", "ENGINE_API_VERSION"),
+            ("README.md", "## 许可证与版权", "## 版权说明", "许可证与版权"),
+            ("CHANGELOG.md", "## [2.0.5]", "## [2.0.4]", "CHANGELOG.md"),
+        ]:
+            original = check_consistency.read
+
+            def change(p, old=old, new=new, target=path):
+                text = original(p)
+                return text.replace(old, new, 1) if p == target else text
+
+            with patch.object(check_consistency, "read", side_effect=change):
+                issues = check_consistency.repository_facts("2.0.5")
+                self.assertTrue(any(expected in issue for issue in issues), (path, issues))
+
 
 if __name__ == "__main__":
     unittest.main()

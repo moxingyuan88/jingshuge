@@ -7,7 +7,7 @@
 | 安装程序（图形界面与命令行） | `净书阁-2.0.5-图形与命令行版-安装程序.exe` | 当前用户安装，简体中文 |
 | 免安装版（图形界面与命令行） | `净书阁-2.0.5-图形与命令行版-免安装.zip` | 解压后含图形界面与命令行工具 |
 
-2.0.5 发布文件保存在仓库外的交接目录 `Releases/2.0.5/`，文件名和说明均使用中文。Git 仓库不提交二进制发行包。旧版本文件保留在各自目录。安装器和便携包未代码签名。
+2.0.5 正式包通过 [GitHub Releases v2.0.5](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.5) 发布；Git 仓库不提交二进制发行包，旧版本保留在原发布页。GitHub 会剥离附件文件名中的非 ASCII 字符，因此 Release 附件名使用稳定的 ASCII 名（见下文“发布到 GitHub Releases”），附件界面显示名（label）、发布标题和说明使用中文。安装器和便携包未代码签名。
 
 ## 构建流程
 
@@ -22,22 +22,41 @@ $packages = Join-Path $PWD 'target\packages\v2.0.5'
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.5 -OutputDirectory $packages
 python -B tool\verify_portable.py $packages
 
-# 3. 单独生成一个 GUI+CLI 目录，供 NSIS 安装器消费
-$cliPackage = Join-Path $PWD 'target\packages\v2.0.5-cli'
-powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.5 -OutputDirectory $cliPackage
-python -B tool\verify_portable.py $cliPackage
-
-# 4. 生成 NSIS 安装器（输出路径必须位于 target\installers 且不存在）
-python -B tool\package_nsis.py $cliPackage --output target\installers\v2.0.5\jingshuge-2.0.5-windows-x64-setup-with-cli.exe
+# 3. 生成 NSIS 安装器（输出路径必须位于 target\installers 且不存在）
+python -B tool\package_nsis.py $packages --output target\installers\v2.0.5\jingshuge-2.0.5-windows-x64-setup-with-cli.exe
 ```
 
 要点：
 
-- `package_windows.ps1` 默认 `-Version '2.0.5'`，版本正则接受 `N.N.N` 与 `N.N.N-alpha.N`，文件保留 UTF-8 BOM；每次必须使用新的输出目录。
+- `package_windows.ps1` 默认 `-Version '2.0.5'`，版本正则接受 `N.N.N` 与 `N.N.N-alpha.N`，文件保留 UTF-8 BOM；每次必须使用新的输出目录，并且只生成一个图形界面与命令行合并版免安装包 `jingshuge-版本-windows-x64-portable-with-cli`。
 - 免安装包内含 `jingshuge.exe`（桌面端）、`jingshuge_engine.dll`、`jingshuge-cli.exe`、`boko.exe`、Flutter 资源、VC++ x64 运行库、五款字体（宋体、黑体、楷体、仿宋、圆体）、许可证索引、`LICENSE`、`NOTICE`、`licenses/THIRD_PARTY_NOTICES.md`、`licenses/vc-runtime/README.md`、`files.sha256.json` 与 `开始阅读.md`。
 - `package_nsis.py` 从已校验的 GUI+CLI 便携目录生成单文件安装器：安装器与卸载器图标使用桌面应用图标 `apps/desktop/windows/runner/resources/app_icon.ico`（`MUI_ICON`/`MUI_UNICON`），写入 `VIProductVersion`（稳定版补齐为 `X.X.X.0`）、开始菜单快捷方式、可选桌面快捷方式与 HKCU 卸载项；输出同名 `.json` 记录字节数与 SHA-256。
 - `.gitattributes` 固定 `third_party/boko/**` 与 `third_party/rust-license-supplements/**` 不转换换行，避免 Windows 克隆后许可哈希校验失败。
 - 可用 `--compiler` 指定 NSIS 编译器。未指定时依次检查 `%LOCALAPPDATA%\tauri\nsis-3.13\makensis.exe`、Program Files 下的 NSIS 和 PATH。
+
+## 发布到 GitHub Releases
+
+GitHub 会把附件文件名中的中文等非 ASCII 字符剥离（例如 `净书阁-2.0.5-图形与命令行版-安装程序.exe` 会变成 `-2.0.5-.-.exe`），因此附件文件名必须使用稳定的 ASCII 名，面向用户的附件显示名通过 `文件#中文显示名` 的 label 指定。2.0.5 发布页包含五个附件：
+
+| 附件文件名 | 界面显示名（label） | 说明 |
+| --- | --- | --- |
+| `jingshuge-2.0.5-windows-x64-setup-with-cli.exe` | 净书阁 2.0.5 图形与命令行版安装程序 | 本地交接副本可保留中文文件名 |
+| `jingshuge-2.0.5-windows-x64-portable-with-cli.zip` | 净书阁 2.0.5 图形与命令行版免安装包 | 本地交接副本可保留中文文件名 |
+| `jingshuge-2.0.5-windows-x64-setup-with-cli.json` | 净书阁 2.0.5 图形与命令行版安装清单 | 来自 `package_nsis.py` 的同名 JSON |
+| `SHA256SUMS.txt` | 净书阁 2.0.5 文件校验和 | `sha256sum` 格式，对应上面三个附件名 |
+| `RELEASE_NOTES_2.0.5.md` | 净书阁 2.0.5 发布说明 | 中文发布说明 |
+
+创建发布的命令格式（`#` 后面是中文显示名，不是文件名）：
+
+```powershell
+gh release create v2.0.5 --repo moxingyuan88/jingshuge --title "净书阁 2.0.5 图形界面与命令行合并包" --notes-file RELEASE_NOTES_2.0.5.md "jingshuge-2.0.5-windows-x64-setup-with-cli.exe#净书阁 2.0.5 图形与命令行版安装程序" "jingshuge-2.0.5-windows-x64-portable-with-cli.zip#净书阁 2.0.5 图形与命令行版免安装包" "jingshuge-2.0.5-windows-x64-setup-with-cli.json#净书阁 2.0.5 图形与命令行版安装清单" "SHA256SUMS.txt#净书阁 2.0.5 文件校验和" "RELEASE_NOTES_2.0.5.md#净书阁 2.0.5 发布说明"
+```
+
+上传后运行发布验收（只读，核对附件名、中文显示名、安装清单、校验和与发布说明）：
+
+```powershell
+python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.0.5
+```
 
 ## 签名与校验（本地新增）
 
@@ -57,7 +76,10 @@ python -B tool\package_nsis.py $cliPackage --output target\installers\v2.0.5\jin
 - ZIP 与解包目录、`packages.json` 的字节数、SHA-256 与文件清单；
 - 必需运行文件（GUI、引擎、CLI、boko、运行库、资源、许可索引）与法律文本（`LICENSE`、`NOTICE`、字体 `OFL.txt`、`THIRD_PARTY_NOTICES.md`、VC++ 运行库说明）；`OFL.txt` 须包含改名后的五款字体且不得残留“沿用原字体名”，包内不得出现旧字体文件名；
 - 项目 Rust 依赖许可（117 包 / 229 文件 / 3 个补充覆盖）与 boko 0.6.0 固定文件及许可；
-- 稳定版与 alpha 归档命名。
+- 稳定版与 alpha 归档命名；
+- 五款内置字体的二进制 `name` 表与 CFF 名称表须为中性新名，不得残留保留字体名。
+
+`python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.0.5` 只读核对 GitHub Release 的附件集合、ASCII 文件名、中文显示名、`SHA256SUMS.txt`、安装清单与 `RELEASE_NOTES_2.0.5.md` 是否一致。
 
 `python -B -m unittest tool.test_package_nsis -v` 检查 NSIS 脚本生成内容（桌面图标、自动识别目录、运行检测/中止/恢复参数与版本元数据）。
 

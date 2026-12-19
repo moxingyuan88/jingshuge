@@ -84,7 +84,7 @@
 
 Windows 已验证 Flutter 3.50.3、Dart 3.14.3、Rust 1.100.1、MSVC 和 Windows SDK。`rust-toolchain.toml` 锁定 Rust 版本与组件。`tool/build_windows.ps1` 使用临时 ASCII 盘符规避中文路径构建问题，结束时解除脚本创建的映射。Debug 和 Release 使用对应配置的 DLL 做真实 FFI 测试，桥接冒烟同时导出 AZW3/KFX；构建脚本把固定版本的 `boko.exe` 放入应用目录。桌面程序从可执行文件所在目录加载 `jingshuge_engine.dll` 和 `boko.exe`。
 
-`tool/package_windows.ps1` 默认生成含 CLI 和不含 CLI 两种便携 ZIP；加 `-WithCliOnly` 时只生成含 CLI 版本，校验器允许单包目录且要求该包包含 CLI。脚本校验并携带固定版本的 `boko.exe`、官方源码归档、许可与依赖声明；`verify_portable.py` 同时核对 boko 固定文件、许可证覆盖和项目许可索引。2.0.5 正式交付提供含 CLI 的 NSIS 安装包与免安装包，见[Windows 安装包说明](WINDOWS_INSTALLERS.md)。安装器使用桌面应用图标，自动识别已安装目录；检测到运行中的净书阁时先写入 `%APPDATA%\JingShuGe\update-stop.request` 让程序把当前工作流程写入 `session.json` 后退出，安装完成后以 `--resume-session` 启动并恢复流程。包内一致性、运行时冒烟、签名和实际窗口交互分别验收。实际升级、配置迁移和多机兼容性仍待验证。
+`tool/package_windows.ps1` 每次只生成一个图形界面与命令行合并版便携 ZIP（`jingshuge-版本-windows-x64-portable-with-cli.zip`），校验器允许单包目录且要求该包包含 CLI。脚本校验并携带固定版本的 `boko.exe`、官方源码归档、许可与依赖声明；`verify_portable.py` 同时核对 boko 固定文件、许可证覆盖和项目许可索引。2.0.5 正式交付提供含 CLI 的 NSIS 安装包与免安装包，见[Windows 安装包说明](WINDOWS_INSTALLERS.md)。安装器使用桌面应用图标，自动识别已安装目录；检测到运行中的净书阁时先写入 `%APPDATA%\JingShuGe\update-stop.request` 让程序把当前工作流程写入 `session.json` 后退出，安装完成后以 `--resume-session` 启动并恢复流程。包内一致性、运行时冒烟、签名和实际窗口交互分别验收。实际升级、配置迁移和多机兼容性仍待验证。
 
 ## 能力边界
 

@@ -46,6 +46,10 @@ def check(root: Path) -> list[str]:
                 issues.append("本机路径")
             if re.search(r"\d+\.\d+\.\d+-alpha\.\d+|现有\s*\d+\s*项测试", line):
                 issues.append("过期阶段或手写测试数")
+            if re.search(r"交接目录|Releases/\d", line):
+                issues.append("仓库外交接目录引用")
+            if re.search(r"-WithCliOnly|两种便携\s*ZIP|不含\s*CLI\s*两种", line):
+                issues.append("过期双包或死参数描述")
             if any(v != api for v in re.findall(r"(?:API|引擎接口|桥接接口)\s*v(\d+)", line)):
                 issues.append("接口版本不同步")
             if any(v != version for v in re.findall(r"(?:RELEASE_NOTES_|jingshuge-|当前正式版[： ]*v?)(\d+\.\d+\.\d+)", line)):

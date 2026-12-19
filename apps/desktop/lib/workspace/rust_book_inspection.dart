@@ -17,9 +17,9 @@ EngineFailure engineFailure(Object error, [String fallback = '引擎操作暂时
       code: 'engine.failed',
       message: message,
     ),
-    AnyhowException(:final message) when message.isNotEmpty => EngineFailure(
+    AnyhowException() => EngineFailure(
       code: 'engine.failed',
-      message: message,
+      message: fallback,
     ),
     _ => EngineFailure(code: 'engine.unavailable', message: fallback),
   };
