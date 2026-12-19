@@ -8,7 +8,7 @@ use jingshuge_engine::api::ExportReceipt;
 use jingshuge_engine::workflow::{self, ExportOptions, Review, Revision, Selection};
 use serde::Serialize;
 
-use super::{FileOutcome, FileReport};
+use crate::reports::{FileOutcome, FileReport};
 
 mod args;
 mod plan;
