@@ -130,7 +130,7 @@ jobs:
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'jingshuge-packages'
-          powershell -NoProfile -ExecutionPolicy Bypass -File tool/package_windows.ps1 -WithCliOnly -OutputDirectory $out
+          powershell -NoProfile -ExecutionPolicy Bypass -File tool/package_windows.ps1 -OutputDirectory $out
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B tool/verify_portable.py $out
       - name: Exercise installer generation
@@ -145,3 +145,4 @@ jobs:
           python -B tool/package_nsis.py $out --compiler 'C:/Program Files (x86)/NSIS/makensis.exe' --output $installer
       - name: Windows packaging unit tests
         run: python -B -m unittest tool.test_package_nsis tool.test_verify_portable -v
+

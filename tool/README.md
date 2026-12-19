@@ -3,7 +3,7 @@
 ## 发布与打包（必需）
 
 - `build_windows.ps1`：编译 Rust workspace 与 Flutter Windows Release，复制引擎 DLL / boko 并运行真实桥接冒烟测试。
-- `package_windows.ps1`：生成便携 ZIP（GUI/CLI），校验 boko 固定文件与哈希、收集 Rust 依赖许可并写入许可文件与 `开始阅读.md`。
+- `package_windows.ps1`：只生成图形界面与命令行合并版免安装包，校验 boko 固定文件与哈希、收集依赖许可并写入许可文件与 `开始阅读.md`。
 - `package_nsis.py`：从已校验的便携目录生成 NSIS 单文件安装器与同名 `.json` 报告。
 - `package_installers.py` / `verify_installers.py`：历史 WiX/MSI 预览链路，当前 2.0.x 发布不使用；保留供回归/存档参考。
 - `verify_portable.py`：只读校验便携 ZIP/目录、清单、哈希、必需文件、许可文本与字体改名约束。

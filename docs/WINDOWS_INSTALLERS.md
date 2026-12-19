@@ -5,7 +5,6 @@
 | 类型 | 文件名 | 说明 |
 | --- | --- | --- |
 | 安装程序（图形界面与命令行） | `净书阁-2.0.4-图形与命令行版-安装程序.exe` | 当前用户安装，简体中文 |
-| 免安装版（图形界面） | `净书阁-2.0.4-图形版-免安装.zip` | 仅含桌面端与运行依赖 |
 | 免安装版（图形界面与命令行） | `净书阁-2.0.4-图形与命令行版-免安装.zip` | 解压后含图形界面与命令行工具 |
 
 2.0.4 发布文件保存在仓库外的交接目录 `Releases/2.0.4/`，文件名和说明均使用中文。Git 仓库不提交二进制发行包。旧版本文件保留在各自目录。安装器和便携包未代码签名。
@@ -18,14 +17,14 @@
 # 1. Release 构建：同时编译 Rust engine 与 CLI、Flutter 桌面端，并跑真实桥接冒烟测试
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_windows.ps1 -Configuration release
 
-# 2. 生成两个便携包（每次使用新的输出目录）
+# 2. 生成图形界面与命令行合并版免安装包（每次使用新的输出目录）
 $packages = Join-Path $PWD 'target\packages\v2.0.4'
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.4 -OutputDirectory $packages
 python -B tool\verify_portable.py $packages
 
 # 3. 单独生成一个 GUI+CLI 目录，供 NSIS 安装器消费
 $cliPackage = Join-Path $PWD 'target\packages\v2.0.4-cli'
-powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.4 -WithCliOnly -OutputDirectory $cliPackage
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.4 -OutputDirectory $cliPackage
 python -B tool\verify_portable.py $cliPackage
 
 # 4. 生成 NSIS 安装器（输出路径必须位于 target\installers 且不存在）

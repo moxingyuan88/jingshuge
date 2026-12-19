@@ -138,7 +138,9 @@ if (Test-Path -LiteralPath $OutputDirectory) {
 }
 New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
 $manifest = [System.Collections.Generic.List[object]]::new()
-if ($WithCliOnly) { $variants = @($true) } else { $variants = @($false, $true) }
+# Release distribution uses one combined package. Keep the switch for old CI
+# callers, but do not generate a separate desktop-only archive anymore.
+$variants = @($true)
 foreach ($includeCli in $variants) {
   $packageName = if ($includeCli) { "jingshuge-$Version-windows-x64-portable-with-cli" } else { "jingshuge-$Version-windows-x64-portable-gui" }
   $packageFolder = Join-Path $OutputDirectory $packageName

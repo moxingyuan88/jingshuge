@@ -86,11 +86,11 @@ Pop-Location
 # 构建 Release（同时编译 engine 与 CLI、Flutter 桌面端，并跑真实桥接冒烟测试）
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_windows.ps1 -Configuration release
 
-# 打包 GUI+CLI 免安装 ZIP（默认版本 2.0.4；不加 -WithCliOnly 时同时生成 GUI 版）
+# 打包图形界面与命令行合并版免安装包（默认版本 2.0.4）
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.4 -WithCliOnly -OutputDirectory "$PWD\target\packages\v2.0.4"
 python -B tool\verify_portable.py target\packages\v2.0.4
 
-# 从已校验的 GUI+CLI 便携包生成单文件 NSIS 安装器（输出必须是不存在的新路径）
+# 从已校验的合并版免安装包生成安装程序（输出必须是不存在的新路径）
 python -B tool\package_nsis.py target\packages\v2.0.4 --output target\installers\v2.0.4\jingshuge-2.0.4-windows-x64-setup-with-cli.exe
 ```
 
