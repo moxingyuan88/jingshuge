@@ -1,0 +1,20 @@
+import 'dart:io';
+
+import 'android_platform.dart';
+
+/// Host capabilities required by the shared framework core.
+///
+/// Feature code depends only on this interface; other platforms can be added by
+/// implementing it and extending [currentAppPlatform].
+abstract interface class AppPlatform {
+  /// Stable identifier such as `android`.
+  String get id;
+
+  /// Library path or file name passed to `ExternalLibrary.open`.
+  String engineLibraryLocation();
+
+  /// Writable app-private directory for settings, cache and session data.
+  Future<Directory?> dataDirectory();
+}
+
+AppPlatform currentAppPlatform() => const AndroidPlatform();
