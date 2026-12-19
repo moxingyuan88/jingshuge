@@ -378,7 +378,7 @@ def build(source: Path, output: Path, compiler: Path, signing_thumbprint: str | 
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
     report = {
         'schema_version': 1,
-        'file': output.name,
+        'file': f'jingshuge-{version}-windows-x64-setup-with-cli.exe',
         'version': version,
         'bytes': output.stat().st_size,
         'sha256': digest,

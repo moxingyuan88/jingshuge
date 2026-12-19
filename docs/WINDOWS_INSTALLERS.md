@@ -22,11 +22,11 @@ $packages = Join-Path $PWD 'target\packages\v2.0.6'
 powershell -NoProfile -ExecutionPolicy Bypass -File tool\package_windows.ps1 -Version 2.0.6 -OutputDirectory $packages
 python -B tool\verify_portable.py $packages
 
-# 3. 生成 NSIS 安装器（输出路径必须位于 target\installers 且不存在；用中文文件名，清单里的 file 字段要与发布页一致）
-python -B tool\package_nsis.py $packages --output "target\installers\v2.0.6\净书阁-2.0.6-图形与命令行版-安装程序.exe"
+# 3. 生成 NSIS 安装器（输出路径必须位于 target\installers 且不存在；建议直接用 ASCII 附件名）
+python -B tool\package_nsis.py $packages --output target\installers\v2.0.6\jingshuge-2.0.6-windows-x64-setup-with-cli.exe
 ```
 
-上传前把安装器、便携 ZIP 与安装清单各复制一份为 ASCII 名（例如 `jingshuge-2.0.6-windows-x64-setup-with-cli.exe`），字节不变，哈希可通用；`SHA256SUMS.txt` 按 ASCII 名列出 ZIP、清单和安装器。
+安装清单的 `file` 字段固定写 ASCII 附件名 `jingshuge-版本-windows-x64-setup-with-cli.exe`，与上传的附件一致；安装器输出到别的文件名时会同时生成同名清单，复制或改名后字节与哈希不变。中文只用在 Release 标题、说明、资产显示名和本地交接副本上。
 
 要点：
 

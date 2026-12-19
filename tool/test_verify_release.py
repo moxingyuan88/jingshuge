@@ -15,11 +15,13 @@ VERSION = "2.0.5"
 TAG = "v2.0.5"
 
 
-def payloads():
+def payloads(chinese_installer_name=False):
     zip_bytes, exe_bytes = b"portable zip payload", b"installer exe payload"
     installer = {
         "schema_version": 1,
-        "file": f"净书阁-{VERSION}-图形与命令行版-安装程序.exe",
+        "file": (f"净书阁-{VERSION}-图形与命令行版-安装程序.exe"
+                 if chinese_installer_name
+                 else f"jingshuge-{VERSION}-windows-x64-setup-with-cli.exe"),
         "version": VERSION,
         "bytes": len(exe_bytes),
         "sha256": hashlib.sha256(exe_bytes).hexdigest(),
@@ -78,6 +80,11 @@ class ReleaseVerificationTests(unittest.TestCase):
         self.assertTrue(report["ok"])
         self.assertEqual(len(report["assets"]), 5)
         self.assertNotIn("example.invalid", json.dumps(report))
+
+    def test_legacy_chinese_installer_name_in_manifest_passes(self):
+        files = payloads(chinese_installer_name=True)
+        report = verify_release.verify(release_data(files), TAG, fetcher(files))
+        self.assertTrue(report["ok"])
         for item in report["assets"]:
             self.assertEqual(item["sha256"], hashlib.sha256(files[item["name"]]).hexdigest())
 

@@ -104,9 +104,11 @@ def verify(release: dict, tag: str, fetch) -> dict:
 
     installer = json.loads(fetch(records[json_name]["url"]).decode("utf-8-sig"))
     _require(isinstance(installer, dict), "installer_manifest_mismatch")
+    canonical = f"jingshuge-{version}-windows-x64-setup-with-cli.exe"
+    documented = f"净书阁-{version}-图形与命令行版-安装程序.exe"
     _require(installer.get("schema_version") == 1
              and installer.get("version") == version
-             and installer.get("file") == f"净书阁-{version}-图形与命令行版-安装程序.exe"
+             and installer.get("file") in (canonical, documented)
              and installer.get("bytes") == records[exe_name]["size"]
              and installer.get("sha256") == records[exe_name]["sha256"]
              and installer.get("arch") == "x64"
