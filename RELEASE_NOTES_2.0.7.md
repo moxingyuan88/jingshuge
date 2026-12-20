@@ -12,3 +12,5 @@
 - Flutter 桌面静态分析通过。
 - Flutter 桌面测试通过，Rust 工作区测试 209 项通过，CLI 测试 66 项通过。
 - 发布包包含图形界面、命令行、boko 转换器和许可证资料，安装包保持未签名。
+
+附件校验值见 `SHA256SUMS.txt`，安装清单见 `jingshuge-2.0.7-windows-x64-setup-with-cli.json`。
