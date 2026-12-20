@@ -1,6 +1,7 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jingshuge_android/app/app_theme.dart';
 import 'package:jingshuge_android/core/engine/book_probe.dart';
 import 'package:jingshuge_android/features/home/home_page.dart';
 
@@ -139,5 +140,34 @@ void main() {
     expect(find.byKey(const ValueKey('home-two-pane')), findsOneWidget);
     expect(find.byKey(const ValueKey('home-single')), findsNothing);
     expect(find.text('Rust 引擎'), findsOneWidget);
+  });
+
+  testWidgets('theme sheet reports the selected interface style', (
+    tester,
+  ) async {
+    AppThemeStyle? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(Brightness.light),
+        home: HomePage(
+          platform: FakePlatform(),
+          engine: FakeEngine(),
+          pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+          themeStyle: AppThemeStyle.ochre,
+          onThemeStyleChanged: (style) => selected = style,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('theme-settings')));
+    await tester.pumpAndSettle();
+    expect(find.text('界面主题'), findsOneWidget);
+    expect(find.text('明暗跟随系统；主题名称与桌面端一致。更多细节后续再精修。'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('theme-style-jade')));
+    await tester.pumpAndSettle();
+    expect(selected, AppThemeStyle.jade);
+    expect(find.text('界面主题'), findsNothing);
   });
 }

@@ -135,6 +135,74 @@ class DeskPalette extends ThemeExtension<DeskPalette> {
     shadowStrong: Color(0xCC000000),
   );
 
+  /// 其余风格的明暗配对由 [_buildThemePalette] 统一生成。
+  /// 后续逐套精修配色时，可直接把这里替换为手写常量。
+  static final jadeLight = _buildThemePalette(
+    brightness: Brightness.light,
+    paperHue: 150,
+    paperSaturation: .10,
+    accent: const Color(0xFF2F6B57),
+    accentBright: const Color(0xFF3F8069),
+    secondary: const Color(0xFF9D392E),
+    gold: const Color(0xFFB08D4F),
+    warning: const Color(0xFF956015),
+  );
+
+  static final jadeDark = _buildThemePalette(
+    brightness: Brightness.dark,
+    paperHue: 150,
+    paperSaturation: .10,
+    accent: const Color(0xFF8FCDB4),
+    accentBright: const Color(0xFFAEE0CB),
+    secondary: const Color(0xFFE99A83),
+    gold: const Color(0xFFC9AE7B),
+    warning: const Color(0xFFD9A66E),
+  );
+
+  static final indigoLight = _buildThemePalette(
+    brightness: Brightness.light,
+    paperHue: 210,
+    paperSaturation: .07,
+    accent: const Color(0xFF35506B),
+    accentBright: const Color(0xFF446486),
+    secondary: const Color(0xFF356756),
+    gold: const Color(0xFFA98B55),
+    warning: const Color(0xFF956015),
+  );
+
+  static final indigoDark = _buildThemePalette(
+    brightness: Brightness.dark,
+    paperHue: 210,
+    paperSaturation: .07,
+    accent: const Color(0xFF9DBBD6),
+    accentBright: const Color(0xFFBBD3E8),
+    secondary: const Color(0xFF91C7B3),
+    gold: const Color(0xFFC2B08A),
+    warning: const Color(0xFFD9A66E),
+  );
+
+  static final plumLight = _buildThemePalette(
+    brightness: Brightness.light,
+    paperHue: 285,
+    paperSaturation: .06,
+    accent: const Color(0xFF6B4A70),
+    accentBright: const Color(0xFF825D88),
+    secondary: const Color(0xFF356756),
+    gold: const Color(0xFFA98B55),
+    warning: const Color(0xFF956015),
+  );
+
+  static final plumDark = _buildThemePalette(
+    brightness: Brightness.dark,
+    paperHue: 285,
+    paperSaturation: .06,
+    accent: const Color(0xFFC7A9CE),
+    accentBright: const Color(0xFFDCC4E1),
+    secondary: const Color(0xFF91C7B3),
+    gold: const Color(0xFFC2B08A),
+    warning: const Color(0xFFD9A66E),
+  );
+
   @override
   DeskPalette copyWith({
     Brightness? brightness,
@@ -238,6 +306,107 @@ class DeskPalette extends ThemeExtension<DeskPalette> {
   }
 }
 
+/// 多主题框架：用纸张色相 + 主/次强调色生成一整套明暗配色。
+///
+/// 目前只保证结构与对比度，具体色值属于占位；后续逐套精修时可直接在
+/// [DeskPalette] 中改写对应的 `xxxLight` / `xxxDark` 常量，而不用改动调用点。
+DeskPalette _buildThemePalette({
+  required Brightness brightness,
+  required double paperHue,
+  required double paperSaturation,
+  required Color accent,
+  required Color accentBright,
+  required Color secondary,
+  required Color gold,
+  required Color warning,
+}) {
+  final light = brightness == Brightness.light;
+  Color neutral(double lightness, [double? saturation]) => HSLColor.fromAHSL(
+    1,
+    paperHue,
+    saturation ?? paperSaturation,
+    lightness,
+  ).toColor();
+  final paper = neutral(light ? .92 : .105);
+  final paperDeep = neutral(light ? .86 : .155);
+  final card = neutral(light ? .955 : .175);
+  final cardRaised = neutral(light ? .98 : .205);
+  final cardSoft = neutral(light ? .93 : .19);
+  final line = neutral(light ? .78 : .31, .12);
+  return DeskPalette(
+    brightness: brightness,
+    paper: paper,
+    paperDeep: paperDeep,
+    card: card,
+    cardRaised: cardRaised,
+    cardSoft: cardSoft,
+    ink: neutral(light ? .14 : .90, .10),
+    inkSoft: neutral(light ? .28 : .76, .08),
+    inkFaint: neutral(light ? .42 : .63, .07),
+    line: line,
+    lineSoft: line.withValues(alpha: light ? .5 : .4),
+    cinnabar: accent,
+    cinnabarBright: accentBright,
+    cinnabarWash: accent.withValues(alpha: light ? .12 : .16),
+    cinnabarFaint: accent.withValues(alpha: light ? .06 : .10),
+    jade: secondary,
+    jadeWash: secondary.withValues(alpha: light ? .095 : .16),
+    gold: gold,
+    goldWash: gold.withValues(alpha: light ? .12 : .14),
+    warning: warning,
+    warningWash: warning.withValues(alpha: light ? .10 : .14),
+    onAccent: light ? const Color(0xFFFFF8EE) : neutral(.12, .2),
+    hover: light ? const Color(0xFFFFFFFF) : neutral(.235),
+    headerTop: card.withValues(alpha: light ? .95 : .94),
+    headerBottom: paper.withValues(alpha: .6),
+    glowTop: neutral(light ? .965 : .21),
+    glowBottom: neutral(light ? .89 : .13),
+    fiber: (light ? Colors.black : Colors.white).withValues(
+      alpha: light ? .03 : .015,
+    ),
+    shadowSoft: Colors.black.withValues(alpha: light ? .12 : .5),
+    shadowStrong: Colors.black.withValues(alpha: light ? .32 : .8),
+  );
+}
+
+/// 可选的界面主题风格。键名会被写入本机偏好，改名会让旧设置回落到默认风格。
+enum DeskThemeStyle {
+  ochre('赭石', '宣纸、淡墨与朱砂，默认风格'),
+  jade('松绿', '青绿山水，清润松石绿'),
+  indigo('墨蓝', '夜砚墨蓝，冷静克制'),
+  plum('灰紫', '暮山灰紫，柔和低饱和');
+
+  const DeskThemeStyle(this.label, this.description);
+
+  final String label;
+  final String description;
+
+  static DeskThemeStyle fromKey(
+    Object? value, {
+    DeskThemeStyle fallback = DeskThemeStyle.ochre,
+  }) {
+    if (value is String) {
+      for (final style in values) {
+        if (style.name == value) return style;
+      }
+    }
+    return fallback;
+  }
+
+  DeskPalette palette(Brightness brightness) {
+    final light = brightness == Brightness.light;
+    return switch (this) {
+      DeskThemeStyle.ochre => light ? DeskPalette.light : DeskPalette.dark,
+      DeskThemeStyle.jade =>
+        light ? DeskPalette.jadeLight : DeskPalette.jadeDark,
+      DeskThemeStyle.indigo =>
+        light ? DeskPalette.indigoLight : DeskPalette.indigoDark,
+      DeskThemeStyle.plum =>
+        light ? DeskPalette.plumLight : DeskPalette.plumDark,
+    };
+  }
+}
+
 /// Kept for older widgets and tests that reference the light palette by name.
 abstract final class DeskColors {
   static const ink = Color(0xFF282C26);
@@ -270,16 +439,22 @@ abstract final class DeskTheme {
 
   static ThemeData get light => lightFor();
 
-  static ThemeData lightFor({String fontFamily = DeskType.sans}) => _theme(
-    palette: DeskPalette.light,
+  static ThemeData lightFor({
+    String fontFamily = DeskType.sans,
+    DeskThemeStyle style = DeskThemeStyle.ochre,
+  }) => _theme(
+    palette: style.palette(Brightness.light),
     brightness: Brightness.light,
     fontFamily: fontFamily,
   );
 
   static ThemeData get dark => darkFor();
 
-  static ThemeData darkFor({String fontFamily = DeskType.sans}) => _theme(
-    palette: DeskPalette.dark,
+  static ThemeData darkFor({
+    String fontFamily = DeskType.sans,
+    DeskThemeStyle style = DeskThemeStyle.ochre,
+  }) => _theme(
+    palette: style.palette(Brightness.dark),
     brightness: Brightness.dark,
     fontFamily: fontFamily,
   );

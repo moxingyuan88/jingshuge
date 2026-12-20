@@ -12,8 +12,14 @@ Widget _host(
   valueListenable: preferences,
   builder: (context, value, _) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    theme: DeskTheme.light,
-    darkTheme: DeskTheme.dark,
+    theme: DeskTheme.lightFor(
+      fontFamily: value.fontFamily,
+      style: value.themeStyle,
+    ),
+    darkTheme: DeskTheme.darkFor(
+      fontFamily: value.fontFamily,
+      style: value.themeStyle,
+    ),
     themeMode: switch (value.themeMode) {
       DeskThemeMode.system => ThemeMode.system,
       DeskThemeMode.light => ThemeMode.light,
@@ -61,6 +67,16 @@ void main() {
     expect(
       Theme.of(tester.element(find.text('设置'))).brightness,
       Brightness.dark,
+    );
+
+    await tester.tap(find.text('松绿'));
+    await tester.pumpAndSettle();
+    expect(preferences.value.themeStyle, DeskThemeStyle.jade);
+    expect(
+      Theme.of(tester.element(find.text('设置')))
+          .extension<DeskPalette>()!
+          .cinnabar,
+      DeskPalette.jadeDark.cinnabar,
     );
 
     await tester.enterText(

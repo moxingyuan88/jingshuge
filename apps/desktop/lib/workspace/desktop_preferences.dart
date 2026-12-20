@@ -3,6 +3,7 @@ part of 'desktop_data.dart';
 class DesktopPreferences {
   const DesktopPreferences({
     this.themeMode = DeskThemeMode.system,
+    this.themeStyle = DeskThemeStyle.ochre,
     this.fontFamily = _defaultInterfaceFont,
     this.fontScale = 1,
     this.outputDirectory = '',
@@ -26,6 +27,7 @@ class DesktopPreferences {
   });
 
   final DeskThemeMode themeMode;
+  final DeskThemeStyle themeStyle;
   final String fontFamily;
   final double fontScale;
 
@@ -79,6 +81,7 @@ class DesktopPreferences {
 
   DesktopPreferences copyWith({
     DeskThemeMode? themeMode,
+    DeskThemeStyle? themeStyle,
     String? fontFamily,
     double? fontScale,
     String? outputDirectory,
@@ -101,6 +104,7 @@ class DesktopPreferences {
     String? lastUpdateCheckAt,
   }) => DesktopPreferences(
     themeMode: themeMode ?? this.themeMode,
+    themeStyle: themeStyle ?? this.themeStyle,
     fontFamily: fontFamily ?? this.fontFamily,
     fontScale: fontScale ?? this.fontScale,
     outputDirectory: outputDirectory ?? this.outputDirectory,
@@ -158,6 +162,7 @@ class DesktopPreferences {
 
       return DesktopPreferences(
         themeMode: themeMode,
+        themeStyle: DeskThemeStyle.fromKey(value['themeStyle']),
         fontFamily: normalizeDeskFontFamily(font),
         fontScale: scale is num && scale >= .85 && scale <= 1.3
             ? scale.toDouble()
@@ -233,6 +238,7 @@ class DesktopPreferences {
   String encode() => jsonEncode({
     'version': 2,
     'themeMode': themeMode.name,
+    'themeStyle': themeStyle.name,
     'fontFamily': fontFamily,
     'fontScale': fontScale,
     'outputDirectory': outputDirectory,

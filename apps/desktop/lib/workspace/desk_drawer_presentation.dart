@@ -67,6 +67,21 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
         ),
         _hint(context, '选「自动」会跟随系统深浅色；顶栏按钮可快速切换。'),
         const SizedBox(height: 13),
+        DeskFieldLabel('界面主题'),
+        DeskSegmented<DeskThemeStyle>(
+          value: prefs.themeStyle,
+          options: [
+            for (final style in DeskThemeStyle.values) (style, style.label),
+          ],
+          onChanged: (value) => _change(prefs.copyWith(themeStyle: value)),
+          compact: true,
+          expand: true,
+        ),
+        _hint(
+          context,
+          '${prefs.themeStyle.label}：${prefs.themeStyle.description}。每套风格都提供明暗两版。',
+        ),
+        const SizedBox(height: 13),
         DeskFieldLabel('界面字体'),
         DropdownButtonFormField<String>(
           initialValue: _interfaceFonts.containsKey(prefs.fontFamily)

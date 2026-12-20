@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/app_theme.dart';
 import '../../core/engine/book_layout.dart';
 import '../../core/engine/book_metadata.dart';
 import '../../core/engine/cover_image.dart';
@@ -30,12 +31,16 @@ class HomePage extends StatefulWidget {
     this.engine,
     this.pickBook,
     this.pickCover,
+    this.themeStyle = AppThemeStyle.ochre,
+    this.onThemeStyleChanged,
   });
 
   final AppPlatform platform;
   final EngineGateway? engine;
   final BookPicker? pickBook;
   final CoverPicker? pickCover;
+  final AppThemeStyle themeStyle;
+  final ValueChanged<AppThemeStyle>? onThemeStyleChanged;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -150,11 +155,68 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
+  Future<void> _openThemeSettings(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        final scheme = theme.colorScheme;
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('界面主题', style: theme.textTheme.titleLarge),
+                  const SizedBox(height: 4),
+                  Text(
+                    '明暗跟随系统；主题名称与桌面端一致。更多细节后续再精修。',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final style in AppThemeStyle.values)
+                    ListTile(
+                      key: ValueKey('theme-style-${style.name}'),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      title: Text(style.label),
+                      subtitle: Text(style.description),
+                      trailing: style == widget.themeStyle
+                          ? Icon(Icons.check_rounded, color: scheme.primary)
+                          : null,
+                      onTap: () {
+                        widget.onThemeStyleChanged?.call(style);
+                        Navigator.pop(sheetContext);
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('净书阁')),
+      appBar: AppBar(
+        title: const Text('净书阁'),
+        actions: [
+          IconButton(
+            key: const ValueKey('theme-settings'),
+            tooltip: '界面主题',
+            onPressed: () => _openThemeSettings(context),
+            icon: const Icon(Icons.palette_outlined),
+          ),
+        ],
+      ),
       body: AnimatedBuilder(
         animation: _listenable,
         builder: (context, _) {
@@ -216,10 +278,7 @@ class _HomePageState extends State<HomePage> {
         title: 'Rust 引擎',
         status: _controller.engineReady ? '已连接' : '未连接',
         statusColor: _controller.engineReady ? colors.primary : colors.error,
-        lines: [
-          _controller.engineMessage,
-          '运行库：${_controller.engineLibrary}',
-        ],
+        lines: [_controller.engineMessage, '运行库：${_controller.engineLibrary}'],
       ),
       StatusCard(
         icon: Icons.folder_shared_outlined,

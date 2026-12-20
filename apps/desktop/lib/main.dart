@@ -125,8 +125,14 @@ class JingShuGeApp extends StatelessWidget {
         return MaterialApp(
           title: '净书阁',
           debugShowCheckedModeBanner: false,
-          theme: DeskTheme.lightFor(fontFamily: preferences.fontFamily),
-          darkTheme: DeskTheme.darkFor(fontFamily: preferences.fontFamily),
+          theme: DeskTheme.lightFor(
+            fontFamily: preferences.fontFamily,
+            style: preferences.themeStyle,
+          ),
+          darkTheme: DeskTheme.darkFor(
+            fontFamily: preferences.fontFamily,
+            style: preferences.themeStyle,
+          ),
           themeMode: themeMode,
           themeAnimationDuration: const Duration(milliseconds: 480),
           themeAnimationCurve: Curves.easeInOutCubic,

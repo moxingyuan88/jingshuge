@@ -1,0 +1,86 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:jingshuge_android/app/app_theme.dart';
+import 'package:jingshuge_android/core/settings/app_settings.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  test('theme styles keep distinct seeds in light and dark', () {
+    final lightPrimaries = <int>{};
+    for (final style in AppThemeStyle.values) {
+      final light = buildAppTheme(Brightness.light, style: style);
+      final dark = buildAppTheme(Brightness.dark, style: style);
+      expect(light.brightness, Brightness.light, reason: style.name);
+      expect(dark.brightness, Brightness.dark, reason: style.name);
+      lightPrimaries.add(light.colorScheme.primary.toARGB32());
+    }
+    expect(lightPrimaries.length, AppThemeStyle.values.length);
+    expect(AppThemeStyle.values.map((style) => style.label).toSet(), {
+      '赭石',
+      '松绿',
+      '墨蓝',
+      '灰紫',
+    });
+  });
+
+  test('theme keys decode with a safe fallback', () {
+    expect(AppThemeStyle.fromKey('jade'), AppThemeStyle.jade);
+    expect(AppThemeStyle.fromKey('missing'), AppThemeStyle.ochre);
+    expect(AppThemeStyle.fromKey(null), AppThemeStyle.ochre);
+    expect(
+      AppThemeStyle.fromKey('bad', fallback: AppThemeStyle.plum),
+      AppThemeStyle.plum,
+    );
+  });
+
+  test('settings store round trips the selected theme style', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'jingshuge-settings',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final store = AppSettingsStore(directory);
+
+    expect((await store.read()).themeStyle, AppThemeStyle.ochre);
+    await store.write(const AppSettings(themeStyle: AppThemeStyle.indigo));
+    expect((await store.read()).themeStyle, AppThemeStyle.indigo);
+    await store.write(const AppSettings(themeStyle: AppThemeStyle.plum));
+    expect((await store.read()).themeStyle, AppThemeStyle.plum);
+  });
+
+  test('unreadable settings fall back to the default theme', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'jingshuge-settings',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File(
+      '${directory.path}${Platform.pathSeparator}settings.json',
+    );
+
+    await file.writeAsString('{"version": 9, "themeStyle": "plum"}');
+    expect(
+      (await AppSettingsStore(directory).read()).themeStyle,
+      AppThemeStyle.ochre,
+    );
+
+    await file.writeAsString('{"version": 1, "themeStyle": "neon"}');
+    expect(
+      (await AppSettingsStore(directory).read()).themeStyle,
+      AppThemeStyle.ochre,
+    );
+
+    await file.writeAsString('not json');
+    expect(
+      (await AppSettingsStore(directory).read()).themeStyle,
+      AppThemeStyle.ochre,
+    );
+  });
+
+  test('settings JSON keeps only the supported keys', () {
+    final encoded = jsonDecode(
+      jsonEncode(const AppSettings(themeStyle: AppThemeStyle.jade).toJson()),
+    );
+    expect(encoded, {'version': 1, 'themeStyle': 'jade'});
+  });
+}

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jingshuge_desktop/workspace/desk_theme.dart';
 import 'package:jingshuge_desktop/workspace/desktop_data.dart';
 
 void main() {
@@ -55,6 +56,7 @@ void main() {
         jsonEncode(<String, Object?>{
           'version': 2,
           'themeMode': 'neon',
+          'themeStyle': 'neon',
           'fontFamily': 'missing',
           'fontScale': 4,
           'outputDirectory': 5,
@@ -76,6 +78,7 @@ void main() {
         }),
       );
       expect(invalid.themeMode, DeskThemeMode.system);
+      expect(invalid.themeStyle, DeskThemeStyle.ochre);
       expect(invalid.fontFamily, '净书阁黑体');
       expect(invalid.fontScale, 1);
       expect(invalid.outputDirectory, '');
@@ -96,6 +99,7 @@ void main() {
 
       final value = const DesktopPreferences(
         themeMode: DeskThemeMode.dark,
+        themeStyle: DeskThemeStyle.plum,
         fontFamily: '净书阁楷体',
         fontScale: 1.2,
         outputDirectory: 'synthetic/out',
@@ -116,6 +120,7 @@ void main() {
       ).encode();
       final decoded = DesktopPreferences.decode(value);
       expect(decoded.themeMode, DeskThemeMode.dark);
+      expect(decoded.themeStyle, DeskThemeStyle.plum);
       expect(decoded.fontFamily, '净书阁楷体');
       expect(decoded.fontScale, 1.2);
       expect(decoded.outputDirectory, 'synthetic/out');
