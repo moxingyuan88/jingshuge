@@ -361,7 +361,7 @@ class ReviewFlowState extends State<ReviewFlow> {
   static final _illustrationPattern = RegExp(r'^\uE100[0-9]+\uE101$');
   String _reviewCategory = '全部';
   String? _expandedReviewCategory;
-  static const _categoryItemPageSize = 4;
+  static const _categoryItemPageSize = 8;
   int _categoryItemPage = 0;
   final _goLine = TextEditingController();
   final _reviewWindowScroll = ScrollController();

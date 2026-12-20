@@ -263,7 +263,7 @@ extension _FlowBookInfo on ReviewFlowState {
       ],
     );
     final description = Text(
-      '选择图片会直接作为导出封面。生成的封面也可以覆盖当前图片。',
+      '点击样式卡片即可预览，选择图片也可以直接作为导出封面。',
       style: TextStyle(fontSize: 11.5, height: 1.55, color: palette.inkFaint),
     );
     final count = _coverPng.isNotEmpty
@@ -284,11 +284,7 @@ extension _FlowBookInfo on ReviewFlowState {
           ),
         ),
         const SizedBox(height: 5),
-        _choiceGrid(
-          values: deskCoverStyles,
-          selected: _coverStyle,
-          onTap: (value) => setState(() => _coverStyle = value),
-        ),
+        _coverStyleGrid(context),
         const SizedBox(height: 8),
         Text(
           '配色',
@@ -437,30 +433,17 @@ extension _FlowBookInfo on ReviewFlowState {
       return Container(
         width: width,
         height: height,
-        decoration: BoxDecoration(
-          color: palette.paperDeep.withValues(alpha: .35),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(5)),
+        child: ClipRRect(
           borderRadius: BorderRadius.circular(5),
-          border: Border.all(color: palette.line),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.add_photo_alternate_outlined,
-              size: 34,
-              color: palette.inkFaint,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '选择自己的封面',
-              style: TextStyle(fontSize: 12, color: palette.inkSoft),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              '可留空',
-              style: TextStyle(fontSize: 11, color: palette.inkFaint),
-            ),
-          ],
+          child: CoverPreview(
+            title: _title.text,
+            author: _author.text,
+            styleKey: _coverStyle,
+            paletteKey: _coverPalette,
+            width: width,
+            height: height,
+          ),
         ),
       );
     }
@@ -485,6 +468,76 @@ extension _FlowBookInfo on ReviewFlowState {
           fit: BoxFit.cover,
         ),
       ),
+    );
+  }
+
+  Widget _coverStyleGrid(BuildContext context) {
+    final palette = context.palette;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth < 310 ? 2 : 4;
+        final gap = 6.0;
+        final tileWidth =
+            (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final entry in deskCoverStyles.entries)
+              SizedBox(
+                width: tileWidth,
+                child: InkWell(
+                  key: ValueKey('cover-style-${entry.key}'),
+                  borderRadius: BorderRadius.circular(5),
+                  onTap: () => setState(() => _coverStyle = entry.key),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 5),
+                    decoration: BoxDecoration(
+                      color: entry.key == _coverStyle
+                          ? palette.cinnabarWash
+                          : palette.cardSoft,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(
+                        color: entry.key == _coverStyle
+                            ? palette.cinnabar
+                            : palette.line,
+                        width: entry.key == _coverStyle ? 1.4 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        CoverPreview(
+                          title: _title.text,
+                          author: _author.text,
+                          styleKey: entry.key,
+                          paletteKey: _coverPalette,
+                          width: tileWidth - 8,
+                          height: (tileWidth - 8) * 4 / 3,
+                          shadow: false,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          entry.value,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: entry.key == _coverStyle
+                                ? palette.cinnabar
+                                : palette.inkSoft,
+                            fontWeight: entry.key == _coverStyle
+                                ? FontWeight.w600
+                                : FontWeight.normal,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 

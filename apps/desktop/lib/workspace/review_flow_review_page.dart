@@ -272,7 +272,7 @@ extension _FlowReviewPage on ReviewFlowState {
     final nav = Container(
       width: compact ? 126 : 150,
       color: palette.cardSoft,
-      padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+      padding: EdgeInsets.fromLTRB(6, 6, 6, compact ? 0 : 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -286,9 +286,9 @@ extension _FlowReviewPage on ReviewFlowState {
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
-                const categoryExtent = 28.0;
+                const categoryExtent = 26.0;
                 const panelExtent = 3.0 + 2.0 + 4.0;
-                const itemExtent = 23.0;
+                const itemExtent = 22.0;
                 const pagerExtent = 18.0;
                 final expanded =
                     _expandedReviewCategory != null &&
@@ -297,12 +297,15 @@ extension _FlowReviewPage on ReviewFlowState {
                     box.maxHeight -
                     categories.length * categoryExtent -
                     (expanded ? panelExtent + pagerExtent : 0);
+                final pageLimit = !wide
+                    ? 3
+                    : box.maxHeight < 700
+                    ? 4
+                    : ReviewFlowState._categoryItemPageSize;
+                final pageMinimum = pageLimit < 4 ? 1 : 4;
                 final slots = free <= 0
-                    ? 1
-                    : (free / itemExtent).floor().clamp(
-                        1,
-                        ReviewFlowState._categoryItemPageSize,
-                      );
+                    ? pageMinimum
+                    : (free / itemExtent).floor().clamp(pageMinimum, pageLimit);
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -333,12 +336,12 @@ extension _FlowReviewPage on ReviewFlowState {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+            padding: EdgeInsets.fromLTRB(4, 2, 4, compact ? 0 : 6),
             child: Text(
               grouped
-                  ? '本组 ${page.offset + 1}–${page.offset + rows.length} · 共 ${page.total} 条'
-                  : '共 ${rows.length} 条建议',
-              maxLines: 2,
+                  ? '本组 ${page.offset + 1}–${page.offset + rows.length} · 共 ${page.total} 条待处理问题'
+                  : '共 ${rows.length} 条待处理问题',
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 10,
@@ -349,14 +352,14 @@ extension _FlowReviewPage on ReviewFlowState {
           ),
           _ReviewFootButton(
             key: const ValueKey('review-window-prev'),
-            label: '↑ 上翻 $ReviewFlowState._reviewSpan 行',
+            label: '↑ 上翻 ${ReviewFlowState._reviewSpan} 行原文',
             enabled: _canPageWindowBack,
             onTap: () => _pageReviewWindow(-1),
           ),
-          const SizedBox(height: 4),
+          SizedBox(height: compact ? 1 : 4),
           _ReviewFootButton(
             key: const ValueKey('review-window-next'),
-            label: '↓ 下翻 $ReviewFlowState._reviewSpan 行',
+            label: '↓ 下翻 ${ReviewFlowState._reviewSpan} 行原文',
             enabled: _canPageWindowForward,
             onTap: () => _pageReviewWindow(1),
           ),

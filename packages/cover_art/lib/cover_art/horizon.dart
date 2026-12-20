@@ -10,123 +10,77 @@ void _drawHorizon(
 ) {
   const w = _coverWidth;
   const h = _coverHeight;
-  _paper(cx, palette, random, 0, 0, w, h);
-  final dark = _lum(palette.base) < 0.5;
-  final pine = dark ? palette.ink : '#204b50';
-  final mist = dark ? palette.gold : '#49777a';
-  _sun(cx, 652, 770, 93, palette.accent);
-  _birds(cx, random, 275, 685, 4, palette.ink, 0.8);
-  void ridge(
-    double top,
-    double height,
-    double bottom,
-    String color,
-    double alpha,
-    int peaks,
-  ) {
-    _mountain(
-      cx,
-      random,
-      x0: -18,
-      x1: w + 18,
-      topY: top,
-      amp: height,
-      bottomY: bottom,
-      color: color,
-      alpha: alpha,
-      alpha2: 0,
-      n: peaks,
-    );
-  }
-
-  ridge(668, 210, 995, mist, 0.36, 6);
-  ridge(726, 225, 1048, pine, 0.56, 4);
-  ridge(802, 218, 1108, pine, 0.76, 3);
+  _paper(cx, palette, random, 0, 0, w, h, shade: .55);
+  final dark = _lum(palette.base) < .5;
+  final ink = dark ? palette.ink : '#263d42';
+  final mist = dark ? palette.gold : '#6d9a98';
+  // A quiet horizon built from three broad planes, with generous clear space.
+  _sun(cx, 680, 700, 118, palette.accent);
+  _mountain(
+    cx,
+    random,
+    x0: -30,
+    x1: w + 30,
+    topY: 640,
+    amp: 160,
+    bottomY: 940,
+    color: mist,
+    alpha: .30,
+    alpha2: 0,
+    n: 5,
+  );
+  _mountain(
+    cx,
+    random,
+    x0: -30,
+    x1: w + 30,
+    topY: 735,
+    amp: 220,
+    bottomY: 1060,
+    color: ink,
+    alpha: .54,
+    alpha2: 0,
+    n: 4,
+  );
   _water(
     cx,
     random,
-    x0: 0,
-    x1: w,
-    y0: 984,
-    y1: 1190,
-    color: pine,
-    a: 0.25,
-    n: 95,
+    x0: 50,
+    x1: w - 50,
+    y0: 930,
+    y1: 1170,
+    color: ink,
+    a: .20,
+    n: 42,
   );
-  _boat(cx, 528, 1050, 114, pine);
+  _boat(cx, 545, 1018, 112, ink);
   cx.drawRect(
-    const Rect.fromLTWH(31, 31, w - 62, h - 62),
+    const Rect.fromLTWH(42, 42, w - 84, h - 84),
     Paint()
-      ..color = _rgba(palette.gold, 0.85)
+      ..color = _rgba(palette.gold, .72)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2,
+      ..strokeWidth = 1.6,
   );
-  final chars = title.runes.map(String.fromCharCode).toList();
-  final count = math.min(4, (chars.length / 7).ceil());
-  final width = (chars.length / count).ceil();
-  final size = math
-      .min(184, math.min(740 / width, 380 / (count * 1.18)))
-      .floorToDouble();
-  final step = math.max(size, 12) * 1.18;
-  final start = 306 - (count - 1) * step / 2;
-  for (var index = 0; index < count; index++) {
-    final from = (index * chars.length / count).round();
-    final to = ((index + 1) * chars.length / count).round();
-    final row = chars.sublist(from, to).join().trim();
-    _drawTextCentered(
-      cx,
-      row,
-      w / 2,
-      start + index * step,
-      'song',
-      math.max(12, size),
-      _hex(palette.ink),
-      weight: FontWeight.w600,
-      maxWidth: 752,
-    );
-  }
-  const center = w / 2;
-  final baseline = 330 + count * step / 2;
-  const stamp = 48.0;
-  final authorText = author.isNotEmpty ? '$author 著' : '';
-  final authorWidth = math.min(550.0, _measureWidth(authorText, 'kai', 43));
-  final left =
-      center - (authorWidth + (authorText.isNotEmpty ? 18 : 0) + stamp) / 2;
-  if (authorText.isNotEmpty) {
-    _drawTextCentered(
-      cx,
-      authorText,
-      left + authorWidth / 2,
-      baseline,
-      'kai',
-      43,
-      _hex(palette.sub),
-      maxWidth: 550,
-    );
-  }
-  final xSeal = w - left - stamp;
-  _seal(
+  _inscribe(
     cx,
     random,
-    xSeal,
-    baseline - stamp / 2,
-    stamp,
-    _sealChar(title),
-    _hex(palette.accent),
-    _hex(palette.base),
-    'kai',
+    palette,
+    _InscribeConfig(
+      title: title,
+      author: author,
+      xRight: w - 176,
+      yTop: 142,
+      maxH: 450,
+      maxFS: 112,
+      minFS: 32,
+      maxCols: 2,
+      font: 'song',
+      authorFont: 'kai',
+      color: _hex(palette.ink),
+      subColor: _hex(palette.sub),
+      sealBg: _hex(palette.accent),
+      sealFg: _hex(palette.label),
+    ),
+    info,
   );
-  final lines = Path()
-    ..moveTo(left - 106, baseline)
-    ..lineTo(left - 26, baseline)
-    ..moveTo(w - left + 26, baseline)
-    ..lineTo(w - left + 106, baseline);
-  cx.drawPath(
-    lines,
-    Paint()
-      ..color = _rgba(palette.gold, 0.85)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2,
-  );
-  info.blockLeft = left;
 }
