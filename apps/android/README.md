@@ -58,7 +58,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_apk.ps1 -Mode deb
 
 构建脚本默认同步共享文件，并固定 `--target-platform android-arm64,android-x64`，与共享引擎提供的两种 ABI 一致。`-SkipSync` 只适用于本地已准备好绑定及原生库的构建。APK 输出为 `build/app/outputs/flutter-apk/app-debug.apk`。
 
-本次复核（2026-12-20）：静态分析通过，48 项 Flutter 测试通过，其中 9 项覆盖自适应布局与系统栏样式。调试 APK 版本 `0.1.0`，只包含 arm64-v8a 与 x86_64，与共享引擎提供的原生库保持一致。调试 APK 使用调试签名；项目不做正式代码签名。
+本次复核（2026-12-20）：静态分析通过，49 项 Flutter 测试通过，其中 10 项覆盖自适应布局、系统栏样式与挖孔处理。调试 APK 版本 `0.1.0`，只包含 arm64-v8a 与 x86_64，与共享引擎提供的原生库保持一致。调试 APK 使用调试签名；项目不做正式代码签名。
 
 首次在新环境构建时，请先设置下列镜像变量，否则 Flutter 引擎产物会从 `storage.googleapis.com` 拉取并在国内网络下长时间停滞：
 
