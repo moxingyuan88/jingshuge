@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/book_probe.dart';
 
-/// Lets the user pick one draft and parse it through the shared Rust engine.
+/// 导入书稿并展示解析摘要，直接放在「书稿」模块里。
 class ProbeCard extends StatelessWidget {
   const ProbeCard({
     super.key,
@@ -20,59 +20,45 @@ class ProbeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.folder_open_outlined,
-                  size: 18,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text('导入书稿', style: theme.textTheme.titleMedium),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              '选择 TXT、EPUB 或 DOCX。原稿只读取分析，不会被修改。',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.74),
-              ),
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: busy ? null : onPick,
-              icon: busy
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.upload_file_outlined, size: 18),
-              label: Text(busy ? '正在读取书稿…' : '选择书稿'),
-            ),
-            if (result != null) _ProbeSummary(result: result!),
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  error!,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                ),
-              ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '选择 TXT、EPUB 或 DOCX。原稿只读取分析，不会被修改。',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
-      ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: busy ? null : onPick,
+          icon: busy
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.upload_file_outlined, size: 18),
+          label: Text(
+            busy
+                ? '正在读取书稿…'
+                : result == null
+                ? '选择书稿'
+                : '更换书稿',
+          ),
+        ),
+        if (result != null) _ProbeSummary(result: result!),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              error!,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -112,9 +98,7 @@ class _ProbeSummary extends StatelessWidget {
                     child: Text(
                       label,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.62,
-                        ),
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),

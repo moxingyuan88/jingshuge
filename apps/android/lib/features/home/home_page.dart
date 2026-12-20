@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_theme.dart';
@@ -12,19 +14,23 @@ import 'cover_controller.dart';
 import 'home_controller.dart';
 import 'home_layout.dart';
 import 'manual_revision_controller.dart';
+import 'pages/cover_page.dart';
+import 'pages/manual_revision_page.dart';
+import 'pages/metadata_page.dart';
+import 'pages/outline_page.dart';
+import 'pages/review_page.dart';
+import 'pages/title_author_page.dart';
 import 'session_controller.dart';
 import 'settings_page.dart';
-import 'widgets/book_metadata_card.dart';
-import 'widgets/cover_card.dart';
+import 'widgets/empty_book_card.dart';
 import 'widgets/epub_export_card.dart';
 import 'widgets/layout_card.dart';
-import 'widgets/manual_revision_card.dart';
-import 'widgets/outline_card.dart';
+import 'widgets/module_tile.dart';
 import 'widgets/probe_card.dart';
-import 'widgets/review_card.dart';
+import 'widgets/workflow_dock.dart';
 import 'workflow_module.dart';
 
-/// Compact home page used by the Android base framework.
+/// 安卓首页：底部悬浮胶囊栏切换五个步骤，每个步骤由可直接点击的模块组成。
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
@@ -64,13 +70,41 @@ class _HomePageState extends State<HomePage> {
   int _currentPage = 0;
   final PageController _pageController = PageController();
 
-  static const _workflowLabels = <String>['文件', '清理', '书籍', '排版'];
-  static const _workflowTitles = <String>['选择文件', '清理正文', '书籍信息', '排版与导出'];
-  static const _workflowDescriptions = <String>[
+  static const _dockTabs = <WorkflowDockTab>[
+    WorkflowDockTab(
+      label: '文件',
+      icon: Icons.folder_open_outlined,
+      selectedIcon: Icons.folder_open_rounded,
+    ),
+    WorkflowDockTab(
+      label: '清理',
+      icon: Icons.cleaning_services_outlined,
+      selectedIcon: Icons.cleaning_services_rounded,
+    ),
+    WorkflowDockTab(
+      label: '书籍',
+      icon: Icons.menu_book_outlined,
+      selectedIcon: Icons.menu_book_rounded,
+    ),
+    WorkflowDockTab(
+      label: '排版',
+      icon: Icons.tune_outlined,
+      selectedIcon: Icons.tune_rounded,
+    ),
+    WorkflowDockTab(
+      label: '导出',
+      icon: Icons.ios_share_outlined,
+      selectedIcon: Icons.ios_share_rounded,
+    ),
+  ];
+
+  static const _pageTitles = <String>['选择文件', '清理正文', '书籍信息', '排版', '导出'];
+  static const _pageDescriptions = <String>[
     '导入 TXT、EPUB 或 DOCX，并查看卷章识别结果。',
     '逐条复核清理建议，必要时手工修改。',
     '整理书名、作者、书目信息和封面。',
-    '选择排版方案并保存为 EPUB。',
+    '选择排版方案，调整字号、行距和段落格式。',
+    '检查书目信息和排版，保存为 EPUB 并打开阅读器。',
   ];
 
   @override
@@ -94,7 +128,14 @@ class _HomePageState extends State<HomePage> {
       manual: _manual,
       cover: _cover,
     );
-    _listenable = Listenable.merge([_controller, _manual, _cover, _session]);
+    _listenable = Listenable.merge([
+      _controller,
+      _manual,
+      _cover,
+      _session,
+      _titleController,
+      _authorController,
+    ]);
     _saveListenable = Listenable.merge([_controller, _manual, _cover])
       ..addListener(_scheduleSave);
     _titleController.addListener(_scheduleSave);
@@ -192,9 +233,78 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _openOutlinePage() async {
+    final book = _controller.probe;
+    if (book == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => OutlinePage(book: book)),
+    );
+  }
+
+  Future<void> _openReviewPage() async {
+    if (_controller.probe == null) return;
+    if (!_controller.reviewLoaded && !_controller.reviewing) {
+      unawaited(_controller.loadReview());
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ReviewPage(controller: _controller),
+      ),
+    );
+  }
+
+  Future<void> _openManualRevisionPage() async {
+    if (_controller.probe == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ManualRevisionPage(controller: _manual),
+      ),
+    );
+  }
+
+  Future<void> _openTitleAuthorPage() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => TitleAuthorPage(
+          titleController: _titleController,
+          authorController: _authorController,
+          fileName: _controller.probe?.name,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMetadataPage() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => MetadataPage(
+          initial: _metadata,
+          onChanged: (metadata) {
+            _metadata = metadata;
+            _scheduleSave();
+          },
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openCoverPage() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CoverPage(
+          controller: _cover,
+          onGenerateTemplate: () => _cover.generateFromTemplate(
+            title: _titleController.text,
+            author: _authorController.text,
+          ),
+        ),
+      ),
+    );
+  }
+
   void _goToPage(int index) {
-    if (index < 0 || index >= _workflowLabels.length) return;
-    if (index > 0 && _controller.probe == null) return;
+    if (index < 0 || index >= _dockTabs.length) return;
     if (_currentPage != index && mounted) {
       setState(() => _currentPage = index);
     }
@@ -245,35 +355,33 @@ class _HomePageState extends State<HomePage> {
           if (plan.secondary != null) {
             return _buildTwoPane(context, media, plan);
           }
-          final hasBook = _controller.probe != null;
           return Stack(
             key: const ValueKey('home-pager'),
             children: [
-              Padding(
-                padding: EdgeInsets.only(bottom: media.padding.bottom + 92),
-                child: PageView(
-                  key: const ValueKey('home-pages'),
-                  controller: _pageController,
-                  physics: hasBook
-                      ? const PageScrollPhysics()
-                      : const NeverScrollableScrollPhysics(),
-                  onPageChanged: _onPageChanged,
-                  children: [
-                    for (var page = 0; page < _workflowLabels.length; page++)
-                      _workflowPage(context, media, plan, page),
-                  ],
-                ),
+              PageView(
+                key: const ValueKey('home-pages'),
+                controller: _pageController,
+                onPageChanged: _onPageChanged,
+                children: [
+                  for (var page = 0; page < _dockTabs.length; page++)
+                    _tabPage(context, media, plan, page),
+                ],
               ),
               Positioned(
                 left: 12,
                 right: 12,
-                bottom: media.padding.bottom + 12,
-                child: _WorkflowDock(
-                  key: const ValueKey('workflow-floating-bar'),
-                  labels: _workflowLabels,
-                  currentPage: _currentPage,
-                  enabled: hasBook,
-                  onSelect: _goToPage,
+                bottom: media.padding.bottom + 10,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: WorkflowDock(
+                      key: const ValueKey('workflow-floating-bar'),
+                      controller: _pageController,
+                      currentIndex: _currentPage,
+                      tabs: _dockTabs,
+                      onSelect: _goToPage,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -300,7 +408,7 @@ class _HomePageState extends State<HomePage> {
           width: plan.primary.width,
           child: ListView(
             padding: EdgeInsets.only(top: 12, bottom: bottom),
-            children: _leftCards(context),
+            children: _fileTab(context),
           ),
         ),
         SizedBox(width: gap),
@@ -308,14 +416,19 @@ class _HomePageState extends State<HomePage> {
           width: secondary.width,
           child: ListView(
             padding: EdgeInsets.only(top: 12, bottom: bottom),
-            children: _rightCards(context),
+            children: [
+              ..._cleanupTab(context),
+              ..._bookTab(context),
+              ..._layoutTab(context),
+              ..._exportTab(context),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _workflowPage(
+  Widget _tabPage(
     BuildContext context,
     MediaQueryData media,
     HomeLayoutPlan plan,
@@ -323,10 +436,11 @@ class _HomePageState extends State<HomePage> {
   ) {
     final book = _controller.probe;
     final cards = switch (page) {
-      0 => _leftCards(context),
-      1 => _cleanupCards(),
-      2 => _bookInfoCards(),
-      _ => _layoutAndExportCards(),
+      0 => _fileTab(context),
+      1 => _cleanupTab(context),
+      2 => _bookTab(context),
+      3 => _layoutTab(context),
+      _ => _exportTab(context),
     };
     final rightPadding =
         (media.size.width - plan.primary.left - plan.primary.width).clamp(
@@ -339,14 +453,14 @@ class _HomePageState extends State<HomePage> {
         plan.primary.left,
         14,
         rightPadding,
-        media.padding.bottom + 20,
+        media.padding.bottom + 104,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _WorkflowPageHeader(
-            title: _workflowTitles[page],
-            description: _workflowDescriptions[page],
+            title: _pageTitles[page],
+            description: _pageDescriptions[page],
             bookSummary: book == null
                 ? null
                 : '${book.name} · ${book.volumeCount} 卷 · ${book.chapterCount} 章',
@@ -357,9 +471,16 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  List<Widget> _leftCards(BuildContext context) {
+  Widget _emptyTab(int page) => EmptyBookCard(
+    key: ValueKey('empty-book-$page'),
+    busy: _controller.probing,
+    onPick: _pickAndAnalyze,
+  );
+
+  List<Widget> _fileTab(BuildContext context) {
     final book = _controller.probe;
     final hasBook = book != null;
+    final colors = Theme.of(context).colorScheme;
     return [
       WorkflowModule(
         key: const ValueKey('module-manuscript'),
@@ -374,8 +495,8 @@ class _HomePageState extends State<HomePage> {
             ? '已载入'
             : '待导入',
         statusColor: _controller.probing || hasBook
-            ? Theme.of(context).colorScheme.primary
-            : Theme.of(context).colorScheme.onSurfaceVariant,
+            ? colors.primary
+            : colors.onSurfaceVariant,
         children: [
           ProbeCard(
             busy: _controller.probing,
@@ -385,138 +506,176 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      if (book != null)
-        WorkflowModule(
-          key: const ValueKey('module-outline'),
-          icon: Icons.account_tree_outlined,
-          title: '章节结构',
-          summary: '${book.volumeCount} 卷 · ${book.chapterCount} 章',
-          status: book.chapterCount == 0 ? '待整理' : '已识别',
-          children: [OutlineCard(book: book)],
+      if (hasBook) ...[
+        const ModuleSectionLabel('查看'),
+        ModuleGroup(
+          children: [
+            ModuleTile(
+              key: const ValueKey('module-outline'),
+              icon: Icons.account_tree_outlined,
+              title: '章节结构',
+              subtitle: '${book.volumeCount} 卷 · ${book.chapterCount} 章',
+              status: book.chapterCount == 0 ? '待整理' : '已识别',
+              statusColor: book.chapterCount == 0
+                  ? colors.onSurfaceVariant
+                  : colors.primary,
+              onTap: _openOutlinePage,
+            ),
+          ],
         ),
+      ],
     ];
   }
 
-  List<Widget> _cleanupCards() => [
-    WorkflowModule(
-      key: const ValueKey('module-cleanup-review'),
-      icon: Icons.cleaning_services_rounded,
-      title: '清理建议',
-      summary: _controller.reviewLoaded
-          ? '${_controller.reviewTotal} 条建议 · 已采纳 ${_controller.acceptedLines.length} 条'
-          : '逐项检查建议，决定是否采纳',
-      status: _controller.reviewing
-          ? '分析中'
-          : _controller.reviewLoaded
-          ? '已载入'
-          : '待分析',
-      statusColor: Theme.of(context).colorScheme.primary,
-      children: [
-        ReviewCard(
-          loaded: _controller.reviewLoaded,
-          loading: _controller.reviewing,
-          total: _controller.reviewTotal,
-          rows: _controller.reviewRows,
-          acceptedLines: _controller.acceptedLines,
-          error: _controller.reviewError,
-          onLoad: _controller.loadReview,
-          onLoadMore: _controller.loadMoreReview,
-          onToggle: _controller.setSuggestionAccepted,
-        ),
-      ],
-    ),
-    WorkflowModule(
-      key: const ValueKey('module-cleanup-manual'),
-      icon: Icons.edit_note_rounded,
-      title: '手工修订',
-      summary: '按行修改正文，修订会随书稿保存',
-      status: _manual.revisions.isEmpty
-          ? '未修改'
-          : '${_manual.revisions.length} 处',
-      children: [ManualRevisionCard(controller: _manual)],
-    ),
-  ];
-
-  List<Widget> _bookInfoCards() => [
-    WorkflowModule(
-      key: const ValueKey('module-book-metadata'),
-      icon: Icons.menu_book_rounded,
-      title: '书目信息',
-      summary: '书名、作者及出版资料',
-      status: _titleController.text.trim().isEmpty ? '待填写' : '可编辑',
-      children: [
-        BookMetadataCard(
-          key: ValueKey('metadata-$_draftGeneration'),
-          initial: _metadata,
-          onChanged: (metadata) {
-            _metadata = metadata;
-            _scheduleSave();
-          },
-        ),
-      ],
-    ),
-    WorkflowModule(
-      key: const ValueKey('module-book-cover'),
-      icon: Icons.image_outlined,
-      title: '封面',
-      summary: '选择图片或生成模板封面',
-      status: _cover.cover == null ? '未设置' : '已设置',
-      children: [
-        CoverCard(
-          controller: _cover,
-          onGenerateTemplate: () => _cover.generateFromTemplate(
-            title: _titleController.text,
-            author: _authorController.text,
+  List<Widget> _cleanupTab(BuildContext context) {
+    if (_controller.probe == null) return [_emptyTab(1)];
+    final colors = Theme.of(context).colorScheme;
+    return [
+      const ModuleSectionLabel('清理'),
+      ModuleGroup(
+        children: [
+          ModuleTile(
+            key: const ValueKey('module-cleanup-review'),
+            icon: Icons.cleaning_services_rounded,
+            title: '清理建议',
+            subtitle: _controller.reviewLoaded
+                ? '共 ${_controller.reviewTotal} 条 · 已采纳 ${_controller.acceptedLines.length} 条'
+                : '逐条检查并决定是否采纳',
+            status: _controller.reviewing
+                ? '分析中'
+                : _controller.reviewLoaded
+                ? '已载入'
+                : '待分析',
+            statusColor: _controller.reviewing || _controller.reviewLoaded
+                ? colors.primary
+                : colors.onSurfaceVariant,
+            onTap: _openReviewPage,
           ),
-        ),
-      ],
-    ),
-  ];
+          ModuleTile(
+            key: const ValueKey('module-cleanup-manual'),
+            icon: Icons.edit_note_rounded,
+            title: '手工修订',
+            subtitle: _manual.revisions.isEmpty
+                ? '按行号改行或与下一行接句'
+                : '已添加 ${_manual.count} 条手工修订',
+            status: _manual.revisions.isEmpty
+                ? '未修改'
+                : '${_manual.revisions.length} 处',
+            statusColor: _manual.revisions.isEmpty
+                ? colors.onSurfaceVariant
+                : colors.primary,
+            onTap: _openManualRevisionPage,
+          ),
+        ],
+      ),
+    ];
+  }
 
-  List<Widget> _layoutAndExportCards() => [
-    WorkflowModule(
-      key: const ValueKey('module-layout'),
-      icon: Icons.tune_rounded,
-      title: '排版设置',
-      summary: '阅读器预设、字号、行距和段落格式',
-      status: 'EPUB',
-      children: [
-        LayoutCard(
-          key: ValueKey('layout-$_draftGeneration'),
-          initial: _layout,
-          onChanged: (layout) {
-            _layout = layout;
-            _scheduleSave();
-          },
-        ),
-      ],
-    ),
-    WorkflowModule(
-      key: const ValueKey('module-export'),
-      icon: Icons.file_download_outlined,
-      title: '导出 EPUB',
-      summary: '检查书目信息和排版后保存',
-      status: _controller.exporting ? '导出中' : '就绪',
-      statusColor: _controller.exporting
-          ? Theme.of(context).colorScheme.tertiary
-          : Theme.of(context).colorScheme.primary,
-      children: [
-        EpubExportCard(
-          titleController: _titleController,
-          authorController: _authorController,
-          busy: _controller.exporting,
-          status: _controller.exportMessage,
-          onExport: _export,
-        ),
-      ],
-    ),
-  ];
+  List<Widget> _bookTab(BuildContext context) {
+    if (_controller.probe == null) return [_emptyTab(2)];
+    final colors = Theme.of(context).colorScheme;
+    final title = _titleController.text.trim();
+    final author = _authorController.text.trim();
+    final metadataFilled =
+        _metadata.translator.trim().isNotEmpty ||
+        _metadata.publisher.trim().isNotEmpty ||
+        _metadata.isbn.trim().isNotEmpty ||
+        _metadata.subjects.isNotEmpty ||
+        _metadata.description.trim().isNotEmpty;
+    final hasCover = _cover.cover != null;
+    return [
+      const ModuleSectionLabel('书籍资料'),
+      ModuleGroup(
+        children: [
+          ModuleTile(
+            key: const ValueKey('module-title-author'),
+            icon: Icons.drive_file_rename_outline_rounded,
+            title: '书名与作者',
+            subtitle: title.isEmpty
+                ? '填写书名与作者，用于导出和封面生成'
+                : '《$title》${author.isEmpty ? '' : ' · $author'}',
+            status: title.isEmpty ? '待填写' : '已填写',
+            statusColor: title.isEmpty
+                ? colors.onSurfaceVariant
+                : colors.primary,
+            onTap: _openTitleAuthorPage,
+          ),
+          ModuleTile(
+            key: const ValueKey('module-book-metadata'),
+            icon: Icons.description_outlined,
+            title: '书目信息',
+            subtitle: '译者、出版社、ISBN 等可选资料',
+            status: metadataFilled ? '已填写' : '可选',
+            statusColor: metadataFilled
+                ? colors.primary
+                : colors.onSurfaceVariant,
+            onTap: _openMetadataPage,
+          ),
+          ModuleTile(
+            key: const ValueKey('module-book-cover'),
+            icon: Icons.image_outlined,
+            title: '封面',
+            subtitle: '选择图片或生成模板封面',
+            status: hasCover ? '已设置' : '未设置',
+            statusColor: hasCover ? colors.primary : colors.onSurfaceVariant,
+            onTap: _openCoverPage,
+          ),
+        ],
+      ),
+    ];
+  }
 
-  List<Widget> _rightCards(BuildContext context) => [
-    ..._cleanupCards(),
-    ..._bookInfoCards(),
-    ..._layoutAndExportCards(),
-  ];
+  List<Widget> _layoutTab(BuildContext context) {
+    if (_controller.probe == null) return [_emptyTab(3)];
+    return [
+      WorkflowModule(
+        key: const ValueKey('module-layout'),
+        icon: Icons.tune_rounded,
+        title: '排版设置',
+        summary: describeLayout(_layout),
+        status: 'EPUB',
+        children: [
+          LayoutCard(
+            key: ValueKey('layout-$_draftGeneration'),
+            initial: _layout,
+            onChanged: (layout) {
+              setState(() => _layout = layout);
+              _scheduleSave();
+            },
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _exportTab(BuildContext context) {
+    if (_controller.probe == null) return [_emptyTab(4)];
+    final colors = Theme.of(context).colorScheme;
+    return [
+      WorkflowModule(
+        key: const ValueKey('module-export'),
+        icon: Icons.ios_share_rounded,
+        title: '导出 EPUB',
+        summary: '检查书目信息和排版后保存',
+        status: _controller.exporting ? '导出中' : '就绪',
+        statusColor: _controller.exporting ? colors.tertiary : colors.primary,
+        children: [
+          EpubExportCard(
+            title: _titleController.text.trim(),
+            author: _authorController.text.trim(),
+            reviewLoaded: _controller.reviewLoaded,
+            acceptedCount: _controller.acceptedLines.length,
+            layoutSummary: describeLayout(_layout),
+            busy: _controller.exporting,
+            status: _controller.exportMessage,
+            onEditTitleAuthor: _openTitleAuthorPage,
+            onOpenReview: _openReviewPage,
+            onExport: _export,
+          ),
+        ],
+      ),
+    ];
+  }
 }
 
 class _WorkflowPageHeader extends StatelessWidget {
@@ -539,7 +698,12 @@ class _WorkflowPageHeader extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: theme.textTheme.headlineSmall),
+          Text(
+            title,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 4),
           Text(
             description,
@@ -578,103 +742,6 @@ class _WorkflowPageHeader extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _WorkflowDock extends StatelessWidget {
-  const _WorkflowDock({
-    super.key,
-    required this.labels,
-    required this.currentPage,
-    required this.enabled,
-    required this.onSelect,
-  });
-
-  final List<String> labels;
-  final int currentPage;
-  final bool enabled;
-  final ValueChanged<int> onSelect;
-
-  static const _icons = <IconData>[
-    Icons.folder_open_outlined,
-    Icons.cleaning_services_outlined,
-    Icons.menu_book_outlined,
-    Icons.tune_outlined,
-  ];
-  static const _selectedIcons = <IconData>[
-    Icons.folder_open_rounded,
-    Icons.cleaning_services_rounded,
-    Icons.menu_book_rounded,
-    Icons.tune_rounded,
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surfaceContainerLowest.withValues(alpha: .96),
-      elevation: 7,
-      shadowColor: colors.shadow.withValues(alpha: .22),
-      borderRadius: BorderRadius.circular(30),
-      child: Container(
-        height: 68,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(30),
-          border: Border.all(color: colors.outlineVariant),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: NavigationBarTheme(
-          data: NavigationBarThemeData(
-            height: 68,
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            indicatorColor: colors.secondaryContainer,
-            indicatorShape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(23),
-            ),
-            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            labelPadding: const EdgeInsets.only(top: 1),
-            iconTheme: WidgetStateProperty.resolveWith(
-              (states) => IconThemeData(
-                size: 21,
-                color: states.contains(WidgetState.selected)
-                    ? colors.onSecondaryContainer
-                    : colors.onSurfaceVariant,
-              ),
-            ),
-            labelTextStyle: WidgetStateProperty.resolveWith(
-              (states) => Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: states.contains(WidgetState.selected)
-                    ? colors.onSecondaryContainer
-                    : colors.onSurfaceVariant,
-                fontWeight: states.contains(WidgetState.selected)
-                    ? FontWeight.w700
-                    : FontWeight.w500,
-              ),
-            ),
-          ),
-          child: NavigationBar(
-            key: const ValueKey('workflow-navigation-bar'),
-            selectedIndex: currentPage,
-            animationDuration: const Duration(milliseconds: 360),
-            onDestinationSelected: (index) {
-              if (index == 0 || enabled) onSelect(index);
-            },
-            destinations: [
-              for (var index = 0; index < labels.length; index++)
-                NavigationDestination(
-                  key: ValueKey('workflow-dock-$index'),
-                  icon: Icon(_icons[index]),
-                  selectedIcon: Icon(_selectedIcons[index]),
-                  label: labels[index],
-                  enabled: index == 0 || enabled,
-                  tooltip: labels[index],
-                ),
-            ],
-          ),
-        ),
       ),
     );
   }

@@ -8,7 +8,9 @@ import 'package:jingshuge_android/features/home/home_page.dart';
 import 'support/fakes.dart';
 
 void main() {
-  testWidgets('shows engine, storage and parsed draft summary', (tester) async {
+  testWidgets('shows parsed draft summary across all five steps', (
+    tester,
+  ) async {
     final engine = FakeEngine(
       message: '净书阁 Rust 引擎已就绪，安卓',
       probeResult: const BookProbeResult(
@@ -38,40 +40,40 @@ void main() {
 
     expect(find.text('选择文件'), findsOneWidget);
     expect(find.byKey(const ValueKey('module-manuscript')), findsOneWidget);
+    expect(find.text('选择书稿'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('选择书稿'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('选择书稿'));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('workflow-book-summary')),
-    );
-    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('workflow-book-summary')), findsOneWidget);
+    expect(find.text('清理正文'), findsOneWidget);
     expect(find.byKey(const ValueKey('module-cleanup-review')), findsOneWidget);
     expect(find.byKey(const ValueKey('module-cleanup-manual')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('workflow-dock-0')));
     await tester.pumpAndSettle();
     expect(find.text('12 条'), findsOneWidget);
+    expect(find.text('更换书稿'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('workflow-dock-1')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('workflow-dock-2')));
     await tester.pumpAndSettle();
+    expect(find.text('书籍信息'), findsOneWidget);
+    expect(find.byKey(const ValueKey('module-title-author')), findsOneWidget);
     expect(find.byKey(const ValueKey('module-book-metadata')), findsOneWidget);
-    expect(find.byKey(const ValueKey('module-book-cover')), findsOneWidget);
     expect(find.byKey(const ValueKey('module-book-cover')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('workflow-dock-3')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('module-layout')), findsOneWidget);
+    expect(find.text('目标阅读器'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-4')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('module-export')), findsOneWidget);
     expect(find.text('导出 EPUB'), findsWidgets);
   });
 
-  testWidgets('reader preset applies its recommended layout values', (
+  testWidgets('layout controls are usable without expanding a tile', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(800, 1600);
@@ -95,8 +97,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('workflow-dock-3')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('module-layout')));
-    await tester.pumpAndSettle();
+    expect(find.byType(ExpansionTile), findsNothing);
 
     await tester.tap(find.text('通用').last);
     await tester.pumpAndSettle();
@@ -144,10 +145,12 @@ void main() {
 
     expect(find.byKey(const ValueKey('home-two-pane')), findsOneWidget);
     expect(find.byKey(const ValueKey('home-pager')), findsNothing);
-    expect(find.text('选择书稿'), findsOneWidget);
+    expect(find.text('更换书稿'), findsOneWidget);
+    expect(find.byKey(const ValueKey('module-cleanup-review')), findsOneWidget);
+    expect(find.byKey(const ValueKey('module-book-cover')), findsOneWidget);
   });
 
-  testWidgets('phone workflow switches pages with a horizontal swipe', (
+  testWidgets('phone workflow swipes pages and the dock pill follows', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(420, 900);
@@ -186,6 +189,8 @@ void main() {
     final floatingBar = find.byKey(const ValueKey('workflow-floating-bar'));
     expect(floatingBar, findsOneWidget);
     expect(tester.getBottomLeft(floatingBar).dy, greaterThan(500));
+    final indicator = find.byKey(const ValueKey('workflow-dock-indicator'));
+    final before = tester.getTopLeft(indicator).dx;
 
     await tester.drag(
       find.byKey(const ValueKey('home-pages')),
@@ -195,6 +200,156 @@ void main() {
 
     expect(find.text('书籍信息'), findsOneWidget);
     expect(find.byKey(const ValueKey('workflow-dock-2')), findsOneWidget);
+    expect(tester.getTopLeft(indicator).dx, greaterThan(before));
+
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('选择文件'), findsOneWidget);
+    expect(tester.getTopLeft(indicator).dx, lessThan(before));
+  });
+
+  testWidgets('tabs are reachable before importing and offer direct import', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          platform: FakePlatform(),
+          engine: FakeEngine(),
+          pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('清理正文'), findsOneWidget);
+    expect(find.text('还没有载入书稿'), findsOneWidget);
+    expect(find.text('选择书稿'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-4')));
+    await tester.pumpAndSettle();
+    expect(find.text('导出'), findsWidgets);
+    expect(find.text('还没有载入书稿'), findsOneWidget);
+
+    await tester.tap(find.text('选择书稿'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('module-cleanup-review')), findsOneWidget);
+  });
+
+  testWidgets('module entries open their pages directly', (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          platform: FakePlatform(),
+          engine: FakeEngine(),
+          pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选择书稿'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ExpansionTile), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('module-cleanup-review')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('review-page')), findsOneWidget);
+    expect(find.text('没有发现可复核的清理建议。'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('module-cleanup-manual')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('manual-revision-page')), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '3');
+    await tester.tap(find.text('读取该行'));
+    await tester.pumpAndSettle();
+    expect(find.text('第 3 行原文'), findsOneWidget);
+    expect(find.text('第一段原文'), findsWidgets);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('module-title-author')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('title-author-page')), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('title-field')), '新书名');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('新书名'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('module-book-metadata')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('metadata-page')), findsOneWidget);
+    expect(find.text('译者（可选）'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('module-book-cover')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cover-page')), findsOneWidget);
+    expect(find.text('选择封面图片'), findsOneWidget);
+    await tester.tap(find.text('模板生成'));
+    await tester.pumpAndSettle();
+    expect(find.text('生成模板封面'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('module-outline')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('outline-page')), findsOneWidget);
+    expect(find.text('暂未识别到章节标题。'), findsOneWidget);
+  });
+
+  testWidgets('export tab summarizes choices and exports the draft', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final engine = FakeEngine();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          platform: FakePlatform(),
+          engine: engine,
+          pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选择书稿'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-4')));
+    await tester.pumpAndSettle();
+    expect(find.text('已采纳 0 条'), findsOneWidget);
+    expect(find.textContaining('标准段落 · 默认字号'), findsWidgets);
+
+    await tester.tap(find.text('导出并打开应用'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+    expect(engine.lastRequest, isNotNull);
+    expect(engine.lastRequest!.options.title, '样书');
+    expect(find.textContaining('EPUB 已保存'), findsOneWidget);
   });
 
   testWidgets('settings page reports the selected interface style', (
