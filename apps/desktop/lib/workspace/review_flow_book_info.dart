@@ -245,7 +245,8 @@ extension _FlowBookInfo on ReviewFlowState {
     final palette = context.palette;
     final actions = Wrap(
       spacing: 7,
-      runSpacing: 7,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         OutlinedButton(
           onPressed: _pickCover,
@@ -263,13 +264,13 @@ extension _FlowBookInfo on ReviewFlowState {
       ],
     );
     final description = Text(
-      '点击样式卡片即可预览，选择图片也可以直接作为导出封面。',
-      style: TextStyle(fontSize: 11.5, height: 1.55, color: palette.inkFaint),
+      '点击样式卡片即可预览，也可以选择图片作为封面。',
+      style: TextStyle(fontSize: 11.5, height: 1.45, color: palette.inkFaint),
     );
     final count = _coverPng.isNotEmpty
         ? Text(
             '当前封面 ${(_coverPng.length / 1024).ceil()} KiB',
-            style: TextStyle(fontSize: 11.5, color: palette.inkSoft),
+            style: TextStyle(fontSize: 11, color: palette.inkSoft),
           )
         : null;
     final styleGroup = Column(
@@ -285,7 +286,7 @@ extension _FlowBookInfo on ReviewFlowState {
         ),
         const SizedBox(height: 5),
         _coverStyleGrid(context),
-        const SizedBox(height: 8),
+        const SizedBox(height: 7),
         Text(
           '配色',
           style: TextStyle(
@@ -294,7 +295,7 @@ extension _FlowBookInfo on ReviewFlowState {
             fontWeight: FontWeight.w600,
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 4),
         _choiceGrid(
           values: deskCoverPalettes,
           selected: _coverPalette,
@@ -302,20 +303,13 @@ extension _FlowBookInfo on ReviewFlowState {
         ),
       ],
     );
-    final generateGroup = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FilledButton.icon(
-          onPressed: _generateCover,
-          icon: const Icon(Icons.auto_awesome_rounded, size: 16),
-          label: const Text('生成并使用此封面'),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          '生成结果会立即替换左侧封面，并同步用于导出。',
-          style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
-        ),
-      ],
+    final generateGroup = Tooltip(
+      message: '生成的封面会替换左侧预览，并用于导出。',
+      child: FilledButton.icon(
+        onPressed: _generateCover,
+        icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+        label: const Text('生成并使用此封面'),
+      ),
     );
     const header = DeskSectionTitle('封面', note: '导出后显示在书架上', compact: true);
     if (!fillHeight) {
@@ -330,16 +324,16 @@ extension _FlowBookInfo on ReviewFlowState {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _coverPreview(context, width: 132, height: 176),
-                const SizedBox(width: 13),
+                _coverPreview(context, width: 112, height: 150),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       actions,
-                      const SizedBox(height: 7),
+                      const SizedBox(height: 6),
                       description,
-                      if (count != null) ...[const SizedBox(height: 5), count],
+                      if (count != null) ...[const SizedBox(height: 4), count],
                       const SizedBox(height: 8),
                       styleGroup,
                       const SizedBox(height: 8),
@@ -364,8 +358,8 @@ extension _FlowBookInfo on ReviewFlowState {
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
-                final previewWidth = (box.maxWidth - 25 - 250).clamp(
-                  132.0,
+                final previewWidth = (box.maxWidth - 25 - 230).clamp(
+                  112.0,
                   162.0,
                 );
                 final previewHeight = previewWidth * 4 / 3;
@@ -387,29 +381,22 @@ extension _FlowBookInfo on ReviewFlowState {
                     const SizedBox(width: 12),
                     Expanded(
                       child: SingleChildScrollView(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: box.maxHeight),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  actions,
-                                  const SizedBox(height: 7),
-                                  description,
-                                  if (count != null) ...[
-                                    const SizedBox(height: 5),
-                                    count,
-                                  ],
-                                ],
-                              ),
-                              styleGroup,
-                              Divider(height: 1, color: palette.lineSoft),
-                              generateGroup,
+                        key: const ValueKey('cover-settings-scroll'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            actions,
+                            const SizedBox(height: 6),
+                            description,
+                            if (count != null) ...[
+                              const SizedBox(height: 4),
+                              count,
                             ],
-                          ),
+                            const SizedBox(height: 8),
+                            styleGroup,
+                            const SizedBox(height: 8),
+                            generateGroup,
+                          ],
                         ),
                       ),
                     ),
@@ -475,10 +462,12 @@ extension _FlowBookInfo on ReviewFlowState {
     final palette = context.palette;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth < 310 ? 2 : 4;
-        final gap = 6.0;
-        final tileWidth =
-            (constraints.maxWidth - gap * (columns - 1)) / columns;
+        final columns = constraints.maxWidth < 190 ? 3 : 4;
+        const gap = 6.0;
+        final tileWidth = math.min(
+          (constraints.maxWidth - gap * (columns - 1)) / columns,
+          76.0,
+        );
         return Wrap(
           spacing: gap,
           runSpacing: gap,
@@ -486,51 +475,55 @@ extension _FlowBookInfo on ReviewFlowState {
             for (final entry in deskCoverStyles.entries)
               SizedBox(
                 width: tileWidth,
-                child: InkWell(
-                  key: ValueKey('cover-style-${entry.key}'),
-                  borderRadius: BorderRadius.circular(5),
-                  onTap: () => setState(() => _coverStyle = entry.key),
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 5),
-                    decoration: BoxDecoration(
-                      color: entry.key == _coverStyle
-                          ? palette.cinnabarWash
-                          : palette.cardSoft,
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(
+                child: Tooltip(
+                  message: entry.value,
+                  waitDuration: const Duration(milliseconds: 500),
+                  child: InkWell(
+                    key: ValueKey('cover-style-${entry.key}'),
+                    borderRadius: BorderRadius.circular(5),
+                    onTap: () => setState(() => _coverStyle = entry.key),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 5),
+                      decoration: BoxDecoration(
                         color: entry.key == _coverStyle
-                            ? palette.cinnabar
-                            : palette.line,
-                        width: entry.key == _coverStyle ? 1.4 : 1,
+                            ? palette.cinnabarWash
+                            : palette.cardSoft,
+                        borderRadius: BorderRadius.circular(5),
+                        border: Border.all(
+                          color: entry.key == _coverStyle
+                              ? palette.cinnabar
+                              : palette.line,
+                          width: entry.key == _coverStyle ? 1.4 : 1,
+                        ),
                       ),
-                    ),
-                    child: Column(
-                      children: [
-                        CoverPreview(
-                          title: _title.text,
-                          author: _author.text,
-                          styleKey: entry.key,
-                          paletteKey: _coverPalette,
-                          width: tileWidth - 8,
-                          height: (tileWidth - 8) * 4 / 3,
-                          shadow: false,
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          entry.value,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            color: entry.key == _coverStyle
-                                ? palette.cinnabar
-                                : palette.inkSoft,
-                            fontWeight: entry.key == _coverStyle
-                                ? FontWeight.w600
-                                : FontWeight.normal,
+                      child: Column(
+                        children: [
+                          CoverPreview(
+                            title: _title.text,
+                            author: _author.text,
+                            styleKey: entry.key,
+                            paletteKey: _coverPalette,
+                            width: tileWidth - 8,
+                            height: (tileWidth - 8) * 4 / 3,
+                            shadow: false,
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 3),
+                          Text(
+                            entry.value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: entry.key == _coverStyle
+                                  ? palette.cinnabar
+                                  : palette.inkSoft,
+                              fontWeight: entry.key == _coverStyle
+                                  ? FontWeight.w600
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -547,11 +540,12 @@ extension _FlowBookInfo on ReviewFlowState {
     required ValueChanged<String> onTap,
   }) => LayoutBuilder(
     builder: (context, constraints) {
-      final columns = constraints.maxWidth < 250 ? 2 : 3;
-      final width = (constraints.maxWidth - 4 * (columns - 1)) / columns;
+      final columns = constraints.maxWidth < 240 ? 3 : 5;
+      const gap = 4.0;
+      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
       return Wrap(
-        spacing: 4,
-        runSpacing: 4,
+        spacing: gap,
+        runSpacing: gap,
         children: [
           for (final entry in values.entries)
             SizedBox(
@@ -559,6 +553,7 @@ extension _FlowBookInfo on ReviewFlowState {
               child: _MiniChoice(
                 label: entry.value,
                 selected: entry.key == selected,
+                dense: true,
                 onTap: () => onTap(entry.key),
               ),
             ),

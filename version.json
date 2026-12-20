@@ -1,6 +1,6 @@
 {
-  "version": "2.0.7",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.7",
-  "notes": "2.0.7：重排清理正文复核和排版页面，问题分类可展开更多项目，封面样式支持实时缩略预览并重做三套构图；发布图形界面与命令行合并版安装程序和免安装包。",
+  "version": "2.0.8",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.8",
+  "notes": "2.0.8：清理正文的问题分类展开项会铺满可用高度，封面样式改为紧凑缩略图不再上下滚动，排版页把预设、字体、滑杆和勾选项重新对齐并取消缩放；发布图形界面与命令行合并版安装程序和免安装包。",
   "date": "2026-12-20"
 }

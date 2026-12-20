@@ -201,18 +201,16 @@ extension _FlowLayout on ReviewFlowState {
         children: [
           const DeskSectionTitle('正文', note: '临时调整，不写回设置', compact: true),
           const SizedBox(height: 9),
-          Expanded(
-            child: ClipRect(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.topLeft,
-                child: SizedBox(
-                  width: 430,
-                  child: _layoutControls(context),
-                ),
+          if (scroll)
+            Expanded(
+              child: SingleChildScrollView(
+                key: const ValueKey('layout-controls-scroll'),
+                padding: const EdgeInsets.only(right: 2),
+                child: _layoutControls(context),
               ),
-            ),
-          ),
+            )
+          else
+            _layoutControls(context),
         ],
       ),
     );
@@ -220,17 +218,52 @@ extension _FlowLayout on ReviewFlowState {
 
   Widget _layoutControls(BuildContext context) {
     final palette = context.palette;
+    final labelStyle = TextStyle(
+      fontSize: 12.5,
+      color: palette.inkSoft,
+      fontWeight: FontWeight.w600,
+    );
+
+    Widget heading(String text, {String? value}) => Row(
+      children: [
+        Text(text, style: labelStyle),
+        if (value != null) ...[
+          const Spacer(),
+          Flexible(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.right,
+              style: TextStyle(fontSize: 11.5, color: palette.cinnabar),
+            ),
+          ),
+        ],
+      ],
+    );
+
+    Widget inlineHeading(String text, Widget control) => Row(
+      children: [
+        SizedBox(width: 72, child: Text(text, style: labelStyle)),
+        Expanded(child: control),
+      ],
+    );
+
+    Widget paired(Widget control, Widget check) => Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Row(
+        children: [
+          Expanded(flex: 5, child: control),
+          const SizedBox(width: 14),
+          Expanded(flex: 3, child: check),
+        ],
+      ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '目标阅读器',
-          style: TextStyle(
-            fontSize: 12.5,
-            color: palette.inkSoft,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        heading('目标阅读器'),
         const SizedBox(height: 6),
         DeskSegmented<ReaderProfile>(
           value: _readerProfile,
@@ -251,106 +284,58 @@ extension _FlowLayout on ReviewFlowState {
             color: palette.inkFaint,
           ),
         ),
-        const SizedBox(height: 6),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    '排版预设',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: palette.inkSoft,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  DeskSegmented<String>(
-                    value: _layoutPreset,
-                    options: const [
-                      ('标准', '标准'),
-                      ('舒朗', '舒朗'),
-                      ('紧凑', '紧凑'),
-                      ('自定义', '自定义'),
-                    ],
-                    compact: true,
-                    expand: true,
-                    onChanged: (value) {
-                      final preset = _layoutPresets[value];
-                      setState(() {
-                        _layoutPreset = value;
-                        if (preset != null) {
-                          _fontSize = preset.fontSize;
-                          _lineHeight = preset.lineHeight;
-                          _margin = preset.margin;
-                          _indent = preset.indent;
-                        }
-                      });
-                    },
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    '阅读器排版',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: palette.inkSoft,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  DeskSegmented<String>(
-                    value: _readerLayout,
-                    options: const [
-                      ('standard', '两端对齐'),
-                      ('no-indent', '无缩进'),
-                      ('preserve', '保留换行'),
-                    ],
-                    compact: true,
-                    expand: true,
-                    onChanged: (value) => setState(() => _readerLayout = value),
-                  ),
-                ],
-              ),
-            ),
-          ],
+        const SizedBox(height: 8),
+        inlineHeading(
+          '排版预设',
+          DeskSegmented<String>(
+            value: _layoutPreset,
+            options: const [
+              ('标准', '标准'),
+              ('舒朗', '舒朗'),
+              ('紧凑', '紧凑'),
+              ('自定义', '自定义'),
+            ],
+            compact: true,
+            expand: true,
+            onChanged: (value) {
+              final preset = _layoutPresets[value];
+              setState(() {
+                _layoutPreset = value;
+                if (preset != null) {
+                  _fontSize = preset.fontSize;
+                  _lineHeight = preset.lineHeight;
+                  _margin = preset.margin;
+                  _indent = preset.indent;
+                }
+              });
+            },
+          ),
         ),
         const SizedBox(height: 6),
-        Row(
-          children: [
-            Text(
-              '字体',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: palette.inkSoft,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const Spacer(),
-            Text(
-              _fontLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11.5, color: palette.cinnabar),
-            ),
-          ],
+        inlineHeading(
+          '阅读器排版',
+          DeskSegmented<String>(
+            value: _readerLayout,
+            options: const [
+              ('standard', '两端对齐'),
+              ('no-indent', '无缩进'),
+              ('preserve', '保留换行'),
+            ],
+            compact: true,
+            expand: true,
+            onChanged: (value) => setState(() => _readerLayout = value),
+          ),
         ),
+        const SizedBox(height: 8),
+        heading('字体', value: _fontLabel),
         const SizedBox(height: 6),
         LayoutBuilder(
           builder: (context, constraints) {
-            final width = (constraints.maxWidth - 20) / 5;
+            const gap = 5.0;
+            final width = (constraints.maxWidth - gap * 5) / 6;
             return Wrap(
-              spacing: 5,
-              runSpacing: 5,
+              spacing: gap,
+              runSpacing: gap,
               children: [
                 for (final entry in deskFontPresets.entries)
                   SizedBox(
@@ -358,6 +343,7 @@ extension _FlowLayout on ReviewFlowState {
                     child: _MiniChoice(
                       label: entry.key == 'none' ? '不嵌入' : entry.value.label,
                       selected: entry.key == _fontKey,
+                      dense: true,
                       onTap: () => setState(() => _fontKey = entry.key),
                     ),
                   ),
@@ -366,106 +352,105 @@ extension _FlowLayout on ReviewFlowState {
           },
         ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 0,
-          children: [
-            SizedBox(
-              width: 220,
-              child: DeskLabeledSlider(
-                label: '字号',
-                valueLabel: '$_fontSize%',
-                value: _fontSize.toDouble(),
-                min: 60,
-                max: 200,
-                divisions: 28,
-                onChanged: (value) => setState(() {
-                  _fontSize = value.round();
-                  _layoutPreset = '自定义';
-                }),
-              ),
+        paired(
+          DeskLabeledSlider(
+            label: '字号',
+            valueLabel: '$_fontSize%',
+            value: _fontSize.toDouble(),
+            min: 60,
+            max: 200,
+            divisions: 28,
+            onChanged: (value) => setState(() {
+              _fontSize = value.round();
+              _layoutPreset = '自定义';
+            }),
+          ),
+          Tooltip(
+            message: '在正文开头增加一页可点击的目录，方便阅读器内快速跳转章节。',
+            child: DeskCheck(
+              value: _tocPage,
+              label: '正文目录页',
+              onChanged: (value) => setState(() => _tocPage = value),
             ),
-            SizedBox(
-              width: 220,
-              child: DeskLabeledSlider(
-                label: '行高',
-                valueLabel: (_lineHeight / 100).toStringAsFixed(2),
-                value: _lineHeight.toDouble(),
-                min: 100,
-                max: 300,
-                divisions: 40,
-                onChanged: (value) => setState(() {
-                  _lineHeight = value.round();
-                  _layoutPreset = '自定义';
-                }),
-              ),
-            ),
-            SizedBox(
-              width: 220,
-              child: DeskLabeledSlider(
-                label: '左右边距',
-                valueLabel: '${(_margin / 10).toStringAsFixed(1)}em',
-                value: _margin.toDouble(),
-                min: 1,
-                max: 40,
-                divisions: 40,
-                onChanged: (value) => setState(() {
-                  _margin = value.round();
-                  _layoutPreset = '自定义';
-                }),
-              ),
-            ),
-            SizedBox(
-              width: 220,
-              child: DeskLabeledSlider(
-                label: '首行缩进',
-                valueLabel: '${(_indent / 10).toStringAsFixed(1)}em',
-                value: _indent.toDouble(),
-                min: 0,
-                max: 40,
-                divisions: 8,
-                onChanged: (value) => setState(() {
-                  _indent = value.round();
-                  _layoutPreset = '自定义';
-                }),
-              ),
-            ),
-          ],
+          ),
         ),
-        const SizedBox(height: 2),
-        Wrap(
-          spacing: 10,
-          runSpacing: 0,
-          children: [
-            Tooltip(
-              message: '在正文开头增加一页可点击的目录，方便阅读器内快速跳转章节。',
-              child: DeskCheck(
-                value: _tocPage,
-                label: '正文目录页',
-                note: '悬停查看说明',
-                onChanged: (value) => setState(() => _tocPage = value),
-              ),
+        paired(
+          DeskLabeledSlider(
+            label: '行高',
+            valueLabel: (_lineHeight / 100).toStringAsFixed(2),
+            value: _lineHeight.toDouble(),
+            min: 100,
+            max: 300,
+            divisions: 40,
+            onChanged: (value) => setState(() {
+              _lineHeight = value.round();
+              _layoutPreset = '自定义';
+            }),
+          ),
+          Tooltip(
+            message: '把连续的非空原文行合并为一段，遇到空行再分段；适合被硬换行切断的文本。',
+            child: DeskCheck(
+              value: _mergeLines,
+              label: '合并软换行',
+              onChanged: (value) => setState(() => _mergeLines = value),
             ),
-            Tooltip(
-              message: '把连续的非空原文行合并为一段，遇到空行再分段；适合被硬换行切断的文本。',
-              child: DeskCheck(
-                value: _mergeLines,
-                label: '合并软换行',
-                note: '空行分段',
-                onChanged: (value) => setState(() => _mergeLines = value),
-              ),
+          ),
+        ),
+        paired(
+          DeskLabeledSlider(
+            label: '左右边距',
+            valueLabel: '${(_margin / 10).toStringAsFixed(1)}em',
+            value: _margin.toDouble(),
+            min: 1,
+            max: 40,
+            divisions: 40,
+            onChanged: (value) => setState(() {
+              _margin = value.round();
+              _layoutPreset = '自定义';
+            }),
+          ),
+          Tooltip(
+            message: '重新导出时生成新的书籍标识，避免阅读器继续使用旧缓存中的排版或封面。',
+            child: DeskCheck(
+              value: _refreshIdentifier,
+              label: '刷新书籍标识',
+              onChanged: (value) => setState(() => _refreshIdentifier = value),
             ),
-            Tooltip(
-              message: '重新导出时生成新的书籍标识，避免阅读器继续使用旧缓存中的排版或封面。',
-              child: DeskCheck(
-                value: _refreshIdentifier,
-                label: '刷新书籍标识',
-                note: '避免阅读器旧缓存',
-                onChanged: (value) =>
-                    setState(() => _refreshIdentifier = value),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 2),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 5,
+                child: DeskLabeledSlider(
+                  label: '首行缩进',
+                  valueLabel: '${(_indent / 10).toStringAsFixed(1)}em',
+                  value: _indent.toDouble(),
+                  min: 0,
+                  max: 40,
+                  divisions: 8,
+                  onChanged: (value) => setState(() {
+                    _indent = value.round();
+                    _layoutPreset = '自定义';
+                  }),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: 14),
+              Expanded(
+                flex: 3,
+                child: Text(
+                  '预设会把页边距和首行缩进交给阅读器。',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    height: 1.4,
+                    color: palette.inkFaint,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 6),
         InkWell(
@@ -523,7 +508,7 @@ extension _FlowLayout on ReviewFlowState {
         ],
         const SizedBox(height: 5),
         Text(
-          '预设会把页边距和首行缩进交给阅读器。字体只在选中时嵌入 EPUB，TXT 不受排版影响。',
+          '字体只在选中时嵌入 EPUB，TXT 不受排版影响。',
           style: TextStyle(
             fontSize: 10.5,
             height: 1.35,

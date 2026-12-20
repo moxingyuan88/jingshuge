@@ -286,9 +286,9 @@ extension _FlowReviewPage on ReviewFlowState {
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
-                const categoryExtent = 26.0;
-                const panelExtent = 3.0 + 2.0 + 4.0;
-                const itemExtent = 22.0;
+                const categoryExtent = 32.0;
+                const panelExtent = 9.0;
+                const itemExtent = 24.0;
                 const pagerExtent = 18.0;
                 final expanded =
                     _expandedReviewCategory != null &&
@@ -297,15 +297,12 @@ extension _FlowReviewPage on ReviewFlowState {
                     box.maxHeight -
                     categories.length * categoryExtent -
                     (expanded ? panelExtent + pagerExtent : 0);
-                final pageLimit = !wide
-                    ? 3
-                    : box.maxHeight < 700
-                    ? 4
-                    : ReviewFlowState._categoryItemPageSize;
-                final pageMinimum = pageLimit < 4 ? 1 : 4;
                 final slots = free <= 0
-                    ? pageMinimum
-                    : (free / itemExtent).floor().clamp(pageMinimum, pageLimit);
+                    ? 4
+                    : (free / itemExtent).floor().clamp(
+                        4,
+                        ReviewFlowState._categoryItemPageSize,
+                      );
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

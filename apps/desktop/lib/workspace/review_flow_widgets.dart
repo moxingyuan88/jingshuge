@@ -430,11 +430,13 @@ class _MiniChoice extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.dense = false,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -447,7 +449,10 @@ class _MiniChoice extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: EdgeInsets.symmetric(
+            horizontal: dense ? 6 : 10,
+            vertical: dense ? 6 : 8,
+          ),
           decoration: BoxDecoration(
             borderRadius: shape,
             border: Border.all(
@@ -456,8 +461,10 @@ class _MiniChoice extends StatelessWidget {
           ),
           child: Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: dense ? 12 : 13,
               height: 1.2,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               color: selected ? palette.cinnabar : palette.inkSoft,

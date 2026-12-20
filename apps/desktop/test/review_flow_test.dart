@@ -245,6 +245,7 @@ class _Fake {
     WidgetTester tester, {
     Size size = const Size(940, 640),
     BookInspection? inspection,
+    int initialTabIndex = 0,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -271,6 +272,7 @@ class _Fake {
                     preferences: const DesktopPreferences(
                       outputDirectory: r'C:\示例',
                     ),
+                    initialTabIndex: initialTabIndex,
                     onStepChanged: (_) {},
                     load: load,
                     preview: previewBodyLine,
@@ -1311,50 +1313,77 @@ void main() {
     },
   );
 
+  testWidgets('expanded category items fill the panel and page when needed', (
+    tester,
+  ) async {
+    final fake = _Fake()..total = 60;
+    await fake.openEmbedded(tester, size: const Size(940, 640));
+    final toggle = find.byKey(const ValueKey('review-category-toggle-广告类'));
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    int visibleItems() => tester
+        .widgetList(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget.key is ValueKey<String> &&
+                (widget.key! as ValueKey<String>).value.startsWith(
+                  'review-category-item-',
+                ),
+          ),
+        )
+        .length;
+
+    final firstPage = visibleItems();
+    expect(firstPage, greaterThanOrEqualTo(4));
+    expect(
+      find.byKey(const ValueKey('review-category-item-11')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('/59'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('review-category-page-next-广告类')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('review-category-item-11')), findsNothing);
+    expect(visibleItems(), firstPage);
+
+    final pageTwoLine = 11 + firstPage;
+    expect(
+      find.byKey(ValueKey('review-category-item-$pageTwoLine')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(ValueKey('review-category-item-$pageTwoLine')));
+    await tester.pumpAndSettle();
+    expect(find.text('${pageTwoLine - 9} / 60'), findsOneWidget);
+    expect(fake.windowStarts.last, pageTwoLine - 4);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
-    'expanded category items page within the embedded review without overflow',
+    'expanded category items use the taller workspace instead of stopping at eight',
     (tester) async {
-      final fake = _Fake()..total = 14;
-      await fake.openEmbedded(tester, size: const Size(940, 640));
-      final toggle = find.byKey(const ValueKey('review-category-toggle-广告类'));
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('review-category-item-11')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('review-category-item-14')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('review-category-item-15')),
-        findsNothing,
-      );
-      expect(find.text('1–4/13'), findsOneWidget);
-
+      final fake = _Fake()..total = 60;
+      await fake.openEmbedded(tester, size: const Size(1180, 860));
       await tester.tap(
-        find.byKey(const ValueKey('review-category-page-next-广告类')),
+        find.byKey(const ValueKey('review-category-toggle-广告类')),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('review-category-item-11')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const ValueKey('review-category-item-15')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('review-category-item-18')),
-        findsOneWidget,
-      );
-      expect(find.text('5–8/13'), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('review-category-item-17')));
-      await tester.pumpAndSettle();
-      expect(find.text('8 / 14'), findsOneWidget);
-      expect(fake.windowStarts.last, 13);
+      final visible = tester
+          .widgetList(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget.key is ValueKey<String> &&
+                  (widget.key! as ValueKey<String>).value.startsWith(
+                    'review-category-item-',
+                  ),
+            ),
+          )
+          .length;
+      expect(visible, greaterThan(8));
+      expect(tester.takeException(), isNull);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1502,6 +1531,84 @@ void main() {
     expect(exportDetails.height, closeTo(exportCover.height, 0.1));
     await tap(tester, 'UTF-8 TXT');
     expect(find.textContaining('TXT 不受书目、排版和字体影响'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final size in [const Size(1180, 860), const Size(1280, 720)]) {
+    testWidgets(
+      'cover styles and layout controls fit without inner scrolling at $size',
+      (tester) async {
+        final fake = _Fake();
+        double scrollExtent(String key) {
+          final scrollable = find.descendant(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(Scrollable),
+          );
+          return tester
+              .state<ScrollableState>(scrollable)
+              .position
+              .maxScrollExtent;
+        }
+
+        await fake.openEmbedded(
+          tester,
+          size: size,
+          inspection: _previewInspection,
+          initialTabIndex: 1,
+        );
+        expect(
+          find.byKey(const ValueKey('cover-settings-scroll')),
+          findsOneWidget,
+        );
+        expect(scrollExtent('cover-settings-scroll'), 0);
+        expect(
+          tester
+              .getSize(find.byKey(const ValueKey('cover-style-horizon')))
+              .width,
+          greaterThan(40),
+        );
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await fake.openEmbedded(
+          tester,
+          size: size,
+          inspection: _previewInspection,
+          initialTabIndex: 2,
+        );
+        expect(
+          find.byKey(const ValueKey('layout-controls-scroll')),
+          findsOneWidget,
+        );
+        expect(scrollExtent('layout-controls-scroll'), 0);
+        expect(find.text('排版预设'), findsOneWidget);
+        expect(find.text('正文目录页'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('book info and layout stay usable in the minimum window', (
+    tester,
+  ) async {
+    final fake = _Fake();
+    await fake.openEmbedded(
+      tester,
+      size: const Size(940, 640),
+      inspection: _previewInspection,
+      initialTabIndex: 1,
+    );
+    expect(find.byKey(const ValueKey('cover-edit-card')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await fake.openEmbedded(
+      tester,
+      size: const Size(940, 640),
+      inspection: _previewInspection,
+      initialTabIndex: 2,
+    );
+    expect(find.text('排版预设'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

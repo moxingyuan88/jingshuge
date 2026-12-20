@@ -3,7 +3,7 @@
 
 """Verify a published GitHub Release's asset names, labels, checksums and notes.
 
-Run python -B tool/verify_release.py --repo moxingyuan88/jingshuge --tag v2.0.7.
+Run python -B tool/verify_release.py --repo moxingyuan88/jingshuge --tag v2.0.8.
 The check is read-only and only prints a version-independent JSON summary.
 """
 from __future__ import annotations

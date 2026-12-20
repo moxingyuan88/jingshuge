@@ -44,7 +44,7 @@ class ConsistencyTests(unittest.TestCase):
 
         def change(path):
             text = original(path)
-            return text.replace("当前版本 **2.0.7**", "当前版本 **2.0.4**") if path == "README.md" else text
+            return text.replace("当前版本 **2.0.8**", "当前版本 **2.0.4**") if path == "README.md" else text
 
         with patch.object(check_consistency, "read", side_effect=change), \
                 contextlib.redirect_stderr(io.StringIO()):
@@ -55,7 +55,7 @@ class ConsistencyTests(unittest.TestCase):
             ("crates/engine/src/lib.rs", "assert_eq!(ENGINE_API_VERSION, 8);",
              "assert_eq!(ENGINE_API_VERSION, 9);", "ENGINE_API_VERSION"),
             ("README.md", "## 许可证与版权", "## 版权说明", "许可证与版权"),
-            ("CHANGELOG.md", "## [2.0.7]", "## [2.0.4]", "CHANGELOG.md"),
+            ("CHANGELOG.md", "## [2.0.8]", "## [2.0.4]", "CHANGELOG.md"),
         ]:
             original = check_consistency.read
 
@@ -64,7 +64,7 @@ class ConsistencyTests(unittest.TestCase):
                 return text.replace(old, new, 1) if p == target else text
 
             with patch.object(check_consistency, "read", side_effect=change):
-                issues = check_consistency.repository_facts("2.0.7")
+                issues = check_consistency.repository_facts("2.0.8")
                 self.assertTrue(any(expected in issue for issue in issues), (path, issues))
 
 
