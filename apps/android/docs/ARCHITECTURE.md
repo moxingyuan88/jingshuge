@@ -31,7 +31,7 @@ features/  ──▶  core/engine/  ──▶  core/platform/
 ## 测试约定
 
 - `test/home_controller_test.dart`：用 `FakePlatform` / `FakeEngine` 测试控制器状态流转与错误文案。
-- `test/home_page_test.dart`：通过向 `HomePage` 注入假引擎与假选择器验证界面：五步横向切换、悬浮 Dock 胶囊随页面滑动、模块入口直达功能页、未导入时直接选择书稿、排版控件无需展开、导出摘要等，不依赖原生库；页面测试不读写真实文件。
+- `test/home_page_test.dart`：通过向 `HomePage` 注入假引擎与假选择器验证界面：五步横向切换、悬浮 Dock 胶囊随页面滑动、拖动底栏连续切页并落到最近步骤、模块入口直达功能页、未导入时直接选择书稿、排版控件无需展开、导出摘要等，不依赖原生库；页面测试不读写真实文件。
 - `test/book_library_test.dart`：在系统临时目录验证私有副本的写入、命名与越界文件名拒绝。
 - `test/session_store_test.dart`：验证会话快照往返、封面清理、损坏文件隔离与清除。
 - `test/session_controller_test.dart`：验证导入后保存、下次启动恢复、副本缺失或指纹变化时安全丢弃。
@@ -52,7 +52,7 @@ features/  ──▶  core/engine/  ──▶  core/platform/
 - 已支持 TXT / EPUB / DOCX 导入、章节预览、清理建议逐条采纳；书名、作者与书目信息（`BookMetadataInput`）、排版（`BookLayoutInput`）、封面（本地图片或共享模板包生成）、按行号的改行/接句（`ManualRevision`）都会经 `ExportOptions` 组装成 `ExportRequest`，由 `EngineGateway.exportEpub` 映射为共享 `DesktopPlan` 与 `manualEdits` / `joins`。
 - 封面模板位于 `packages/cover_art`，桌面端与安卓端共用同一份绘制代码；包内引用桌面字体族名，安卓未打包字体时回落到系统默认字体。
 - 首页由四个控制器分工：`HomeController` 负责引擎、解析、私有副本、复核与导出；`ManualRevisionController` 负责按行读取、校验与修订清单；`CoverController` 负责图片来源、模板选择与生成；`SessionController` 负责恢复与自动保存。任一控制器变更都会通过 `Listenable.merge` 刷新页面。
-- 首页界面由 `home_page.dart` 组织：底部 `WorkflowDock` 切换“文件 / 清理 / 书籍 / 排版 / 导出”五页，选中胶囊跟随 `PageController` 滑动；每页由 `WorkflowModule`（直接展示内容）与 `ModuleGroup` + `ModuleTile`（可直接点击的模块入口）组成，入口点击进入 `pages/` 下的功能页，不再使用折叠展开卡片；未导入书稿时各页显示 `EmptyBookCard`，可直接点按选择书稿。
+- 首页界面由 `home_page.dart` 组织：底部 `WorkflowDock` 切换“文件 / 清理 / 书籍 / 排版 / 导出”五页；`WorkflowDock` 用 `AnimationController.unbounded` + `SpringSimulation` 让选中胶囊弹簧跟随 `PageController` 的位置（略欠阻尼，收尾带一点回弹），并按弹簧速度把胶囊横向拉长、压低成水滴形，配合毛玻璃与顶部高光模拟液态玻璃；按住底栏横向拖动时直接 `jumpTo` 分页位置连续切页，松手落到最近的步骤；每页由 `WorkflowModule`（直接展示内容）与 `ModuleGroup` + `ModuleTile`（可直接点击的模块入口）组成，入口点击进入 `pages/` 下的功能页，不再使用折叠展开卡片；未导入书稿时各页显示 `EmptyBookCard`，可直接点按选择书稿。
 - 手工修订的行号从 1 开始，重叠规则（同一行只能一条、接句不能与上下行改动冲突）在 `ManualRevisionStore` 内校验，最终仍由引擎复核。
 - 只提供 EPUB 导出。TXT 仅为输入格式，AZW3 / KFX 暂不支持，后续再评估。字体嵌入与自由编辑的自定义 CSS 尚未接入；目标阅读器预设见下节。
 - APK 只打包 `arm64-v8a` 与 `x86_64`：构建脚本固定 `--target-platform android-arm64,android-x64`，并用 `packaging.jniLibs.excludes` 去掉依赖 AAR 残留的 32 位库。
