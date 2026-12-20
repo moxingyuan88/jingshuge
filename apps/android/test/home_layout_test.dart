@@ -75,6 +75,24 @@ void main() {
     expect(plan.primary.width, 260);
   });
 
+  test('相机挖孔不算铰链，不会把竖屏单栏挤窄', () {
+    final plan = planHomeLayout(
+      size: const Size(400, 800),
+      safeInsets: EdgeInsets.zero,
+      features: const [
+        DisplayFeature(
+          bounds: Rect.fromLTWH(180, 0, 40, 60),
+          type: DisplayFeatureType.cutout,
+          state: DisplayFeatureState.unknown,
+        ),
+      ],
+      hasBook: true,
+    );
+    expect(plan.isTwoPane, isFalse);
+    expect(plan.primary.left, 16);
+    expect(plan.primary.width, 368);
+  });
+
   test('横屏安全区会同时缩小两侧可用宽度', () {
     final plan = planHomeLayout(
       size: const Size(1280, 800),

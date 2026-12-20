@@ -1,4 +1,4 @@
-import 'dart:ui' show DisplayFeature;
+import 'dart:ui' show DisplayFeature, DisplayFeatureType;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -108,6 +108,11 @@ Rect? _verticalSeparator(
   double rightEdge,
 ) {
   for (final feature in features) {
+    // 相机挖孔也会作为展示特性上报，它不是铰链，不能用来分栏。
+    if (feature.type != DisplayFeatureType.hinge &&
+        feature.type != DisplayFeatureType.fold) {
+      continue;
+    }
     final bounds = feature.bounds;
     if (bounds.width >= bounds.height) continue;
     if (bounds.left <= leftEdge || bounds.right >= rightEdge) continue;
