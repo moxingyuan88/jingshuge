@@ -159,16 +159,10 @@ class _DockItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              switchInCurve: Curves.easeOut,
-              switchOutCurve: Curves.easeIn,
-              child: Icon(
-                selected ? tab.selectedIcon : tab.icon,
-                key: ValueKey<bool>(selected),
-                size: 24,
-                color: color,
-              ),
+            Icon(
+              selected ? tab.selectedIcon : tab.icon,
+              size: 24,
+              color: color,
             ),
             const SizedBox(height: 2),
             AnimatedDefaultTextStyle(

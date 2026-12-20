@@ -189,6 +189,9 @@ void main() {
     final floatingBar = find.byKey(const ValueKey('workflow-floating-bar'));
     expect(floatingBar, findsOneWidget);
     expect(tester.getBottomLeft(floatingBar).dy, greaterThan(500));
+    for (final label in ['文件', '清理', '书籍', '排版', '导出']) {
+      expect(find.text(label), findsWidgets);
+    }
     final indicator = find.byKey(const ValueKey('workflow-dock-indicator'));
     final before = tester.getTopLeft(indicator).dx;
 
@@ -206,6 +209,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('选择文件'), findsOneWidget);
     expect(tester.getTopLeft(indicator).dx, lessThan(before));
+
+    for (var round = 0; round < 2; round++) {
+      for (final index in [1, 2, 3, 4, 0]) {
+        await tester.tap(find.byKey(ValueKey('workflow-dock-$index')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+    }
   });
 
   testWidgets('tabs are reachable before importing and offer direct import', (
