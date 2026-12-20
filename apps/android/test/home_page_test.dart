@@ -219,6 +219,60 @@ void main() {
     }
   });
 
+  testWidgets('dragging the dock scrubs pages and snaps to the nearest tab', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          platform: FakePlatform(),
+          engine: FakeEngine(
+            probeResult: const BookProbeResult(
+              name: '合成样书.txt',
+              path: '/cache/synthetic.txt',
+              fingerprint: 'synthetic-fingerprint',
+              sourceFormat: 'txt',
+              encoding: 'UTF-8',
+              inputBytes: 512,
+              lineCount: 32,
+              volumeCount: 1,
+              chapterCount: 1,
+              candidateCount: 2,
+              volumes: [],
+            ),
+          ),
+          pickBook: () async => XFile('cache/synthetic.txt', name: '合成样书.txt'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选择书稿'));
+    await tester.pumpAndSettle();
+
+    final indicator = find.byKey(const ValueKey('workflow-dock-indicator'));
+    final rest = tester.getTopLeft(indicator).dx;
+
+    await tester.drag(
+      find.byKey(const ValueKey('workflow-dock-1')),
+      const Offset(-300, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('书籍信息'), findsOneWidget);
+    expect(tester.getTopLeft(indicator).dx, greaterThan(rest));
+
+    await tester.drag(
+      find.byKey(const ValueKey('workflow-dock-2')),
+      const Offset(300, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('清理正文'), findsOneWidget);
+    expect(tester.getTopLeft(indicator).dx, closeTo(rest, .5));
+  });
+
   testWidgets('tabs are reachable before importing and offer direct import', (
     tester,
   ) async {
