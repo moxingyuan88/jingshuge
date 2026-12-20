@@ -91,6 +91,33 @@ void main() {
     expect(restored.cover?.bytes, cover.bytes);
   });
 
+  test('keeps default layout metrics as defaults after restore', () async {
+    final store = SessionStore(data);
+    final base = snapshot();
+
+    await store.write(
+      SessionSnapshot(
+        fingerprint: base.fingerprint,
+        fileName: base.fileName,
+        sourceName: base.sourceName,
+        title: base.title,
+        author: base.author,
+        metadata: base.metadata,
+        layout: const BookLayoutInput(readerProfile: ReaderProfile.duokan),
+        template: base.template,
+        accepted: base.accepted,
+        revisions: base.revisions,
+      ),
+    );
+    final restored = await store.read();
+
+    expect(restored, isNotNull);
+    expect(restored!.layout.usesDefaultMetrics, isTrue);
+    expect(restored.layout.fontSizePercent, 0);
+    expect(restored.layout.lineHeightPercent, 0);
+    expect(restored.layout.readerProfile, ReaderProfile.duokan);
+  });
+
   test('drops the cover file when the next write has no cover', () async {
     final store = SessionStore(data);
     final cover = File(

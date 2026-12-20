@@ -241,6 +241,9 @@ class SessionSnapshot {
 
   static int _metric(Object? value, int min, int max) {
     if (value is! num) return 0;
-    return value.toInt().clamp(min, max).toInt();
+    final raw = value.toInt();
+    // 0 表示沿用引擎默认值，不能按最小值抬高，否则恢复后字号会变成 50%。
+    if (raw <= 0) return 0;
+    return raw.clamp(min, max).toInt();
   }
 }

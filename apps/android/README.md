@@ -58,7 +58,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_apk.ps1 -Mode deb
 
 构建脚本默认同步共享文件，并固定 `--target-platform android-arm64,android-x64`，与共享引擎提供的两种 ABI 一致。`-SkipSync` 只适用于本地已准备好绑定及原生库的构建。APK 输出为 `build/app/outputs/flutter-apk/app-debug.apk`。
 
-本次复核（2026-12-20）：静态分析通过，47 项 Flutter 测试通过，其中 9 项覆盖自适应布局与系统栏样式。调试 APK 版本 `0.1.0`，只包含 arm64-v8a 与 x86_64，与共享引擎提供的原生库保持一致。这不等于手机系统保存窗口、折叠屏/平板和阅读器兼容性验收。调试 APK 使用调试签名；项目不做正式代码签名。
+本次复核（2026-12-20）：静态分析通过，48 项 Flutter 测试通过，其中 9 项覆盖自适应布局与系统栏样式。调试 APK 版本 `0.1.0`，只包含 arm64-v8a 与 x86_64，与共享引擎提供的原生库保持一致。调试 APK 使用调试签名；项目不做正式代码签名。
 
 首次在新环境构建时，请先设置下列镜像变量，否则 Flutter 引擎产物会从 `storage.googleapis.com` 拉取并在国内网络下长时间停滞：
 
@@ -81,6 +81,8 @@ adb shell monkey -p com.jingshuge.app 1
 ```
 
 设备显示 `unauthorized` 时在解锁手机确认授权；`offline` 时重连设备再查。之后用合成样书验证导入、建议复核、EPUB 保存和系统阅读器选择，换文件名重复导出并记录取消状态。当前本机样书位于 Git 忽略的 `target/check-local/delivery-readers/sample.txt`，新环境不会自动带有。
+
+真机验收（2026-12-20）：Redmi Note 11T Pro（22041216C，Android 14，1080×2460，440 dpi）安装调试 APK，用合成样书 `sample.txt` 验证：系统文件选择器导入并保存私有副本、章节预览与清理建议（5 条，采纳 1 条）、书目信息（译者）编辑并随导出写入包内、多看阅读预设、导出到系统保存面板并改名保存、桌面 `jingshuge verify` 通过、系统应用列表选多看阅读 8.4.28（确认外部导入）与 Legado 阅读 3.23.110211 均正常打开渲染、取消保存与取消选择阅读器提示正常、强杀重启后会话恢复且默认排版保持在默认字号。横屏（约 895 dp 宽）显示双栏，左右两栏可独立滚动。折叠屏铰链分栏与平板尚未实机验证；以上只涉及合成样书。
 
 ## 发布构建
 
