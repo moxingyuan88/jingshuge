@@ -140,10 +140,10 @@ class DeskPalette extends ThemeExtension<DeskPalette> {
   static final jadeLight = _buildThemePalette(
     brightness: Brightness.light,
     paperHue: 150,
-    paperSaturation: .10,
-    accent: const Color(0xFF2F6B57),
-    accentBright: const Color(0xFF3F8069),
-    secondary: const Color(0xFF9D392E),
+    paperSaturation: .14,
+    accent: const Color(0xFF356A52),
+    accentBright: const Color(0xFF4B8067),
+    secondary: const Color(0xFFA45F45),
     gold: const Color(0xFFB08D4F),
     warning: const Color(0xFF956015),
   );
@@ -152,9 +152,9 @@ class DeskPalette extends ThemeExtension<DeskPalette> {
     brightness: Brightness.dark,
     paperHue: 150,
     paperSaturation: .10,
-    accent: const Color(0xFF8FCDB4),
-    accentBright: const Color(0xFFAEE0CB),
-    secondary: const Color(0xFFE99A83),
+    accent: const Color(0xFF9BCBB0),
+    accentBright: const Color(0xFFB6DEC4),
+    secondary: const Color(0xFFE3A58B),
     gold: const Color(0xFFC9AE7B),
     warning: const Color(0xFFD9A66E),
   );
@@ -162,10 +162,10 @@ class DeskPalette extends ThemeExtension<DeskPalette> {
   static final indigoLight = _buildThemePalette(
     brightness: Brightness.light,
     paperHue: 210,
-    paperSaturation: .07,
-    accent: const Color(0xFF35506B),
-    accentBright: const Color(0xFF446486),
-    secondary: const Color(0xFF356756),
+    paperSaturation: .12,
+    accent: const Color(0xFF3E5E7B),
+    accentBright: const Color(0xFF557493),
+    secondary: const Color(0xFF4B766A),
     gold: const Color(0xFFA98B55),
     warning: const Color(0xFF956015),
   );
@@ -174,9 +174,9 @@ class DeskPalette extends ThemeExtension<DeskPalette> {
     brightness: Brightness.dark,
     paperHue: 210,
     paperSaturation: .07,
-    accent: const Color(0xFF9DBBD6),
-    accentBright: const Color(0xFFBBD3E8),
-    secondary: const Color(0xFF91C7B3),
+    accent: const Color(0xFFA9C8E0),
+    accentBright: const Color(0xFFC1D8E8),
+    secondary: const Color(0xFF9BCBB8),
     gold: const Color(0xFFC2B08A),
     warning: const Color(0xFFD9A66E),
   );
@@ -184,10 +184,10 @@ class DeskPalette extends ThemeExtension<DeskPalette> {
   static final plumLight = _buildThemePalette(
     brightness: Brightness.light,
     paperHue: 285,
-    paperSaturation: .06,
-    accent: const Color(0xFF6B4A70),
-    accentBright: const Color(0xFF825D88),
-    secondary: const Color(0xFF356756),
+    paperSaturation: .10,
+    accent: const Color(0xFF705478),
+    accentBright: const Color(0xFF866A8E),
+    secondary: const Color(0xFF607B66),
     gold: const Color(0xFFA98B55),
     warning: const Color(0xFF956015),
   );
@@ -196,9 +196,9 @@ class DeskPalette extends ThemeExtension<DeskPalette> {
     brightness: Brightness.dark,
     paperHue: 285,
     paperSaturation: .06,
-    accent: const Color(0xFFC7A9CE),
-    accentBright: const Color(0xFFDCC4E1),
-    secondary: const Color(0xFF91C7B3),
+    accent: const Color(0xFFC8ABD0),
+    accentBright: const Color(0xFFDBC1E1),
+    secondary: const Color(0xFFA5C8AD),
     gold: const Color(0xFFC2B08A),
     warning: const Color(0xFFD9A66E),
   );
@@ -306,10 +306,7 @@ class DeskPalette extends ThemeExtension<DeskPalette> {
   }
 }
 
-/// 多主题框架：用纸张色相 + 主/次强调色生成一整套明暗配色。
-///
-/// 目前只保证结构与对比度，具体色值属于占位；后续逐套精修时可直接在
-/// [DeskPalette] 中改写对应的 `xxxLight` / `xxxDark` 常量，而不用改动调用点。
+/// 为松绿、墨蓝与灰紫生成独立纸面、文字和强调色配对；赭石沿用原有手工配色。
 DeskPalette _buildThemePalette({
   required Brightness brightness,
   required double paperHue,
@@ -371,10 +368,10 @@ DeskPalette _buildThemePalette({
 
 /// 可选的界面主题风格。键名会被写入本机偏好，改名会让旧设置回落到默认风格。
 enum DeskThemeStyle {
-  ochre('赭石', '宣纸、淡墨与朱砂，默认风格'),
-  jade('松绿', '青绿山水，清润松石绿'),
-  indigo('墨蓝', '夜砚墨蓝，冷静克制'),
-  plum('灰紫', '暮山灰紫，柔和低饱和');
+  ochre('赭石', '宣纸暖白，朱砂与青玉，默认风格'),
+  jade('松绿', '灰绿纸面，松针与暖陶'),
+  indigo('墨蓝', '冷灰蓝纸面，砚墨与青玉'),
+  plum('灰紫', '雾紫纸面，暮山与松叶');
 
   const DeskThemeStyle(this.label, this.description);
 

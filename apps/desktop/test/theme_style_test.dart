@@ -2,6 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_desktop/workspace/desk_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+double _contrast(Color a, Color b) {
+  final first = a.computeLuminance();
+  final second = b.computeLuminance();
+  final lighter = first > second ? first : second;
+  final darker = first > second ? second : first;
+  return (lighter + .05) / (darker + .05);
+}
+
 void main() {
   test('every theme style pairs a readable light and dark palette', () {
     for (final style in DeskThemeStyle.values) {
@@ -67,6 +75,33 @@ void main() {
     );
   });
 
+  test('all theme text and primary actions meet contrast targets', () {
+    for (final style in DeskThemeStyle.values) {
+      for (final brightness in Brightness.values) {
+        final palette = style.palette(brightness);
+        expect(
+          _contrast(palette.ink, palette.card),
+          greaterThanOrEqualTo(7),
+          reason: '${style.name} $brightness 主文字',
+        );
+        expect(
+          _contrast(palette.inkSoft, palette.card),
+          greaterThanOrEqualTo(4.5),
+          reason: '${style.name} $brightness 次级文字',
+        );
+        expect(
+          _contrast(palette.inkFaint, palette.card),
+          greaterThanOrEqualTo(4.5),
+          reason: '${style.name} $brightness 辅助文字',
+        );
+        expect(
+          _contrast(palette.onAccent, palette.cinnabar),
+          greaterThanOrEqualTo(4.5),
+          reason: '${style.name} $brightness 主按钮',
+        );
+      }
+    }
+  });
   test('theme keys decode with a safe fallback', () {
     expect(DeskThemeStyle.fromKey('jade'), DeskThemeStyle.jade);
     expect(DeskThemeStyle.fromKey('missing'), DeskThemeStyle.ochre);

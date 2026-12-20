@@ -7,7 +7,7 @@ import 'package:jingshuge_android/core/settings/app_settings.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  test('theme styles keep distinct seeds in light and dark', () {
+  test('theme styles keep distinct accents in light and dark', () {
     final lightPrimaries = <int>{};
     for (final style in AppThemeStyle.values) {
       final light = buildAppTheme(Brightness.light, style: style);
