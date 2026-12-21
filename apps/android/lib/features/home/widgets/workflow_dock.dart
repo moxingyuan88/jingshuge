@@ -18,8 +18,8 @@ class WorkflowDockTab {
 
 /// 圆角胶囊悬浮底栏，按 iOS 26 液态玻璃底栏的手感实现：
 /// 按下（或长按）时选中玻璃块抬起、变宽变高并放大下面的图标；按住拖动时玻璃块
-/// 1:1 跟着手指走，速度越快压得越扁越宽，停下时像果冻一样弹一下；松手后落到
-/// 最近的步骤并沉回底栏。所有弹簧在固定 4ms 步长里积分，静止后自动停表。
+/// 1:1 跟着手指走，沿运动方向拉长、垂直方向压扁成对称胶囊，停下时像果冻一样弹一下；
+/// 松手后落到最近的步骤并沉回底栏。所有弹簧在固定 4ms 步长里积分，静止后自动停表。
 class WorkflowDock extends StatefulWidget {
   const WorkflowDock({
     super.key,
@@ -50,9 +50,9 @@ class _WorkflowDockState extends State<WorkflowDock>
   static const double _endZeta = .5;
   static const double _endGive = 5;
   static const double _liftInOmega = 30;
-  static const double _liftInZeta = .9;
-  static const double _liftOutOmega = 40;
-  static const double _liftOutZeta = 1;
+  static const double _liftInZeta = .62;
+  static const double _liftOutOmega = 36;
+  static const double _liftOutZeta = .85;
   static const double _widenOmega = 14.8;
   static const double _widenZeta = 1;
   static const double _pressInOmega = 31.6;
@@ -64,8 +64,8 @@ class _WorkflowDockState extends State<WorkflowDock>
   static const double _tallZeta = .7;
 
   /// 抬起后玻璃块最大增宽 / 增高的比例（略扁长，像玻璃透镜而不是圆片）。
-  static const double _growX = .34;
-  static const double _growY = .26;
+  static const double _growX = .32;
+  static const double _growY = .24;
 
   /// 开始压扁的玻璃块速度（逻辑像素 / 毫秒）。
   static const double _flatFrom = .06;
@@ -536,104 +536,103 @@ class _WorkflowDockState extends State<WorkflowDock>
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final light = theme.brightness == Brightness.light;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: _handleTapDown,
-      onTapUp: _handleTapUp,
-      onTapCancel: _handleTapCancel,
-      onHorizontalDragStart: _handleDragStart,
-      onHorizontalDragUpdate: _handleDragUpdate,
-      onHorizontalDragEnd: _handleDragEnd,
-      onHorizontalDragCancel: _handleDragCancel,
-      child: SizedBox(
-        height: WorkflowDock._height,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final slot = constraints.maxWidth / widget.tabs.length;
-            _slotPx = slot;
-            return AnimatedBuilder(
-              animation: _repaint,
-              builder: (context, _) {
-                final baseW = slot - 10;
-                final baseH = WorkflowDock._height - 10;
-                final lift = _lift.clamp(0.0, 1.0);
-                final flat = _flat.clamp(0.0, 1.0);
-                // 离最近一格越远，玻璃块越像被两格之间的液体拉住，拉得更长。
-                final offset = (_pos - _pos.roundToDouble()).clamp(-0.5, 0.5);
-                final distFlow = (offset.abs() * 3).clamp(0.0, 1.0);
-                final flow =
-                    ((flat * .75 + distFlow * .55).clamp(0.0, 1.0)) * lift;
-                final dir = _vel.abs() > .6
-                    ? _vel.sign
-                    : (offset.abs() > .02 ? -offset.sign : 0.0);
-                final elong =
-                    (.40 * flat + .24 * distFlow).clamp(0.0, .62) * lift;
-                final pillW =
-                    baseW *
-                    (1 + _growX * _widen) *
-                    (1 + elong) *
-                    (1 - _tallNarrow * _tall);
-                final pillH =
-                    baseH *
-                    (1 + _growY * _lift) *
-                    (1 - .20 * flat * lift) *
-                    (1 + _tallGrow * _tall);
-                final centerX = (_pos + .5) * slot;
-                return Transform.scale(
-                  scale: 1 + _pressScale * _press,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Positioned.fill(
-                        child: _DockSurface(
-                          colors: colors,
-                          light: light,
-                          radius: WorkflowDock._radius,
-                        ),
-                      ),
-                      Positioned(
-                        left: centerX - pillW / 2,
-                        top: WorkflowDock._height / 2 - pillH / 2,
-                        width: pillW,
-                        height: pillH,
-                        child: IgnorePointer(
+    return RepaintBoundary(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: _handleTapDown,
+        onTapUp: _handleTapUp,
+        onTapCancel: _handleTapCancel,
+        onHorizontalDragStart: _handleDragStart,
+        onHorizontalDragUpdate: _handleDragUpdate,
+        onHorizontalDragEnd: _handleDragEnd,
+        onHorizontalDragCancel: _handleDragCancel,
+        child: SizedBox(
+          height: WorkflowDock._height,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final slot = constraints.maxWidth / widget.tabs.length;
+              _slotPx = slot;
+              return AnimatedBuilder(
+                animation: _repaint,
+                builder: (context, _) {
+                  final baseW = slot - 10;
+                  final baseH = WorkflowDock._height - 10;
+                  final lift = _lift.clamp(0.0, 1.0);
+                  final flat = _flat.clamp(0.0, 1.0);
+                  // 离最近一格越远，玻璃块越像被两格之间的液体拉住，拉得更长。
+                  final offset = (_pos - _pos.roundToDouble()).clamp(-0.5, 0.5);
+                  final distFlow = (offset.abs() * 3).clamp(0.0, 1.0);
+                  // 参考 liquid_glass_easy 的加速度形变：沿运动方向拉长、垂直方向压扁，
+                  // 胶囊两端保持圆润，不拉尾巴也不倾斜。
+                  final dev =
+                      (.26 * flat + .12 * distFlow).clamp(0.0, .30) * lift;
+                  final pillW =
+                      baseW *
+                      (1 + _growX * _widen) *
+                      (1 + dev) *
+                      (1 - _tallNarrow * _tall);
+                  final pillH =
+                      baseH *
+                      (1 + _growY * _lift) *
+                      (1 - dev * .55) *
+                      (1 + _tallGrow * _tall);
+                  final centerX = (_pos + .5) * slot;
+                  return Transform.scale(
+                    scale: 1 + _pressScale * _press,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
                           child: RepaintBoundary(
-                            child: CustomPaint(
-                              key: const ValueKey('workflow-dock-indicator'),
-                              painter: _GlassPillPainter(
-                                colors: colors,
-                                light: light,
-                                lift: lift,
-                                flash: _flash.clamp(0.0, 1.0),
-                                flow: flow,
-                                dir: dir,
+                            child: _DockSurface(
+                              colors: colors,
+                              light: light,
+                              radius: WorkflowDock._radius,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: centerX - pillW / 2,
+                          top: WorkflowDock._height / 2 - pillH / 2,
+                          width: pillW,
+                          height: pillH,
+                          child: IgnorePointer(
+                            child: RepaintBoundary(
+                              child: CustomPaint(
+                                key: const ValueKey('workflow-dock-indicator'),
+                                painter: _GlassPillPainter(
+                                  colors: colors,
+                                  light: light,
+                                  lift: lift,
+                                  flash: _flash.clamp(0.0, 1.0),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      Positioned.fill(
-                        child: Row(
-                          children: [
-                            for (var i = 0; i < widget.tabs.length; i++)
-                              Expanded(
-                                child: _DockItem(
-                                  tab: widget.tabs[i],
-                                  index: i,
-                                  proximity: 1 - (_pos - i).abs(),
-                                  lift: lift,
-                                  selected: i == widget.currentIndex,
+                        Positioned.fill(
+                          child: Row(
+                            children: [
+                              for (var i = 0; i < widget.tabs.length; i++)
+                                Expanded(
+                                  child: _DockItem(
+                                    tab: widget.tabs[i],
+                                    index: i,
+                                    proximity: 1 - (_pos - i).abs(),
+                                    lift: lift,
+                                    selected: i == widget.currentIndex,
+                                  ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            );
-          },
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -707,16 +706,14 @@ class _DockSurface extends StatelessWidget {
   }
 }
 
-/// 抬起的玻璃块：半透明渐变本体、顶部镜面高光、底部主色内发光和一圈折射描边；
-/// 拖动时沿运动方向拉长、前端圆润后端收窄并略微前倾，像一滴被手指带着走的液体。
+/// 抬起的玻璃块：对称胶囊，拖动时沿运动方向拉长、垂直方向压扁（两端保持圆润），
+/// 配半透明渐变、顶部镜面高光、内圈玻璃厚度高光、底部主色内发光和折射描边。
 class _GlassPillPainter extends CustomPainter {
   _GlassPillPainter({
     required this.colors,
     required this.light,
     required this.lift,
     required this.flash,
-    required this.flow,
-    required this.dir,
   });
 
   final ColorScheme colors;
@@ -724,79 +721,28 @@ class _GlassPillPainter extends CustomPainter {
   final double lift;
   final double flash;
 
-  /// 形变程度（0 到 1）：速度越快或离最近一格越远越大。
-  final double flow;
-
-  /// 运动方向：1 向右，-1 向左，0 静止。
-  final double dir;
-
-  static Path _capsulePath(double w, double h, double rLeft, double rRight) {
-    final path = Path()
-      ..moveTo(rLeft, 0)
-      ..lineTo(w - rRight, 0)
-      ..arcToPoint(
-        Offset(w, rRight),
-        radius: Radius.circular(rRight),
-        clockwise: true,
-      )
-      ..lineTo(w, h - rRight)
-      ..arcToPoint(
-        Offset(w - rRight, h),
-        radius: Radius.circular(rRight),
-        clockwise: true,
-      )
-      ..lineTo(rLeft, h)
-      ..arcToPoint(
-        Offset(0, h - rLeft),
-        radius: Radius.circular(rLeft),
-        clockwise: true,
-      )
-      ..lineTo(0, rLeft)
-      ..arcToPoint(
-        Offset(rLeft, 0),
-        radius: Radius.circular(rLeft),
-        clockwise: true,
-      )
-      ..close();
-    return path;
-  }
-
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final w = size.width;
-    final h = size.height;
     final rect = Offset.zero & size;
-    final radius = h / 2;
-    // 前端保持圆润，后端随形变收窄成水滴尾巴。
-    final lead = (flow * .72).clamp(0.0, .72);
-    final movingRight = dir >= 0;
-    var rLeft = movingRight ? radius * (1 - lead) : radius;
-    var rRight = movingRight ? radius : radius * (1 - lead);
-    final sum = rLeft + rRight;
-    if (sum > w) {
-      final k = w / sum;
-      rLeft *= k;
-      rRight *= k;
-    }
-    final path = _capsulePath(w, h, rLeft, rRight);
-    final tilt = dir * .16 * flow;
-
-    canvas.save();
-    canvas.translate(w / 2, h / 2);
-    canvas.rotate(tilt);
-    canvas.translate(-w / 2, -h / 2);
-
-    canvas.drawPath(
-      path.shift(Offset(0, 3 + 3 * lift)),
-      Paint()
-        ..color = colors.shadow.withValues(
-          alpha: (light ? .22 : .42) * (.25 + .75 * lift),
-        )
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 6 + 8 * lift),
+    final rrect = RRect.fromRectAndRadius(
+      rect,
+      Radius.circular(size.height / 2),
     );
-    canvas.drawPath(
-      path,
+
+    // 柔和投影：三层半透明胶囊叠出衰减，不用模糊滤镜，拖动时不触发首帧卡顿。
+    final shadowAlpha = (light ? .055 : .09) * (.35 + .65 * lift);
+    for (var i = 3; i >= 1; i--) {
+      final grow = i * 2.2 + 2 * lift;
+      final s = rect.inflate(grow).shift(Offset(0, 2.4 + 2.2 * lift));
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(s, Radius.circular(s.height / 2)),
+        Paint()..color = colors.shadow.withValues(alpha: shadowAlpha),
+      );
+    }
+
+    canvas.drawRRect(
+      rrect,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
@@ -804,55 +750,40 @@ class _GlassPillPainter extends CustomPainter {
           stops: const [0, .5, 1],
           colors: light
               ? [
-                  Colors.white.withValues(alpha: .82),
-                  colors.primary.withValues(alpha: .16 + .12 * lift),
-                  Colors.white.withValues(alpha: .34),
+                  Colors.white.withValues(alpha: .86),
+                  colors.primary.withValues(alpha: .14 + .10 * lift),
+                  Colors.white.withValues(alpha: .38),
                 ]
               : [
                   Colors.white.withValues(alpha: .16 + .08 * lift),
-                  colors.primary.withValues(alpha: .36 + .14 * lift),
+                  colors.primary.withValues(alpha: .34 + .14 * lift),
                   Colors.white.withValues(alpha: .06),
                 ],
         ).createShader(rect),
     );
     if (flash > 0.001) {
-      canvas.drawPath(
-        path,
+      canvas.drawRRect(
+        rrect,
         Paint()
           ..color = Colors.white.withValues(alpha: (light ? .55 : .28) * flash),
       );
     }
     canvas.save();
-    canvas.clipPath(path);
+    canvas.clipRRect(rrect);
     canvas.drawRect(
       rect,
       Paint()
         ..shader = RadialGradient(
-          center: Alignment(-.4 - dir * .35 * flow, -.9),
-          radius: 1.1,
+          center: const Alignment(-.35, -.9),
+          radius: 1.15,
           colors: [
             Colors.white.withValues(
-              alpha: (light ? .95 : .38) * (.55 + .45 * lift),
+              alpha: (light ? .95 : .4) * (.55 + .45 * lift),
             ),
             Colors.white.withValues(alpha: 0),
           ],
         ).createShader(rect),
     );
-    if (flow > 0.01) {
-      // 前沿亮斑：运动时滑向玻璃块前方，像液体被挤出的高光。
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = RadialGradient(
-            center: Alignment(dir * .55, -.15),
-            radius: .55,
-            colors: [
-              Colors.white.withValues(alpha: (light ? .75 : .3) * flow),
-              Colors.white.withValues(alpha: 0),
-            ],
-          ).createShader(rect),
-      );
-    }
     canvas.drawRect(
       rect,
       Paint()
@@ -868,9 +799,26 @@ class _GlassPillPainter extends CustomPainter {
           ],
         ).createShader(rect),
     );
+    // 内圈玻璃厚度高光：上亮下淡。
+    canvas.drawRRect(
+      rrect.deflate(2.4),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(
+              alpha: (light ? .65 : .28) * (.4 + .6 * lift),
+            ),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(rect),
+    );
     canvas.restore();
-    canvas.drawPath(
-      path,
+    canvas.drawRRect(
+      rrect.deflate(.6),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
@@ -884,15 +832,12 @@ class _GlassPillPainter extends CustomPainter {
           ],
         ).createShader(rect),
     );
-    canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _GlassPillPainter oldDelegate) =>
       oldDelegate.lift != lift ||
       oldDelegate.flash != flash ||
-      oldDelegate.flow != flow ||
-      oldDelegate.dir != dir ||
       oldDelegate.light != light ||
       oldDelegate.colors.primary != colors.primary ||
       oldDelegate.colors.shadow != colors.shadow;
@@ -959,7 +904,8 @@ class _DockItem extends StatelessWidget {
               style: base.copyWith(
                 color: labelColor,
                 fontSize: 11.5,
-                fontWeight: eased > .5 ? FontWeight.w700 : FontWeight.w500,
+                // 字重固定，拖动时只变色，避免每帧重排文字造成卡顿。
+                fontWeight: FontWeight.w600,
                 height: 1.2,
               ),
             ),
