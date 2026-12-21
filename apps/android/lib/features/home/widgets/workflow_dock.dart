@@ -16,8 +16,8 @@ class WorkflowDockTab {
   final IconData selectedIcon;
 }
 
-/// 圆角胶囊悬浮底栏：选中胶囊像液体一样跟随页面滑动，拖拽时被拉长成水滴，
-/// 松手后回弹到最近的步骤。
+/// 圆角胶囊悬浮底栏：选中胶囊像液体一样跟随页面滑动，按住底栏可直接拖动切页，
+/// 拖动时被拉长成水滴，松手回弹到最近的步骤。
 class WorkflowDock extends StatefulWidget {
   const WorkflowDock({
     super.key,
@@ -25,12 +25,16 @@ class WorkflowDock extends StatefulWidget {
     required this.currentIndex,
     required this.tabs,
     required this.onSelect,
+    this.onDragStart,
   });
 
   final PageController controller;
   final int currentIndex;
   final List<WorkflowDockTab> tabs;
   final ValueChanged<int> onSelect;
+
+  /// 开始拖动时通知外层，用来停掉正在进行的页面弹簧动画。
+  final VoidCallback? onDragStart;
 
   static const double _height = 68;
   static const double _radius = 34;
@@ -47,12 +51,19 @@ class _WorkflowDockState extends State<WorkflowDock>
   /// 略欠阻尼，收尾时带一点回弹。
   static const SpringDescription _spring = SpringDescription(
     mass: 1,
-    stiffness: 1200,
-    damping: 62,
+    stiffness: 900,
+    damping: 55,
   );
+
+  /// 超过这个位移就判定为拖动，不再当作点按。
+  static const double _scrubSlop = 4;
 
   double _target = 0;
   int? _pressed;
+  int? _pointer;
+  Offset _downPosition = Offset.zero;
+  bool _scrubbing = false;
+  bool _scrubbed = false;
   double _dragStartPage = 0;
   double _dragDx = 0;
 
@@ -126,20 +137,39 @@ class _WorkflowDockState extends State<WorkflowDock>
     }
   }
 
-  void _onDragStart(DragStartDetails details) {
+  void _onPointerDown(PointerDownEvent event) {
+    if (_pointer != null) return;
     final controller = widget.controller;
+    _pointer = event.pointer;
+    _downPosition = event.localPosition;
+    _scrubbing = false;
+    _scrubbed = false;
     _dragDx = 0;
     _dragStartPage = controller.hasClients && controller.position.haveDimensions
         ? (controller.page ?? widget.currentIndex.toDouble())
         : widget.currentIndex.toDouble();
   }
 
-  void _onDragUpdate(DragUpdateDetails details) {
+  void _onPointerMove(PointerMoveEvent event) {
+    if (event.pointer != _pointer) return;
+    if (!_scrubbing) {
+      final travel = event.localPosition - _downPosition;
+      if (travel.distance < _scrubSlop) return;
+      if (travel.dx.abs() <= travel.dy.abs()) return;
+      _scrubbing = true;
+      _scrubbed = true;
+      if (_pressed != null) setState(() => _pressed = null);
+      widget.onDragStart?.call();
+    }
+    _scrubBy(event.delta.dx);
+  }
+
+  void _scrubBy(double dx) {
     final controller = widget.controller;
     if (!controller.hasClients) return;
     final width = controller.position.viewportDimension;
     if (width <= 0) return;
-    _dragDx += details.delta.dx;
+    _dragDx += dx;
     final page = (_dragStartPage - _dragDx / width).clamp(
       0.0,
       (widget.tabs.length - 1).toDouble(),
@@ -147,10 +177,30 @@ class _WorkflowDockState extends State<WorkflowDock>
     controller.jumpTo(page * width);
   }
 
-  void _onDragEnd([DragEndDetails? details]) {
+  void _onPointerUp(PointerUpEvent event) {
+    if (event.pointer != _pointer) return;
+    final scrubbing = _scrubbing;
+    _pointer = null;
+    _scrubbing = false;
+    if (!scrubbing) return;
     final controller = widget.controller;
     final page = controller.hasClients ? (controller.page ?? _target) : _target;
     widget.onSelect(page.round().clamp(0, widget.tabs.length - 1));
+  }
+
+  void _onPointerCancel(PointerCancelEvent event) {
+    if (event.pointer != _pointer) return;
+    _pointer = null;
+    _scrubbing = false;
+  }
+
+  void _handleTap(int index) {
+    // 拖动松手时点按识别器可能也会触发一次，这里吃掉。
+    if (_scrubbed) {
+      _scrubbed = false;
+      return;
+    }
+    widget.onSelect(index);
   }
 
   @override
@@ -158,12 +208,12 @@ class _WorkflowDockState extends State<WorkflowDock>
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final light = theme.brightness == Brightness.light;
-    return GestureDetector(
+    return Listener(
       behavior: HitTestBehavior.opaque,
-      onHorizontalDragStart: _onDragStart,
-      onHorizontalDragUpdate: _onDragUpdate,
-      onHorizontalDragEnd: _onDragEnd,
-      onHorizontalDragCancel: _onDragEnd,
+      onPointerDown: _onPointerDown,
+      onPointerMove: _onPointerMove,
+      onPointerUp: _onPointerUp,
+      onPointerCancel: _onPointerCancel,
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(WorkflowDock._radius),
@@ -300,7 +350,7 @@ class _WorkflowDockState extends State<WorkflowDock>
                                       proximity: 1 - (position - index).abs(),
                                       selected: index == widget.currentIndex,
                                       pressed: _pressed == index,
-                                      onTap: () => widget.onSelect(index),
+                                      onTap: () => _handleTap(index),
                                       onHighlightChanged: (highlighted) {
                                         setState(() {
                                           _pressed = highlighted ? index : null;

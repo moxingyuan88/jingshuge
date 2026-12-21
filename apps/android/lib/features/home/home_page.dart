@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_theme.dart';
@@ -53,7 +54,8 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage>
+    with SingleTickerProviderStateMixin {
   late final EngineGateway _engine;
   late final HomeController _controller;
   late final ManualRevisionController _manual;
@@ -69,6 +71,14 @@ class _HomePageState extends State<HomePage> {
   int _draftGeneration = 0;
   int _currentPage = 0;
   final PageController _pageController = PageController();
+  AnimationController? _pageSpring;
+
+  /// 切页用近乎临界阻尼的弹簧，落位平滑、几乎不回弹。
+  static const SpringDescription _pageSpringDescription = SpringDescription(
+    mass: 1,
+    stiffness: 500,
+    damping: 44,
+  );
 
   static const _dockTabs = <WorkflowDockTab>[
     WorkflowDockTab(
@@ -209,6 +219,7 @@ class _HomePageState extends State<HomePage> {
     _session.dispose();
     _titleController.dispose();
     _authorController.dispose();
+    _pageSpring?.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -316,11 +327,40 @@ class _HomePageState extends State<HomePage> {
       });
       return;
     }
-    _pageController.animateToPage(
-      index,
-      duration: const Duration(milliseconds: 240),
-      curve: Curves.easeOutCubic,
+    _springToPage(index);
+  }
+
+  /// 用弹簧驱动整页滚动，和底栏胶囊的回弹保持一致，不再是固定时长的线性曲线。
+  void _springToPage(int index) {
+    final position = _pageController.position;
+    if (!position.haveDimensions) {
+      _pageController.jumpToPage(index);
+      return;
+    }
+    final target = (index * position.viewportDimension).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
     );
+    final spring = _pageSpring ??= AnimationController.unbounded(vsync: this)
+      ..addListener(_applyPageSpring);
+    spring.stop();
+    spring.value = position.pixels;
+    spring.animateWith(
+      SpringSimulation(_pageSpringDescription, position.pixels, target, 0),
+    );
+  }
+
+  void _applyPageSpring() {
+    final spring = _pageSpring;
+    if (spring == null || !_pageController.hasClients) return;
+    final position = _pageController.position;
+    position.jumpTo(
+      spring.value.clamp(position.minScrollExtent, position.maxScrollExtent),
+    );
+  }
+
+  void _stopPageSpring() {
+    _pageSpring?.stop();
   }
 
   void _onPageChanged(int index) {
@@ -358,14 +398,24 @@ class _HomePageState extends State<HomePage> {
           return Stack(
             key: const ValueKey('home-pager'),
             children: [
-              PageView(
-                key: const ValueKey('home-pages'),
-                controller: _pageController,
-                onPageChanged: _onPageChanged,
-                children: [
-                  for (var page = 0; page < _dockTabs.length; page++)
-                    _tabPage(context, media, plan, page),
-                ],
+              NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  // 手指直接滑页时接管滚动，停掉切页弹簧。
+                  if (notification is ScrollStartNotification &&
+                      notification.dragDetails != null) {
+                    _stopPageSpring();
+                  }
+                  return false;
+                },
+                child: PageView(
+                  key: const ValueKey('home-pages'),
+                  controller: _pageController,
+                  onPageChanged: _onPageChanged,
+                  children: [
+                    for (var page = 0; page < _dockTabs.length; page++)
+                      _tabPage(context, media, plan, page),
+                  ],
+                ),
               ),
               Positioned(
                 left: 12,
@@ -380,6 +430,7 @@ class _HomePageState extends State<HomePage> {
                       currentIndex: _currentPage,
                       tabs: _dockTabs,
                       onSelect: _goToPage,
+                      onDragStart: _stopPageSpring,
                     ),
                   ),
                 ),
