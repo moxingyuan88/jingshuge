@@ -328,6 +328,11 @@ class _HomePageState extends State<HomePage>
       });
       return;
     }
+    final position = _pageController.position;
+    if (!(_pageSpring?.isAnimating ?? false) && position.haveDimensions) {
+      final target = index * position.viewportDimension;
+      if ((position.pixels - target).abs() < 0.5) return;
+    }
     _springToPage(index);
   }
 
@@ -455,7 +460,6 @@ class _HomePageState extends State<HomePage>
                       currentIndex: _currentPage,
                       tabs: _dockTabs,
                       onSelect: _goToPage,
-                      onDragStart: _stopPageSpring,
                     ),
                   ),
                 ),

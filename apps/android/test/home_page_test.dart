@@ -7,6 +7,13 @@ import 'package:jingshuge_android/features/home/home_page.dart';
 
 import 'support/fakes.dart';
 
+/// 以 16ms 一帧推进测试时钟，让底栏的固定步长弹簧真正跑起来。
+Future<void> _pumpFor(WidgetTester tester, int milliseconds) async {
+  for (var elapsed = 0; elapsed < milliseconds; elapsed += 16) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
 void main() {
   testWidgets('shows parsed draft summary across all five steps', (
     tester,
@@ -219,7 +226,103 @@ void main() {
     }
   });
 
-  testWidgets('dragging the dock scrubs pages and snaps to the nearest tab', (
+  testWidgets(
+    'long press lifts the glass pill and dragging follows the finger',
+    (tester) async {
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomePage(
+            platform: FakePlatform(),
+            engine: FakeEngine(
+              probeResult: const BookProbeResult(
+                name: '合成样书.txt',
+                path: '/cache/synthetic.txt',
+                fingerprint: 'synthetic-fingerprint',
+                sourceFormat: 'txt',
+                encoding: 'UTF-8',
+                inputBytes: 512,
+                lineCount: 32,
+                volumeCount: 1,
+                chapterCount: 1,
+                candidateCount: 2,
+                volumes: [],
+              ),
+            ),
+            pickBook: () async =>
+                XFile('cache/synthetic.txt', name: '合成样书.txt'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('选择书稿'));
+      await tester.pumpAndSettle();
+
+      final indicator = find.byKey(const ValueKey('workflow-dock-indicator'));
+      final rest = tester.getTopLeft(indicator).dx;
+      final restSize = tester.getSize(indicator);
+      expect(restSize.height, closeTo(58, .01));
+      expect(restSize.width, closeTo((420 - 24) / 5 - 10, .01));
+
+      // 长按：玻璃块抬起、变宽变高，松手后沉回底栏。
+      final hold = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('workflow-dock-1'))),
+      );
+      await _pumpFor(tester, 520);
+      final lifted = tester.getSize(indicator);
+      expect(lifted.height, greaterThan(restSize.height + 12));
+      expect(lifted.width, greaterThan(restSize.width + 10));
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(tester.getSize(indicator).height, closeTo(restSize.height, .5));
+      expect(tester.getSize(indicator).width, closeTo(restSize.width, .5));
+
+      // 按住拖动：玻璃块跟手移动，经过的步骤随之切换。
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('workflow-dock-1'))),
+      );
+      await _pumpFor(tester, 160);
+      await drag.moveBy(const Offset(-30, 0));
+      await _pumpFor(tester, 16);
+      await drag.moveBy(const Offset(-70, 0));
+      await _pumpFor(tester, 64);
+      expect(tester.getTopLeft(indicator).dx, greaterThan(rest + 15));
+
+      await _pumpFor(tester, 260);
+      expect(find.text('书籍信息'), findsOneWidget);
+      expect(tester.getTopLeft(indicator).dx, greaterThan(rest + 40));
+
+      await drag.moveBy(const Offset(-60, 0));
+      await _pumpFor(tester, 300);
+      expect(find.byKey(const ValueKey('module-layout')), findsOneWidget);
+
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('module-layout')), findsOneWidget);
+      final slot = (420 - 24) / 5;
+      expect(tester.getTopLeft(indicator).dx, closeTo(12 + 3 * slot + 5, 1));
+      expect(tester.getSize(indicator).height, closeTo(restSize.height, .5));
+
+      // 再按住往右拖回去。
+      final back = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('workflow-dock-3'))),
+      );
+      await _pumpFor(tester, 160);
+      await back.moveBy(const Offset(30, 0));
+      await _pumpFor(tester, 16);
+      await back.moveBy(const Offset(100, 0));
+      await _pumpFor(tester, 320);
+      await back.up();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('module-title-author')), findsOneWidget);
+      expect(tester.getTopLeft(indicator).dx, closeTo(12 + 2 * slot + 5, 1));
+    },
+  );
+
+  testWidgets('pill stays in sync when a page swipe interrupts tab landing', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(420, 900);
@@ -254,41 +357,23 @@ void main() {
     await tester.pumpAndSettle();
 
     final indicator = find.byKey(const ValueKey('workflow-dock-indicator'));
-    final rest = tester.getTopLeft(indicator).dx;
-    final controller = tester
-        .widget<PageView>(find.byKey(const ValueKey('home-pages')))
-        .controller!;
-
-    // 未松手时页面就应跟手停在两页之间，而不是被 PageScrollPhysics 吸附回整页。
-    final gesture = await tester.startGesture(
-      tester.getCenter(find.byKey(const ValueKey('workflow-dock-2'))),
-    );
-    await gesture.moveBy(const Offset(-150, 0));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
-    expect(controller.page, closeTo(1 + 150 / 420, .05));
-    expect(tester.getTopLeft(indicator).dx, greaterThan(rest + 12));
-    await gesture.up();
-    await tester.pumpAndSettle();
-    expect(find.text('清理正文'), findsOneWidget);
-    expect(controller.page, closeTo(1, .01));
-    expect(tester.getTopLeft(indicator).dx, closeTo(rest, .5));
-
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-4')));
+    await _pumpFor(tester, 64);
+    // 落位途中手指直接滑页，页面被接管。
     await tester.drag(
-      find.byKey(const ValueKey('workflow-dock-1')),
-      const Offset(-300, 0),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('书籍信息'), findsOneWidget);
-    expect(tester.getTopLeft(indicator).dx, greaterThan(rest));
-
-    await tester.drag(
-      find.byKey(const ValueKey('workflow-dock-2')),
+      find.byKey(const ValueKey('home-pages')),
       const Offset(300, 0),
     );
     await tester.pumpAndSettle();
-    expect(find.text('清理正文'), findsOneWidget);
-    expect(tester.getTopLeft(indicator).dx, closeTo(rest, .5));
+
+    final controller = tester
+        .widget<PageView>(find.byKey(const ValueKey('home-pages')))
+        .controller!;
+    final page = controller.page!.round();
+    final slot = (420 - 24) / 5;
+    expect(page, isNot(4));
+    expect(tester.getTopLeft(indicator).dx, closeTo(12 + page * slot + 5, 1));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('tabs are reachable before importing and offer direct import', (
