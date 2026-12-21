@@ -255,6 +255,24 @@ void main() {
 
     final indicator = find.byKey(const ValueKey('workflow-dock-indicator'));
     final rest = tester.getTopLeft(indicator).dx;
+    final controller = tester
+        .widget<PageView>(find.byKey(const ValueKey('home-pages')))
+        .controller!;
+
+    // 未松手时页面就应跟手停在两页之间，而不是被 PageScrollPhysics 吸附回整页。
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('workflow-dock-2'))),
+    );
+    await gesture.moveBy(const Offset(-150, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(controller.page, closeTo(1 + 150 / 420, .05));
+    expect(tester.getTopLeft(indicator).dx, greaterThan(rest + 12));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('清理正文'), findsOneWidget);
+    expect(controller.page, closeTo(1, .01));
+    expect(tester.getTopLeft(indicator).dx, closeTo(rest, .5));
 
     await tester.drag(
       find.byKey(const ValueKey('workflow-dock-1')),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/physics.dart';
@@ -152,6 +153,7 @@ class _WorkflowDockState extends State<WorkflowDock>
 
   void _onPointerMove(PointerMoveEvent event) {
     if (event.pointer != _pointer) return;
+    final controller = widget.controller;
     if (!_scrubbing) {
       final travel = event.localPosition - _downPosition;
       if (travel.distance < _scrubSlop) return;
@@ -160,6 +162,11 @@ class _WorkflowDockState extends State<WorkflowDock>
       _scrubbed = true;
       if (_pressed != null) setState(() => _pressed = null);
       widget.onDragStart?.call();
+      // 从手指接管时的实际页面开始算，避免和正在回弹的页面错位。
+      _dragStartPage = controller.hasClients
+          ? (controller.page ?? _dragStartPage)
+          : _dragStartPage;
+      _dragDx = 0;
     }
     _scrubBy(event.delta.dx);
   }
@@ -167,14 +174,20 @@ class _WorkflowDockState extends State<WorkflowDock>
   void _scrubBy(double dx) {
     final controller = widget.controller;
     if (!controller.hasClients) return;
-    final width = controller.position.viewportDimension;
+    final position = controller.position;
+    final width = position.viewportDimension;
     if (width <= 0) return;
     _dragDx += dx;
     final page = (_dragStartPage - _dragDx / width).clamp(
       0.0,
       (widget.tabs.length - 1).toDouble(),
     );
-    controller.jumpTo(page * width);
+    // 不能用 controller.jumpTo：它末尾会触发 PageScrollPhysics 吸附回最近整页，
+    // 把跟手的拖动拉回去；跳转后立刻回到 idle，页面就停在手指拖到的位置。
+    position.jumpTo(page * width);
+    if (position is ScrollPositionWithSingleContext) {
+      position.goIdle();
+    }
   }
 
   void _onPointerUp(PointerUpEvent event) {
@@ -183,6 +196,9 @@ class _WorkflowDockState extends State<WorkflowDock>
     _pointer = null;
     _scrubbing = false;
     if (!scrubbing) return;
+    // 点按识别器可能在本次抬起时同步触发 onTap，延后一拍再清标记，
+    // 既吃掉误触发的点按，也不会吞掉下一次真正的点击。
+    scheduleMicrotask(() => _scrubbed = false);
     final controller = widget.controller;
     final page = controller.hasClients ? (controller.page ?? _target) : _target;
     widget.onSelect(page.round().clamp(0, widget.tabs.length - 1));
@@ -192,6 +208,7 @@ class _WorkflowDockState extends State<WorkflowDock>
     if (event.pointer != _pointer) return;
     _pointer = null;
     _scrubbing = false;
+    _scrubbed = false;
   }
 
   void _handleTap(int index) {

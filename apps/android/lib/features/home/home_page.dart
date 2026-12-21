@@ -72,6 +72,7 @@ class _HomePageState extends State<HomePage>
   int _currentPage = 0;
   final PageController _pageController = PageController();
   AnimationController? _pageSpring;
+  int _pageSpringToken = 0;
 
   /// 切页用近乎临界阻尼的弹簧，落位平滑、几乎不回弹。
   static const SpringDescription _pageSpringDescription = SpringDescription(
@@ -343,23 +344,47 @@ class _HomePageState extends State<HomePage>
     );
     final spring = _pageSpring ??= AnimationController.unbounded(vsync: this)
       ..addListener(_applyPageSpring);
+    final token = ++_pageSpringToken;
     spring.stop();
     spring.value = position.pixels;
-    spring.animateWith(
-      SpringSimulation(_pageSpringDescription, position.pixels, target, 0),
-    );
+    spring
+        .animateWith(
+          SpringSimulation(_pageSpringDescription, position.pixels, target, 0),
+        )
+        .whenCompleteOrCancel(() {
+          // 弹簧在容差内停下时可能还差零点几像素，PageView 会因此同时挂载相邻两页；
+          // 停稳后精确落到整页位置。
+          if (!mounted || token != _pageSpringToken) return;
+          if (!_pageController.hasClients) return;
+          final current = _pageController.position;
+          _jumpWithoutSnap(
+            current,
+            target.clamp(current.minScrollExtent, current.maxScrollExtent),
+          );
+        });
   }
 
   void _applyPageSpring() {
     final spring = _pageSpring;
     if (spring == null || !_pageController.hasClients) return;
     final position = _pageController.position;
-    position.jumpTo(
+    _jumpWithoutSnap(
+      position,
       spring.value.clamp(position.minScrollExtent, position.maxScrollExtent),
     );
   }
 
+  void _jumpWithoutSnap(ScrollPosition position, double pixels) {
+    position.jumpTo(pixels);
+    // jumpTo 末尾会启动 PageScrollPhysics 吸附到最近整页的弹簧，把跟手的拖动或
+    // 正在跑的弹簧位置拉回去；立刻回到 idle，位置就停在这里。
+    if (position is ScrollPositionWithSingleContext) {
+      position.goIdle();
+    }
+  }
+
   void _stopPageSpring() {
+    _pageSpringToken++;
     _pageSpring?.stop();
   }
 
