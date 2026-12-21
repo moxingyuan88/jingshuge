@@ -226,6 +226,69 @@ void main() {
     }
   });
 
+  testWidgets('swiping pages lifts the glass pill and settles it back', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          platform: FakePlatform(),
+          engine: FakeEngine(
+            probeResult: const BookProbeResult(
+              name: '合成样书.txt',
+              path: '/cache/synthetic.txt',
+              fingerprint: 'synthetic-fingerprint',
+              sourceFormat: 'txt',
+              encoding: 'UTF-8',
+              inputBytes: 512,
+              lineCount: 32,
+              volumeCount: 1,
+              chapterCount: 1,
+              candidateCount: 2,
+              volumes: [],
+            ),
+          ),
+          pickBook: () async => XFile('cache/synthetic.txt', name: '合成样书.txt'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选择书稿'));
+    await tester.pumpAndSettle();
+
+    final indicator = find.byKey(const ValueKey('workflow-dock-indicator'));
+    final rest = tester.getTopLeft(indicator).dx;
+    final restSize = tester.getSize(indicator);
+    final controller = tester
+        .widget<PageView>(find.byKey(const ValueKey('home-pages')))
+        .controller!;
+
+    final swipe = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('home-pages'))),
+    );
+    await swipe.moveBy(const Offset(-60, 0));
+    await _pumpFor(tester, 32);
+    await swipe.moveBy(const Offset(-200, 0));
+    await _pumpFor(tester, 120);
+    // 手指滑页时玻璃块抬起、跟着页面移动并带形变。
+    expect(controller.page, greaterThan(1.1));
+    expect(tester.getSize(indicator).width, greaterThan(restSize.width + 15));
+    expect(tester.getTopLeft(indicator).dx, greaterThan(rest + 5));
+
+    await swipe.up();
+    await tester.pumpAndSettle();
+    final page = controller.page!.round();
+    final slot = (420 - 24) / 5;
+    expect(tester.getTopLeft(indicator).dx, closeTo(12 + page * slot + 5, 1));
+    expect(tester.getSize(indicator).height, closeTo(restSize.height, .5));
+    expect(tester.getSize(indicator).width, closeTo(restSize.width, .5));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'long press lifts the glass pill and dragging follows the finger',
     (tester) async {

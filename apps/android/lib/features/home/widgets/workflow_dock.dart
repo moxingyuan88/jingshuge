@@ -126,6 +126,10 @@ class _WorkflowDockState extends State<WorkflowDock>
   bool _dragging = false;
   bool _landing = false;
 
+  /// 手指直接滑动页面时，玻璃块也跟着抬起、随速度形变，滑完再沉回底栏。
+  bool _scrolling = false;
+  double _lastScrollPos = 0;
+
   double _dragAnchorX = 0;
   double _dragAnchorPos = 0;
   int _previewIndex = 0;
@@ -153,6 +157,7 @@ class _WorkflowDockState extends State<WorkflowDock>
     if (!_pressed &&
         !_dragging &&
         !_landing &&
+        !_scrolling &&
         widget.currentIndex != oldWidget.currentIndex) {
       _previewIndex = widget.currentIndex;
       if (_controllerPage == null) {
@@ -180,16 +185,56 @@ class _WorkflowDockState extends State<WorkflowDock>
     return controller.page;
   }
 
+  bool get _pageScrolling {
+    final controller = widget.controller;
+    if (!controller.hasClients) return false;
+    final position = controller.position;
+    return position.userScrollDirection != ScrollDirection.idle ||
+        position.isScrollingNotifier.value;
+  }
+
+  void _beginScroll(double page) {
+    _scrolling = true;
+    _landing = false;
+    _liftDelayLeft = 0;
+    _liftArmed = true;
+    _liftGoal = 1;
+    _widenGoal = 1;
+    _widenDelayLeft = 0;
+    _pressGoal = 0;
+    _pressElapsed = 0;
+    _lastScrollPos = page;
+    _vel = 0;
+    _prevSpeed = 0;
+    _kickCooldown = 0;
+    _ensureTicking();
+  }
+
+  void _finishScroll(double page) {
+    if (!_scrolling) return;
+    _scrolling = false;
+    final target = page.round().clamp(0, widget.tabs.length - 1).toDouble();
+    _goal = target;
+    _pos = target;
+    _previewIndex = target.round();
+    _liftGoal = 0;
+    _widenGoal = 0;
+    _widenDelayLeft = _widenOutDelay;
+    _pressGoal = 0;
+    final speed = _vel.abs() * _slotPx / 1000.0;
+    if (speed > 0.05) _tallVel += _kick * speed;
+    _vel = 0;
+    _ensureTicking();
+  }
+
   void _onControllerChanged() {
     if (!mounted || _pressed || _dragging) return;
-    final controller = widget.controller;
     final page = _controllerPage;
     if (page == null) return;
+    final scrolling = _pageScrolling;
     if (_landing) {
       // 页面被手指接管滑动时取消落位，改为直接跟随页面，避免胶囊和页面错位。
-      if (controller.position.userScrollDirection == ScrollDirection.idle) {
-        return;
-      }
+      if (!scrolling) return;
       _landing = false;
       _liftDelayLeft = 0;
       _pressGoal = 0;
@@ -200,6 +245,22 @@ class _WorkflowDockState extends State<WorkflowDock>
     }
     final maxIndex = (widget.tabs.length - 1).toDouble();
     final clamped = page.clamp(0.0, maxIndex);
+    if (scrolling) {
+      // 手指直接滑页：玻璃块 1:1 跟着页面走，并进入抬起形变状态。
+      if (!_scrolling) _beginScroll(clamped);
+      _pos = clamped;
+      _goal = clamped;
+      final index = clamped.round().clamp(0, widget.tabs.length - 1);
+      if (index != _previewIndex) {
+        _previewIndex = index;
+        HapticFeedback.selectionClick();
+      }
+      _repaint.value++;
+      return;
+    }
+    if (_scrolling) {
+      _finishScroll(clamped);
+    }
     _previewIndex = clamped.round().clamp(0, widget.tabs.length - 1);
     if ((clamped - _pos).abs() < 1e-4) return;
     _pos = clamped;
@@ -218,6 +279,15 @@ class _WorkflowDockState extends State<WorkflowDock>
     final raw = (elapsed - _lastElapsed).inMicroseconds / 1e6;
     _lastElapsed = elapsed;
     final dt = raw.clamp(0.0, 0.032);
+    if (_scrolling) {
+      if (!_pageScrolling) {
+        _finishScroll(_pos);
+      } else if (dt > 0) {
+        // 用页面每帧位移估算滑动速度，驱动拉长/压扁与停下时的果冻回弹。
+        _vel = (_pos - _lastScrollPos) / dt;
+        _lastScrollPos = _pos;
+      }
+    }
     if (dt > 0) _advance(dt);
     if (_isSettled) {
       final page = _controllerPage;
@@ -264,7 +334,7 @@ class _WorkflowDockState extends State<WorkflowDock>
       _pressVel.abs() < 0.02;
 
   bool get _isSettled {
-    if (_pressed || _dragging) return false;
+    if (_pressed || _dragging || _scrolling) return false;
     if (!_motionSettled) return false;
     if (_landing) {
       final page = _controllerPage;
@@ -427,6 +497,7 @@ class _WorkflowDockState extends State<WorkflowDock>
     _pressed = true;
     _dragging = false;
     _landing = false;
+    _scrolling = false;
     _pressElapsed = 0;
     _liftArmed = false;
     _liftDelayLeft = _liftDelay;
@@ -466,6 +537,7 @@ class _WorkflowDockState extends State<WorkflowDock>
     _pressed = true;
     _dragging = true;
     _landing = false;
+    _scrolling = false;
     _dragAnchorX = details.localPosition.dx;
     _dragAnchorPos = _pos;
     _prevSpeed = 0;
