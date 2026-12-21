@@ -63,12 +63,11 @@ class _WorkflowDockState extends State<WorkflowDock>
   static const double _tallOmega = 5;
   static const double _tallZeta = .7;
 
-  /// 抬起后玻璃块最大增宽 / 增高的比例。
-  static const double _growX = .36;
-  static const double _growY = .36;
+  /// 抬起后玻璃块最大增宽 / 增高的比例（略扁长，像玻璃透镜而不是圆片）。
+  static const double _growX = .34;
+  static const double _growY = .26;
 
-  /// 拖动时压扁增宽的比例，以及开始压扁的玻璃块速度（逻辑像素 / 毫秒）。
-  static const double _flatWiden = .09;
+  /// 开始压扁的玻璃块速度（逻辑像素 / 毫秒）。
   static const double _flatFrom = .06;
   static const double _flatTo = .3;
 
@@ -494,7 +493,8 @@ class _WorkflowDockState extends State<WorkflowDock>
     final maxIndex = (widget.tabs.length - 1).toDouble();
     final give = _endGive / slot;
     final dx = details.localPosition.dx - _dragAnchorX;
-    _goal = (_dragAnchorPos - dx / slot).clamp(-give, maxIndex + give);
+    // 玻璃块跟着手指走：手指往哪拖，玻璃块就往哪去，和翻页的“往左滑看下一页”相反。
+    _goal = (_dragAnchorPos + dx / slot).clamp(-give, maxIndex + give);
     final preview = _goal.round().clamp(0, widget.tabs.length - 1);
     if (preview != _previewIndex) {
       HapticFeedback.selectionClick();
@@ -517,7 +517,7 @@ class _WorkflowDockState extends State<WorkflowDock>
     _pressed = false;
     _pressGoal = 0;
     final slot = _slotPx <= 0 ? 1.0 : _slotPx;
-    final velocityTabs = -fingerVelocityPxPerSec / slot;
+    final velocityTabs = fingerVelocityPxPerSec / slot;
     final predicted = _pos + velocityTabs * 0.05;
     final target = predicted.round().clamp(0, widget.tabs.length - 1);
     _goal = target.toDouble();
@@ -556,20 +556,29 @@ class _WorkflowDockState extends State<WorkflowDock>
               builder: (context, _) {
                 final baseW = slot - 10;
                 final baseH = WorkflowDock._height - 10;
-                final flatHeight =
-                    WorkflowDock._height / (baseH * (1 + _growY));
+                final lift = _lift.clamp(0.0, 1.0);
+                final flat = _flat.clamp(0.0, 1.0);
+                // 离最近一格越远，玻璃块越像被两格之间的液体拉住，拉得更长。
+                final offset = (_pos - _pos.roundToDouble()).clamp(-0.5, 0.5);
+                final distFlow = (offset.abs() * 3).clamp(0.0, 1.0);
+                final flow =
+                    ((flat * .75 + distFlow * .55).clamp(0.0, 1.0)) * lift;
+                final dir = _vel.abs() > .6
+                    ? _vel.sign
+                    : (offset.abs() > .02 ? -offset.sign : 0.0);
+                final elong =
+                    (.40 * flat + .24 * distFlow).clamp(0.0, .62) * lift;
                 final pillW =
                     baseW *
                     (1 + _growX * _widen) *
-                    (1 + _flatWiden * _flat) *
+                    (1 + elong) *
                     (1 - _tallNarrow * _tall);
                 final pillH =
                     baseH *
                     (1 + _growY * _lift) *
-                    (1 + (flatHeight - 1) * _flat) *
+                    (1 - .20 * flat * lift) *
                     (1 + _tallGrow * _tall);
                 final centerX = (_pos + .5) * slot;
-                final lift = _lift.clamp(0.0, 1.0);
                 return Transform.scale(
                   scale: 1 + _pressScale * _press,
                   child: Stack(
@@ -596,6 +605,8 @@ class _WorkflowDockState extends State<WorkflowDock>
                                 light: light,
                                 lift: lift,
                                 flash: _flash.clamp(0.0, 1.0),
+                                flow: flow,
+                                dir: dir,
                               ),
                             ),
                           ),
@@ -696,13 +707,16 @@ class _DockSurface extends StatelessWidget {
   }
 }
 
-/// 抬起的玻璃块：半透明渐变本体、顶部镜面高光、底部主色内发光和一圈折射描边。
+/// 抬起的玻璃块：半透明渐变本体、顶部镜面高光、底部主色内发光和一圈折射描边；
+/// 拖动时沿运动方向拉长、前端圆润后端收窄并略微前倾，像一滴被手指带着走的液体。
 class _GlassPillPainter extends CustomPainter {
   _GlassPillPainter({
     required this.colors,
     required this.light,
     required this.lift,
     required this.flash,
+    required this.flow,
+    required this.dir,
   });
 
   final ColorScheme colors;
@@ -710,24 +724,79 @@ class _GlassPillPainter extends CustomPainter {
   final double lift;
   final double flash;
 
+  /// 形变程度（0 到 1）：速度越快或离最近一格越远越大。
+  final double flow;
+
+  /// 运动方向：1 向右，-1 向左，0 静止。
+  final double dir;
+
+  static Path _capsulePath(double w, double h, double rLeft, double rRight) {
+    final path = Path()
+      ..moveTo(rLeft, 0)
+      ..lineTo(w - rRight, 0)
+      ..arcToPoint(
+        Offset(w, rRight),
+        radius: Radius.circular(rRight),
+        clockwise: true,
+      )
+      ..lineTo(w, h - rRight)
+      ..arcToPoint(
+        Offset(w - rRight, h),
+        radius: Radius.circular(rRight),
+        clockwise: true,
+      )
+      ..lineTo(rLeft, h)
+      ..arcToPoint(
+        Offset(0, h - rLeft),
+        radius: Radius.circular(rLeft),
+        clockwise: true,
+      )
+      ..lineTo(0, rLeft)
+      ..arcToPoint(
+        Offset(rLeft, 0),
+        radius: Radius.circular(rLeft),
+        clockwise: true,
+      )
+      ..close();
+    return path;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
+    final w = size.width;
+    final h = size.height;
     final rect = Offset.zero & size;
-    final rrect = RRect.fromRectAndRadius(
-      rect,
-      Radius.circular(size.height / 2),
-    );
-    canvas.drawRRect(
-      rrect.shift(Offset(0, 3 + 3 * lift)),
+    final radius = h / 2;
+    // 前端保持圆润，后端随形变收窄成水滴尾巴。
+    final lead = (flow * .72).clamp(0.0, .72);
+    final movingRight = dir >= 0;
+    var rLeft = movingRight ? radius * (1 - lead) : radius;
+    var rRight = movingRight ? radius : radius * (1 - lead);
+    final sum = rLeft + rRight;
+    if (sum > w) {
+      final k = w / sum;
+      rLeft *= k;
+      rRight *= k;
+    }
+    final path = _capsulePath(w, h, rLeft, rRight);
+    final tilt = dir * .16 * flow;
+
+    canvas.save();
+    canvas.translate(w / 2, h / 2);
+    canvas.rotate(tilt);
+    canvas.translate(-w / 2, -h / 2);
+
+    canvas.drawPath(
+      path.shift(Offset(0, 3 + 3 * lift)),
       Paint()
         ..color = colors.shadow.withValues(
           alpha: (light ? .22 : .42) * (.25 + .75 * lift),
         )
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, 6 + 8 * lift),
     );
-    canvas.drawRRect(
-      rrect,
+    canvas.drawPath(
+      path,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
@@ -747,19 +816,19 @@ class _GlassPillPainter extends CustomPainter {
         ).createShader(rect),
     );
     if (flash > 0.001) {
-      canvas.drawRRect(
-        rrect,
+      canvas.drawPath(
+        path,
         Paint()
           ..color = Colors.white.withValues(alpha: (light ? .55 : .28) * flash),
       );
     }
     canvas.save();
-    canvas.clipRRect(rrect);
+    canvas.clipPath(path);
     canvas.drawRect(
       rect,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-.4, -.9),
+          center: Alignment(-.4 - dir * .35 * flow, -.9),
           radius: 1.1,
           colors: [
             Colors.white.withValues(
@@ -769,6 +838,21 @@ class _GlassPillPainter extends CustomPainter {
           ],
         ).createShader(rect),
     );
+    if (flow > 0.01) {
+      // 前沿亮斑：运动时滑向玻璃块前方，像液体被挤出的高光。
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = RadialGradient(
+            center: Alignment(dir * .55, -.15),
+            radius: .55,
+            colors: [
+              Colors.white.withValues(alpha: (light ? .75 : .3) * flow),
+              Colors.white.withValues(alpha: 0),
+            ],
+          ).createShader(rect),
+      );
+    }
     canvas.drawRect(
       rect,
       Paint()
@@ -785,8 +869,8 @@ class _GlassPillPainter extends CustomPainter {
         ).createShader(rect),
     );
     canvas.restore();
-    canvas.drawRRect(
-      rrect.deflate(.6),
+    canvas.drawPath(
+      path,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
@@ -800,12 +884,15 @@ class _GlassPillPainter extends CustomPainter {
           ],
         ).createShader(rect),
     );
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _GlassPillPainter oldDelegate) =>
       oldDelegate.lift != lift ||
       oldDelegate.flash != flash ||
+      oldDelegate.flow != flow ||
+      oldDelegate.dir != dir ||
       oldDelegate.light != light ||
       oldDelegate.colors.primary != colors.primary ||
       oldDelegate.colors.shadow != colors.shadow;

@@ -280,22 +280,22 @@ void main() {
       expect(tester.getSize(indicator).height, closeTo(restSize.height, .5));
       expect(tester.getSize(indicator).width, closeTo(restSize.width, .5));
 
-      // 按住拖动：玻璃块跟手移动，经过的步骤随之切换。
+      // 按住拖动：手指往右，玻璃块就往右，经过的步骤随之切换。
       final drag = await tester.startGesture(
         tester.getCenter(find.byKey(const ValueKey('workflow-dock-1'))),
       );
       await _pumpFor(tester, 160);
-      await drag.moveBy(const Offset(-30, 0));
+      await drag.moveBy(const Offset(30, 0));
       await _pumpFor(tester, 16);
-      await drag.moveBy(const Offset(-70, 0));
+      await drag.moveBy(const Offset(70, 0));
       await _pumpFor(tester, 64);
-      expect(tester.getTopLeft(indicator).dx, greaterThan(rest + 15));
+      expect(tester.getTopLeft(indicator).dx, greaterThan(rest + 12));
 
       await _pumpFor(tester, 260);
       expect(find.text('书籍信息'), findsOneWidget);
       expect(tester.getTopLeft(indicator).dx, greaterThan(rest + 40));
 
-      await drag.moveBy(const Offset(-60, 0));
+      await drag.moveBy(const Offset(60, 0));
       await _pumpFor(tester, 300);
       expect(find.byKey(const ValueKey('module-layout')), findsOneWidget);
 
@@ -306,14 +306,14 @@ void main() {
       expect(tester.getTopLeft(indicator).dx, closeTo(12 + 3 * slot + 5, 1));
       expect(tester.getSize(indicator).height, closeTo(restSize.height, .5));
 
-      // 再按住往右拖回去。
+      // 再按住往左拖回去。
       final back = await tester.startGesture(
         tester.getCenter(find.byKey(const ValueKey('workflow-dock-3'))),
       );
       await _pumpFor(tester, 160);
-      await back.moveBy(const Offset(30, 0));
+      await back.moveBy(const Offset(-30, 0));
       await _pumpFor(tester, 16);
-      await back.moveBy(const Offset(100, 0));
+      await back.moveBy(const Offset(-100, 0));
       await _pumpFor(tester, 320);
       await back.up();
       await tester.pumpAndSettle();
