@@ -3,8 +3,11 @@
 
 """Verify a published GitHub Release's asset names, labels, checksums and notes.
 
-Run python -B tool/verify_release.py --repo moxingyuan88/jingshuge --tag v2.0.9.
-The check is read-only and only prints a version-independent JSON summary.
+Each release combines Windows desktop and Android assets: the Android version is
+read from the repository's `android-version.json` (same release page as
+`version.json`). Run `python -B tool/verify_release.py --repo moxingyuan88/jingshuge
+--tag v2.0.9`. The check is read-only and only prints a version-independent JSON
+summary.
 """
 from __future__ import annotations
 
@@ -16,10 +19,12 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 API = "https://api.github.com"
 MAX_ASSET_BYTES = 256 * 1024
 TAG = re.compile(r"^v([0-9]+\.[0-9]+\.[0-9]+)$")
+ANDROID_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 CHECKSUM_LINE = re.compile(r"^([0-9a-f]{64}) [ *]([^\r\n]+)$")
 DIGEST = re.compile(r"^sha256:([0-9a-f]{64})$")
 
@@ -33,8 +38,8 @@ def _require(ok: object, code: str) -> None:
         raise ReleaseError(code)
 
 
-def expected_assets(version: str) -> dict[str, str]:
-    return {
+def expected_assets(version: str, android_version: str | None = None) -> dict[str, str]:
+    assets = {
         f"jingshuge-{version}-windows-x64-portable-with-cli.zip": (
             f"净书阁 {version} 图形与命令行版免安装包"
         ),
@@ -47,6 +52,11 @@ def expected_assets(version: str) -> dict[str, str]:
         "SHA256SUMS.txt": f"净书阁 {version} 文件校验和",
         f"RELEASE_NOTES_{version}.md": f"净书阁 {version} 发布说明",
     }
+    if android_version:
+        assets[f"jingshuge-android-{android_version}.apk"] = (
+            f"净书阁 Android {android_version} 安装包"
+        )
+    return assets
 
 
 def _download(url: str, token: str | None) -> bytes:
@@ -60,7 +70,7 @@ def _download(url: str, token: str | None) -> bytes:
     return raw
 
 
-def verify(release: dict, tag: str, fetch) -> dict:
+def verify(release: dict, tag: str, fetch, android_version: str | None = None) -> dict:
     match = TAG.fullmatch(tag)
     _require(match is not None, "invalid_tag")
     version = match.group(1)
@@ -68,7 +78,7 @@ def verify(release: dict, tag: str, fetch) -> dict:
     _require(version in str(release.get("name", "")), "release_title_missing_version")
     assets = release.get("assets")
     _require(isinstance(assets, list), "invalid_asset_list")
-    expected = expected_assets(version)
+    expected = expected_assets(version, android_version)
     names = [asset.get("name") for asset in assets if isinstance(asset, dict)]
     _require(len(names) == len(assets) and set(names) == set(expected), "asset_set_mismatch")
 
@@ -88,6 +98,9 @@ def verify(release: dict, tag: str, fetch) -> dict:
     zip_name = f"jingshuge-{version}-windows-x64-portable-with-cli.zip"
     json_name = f"jingshuge-{version}-windows-x64-setup-with-cli.json"
     notes_name = f"RELEASE_NOTES_{version}.md"
+    binary_names = [zip_name, json_name, exe_name]
+    if android_version:
+        binary_names.append(f"jingshuge-android-{android_version}.apk")
 
     checksums_text = fetch(records["SHA256SUMS.txt"]["url"]).decode("utf-8-sig")
     checksums = {}
@@ -99,7 +112,7 @@ def verify(release: dict, tag: str, fetch) -> dict:
         digest, filename = entry.groups()
         _require(filename not in checksums, "invalid_checksum_file")
         checksums[filename] = digest
-    _require(checksums == {name: records[name]["sha256"] for name in (zip_name, json_name, exe_name)},
+    _require(checksums == {name: records[name]["sha256"] for name in binary_names},
              "checksum_mismatch")
 
     installer = json.loads(fetch(records[json_name]["url"]).decode("utf-8-sig"))
@@ -120,10 +133,13 @@ def verify(release: dict, tag: str, fetch) -> dict:
     notes = fetch(records[notes_name]["url"]).decode("utf-8")
     _require(f"净书阁 {version}" in notes and "SHA256SUMS.txt" in notes,
              "invalid_release_notes")
+    if android_version:
+        _require(f"Android {android_version}" in notes, "invalid_release_notes")
 
     return {
         "ok": True,
         "version": version,
+        "android_version": android_version or "",
         "assets": [
             {"name": name, "label": expected[name], "bytes": record["size"],
              "sha256": record["sha256"]}
@@ -142,6 +158,17 @@ def _api(url: str, token: str | None) -> dict:
         return json.loads(response.read().decode("utf-8"))
 
 
+def local_android_version() -> str | None:
+    """Android version published in the same combined release, from the repo."""
+    path = Path(__file__).resolve().parents[1] / "android-version.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    version = data.get("version") if isinstance(data, dict) else None
+    return version if isinstance(version, str) and ANDROID_VERSION.fullmatch(version) else None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default="moxingyuan88/jingshuge")
@@ -150,7 +177,12 @@ def main(argv: list[str] | None = None) -> int:
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     try:
         release = _api(f"{API}/repos/{arguments.repo}/releases/tags/{arguments.tag}", token)
-        report = verify(release, arguments.tag, lambda url: _download(url, token))
+        report = verify(
+            release,
+            arguments.tag,
+            lambda url: _download(url, token),
+            local_android_version(),
+        )
     except ReleaseError as error:
         report = {"ok": False, "error": str(error)}
     except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError):

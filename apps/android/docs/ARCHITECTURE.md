@@ -32,7 +32,7 @@ features/  ──▶  core/engine/  ──▶  core/platform/
 
 - `test/home_controller_test.dart`：用 `FakePlatform` / `FakeEngine` 测试控制器状态流转与错误文案。
 - `test/home_page_test.dart`：通过向 `HomePage` 注入假引擎与假选择器验证界面：五步横向切换、悬浮 Dock 胶囊随页面滑动、滑页时玻璃块抬起并在落位后沉回、长按抬起玻璃块、按住拖动跟手并落到最近步骤、落位途中滑页后胶囊与页面保持同步、常用模块就地编辑与复核、完整目录入口、未导入时直接选择书稿、排版控件无需展开、导出摘要、设置页检查更新（检查中、新版本、已是最新、失败与打开下载页）、每周自动检查开关与关于致谢页（仓库链接、Android 端组件与应用内开源许可）等，不依赖原生库；页面测试不读写真实文件。
-- `test/update_check_test.dart`：验证版本解析与比较、响应体上限、镜像重试与总超时预算，并校验仓库根目录 `android-version.json` 与 `kAndroidAppVersion` 一致。
+- `test/update_check_test.dart`：验证版本解析与比较、响应体上限、镜像重试与总超时预算，并校验仓库根目录 `android-version.json` 与 `kAndroidAppVersion` 一致、其 `url` 与桌面端 `version.json` 相同（同一个合并 Release）。
 - `test/jingshuge_app_test.dart`：验证启动时每周自动检查更新会记录检查时间并提示新版本，七天内不重复查询，关闭自动检查后不发起请求。
 - `test/app_settings_test.dart`：主题与更新检查设置（`autoCheckUpdates`、`lastUpdateCheckAt`）的读写、旧版 `settings.json` 兼容与异常值回落。
 - `test/book_library_test.dart`：在系统临时目录验证私有副本的写入、命名与越界文件名拒绝。

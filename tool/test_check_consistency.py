@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import re
 import sys
 import unittest
@@ -69,6 +70,18 @@ class ConsistencyTests(unittest.TestCase):
         with patch.object(check_consistency, "read", side_effect=change):
             issues = check_consistency.android_version_facts()
             self.assertTrue(any("android-version.json" in issue for issue in issues), issues)
+
+        desktop_url = json.loads(original("version.json"))["url"]
+
+        def change_url(path):
+            text = original(path)
+            if path == "android-version.json":
+                return text.replace(desktop_url, desktop_url.replace("/tag/", "/tag/old-"), 1)
+            return text
+
+        with patch.object(check_consistency, "read", side_effect=change_url):
+            issues = check_consistency.android_version_facts()
+            self.assertTrue(any("合并 Release" in issue for issue in issues), issues)
 
     def test_repository_facts_catch_api_license_and_changelog_drift(self):
         for path, old, new, expected in [

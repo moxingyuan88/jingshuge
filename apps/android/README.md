@@ -1,6 +1,6 @@
 # 净书阁 Android
 
-Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Windows 桌面端使用不同界面、依赖和应用版本，共享仓库 Rust 引擎及生成绑定。应用当前版本 `1.2.0`（`pubspec.yaml` 写 `1.2.0+4`，其中 `+4` 是 Android 内部 `versionCode`），包名 `com.jingshuge.app`，最低 API 24。桌面正式版版本号不代表 Android 应用版本。当前公开版已发布在 [GitHub Release android-v1.2.0](https://github.com/moxingyuan88/jingshuge/releases/tag/android-v1.2.0)。
+Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Windows 桌面端使用不同界面、依赖和应用版本，共享仓库 Rust 引擎及生成绑定。应用当前版本 `1.2.0`（`pubspec.yaml` 写 `1.2.0+4`，其中 `+4` 是 Android 内部 `versionCode`），包名 `com.jingshuge.app`，最低 API 24。桌面正式版版本号不代表 Android 应用版本。Android 1.2.0 与 Windows 2.0.9 合并在同一个 [GitHub Release v2.0.9](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.9) 发布（APK 附件 `jingshuge-android-1.2.0.apk`）。
 
 ## 功能范围
 
@@ -18,9 +18,9 @@ Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Win
 
 ## 版本、分发与隐私
 
-- 版本独立于桌面 v2.x，采用语义化版本；`pubspec.yaml` 写 `versionName+versionCode`（当前 `1.2.0+4`），用户可见版本为 `1.2.0`，`+N` 仅用于系统判断覆盖升级且每次发布递增。Git 标签使用 `android-v<版本号>`，发布标题为“净书阁 Android <版本号>”。
-- 检查更新读取仓库根目录的 `android-version.json`（与桌面端的 `version.json` 分开）；发布时同步更新该文件、`lib/core/update/update_check.dart` 的 `kAndroidAppVersion` 与 `pubspec.yaml`，`tool/check_consistency.py` 会校验三者一致。
-- 构建、附件命名、发布步骤与用户安装说明见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)；当前版本的发布说明见 [RELEASE_NOTES_1.2.0.md](RELEASE_NOTES_1.2.0.md)。
+- 版本独立于桌面 v2.x，采用语义化版本；`pubspec.yaml` 写 `versionName+versionCode`（当前 `1.2.0+4`），用户可见版本为 `1.2.0`，`+N` 仅用于系统判断覆盖升级且每次发布递增。Android 不单独发 Release：与 Windows 合并在同一个标签 `v<桌面版本>` 的发布页，标题为“净书阁 <桌面版本>（Windows 桌面版 + Android <安卓版本>）”，更新说明写在同一份 `RELEASE_NOTES_<桌面版本>.md` 中。
+- 检查更新读取仓库根目录的 `android-version.json`（与桌面端的 `version.json` 分开维护）；发布时同步更新该文件、`lib/core/update/update_check.dart` 的 `kAndroidAppVersion` 与 `pubspec.yaml`，`tool/check_consistency.py` 会校验三者一致，并要求 `android-version.json` 与 `version.json` 的 `url` 指向同一个合并 Release。
+- 构建、附件命名、发布步骤与用户安装说明见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)；当前版本的合并发布说明见 [RELEASE_NOTES_2.0.9.md](../../RELEASE_NOTES_2.0.9.md)。
 - 项目不做代码签名（RQ-002），`release` 包使用调试签名，仅通过 GitHub Release 分发 APK；安装时需允许“安装未知应用”。
 - 隐私说明见 [docs/PRIVACY.md](docs/PRIVACY.md)：不收集、不上传数据；正式版仅申请网络权限用于检查更新（只读取 `android-version.json`，可关闭每周自动检查），书稿与编辑内容只在本机处理。
 
@@ -104,4 +104,4 @@ adb shell monkey -p com.jingshuge.app 1
 
 ## 发布构建
 
-项目决定不做代码签名，`release` 构建继续使用调试签名，分发 APK 时需提示用户允许安装未知来源；应用商店上架暂不考虑。Android 版本独立于桌面 v2.x.x。当前公开版为 1.2.0（标签 `android-v1.2.0`，附件 `jingshuge-android-1.2.0.apk`、`SHA256SUMS.txt`、`RELEASE_NOTES_ANDROID_1.2.0.md`）；版本递增、ASCII 路径构建、校验与 `gh release create` 发布步骤见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)。
+项目决定不做代码签名，`release` 构建继续使用调试签名，分发 APK 时需提示用户允许安装未知来源；应用商店上架暂不考虑。Android 版本独立于桌面 v2.x.x，但不单独发布：当前 Android 1.2.0 随合并 Release `v2.0.9`（标题“净书阁 2.0.9（Windows 桌面版 + Android 1.2.0）”）发布，同页附件含 Windows 安装程序、免安装包、安装清单、`jingshuge-android-1.2.0.apk`、合并的 `SHA256SUMS.txt` 与 `RELEASE_NOTES_2.0.9.md`；版本递增、ASCII 路径构建、校验与 `gh release create` 合并发布步骤见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)。

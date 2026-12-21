@@ -44,10 +44,11 @@ void main() {
       );
       expect(release, isNotNull);
       expect(release!.version, kAndroidAppVersion);
-      expect(
-        release.url,
-        endsWith('/releases/tag/android-v$kAndroidAppVersion'),
-      );
+      // 下载页与桌面端共用同一个合并 Release。
+      final desktop =
+          jsonDecode(File('../../version.json').readAsStringSync())
+              as Map<String, dynamic>;
+      expect(release.url, desktop['url']);
     },
   );
 

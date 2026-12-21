@@ -7,7 +7,7 @@
 - `package_nsis.py`：从已校验的便携目录生成 NSIS 单文件安装器与同名 `.json` 报告。
 - `package_installers.py` / `verify_installers.py`：历史 WiX/MSI 预览链路，当前 2.0.x 发布不使用；保留供回归/存档参考。
 - `verify_portable.py`：只读校验便携 ZIP/目录、清单、哈希、必需文件、许可文本及字体二进制 `name`/CFF 名称表中的中性新名。
-- `verify_release.py`：发布后只读核对 GitHub Release 附件名、中文显示名、安装清单、`SHA256SUMS.txt` 与发布说明。
+- `verify_release.py`：发布后只读核对合并 Release 的附件名、中文显示名、安装清单、合并的 `SHA256SUMS.txt` 与发布说明；按仓库 `android-version.json` 一并核对 Android APK 附件（Windows 与 Android 同页发布）。
 - `check_repository_hygiene.py`：扫描受 Git 跟踪及未忽略的新文件中的已知语料标识和 Windows 用户目录，作为 CI 文档隐私门禁。
 
 ## 构建与测试

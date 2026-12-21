@@ -9,7 +9,8 @@ import 'dart:io';
 const String kAndroidAppVersion = '1.2.0';
 
 /// 检查更新只读取仓库根目录的 `android-version.json`，与桌面端的 `version.json` 分开维护；
-/// GitHub raw 不可达时尝试 jsDelivr 镜像。
+/// 两者的 `url` 指向同一个合并 Release（Windows 与 Android 同页下载）。GitHub raw 不可达时
+/// 尝试 jsDelivr 镜像。
 const List<String> kAndroidUpdateVersionUrls = <String>[
   'https://raw.githubusercontent.com/moxingyuan88/jingshuge/main/android-version.json',
   'https://cdn.jsdelivr.net/gh/moxingyuan88/jingshuge@main/android-version.json',

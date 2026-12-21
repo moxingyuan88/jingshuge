@@ -100,9 +100,10 @@ def android_version_facts() -> list[str]:
     release = json.loads(read("android-version.json"))
     if release.get("version") != name:
         errors.append("android-version.json: 版本与 apps/android/pubspec.yaml 不一致")
-    if not str(release.get("url", "")).endswith(f"/releases/tag/android-v{name}"):
-        errors.append("android-version.json: 发布地址与安卓版本不一致")
-    if f"## [Android {name}]" not in read("CHANGELOG.md"):
+    desktop_release = json.loads(read("version.json"))
+    if release.get("url") != desktop_release.get("url"):
+        errors.append("android-version.json: 发布地址应与 version.json 相同（同一合并 Release）")
+    if f"Android {name}" not in read("CHANGELOG.md"):
         errors.append("CHANGELOG.md: 缺少当前安卓版本的更新条目")
     return errors
 

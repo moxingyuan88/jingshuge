@@ -2,15 +2,16 @@
 
 ## 当前正式版
 
-v2.0.9 提供图形界面与命令行合并版 NSIS 安装程序及免安装 ZIP。正式附件发布在 [GitHub Releases v2.0.9](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.9)。历史版本保留在各自 Release。GitHub 附件使用 ASCII 文件名，并通过 label 显示中文名称。安装器与便携包未代码签名。
+v2.0.9 提供图形界面与命令行合并版 NSIS 安装程序及免安装 ZIP，并与 Android 1.2.0 合并在同一个发布页：[GitHub Releases v2.0.9](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.9)。桌面与 Android 的下载、校验和与更新说明都在这一页；历史版本保留在各自 Release（v2.0.8 及更早只含 Windows 附件）。GitHub 附件使用 ASCII 文件名，并通过 label 显示中文名称。安装器与便携包未代码签名。
 
 | 产物 | 文件名 |
 | --- | --- |
 | 安装程序 | `jingshuge-2.0.9-windows-x64-setup-with-cli.exe` |
 | 免安装包 | `jingshuge-2.0.9-windows-x64-portable-with-cli.zip` |
 | 安装清单 | `jingshuge-2.0.9-windows-x64-setup-with-cli.json` |
-| 校验和 | `SHA256SUMS.txt` |
-| 发布说明 | `RELEASE_NOTES_2.0.9.md` |
+| Android 安装包 | `jingshuge-android-1.2.0.apk` |
+| 校验和 | `SHA256SUMS.txt`（覆盖上面四个二进制文件） |
+| 发布说明 | `RELEASE_NOTES_2.0.9.md`（Windows 与 Android 合并说明） |
 
 ## 构建与打包
 
@@ -30,25 +31,28 @@ New-Item -ItemType Directory -Path $installerDir | Out-Null
 python -B tool\package_nsis.py $packages --output $installerDir\jingshuge-2.0.9-windows-x64-setup-with-cli.exe
 ```
 
-`build_windows.ps1` 会构建 Rust engine、CLI 与 Flutter 桌面端，复制引擎 DLL 和固定版 boko，并运行真实桥接冒烟测试。`package_windows.ps1` 生成一个合并版便携 ZIP，收集依赖许可并写文件清单。`package_nsis.py` 从已校验包生成安装器和同名 JSON 清单。
+`build_windows.ps1` 会构建 Rust engine、CLI 与 Flutter 桌面端，复制引擎 DLL 和固定版 boko，并运行真实桥接冒烟测试。`package_windows.ps1` 生成一个合并版便携 ZIP，收集依赖许可并写文件清单。`package_nsis.py` 从已校验包生成安装器和同名 JSON 清单。Android release APK 的构建见 [Android 版本与分发](../apps/android/docs/DISTRIBUTION.md)。
 
 ## 发布到 GitHub Releases
 
-Release 应包含上述五个附件。生成 `SHA256SUMS.txt` 时使用 ASCII 文件名，覆盖安装器、ZIP 和安装清单：
+**桌面端与 Android 合并在同一个 Release 发布**：以桌面版本为标签（`v2.0.9`），同页放 Windows 安装程序、免安装包、安装清单、Android APK、合并的 `SHA256SUMS.txt` 与合并的 `RELEASE_NOTES_2.0.9.md`（同时写 Windows 与 Android 更新内容）。不再单独创建 Android-only Release。生成 `SHA256SUMS.txt` 时使用 ASCII 文件名，覆盖安装器、ZIP、安装清单与 Android APK（Android 版本见仓库根目录 `android-version.json`）：
 
 ```powershell
 $version = '2.0.9'
+$androidVersion = '1.2.0'
 $assets = Join-Path $PWD "target\release-assets\v$version"
 if (Test-Path -LiteralPath $assets) { throw 'Release asset directory already exists.' }
 New-Item -ItemType Directory -Path $assets | Out-Null
 Copy-Item "target\installers\v$version\jingshuge-$version-windows-x64-setup-with-cli.exe" $assets
 Copy-Item "target\packages\v$version\jingshuge-$version-windows-x64-portable-with-cli.zip" $assets
 Copy-Item "target\installers\v$version\jingshuge-$version-windows-x64-setup-with-cli.json" $assets
+Copy-Item "jingshuge-android-$androidVersion.apk" $assets
 Copy-Item "RELEASE_NOTES_$version.md" $assets
 $names = @(
   "jingshuge-$version-windows-x64-setup-with-cli.exe",
   "jingshuge-$version-windows-x64-portable-with-cli.zip",
-  "jingshuge-$version-windows-x64-setup-with-cli.json"
+  "jingshuge-$version-windows-x64-setup-with-cli.json",
+  "jingshuge-android-$androidVersion.apk"
 )
 $lines = foreach ($name in $names) {
   $hash = (Get-FileHash (Join-Path $assets $name) -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -61,15 +65,18 @@ $lines | Set-Content (Join-Path $assets 'SHA256SUMS.txt') -Encoding ascii
 
 ```powershell
 gh release create v2.0.9 --repo moxingyuan88/jingshuge `
-  --title '净书阁 2.0.9 图形界面与命令行合并包' `
+  --title '净书阁 2.0.9（Windows 桌面版 + Android 1.2.0）' `
   --notes-file RELEASE_NOTES_2.0.9.md `
   "target/release-assets/v2.0.9/jingshuge-2.0.9-windows-x64-setup-with-cli.exe#净书阁 2.0.9 图形与命令行版安装程序" `
   "target/release-assets/v2.0.9/jingshuge-2.0.9-windows-x64-portable-with-cli.zip#净书阁 2.0.9 图形与命令行版免安装包" `
   "target/release-assets/v2.0.9/jingshuge-2.0.9-windows-x64-setup-with-cli.json#净书阁 2.0.9 图形与命令行版安装清单" `
+  "target/release-assets/v2.0.9/jingshuge-android-1.2.0.apk#净书阁 Android 1.2.0 安装包" `
   "target/release-assets/v2.0.9/SHA256SUMS.txt#净书阁 2.0.9 文件校验和" `
   "target/release-assets/v2.0.9/RELEASE_NOTES_2.0.9.md#净书阁 2.0.9 发布说明"
 python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.0.9
 ```
+
+`verify_release.py` 会读取 `android-version.json`，按六个附件核对名称、中文显示名、合并校验和、安装清单与发布说明（说明中需同时出现 `净书阁 2.0.9` 与 `Android 1.2.0`），返回 `"ok": true`。
 
 ## 安装器行为
 
@@ -81,7 +88,7 @@ python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.0.9
 ## 校验与升级
 
 ```powershell
-python -B -m unittest tool.test_package_nsis tool.test_verify_portable -v
+python -B -m unittest tool.test_package_nsis tool.test_verify_portable tool.test_verify_release -v
 python -B tool\verify_portable.py target\packages\v2.0.9
 ```
 
