@@ -37,6 +37,10 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
+                if (call.method == "openUrl") {
+                    openExternalUrl(call.argument<String>("url"), result)
+                    return@setMethodCallHandler
+                }
                 if (call.method != "saveAndOpenEpub") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -67,6 +71,21 @@ class MainActivity : FlutterActivity() {
                     result.error("save_picker_unavailable", "无法打开系统文件保存窗口。", null)
                 }
             }
+    }
+
+    /// 只允许打开 http / https 链接（发布页、许可、仓库与隐私说明）。
+    private fun openExternalUrl(url: String?, result: MethodChannel.Result) {
+        val trimmed = url?.trim().orEmpty()
+        if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) {
+            result.success(false)
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)))
+            result.success(true)
+        } catch (error: Exception) {
+            result.success(false)
+        }
     }
 
     @Deprecated("The document picker returns its URI through this activity result.")

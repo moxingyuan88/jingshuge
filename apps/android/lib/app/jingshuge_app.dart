@@ -3,26 +3,41 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/engine/engine_gateway.dart';
 import '../core/platform/app_platform.dart';
 import '../core/settings/app_settings.dart';
+import '../core/update/update_check.dart';
 import '../features/home/home_page.dart';
 import 'app_theme.dart';
 import 'system_bars.dart';
 
 /// Root widget for the Android framework.
 class JingShuGeApp extends StatefulWidget {
-  const JingShuGeApp({super.key, required this.platform, this.initialSettings});
+  const JingShuGeApp({
+    super.key,
+    required this.platform,
+    this.initialSettings,
+    this.updateChecker,
+    this.engine,
+  });
 
   final AppPlatform platform;
 
   /// Test hook: skip reading `settings.json` and start from these settings.
   final AppSettings? initialSettings;
 
+  /// Test hook: replaces the HTTP update checker.
+  final UpdateChecker? updateChecker;
+
+  /// Test hook: replaces the shared Rust engine gateway.
+  final EngineGateway? engine;
+
   @override
   State<JingShuGeApp> createState() => _JingShuGeAppState();
 }
 
 class _JingShuGeAppState extends State<JingShuGeApp> {
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   AppSettings _settings = const AppSettings();
   AppSettingsStore? _store;
 
@@ -47,18 +62,53 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
       _store = store;
       _settings = settings;
     });
+    unawaited(_maybeAutoCheckUpdate());
   }
 
-  Future<void> _changeThemeStyle(AppThemeStyle style) async {
-    if (style == _settings.themeStyle) return;
-    setState(() => _settings = _settings.copyWith(themeStyle: style));
+  Future<void> _persistSettings() async {
     final store = _store;
     if (store == null) return;
     try {
       await store.write(_settings);
     } on Object {
-      // 保存失败时主题仍在本次使用期间生效，下次启动回落到上次成功的设置。
+      // 保存失败时设置仍在本次使用期间生效，下次启动回落到上次成功的设置。
     }
+  }
+
+  /// 启动时最多每七天查询一次版本信息；只提示新版本，不自动下载或安装。
+  Future<void> _maybeAutoCheckUpdate() async {
+    if (!_settings.autoCheckUpdates ||
+        !automaticUpdateDue(_settings.lastUpdateCheckAt)) {
+      return;
+    }
+    _markUpdateChecked();
+    final result = await (widget.updateChecker ?? const UpdateChecker())
+        .check();
+    if (!mounted || result.state != UpdateCheckState.newer) return;
+    _messengerKey.currentState?.showSnackBar(
+      SnackBar(content: Text('发现新版本 ${result.latest}，可在设置中查看。')),
+    );
+  }
+
+  Future<void> _changeThemeStyle(AppThemeStyle style) async {
+    if (style == _settings.themeStyle) return;
+    setState(() => _settings = _settings.copyWith(themeStyle: style));
+    await _persistSettings();
+  }
+
+  Future<void> _changeAutoCheckUpdates(bool value) async {
+    if (value == _settings.autoCheckUpdates) return;
+    setState(() => _settings = _settings.copyWith(autoCheckUpdates: value));
+    await _persistSettings();
+  }
+
+  void _markUpdateChecked() {
+    setState(
+      () => _settings = _settings.copyWith(
+        lastUpdateCheckAt: DateTime.now().toUtc().toIso8601String(),
+      ),
+    );
+    unawaited(_persistSettings());
   }
 
   @override
@@ -66,6 +116,7 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
     return MaterialApp(
       title: '净书阁',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: _messengerKey,
       theme: buildAppTheme(Brightness.light, style: _settings.themeStyle),
       darkTheme: buildAppTheme(Brightness.dark, style: _settings.themeStyle),
       themeMode: ThemeMode.system,
@@ -75,8 +126,13 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
       ),
       home: HomePage(
         platform: widget.platform,
+        engine: widget.engine,
         themeStyle: _settings.themeStyle,
         onThemeStyleChanged: _changeThemeStyle,
+        autoCheckUpdates: _settings.autoCheckUpdates,
+        onAutoCheckUpdatesChanged: _changeAutoCheckUpdates,
+        onUpdateChecked: _markUpdateChecked,
+        updateChecker: widget.updateChecker,
       ),
     );
   }

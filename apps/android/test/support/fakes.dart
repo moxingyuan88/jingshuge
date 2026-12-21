@@ -25,6 +25,15 @@ class FakePlatform implements AppPlatform {
     required String sourcePath,
     required String suggestedName,
   }) async => true;
+
+  /// Links opened through [openUrl], in call order.
+  final List<String> openedUrls = <String>[];
+
+  @override
+  Future<bool> openUrl(String url) async {
+    openedUrls.add(url);
+    return true;
+  }
 }
 
 /// In-memory engine gateway with configurable responses.

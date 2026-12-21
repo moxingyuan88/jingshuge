@@ -31,7 +31,10 @@ features/  ──▶  core/engine/  ──▶  core/platform/
 ## 测试约定
 
 - `test/home_controller_test.dart`：用 `FakePlatform` / `FakeEngine` 测试控制器状态流转与错误文案。
-- `test/home_page_test.dart`：通过向 `HomePage` 注入假引擎与假选择器验证界面：五步横向切换、悬浮 Dock 胶囊随页面滑动、滑页时玻璃块抬起并在落位后沉回、长按抬起玻璃块、按住拖动跟手并落到最近步骤、落位途中滑页后胶囊与页面保持同步、常用模块就地编辑与复核、完整目录入口、未导入时直接选择书稿、排版控件无需展开、导出摘要等，不依赖原生库；页面测试不读写真实文件。
+- `test/home_page_test.dart`：通过向 `HomePage` 注入假引擎与假选择器验证界面：五步横向切换、悬浮 Dock 胶囊随页面滑动、滑页时玻璃块抬起并在落位后沉回、长按抬起玻璃块、按住拖动跟手并落到最近步骤、落位途中滑页后胶囊与页面保持同步、常用模块就地编辑与复核、完整目录入口、未导入时直接选择书稿、排版控件无需展开、导出摘要、设置页检查更新（检查中、新版本、已是最新、失败与打开下载页）、每周自动检查开关与关于致谢页（仓库链接、Android 端组件与应用内开源许可）等，不依赖原生库；页面测试不读写真实文件。
+- `test/update_check_test.dart`：验证版本解析与比较、响应体上限、镜像重试与总超时预算，并校验仓库根目录 `android-version.json` 与 `kAndroidAppVersion` 一致。
+- `test/jingshuge_app_test.dart`：验证启动时每周自动检查更新会记录检查时间并提示新版本，七天内不重复查询，关闭自动检查后不发起请求。
+- `test/app_settings_test.dart`：主题与更新检查设置（`autoCheckUpdates`、`lastUpdateCheckAt`）的读写、旧版 `settings.json` 兼容与异常值回落。
 - `test/book_library_test.dart`：在系统临时目录验证私有副本的写入、命名与越界文件名拒绝。
 - `test/session_store_test.dart`：验证会话快照往返、封面清理、损坏文件隔离与清除。
 - `test/session_controller_test.dart`：验证导入后保存、下次启动恢复、副本缺失或指纹变化时安全丢弃。
@@ -58,6 +61,8 @@ features/  ──▶  core/engine/  ──▶  core/platform/
 - 只提供 EPUB 导出。TXT 仅为输入格式，AZW3 / KFX 暂不支持，后续再评估。字体嵌入与自由编辑的自定义 CSS 尚未接入；目标阅读器预设见下节。
 - APK 只打包 `arm64-v8a` 与 `x86_64`：构建脚本固定 `--target-platform android-arm64,android-x64`，并用 `packaging.jniLibs.excludes` 去掉依赖 AAR 残留的 32 位库。
 - EPUB 通过 Android `ACTION_CREATE_DOCUMENT` 保存，并经 `ACTION_VIEW` 交给用户选择的应用打开。
+- 设置页（`settings_page.dart`）在主题与运行状态之外提供“版本与更新”（当前版本、手动检查更新、每周自动检查开关、新版本说明与下载入口）和“关于与致谢”入口；关于页（`about_page.dart`）展示版本、版权、GPL-3.0-or-later 授权、项目仓库 / NOTICE / 隐私说明 / 问题反馈链接、应用内开源许可，以及 Android 端实际使用的开源组件（Flutter / Dart SDK、material_ui / cupertino_ui、flutter_rust_bridge、file_selector、path_provider、Rust 引擎依赖与液态玻璃底栏参考实现），不列桌面端独有的 boko、内置字体与 VC++ 运行库。外部链接经 `AppPlatform.openUrl` 交给 `MainActivity`，只允许 http / https。
+- 检查更新位于 `core/update/update_check.dart`，规则与桌面端 `apps/desktop/lib/workspace/update_check.dart` 一致（同一套版本解析、比较、64 KiB 响应上限、3 秒总超时与双镜像），但读取仓库根目录的 `android-version.json`（桌面端为 `version.json`）；`kAndroidAppVersion`、`pubspec.yaml` 与 `android-version.json` 由 `tool/check_consistency.py` 校验。正式版只声明 `INTERNET` 权限用于该功能，只查询版本号，不自动下载或安装；检查记录与自动检查开关保存在 `settings.json`。
 
 ## 长期私有副本与会话恢复
 

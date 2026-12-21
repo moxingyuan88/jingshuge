@@ -81,6 +81,48 @@ void main() {
     final encoded = jsonDecode(
       jsonEncode(const AppSettings(themeStyle: AppThemeStyle.jade).toJson()),
     );
-    expect(encoded, {'version': 1, 'themeStyle': 'jade'});
+    expect(encoded, {
+      'version': 1,
+      'themeStyle': 'jade',
+      'autoCheckUpdates': true,
+      'lastUpdateCheckAt': '',
+    });
+  });
+
+  test('update check settings round trip and fall back safely', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'jingshuge-settings-update',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final store = AppSettingsStore(directory);
+
+    await store.write(
+      const AppSettings(
+        themeStyle: AppThemeStyle.jade,
+        autoCheckUpdates: false,
+        lastUpdateCheckAt: '2026-12-21T10:00:00.000Z',
+      ),
+    );
+    final restored = await store.read();
+    expect(restored.themeStyle, AppThemeStyle.jade);
+    expect(restored.autoCheckUpdates, isFalse);
+    expect(restored.lastUpdateCheckAt, '2026-12-21T10:00:00.000Z');
+
+    // 旧版 settings.json 只有主题字段时，更新检查保持默认开启。
+    final file = File(
+      '${directory.path}${Platform.pathSeparator}settings.json',
+    );
+    await file.writeAsString('{"version": 1, "themeStyle": "indigo"}');
+    final legacy = await store.read();
+    expect(legacy.themeStyle, AppThemeStyle.indigo);
+    expect(legacy.autoCheckUpdates, isTrue);
+    expect(legacy.lastUpdateCheckAt, '');
+
+    await file.writeAsString(
+      '{"version": 1, "autoCheckUpdates": "yes", "lastUpdateCheckAt": 42}',
+    );
+    final malformed = await store.read();
+    expect(malformed.autoCheckUpdates, isTrue);
+    expect(malformed.lastUpdateCheckAt, '');
   });
 }

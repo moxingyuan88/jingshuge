@@ -21,6 +21,9 @@ abstract interface class AppPlatform {
     required String sourcePath,
     required String suggestedName,
   });
+
+  /// Opens an http / https link (release page, license, repository) in the browser.
+  Future<bool> openUrl(String url);
 }
 
 AppPlatform currentAppPlatform() => const AndroidPlatform();

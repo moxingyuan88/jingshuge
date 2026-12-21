@@ -1,6 +1,6 @@
 # 净书阁 Android 隐私说明
 
-生效日期：2026-12-21　·　适用版本：1.0.0 及后续版本　·　包名：`com.jingshuge.app`
+生效日期：2026-12-21　·　适用版本：1.1.0 及后续版本　·　包名：`com.jingshuge.app`
 
 净书阁 Android 是本地离线的书稿整理工具。你的书稿与编辑内容只在本机处理，应用不收集、不上传、不分享任何个人信息或文件内容。
 
@@ -10,7 +10,8 @@
 
 ## 权限与联网
 
-- `release` 正式版不申请网络权限（`android.permission.INTERNET` 只存在于调试清单，用于开发时的热重载连接，不随正式版分发），应用无法访问网络。
+- `release` 正式版只申请网络权限（`android.permission.INTERNET`），且仅用于设置页的“检查更新”：在你点按“检查更新”或开启“每周自动检查更新”时，向本项目的版本清单 `android-version.json` 发起一次只读请求（地址为 GitHub raw，失败时尝试 jsDelivr 镜像）。请求不携带账号、设备标识、书稿或使用数据，只比较版本号，不会自动下载或安装；每周自动检查可在设置中关闭。
+- 除检查更新外，应用不访问网络，不上传书稿或任何个人信息。
 - 不申请存储、位置、相机、通讯录、短信或电话权限。
 - 导入书稿通过系统文件选择器完成，导出通过系统保存面板完成，应用只能读取和写入你明确选择的文件。
 
@@ -23,7 +24,7 @@
 
 ## 第三方组件
 
-应用界面基于 Flutter，文件选择使用系统组件（`file_selector`、`path_provider`），共享引擎桥接使用 `flutter_rust_bridge`，封面绘制与阅读器预设来自本仓库的共享包。以上组件均不包含数据收集或联网行为。完整依赖与许可见仓库的 `NOTICE`、`THIRD_PARTY_NOTICES.md` 与 `apps/android/pubspec.lock`。
+应用界面基于 Flutter，文件选择使用系统组件（`file_selector`、`path_provider`），共享引擎桥接使用 `flutter_rust_bridge`，封面绘制与阅读器预设来自本仓库的共享包。以上组件均不包含数据收集行为，除应用自身的检查更新外不会发起网络请求。完整依赖与许可见仓库的 `NOTICE`、`THIRD_PARTY_NOTICES.md` 与 `apps/android/pubspec.lock`。
 
 ## 开源与反馈
 

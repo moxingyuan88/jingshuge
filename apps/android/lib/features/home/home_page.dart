@@ -12,6 +12,7 @@ import '../../core/engine/engine_gateway.dart';
 import '../../core/engine/export_options.dart';
 import '../../core/files/book_picker.dart';
 import '../../core/platform/app_platform.dart';
+import '../../core/update/update_check.dart';
 import 'cover_controller.dart';
 import 'home_controller.dart';
 import 'home_layout.dart';
@@ -41,6 +42,10 @@ class HomePage extends StatefulWidget {
     this.pickCover,
     this.themeStyle = AppThemeStyle.ochre,
     this.onThemeStyleChanged,
+    this.autoCheckUpdates = true,
+    this.onAutoCheckUpdatesChanged,
+    this.onUpdateChecked,
+    this.updateChecker,
   });
 
   final AppPlatform platform;
@@ -49,6 +54,14 @@ class HomePage extends StatefulWidget {
   final CoverPicker? pickCover;
   final AppThemeStyle themeStyle;
   final ValueChanged<AppThemeStyle>? onThemeStyleChanged;
+
+  /// 启动时是否最多每七天自动检查一次更新。
+  final bool autoCheckUpdates;
+  final ValueChanged<bool>? onAutoCheckUpdatesChanged;
+
+  /// 手动检查更新完成后通知宿主记录最近检查时间。
+  final VoidCallback? onUpdateChecked;
+  final UpdateChecker? updateChecker;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -231,6 +244,11 @@ class _HomePageState extends State<HomePage>
         builder: (_) => AppSettingsPage(
           themeStyle: widget.themeStyle,
           onThemeStyleChanged: widget.onThemeStyleChanged,
+          autoCheckUpdates: widget.autoCheckUpdates,
+          onAutoCheckUpdatesChanged: widget.onAutoCheckUpdatesChanged,
+          onUpdateChecked: widget.onUpdateChecked,
+          updateChecker: widget.updateChecker,
+          openUrl: widget.platform.openUrl,
           engineReady: _controller.engineReady,
           engineMessage: _controller.engineMessage,
           engineLibrary: _controller.engineLibrary,

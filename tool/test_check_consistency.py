@@ -50,6 +50,20 @@ class ConsistencyTests(unittest.TestCase):
                 contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(check_consistency.main(), 1)
 
+    def test_android_version_facts_stay_in_sync(self):
+        self.assertEqual(check_consistency.android_version_facts(), [])
+        original = check_consistency.read
+
+        def change(path):
+            text = original(path)
+            if path == "android-version.json":
+                return text.replace('"version": "1.1.0"', '"version": "9.9.9"', 1)
+            return text
+
+        with patch.object(check_consistency, "read", side_effect=change):
+            issues = check_consistency.android_version_facts()
+            self.assertTrue(any("android-version.json" in issue for issue in issues), issues)
+
     def test_repository_facts_catch_api_license_and_changelog_drift(self):
         for path, old, new, expected in [
             ("crates/engine/src/lib.rs", "assert_eq!(ENGINE_API_VERSION, 8);",

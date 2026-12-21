@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_android/app/app_theme.dart';
 import 'package:jingshuge_android/core/engine/book_probe.dart';
+import 'package:jingshuge_android/core/update/update_check.dart';
 import 'package:jingshuge_android/features/home/home_page.dart';
 
 import 'support/fakes.dart';
@@ -670,6 +673,11 @@ void main() {
     );
     expect(find.text('会话恢复'), findsOneWidget);
 
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('theme-style-jade')),
+      -180,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.ensureVisible(find.byKey(const ValueKey('theme-style-jade')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('theme-style-jade')));
@@ -677,4 +685,221 @@ void main() {
     expect(selected, AppThemeStyle.jade);
     expect(find.text('设置'), findsOneWidget);
   });
+
+  testWidgets('settings page checks updates and opens the download page', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final platform = FakePlatform();
+    var checked = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(Brightness.light),
+        home: HomePage(
+          platform: platform,
+          engine: FakeEngine(),
+          updateChecker: _CallbackChecker(
+            () async => const UpdateCheckResult(
+              state: UpdateCheckState.newer,
+              current: kAndroidAppVersion,
+              latest: '1.2.0',
+              url: 'https://example.test/android-1.2.0',
+              notes: '这一版修复了若干问题。',
+            ),
+          ),
+          onUpdateChecked: () => checked++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-page')));
+    await tester.pumpAndSettle();
+    expect(find.text('版本与更新'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('check-update')),
+      180,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(
+      find.textContaining('当前版本 v$kAndroidAppVersion'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('check-update')));
+    await tester.pumpAndSettle();
+    expect(checked, 1);
+    expect(find.text('有新版本 v1.2.0。'), findsOneWidget);
+    expect(find.text('这一版修复了若干问题。'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('update-download')));
+    await tester.tap(find.byKey(const ValueKey('update-download')));
+    await tester.pumpAndSettle();
+    expect(platform.openedUrls, ['https://example.test/android-1.2.0']);
+    expect(find.text('已在浏览器里打开下载页。'), findsOneWidget);
+  });
+
+  testWidgets('settings page reports checking, latest and failed updates', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final completer = Completer<UpdateCheckResult>();
+    final pending = _PendingChecker(completer.future);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(Brightness.light),
+        home: HomePage(
+          platform: FakePlatform(),
+          engine: FakeEngine(),
+          updateChecker: pending,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-page')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('check-update')),
+      180,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.byKey(const ValueKey('check-update')));
+    await tester.pump();
+    expect(find.text('检查中…'), findsOneWidget);
+    expect(find.text('正在检查…'), findsOneWidget);
+    expect(
+      tester
+          .widget<OutlinedButton>(find.byKey(const ValueKey('check-update')))
+          .onPressed,
+      isNull,
+    );
+    completer.complete(
+      const UpdateCheckResult(
+        state: UpdateCheckState.latest,
+        current: kAndroidAppVersion,
+        latest: kAndroidAppVersion,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('已是最新版 v$kAndroidAppVersion。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('update-download')), findsNothing);
+
+    pending.next = () async => const UpdateCheckResult(
+      state: UpdateCheckState.error,
+      current: kAndroidAppVersion,
+      reason: 'network',
+    );
+    await tester.tap(find.byKey(const ValueKey('check-update')));
+    await tester.pumpAndSettle();
+    expect(find.text('检查失败，稍后再试。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('update-download')), findsNothing);
+  });
+
+  testWidgets('settings toggles weekly update check and opens about page', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final platform = FakePlatform();
+    bool? autoCheck;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(Brightness.light),
+        home: HomePage(
+          platform: platform,
+          engine: FakeEngine(),
+          autoCheckUpdates: true,
+          onAutoCheckUpdatesChanged: (value) => autoCheck = value,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-page')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('auto-check-updates')),
+      180,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('每周自动检查更新'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('auto-check-updates')));
+    await tester.pumpAndSettle();
+    expect(autoCheck, isFalse);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('open-about')),
+      180,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.byKey(const ValueKey('open-about')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('about-page')), findsOneWidget);
+    expect(
+      find.text('v$kAndroidAppVersion · 去芜存菁，净字成书'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('GPL-3.0-or-later'), findsWidgets);
+
+    await tester.ensureVisible(find.text('项目仓库'));
+    await tester.tap(find.text('项目仓库'));
+    await tester.pumpAndSettle();
+    expect(platform.openedUrls, [
+      'https://github.com/moxingyuan88/jingshuge',
+    ]);
+
+    await tester.ensureVisible(find.text('隐私说明'));
+    await tester.tap(find.text('隐私说明'));
+    await tester.pumpAndSettle();
+    expect(platform.openedUrls.last, endsWith('/apps/android/docs/PRIVACY.md'));
+
+    await tester.scrollUntilVisible(
+      find.text('Flutter / Dart SDK'),
+      180,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Flutter / Dart SDK'), findsOneWidget);
+    expect(find.text('flutter_rust_bridge'), findsOneWidget);
+    expect(find.text('material_ui / cupertino_ui'), findsOneWidget);
+    expect(find.text('boko 0.6.0'), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('about-open-licenses')),
+      -180,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('about-open-licenses')),
+    );
+    await tester.tap(find.byKey(const ValueKey('about-open-licenses')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LicensePage), findsOneWidget);
+  });
+}
+
+class _CallbackChecker extends UpdateChecker {
+  _CallbackChecker(this.callback) : super(currentVersion: kAndroidAppVersion);
+
+  final Future<UpdateCheckResult> Function() callback;
+
+  @override
+  Future<UpdateCheckResult> check() => callback();
+}
+
+class _PendingChecker extends UpdateChecker {
+  _PendingChecker(this.pending) : super(currentVersion: kAndroidAppVersion);
+
+  Future<UpdateCheckResult> pending;
+  Future<UpdateCheckResult> Function()? next;
+
+  @override
+  Future<UpdateCheckResult> check() async {
+    final followUp = next;
+    if (followUp != null) return followUp();
+    return pending;
+  }
 }

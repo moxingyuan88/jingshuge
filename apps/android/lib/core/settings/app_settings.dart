@@ -3,24 +3,51 @@ import 'dart:io';
 
 import '../../app/app_theme.dart';
 
-/// 应用级设置。目前只有界面主题，后续可继续追加。
+/// 应用级设置：界面主题与更新检查记录，保存在应用私有目录的 `settings.json`。
 class AppSettings {
-  const AppSettings({this.themeStyle = AppThemeStyle.ochre});
+  const AppSettings({
+    this.themeStyle = AppThemeStyle.ochre,
+    this.autoCheckUpdates = true,
+    this.lastUpdateCheckAt = '',
+  });
 
   final AppThemeStyle themeStyle;
 
-  AppSettings copyWith({AppThemeStyle? themeStyle}) =>
-      AppSettings(themeStyle: themeStyle ?? this.themeStyle);
+  /// 启动时是否最多每七天自动查询一次版本信息。
+  final bool autoCheckUpdates;
+
+  /// 最近一次检查更新的 UTC 时间（ISO-8601），空串表示尚未检查。
+  final String lastUpdateCheckAt;
+
+  AppSettings copyWith({
+    AppThemeStyle? themeStyle,
+    bool? autoCheckUpdates,
+    String? lastUpdateCheckAt,
+  }) => AppSettings(
+    themeStyle: themeStyle ?? this.themeStyle,
+    autoCheckUpdates: autoCheckUpdates ?? this.autoCheckUpdates,
+    lastUpdateCheckAt: lastUpdateCheckAt ?? this.lastUpdateCheckAt,
+  );
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     final version = json['version'];
     if (version is num && version > 1) return const AppSettings();
-    return AppSettings(themeStyle: AppThemeStyle.fromKey(json['themeStyle']));
+    final autoCheck = json['autoCheckUpdates'];
+    final lastCheck = json['lastUpdateCheckAt'];
+    return AppSettings(
+      themeStyle: AppThemeStyle.fromKey(json['themeStyle']),
+      autoCheckUpdates: autoCheck is bool ? autoCheck : true,
+      lastUpdateCheckAt: lastCheck is String && lastCheck.length <= 40
+          ? lastCheck
+          : '',
+    );
   }
 
   Map<String, Object?> toJson() => <String, Object?>{
     'version': 1,
     'themeStyle': themeStyle.name,
+    'autoCheckUpdates': autoCheckUpdates,
+    'lastUpdateCheckAt': lastUpdateCheckAt,
   };
 }
 

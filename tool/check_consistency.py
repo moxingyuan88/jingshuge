@@ -80,6 +80,33 @@ def repository_facts(version: str) -> list[str]:
     return errors
 
 
+def android_version_facts() -> list[str]:
+    errors = []
+    pubspec = re.search(
+        r"^version:\s*(\d+\.\d+\.\d+)\+(\d+)\s*$", read("apps/android/pubspec.yaml"), re.M
+    )
+    if not pubspec:
+        return ["apps/android/pubspec.yaml: 缺少 版本号+versionCode"]
+    name, code = pubspec.group(1), pubspec.group(2)
+    if int(code) < 1:
+        errors.append("apps/android/pubspec.yaml: versionCode 必须为正整数")
+    dart = re.search(
+        r"^const String kAndroidAppVersion = '([^']+)';",
+        read("apps/android/lib/core/update/update_check.dart"),
+        re.M,
+    )
+    if not dart or dart.group(1) != name:
+        errors.append("apps/android/lib/core/update/update_check.dart: kAndroidAppVersion 与 pubspec.yaml 不一致")
+    release = json.loads(read("android-version.json"))
+    if release.get("version") != name:
+        errors.append("android-version.json: 版本与 apps/android/pubspec.yaml 不一致")
+    if not str(release.get("url", "")).endswith(f"/releases/tag/android-v{name}"):
+        errors.append("android-version.json: 发布地址与安卓版本不一致")
+    if f"## [Android {name}]" not in read("CHANGELOG.md"):
+        errors.append("CHANGELOG.md: 缺少当前安卓版本的更新条目")
+    return errors
+
+
 def main() -> int:
     versions = version_values()
     if not versions or len(set(versions.values())) != 1:
@@ -96,6 +123,7 @@ def main() -> int:
         print("font mismatch:", sorted(missing), file=sys.stderr)
         return 1
     facts = repository_facts(version)
+    facts.extend(android_version_facts())
     if facts:
         print("repository facts:", facts, file=sys.stderr)
         return 1
