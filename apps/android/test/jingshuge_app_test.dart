@@ -125,4 +125,65 @@ void main() {
     expect(checker.calls, 0);
     expect(find.text('发现新版本 1.2.0，可在设置中查看。'), findsNothing);
   });
+
+  testWidgets('failed auto check does not start the seven day interval', (
+    tester,
+  ) async {
+    final directory = (await tester.runAsync(
+      () => Directory.systemTemp.createTemp('jingshuge-app-update-error'),
+    ))!;
+    addTearDown(() => _removeTemp(directory));
+    final settingsFile = File(
+      '${directory.path}${Platform.pathSeparator}settings.json',
+    );
+    var fail = true;
+    final checker = _CallbackChecker(
+      () async => fail
+          ? const UpdateCheckResult(
+              state: UpdateCheckState.error,
+              current: kAndroidAppVersion,
+              reason: 'network',
+            )
+          : const UpdateCheckResult(
+              state: UpdateCheckState.latest,
+              current: kAndroidAppVersion,
+              latest: kAndroidAppVersion,
+            ),
+    );
+    final platform = FakePlatform(directory: directory);
+
+    await tester.pumpWidget(
+      JingShuGeApp(
+        platform: platform,
+        engine: FakeEngine(),
+        updateChecker: checker,
+      ),
+    );
+    await _settleRealIo(tester);
+    expect(checker.calls, 1);
+    // 网络失败不写入检查时间：文件保持原样或不存在。
+    if (settingsFile.existsSync()) {
+      final saved =
+          jsonDecode(settingsFile.readAsStringSync()) as Map<String, dynamic>;
+      expect(saved['lastUpdateCheckAt'], '');
+    }
+
+    // 下次启动仍会重新查询；成功后记录时间。
+    fail = false;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpWidget(
+      JingShuGeApp(
+        key: UniqueKey(),
+        platform: platform,
+        engine: FakeEngine(),
+        updateChecker: checker,
+      ),
+    );
+    await _settleRealIo(tester);
+    expect(checker.calls, 2);
+    final saved =
+        jsonDecode(settingsFile.readAsStringSync()) as Map<String, dynamic>;
+    expect((saved['lastUpdateCheckAt'] as String).isNotEmpty, isTrue);
+  });
 }

@@ -1,5 +1,32 @@
 # 更新日志
 
+## [2.1.1] - 2026-12-21（与 Android 1.3.1 合并为同一个发布）
+
+### 引擎与桌面端
+
+- **分章**：`第N章` 后无空格、标题较长（15–34 字）且含逗号的章节，在编号承接上一章时由宽松候选提升为章首；正文里短句或编号不连续的“第X章……”仍留在正文。单字“序”“跋”只有独立成行或后接空白/冒号时才算特殊章，特殊章标题不再接受英文 `? ! , ; .`，避免正文以“序”开头的句子被误拆成章。
+- `ai-setup` 记录安装时是否真的向 PATH 追加过目录，卸载只撤销自己追加的项；App Paths 仅在注册值精确等于当前可执行文件时删除。安装器检查 `ai-setup` 退出码，失败只提示不阻断。
+- `capabilities --json` 的 `aliases` 改为 `["jingshuge-cli", "txt2epub"]`。
+- 封面预览阴影改用主题阴影色，不再固定纯黑。
+- `verify_portable.py` 校验 `txt2epub.cmd` 内容必须转发到同目录 `jingshuge-cli.exe`。
+
+### Android 1.3.1
+
+- 清单设置 `android:allowBackup="false"`、`android:fullBackupContent="false"` 与 `dataExtractionRules`，应用私有数据不参与系统云备份与设备迁移；隐私说明同步更新。
+- APK 内置 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md` 与 `ANDROID_NOTICES.md`（`assets/licenses/`），“关于与致谢”新增离线查看入口；根 `NOTICE` 与 `THIRD_PARTY_NOTICES.md` 补充 Android 组件清单。
+- 自动检查更新仅在拿到确定结果后写入检查时间，离线/超时不再推迟七天。
+- 手工修订中上一行已接句时，下一行再改行或再接句都在本地拒绝，与引擎规则一致。
+- 会话、书稿副本与设置文件覆盖写改为直接替换，不再先删后改名。
+- 版本升至 1.3.1（versionCode 6）。
+
+### 发布工程
+
+- 新增 `tool/verify_apk.py`：纯标准库解析 APK 二进制清单、ABI、权限、备份策略、许可资产与签名证书指纹；`verify_release.py` 下载 APK 核对版本、版本号、证书与内部元数据，并校验发布标签源码树中的 `version.json`/`android-version.json` 与发布一致、标签位于 `main`。
+- `verify_release.py` 区分 `network_timeout`、`network_unreachable`、`github_api_error` 等错误并对临时性失败重试。
+- 历史标签 `v2.0.9` 重新指向包含 Android 1.2.0 源码的提交 `2b56a4d`，修正对应源码关系。
+- CI 的 Android 任务新增 `flutter test --no-pub`；新增 `android_release` 任务构建共享引擎与 release APK、运行 `verify_apk.py` 并上传构建产物。
+- 新增 `apps/android/release-signing.json` 固定调试证书 SHA-256 指纹，分发文档补充“发布机必须保留 `~/.android/debug.keystore`”。
+
 ## [2.1.0] - 2026-12-21（与 Android 1.3.0 合并为同一个发布）
 
 ### Windows 桌面端、命令行与引擎

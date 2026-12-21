@@ -87,6 +87,20 @@ class ConsistencyTests(unittest.TestCase):
             issues = check_consistency.android_version_facts()
             self.assertTrue(any("合并 Release" in issue for issue in issues), issues)
 
+    def test_android_license_assets_stay_in_sync(self):
+        self.assertEqual(check_consistency.android_license_assets(), [])
+        original = check_consistency.read
+
+        def change(path):
+            text = original(path)
+            if path == "apps/android/pubspec.yaml":
+                return text.replace("assets/licenses/", "")
+            return text
+
+        with patch.object(check_consistency, "read", side_effect=change):
+            issues = check_consistency.android_license_assets()
+            self.assertTrue(any("pubspec.yaml" in issue for issue in issues), issues)
+
     def test_repository_facts_catch_api_license_and_changelog_drift(self):
         for path, old, new, expected in [
             ("crates/engine/src/lib.rs", "assert_eq!(ENGINE_API_VERSION, 8);",

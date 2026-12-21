@@ -888,6 +888,18 @@ void main() {
     );
     expect(find.textContaining('GPL-3.0-or-later'), findsWidgets);
 
+    // 离线许可文档直接读取 APK 内置资产，不依赖网络。
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('about-offline-license')),
+    );
+    await tester.tap(find.byKey(const ValueKey('about-offline-license')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('license-document-page')), findsOneWidget);
+    expect(find.textContaining('GNU GENERAL PUBLIC LICENSE'), findsWidgets);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('about-page')), findsOneWidget);
+
     await tester.ensureVisible(find.text('项目仓库'));
     await tester.tap(find.text('项目仓库'));
     await tester.pumpAndSettle();

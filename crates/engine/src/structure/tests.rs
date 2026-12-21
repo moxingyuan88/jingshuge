@@ -40,6 +40,30 @@ fn numbers(book: &BookStructure) -> Vec<Option<u32>> {
 }
 
 #[test]
+fn glued_long_comma_headings_split_when_numbers_continue() {
+    let mut text = String::new();
+    text.push_str("第1章 初见\n　　正文第一段。\n");
+    text.push_str("第2章某标题，某副标题加长版继续加长直到超过二十字！\n　　正文第二段。\n");
+    text.push_str("第3章另一个标题，带问号的更长标题？\n　　正文第三段。\n");
+    text.push_str("第4章 收束\n　　序来?\"\n　　第2章写完了，他就走了，留下我一个人在房间里发呆。\n　　正文第四段。\n");
+    text.push_str("第5章写完了，他就走了。\n　　正文第五段。\n");
+    let book = check_partition(&text);
+    assert_eq!(
+        numbers(&book),
+        [Some(1), Some(2), Some(3), Some(4)],
+        "short prose-like glued lines stay in the body"
+    );
+    let chapters: Vec<_> = book.volumes[0].chapters.iter().collect();
+    assert_eq!(
+        chapters[1].title,
+        "某标题，某副标题加长版继续加长直到超过二十字！"
+    );
+    assert_eq!(chapters[2].title, "另一个标题，带问号的更长标题？");
+    assert_eq!(chapters[3].source.start_line, 7);
+    assert_eq!(chapters[3].source.end_line_exclusive, 13);
+}
+
+#[test]
 fn empty_or_heading_free_sources_are_wholly_recoverable() {
     for text in [
         "",

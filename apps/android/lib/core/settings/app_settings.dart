@@ -76,7 +76,7 @@ class AppSettingsStore {
     await _file.parent.create(recursive: true);
     final temporary = File('${_file.path}.tmp');
     await temporary.writeAsString(jsonEncode(settings.toJson()), flush: true);
-    if (await _file.exists()) await _file.delete();
+    // 直接替换已有设置文件，避免先删后改名之间丢失原设置。
     await temporary.rename(_file.path);
   }
 }

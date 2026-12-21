@@ -121,6 +121,7 @@ class CoverPreview extends StatelessWidget {
         ),
       ),
     );
+    final shadowColor = Theme.of(context).colorScheme.shadow;
     return Container(
       width: width,
       height: height,
@@ -129,12 +130,12 @@ class CoverPreview extends StatelessWidget {
         boxShadow: shadow
             ? [
                 BoxShadow(
-                  color: const Color(0xCC000000),
+                  color: shadowColor.withValues(alpha: 0.8),
                   blurRadius: 20,
                   offset: const Offset(4, 9),
                 ),
                 BoxShadow(
-                  color: const Color(0x1F000000),
+                  color: shadowColor.withValues(alpha: 0.12),
                   blurRadius: 3,
                   offset: const Offset(0, 1),
                 ),

@@ -123,12 +123,24 @@ $executable = Join-Path $directory $name
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\' + $name
 New-Item -Path $key -Force | Out-Null
 New-ItemProperty -Path $key -Name '(default)' -Value $executable -PropertyType String -Force | Out-Null
+$stateKey = 'HKCU:\Software\JingShuGe\CliSetup'
+$state = Get-ItemProperty -Path $stateKey -ErrorAction SilentlyContinue
 $current = ''
 $item = Get-ItemProperty -Path 'HKCU:\Environment' -Name 'Path' -ErrorAction SilentlyContinue
 if ($null -ne $item) { $current = [string]$item.Path }
-$parts = @($current -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' -and $_ -ne $directory })
-$parts += $directory
+$parts = @($current -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+$present = $parts -contains $directory
+if (-not $present) { $parts += $directory }
 New-ItemProperty -Path 'HKCU:\Environment' -Name 'Path' -Value ($parts -join ';') -PropertyType ExpandString -Force | Out-Null
+$added = '0'
+if ($null -ne $state -and [string]$state.Directory -eq $directory -and [string]$state.PathAdded -in @('0', '1')) {
+  $added = [string]$state.PathAdded
+} elseif (-not $present) {
+  $added = '1'
+}
+New-Item -Path $stateKey -Force | Out-Null
+New-ItemProperty -Path $stateKey -Name 'PathAdded' -Value $added -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $stateKey -Name 'Directory' -Value $directory -PropertyType String -Force | Out-Null
 try {
   $signature = '[DllImport("user32.dll", CharSet=CharSet.Auto, SetLastError=true)] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);'
   $broadcast = Add-Type -MemberDefinition $signature -Name 'JsgEnvironment' -Namespace 'JsgAiSetup' -PassThru
@@ -143,28 +155,36 @@ $ErrorActionPreference = 'Stop'
 $directory = __DIRECTORY__
 $name = __NAME__
 if ($directory.Length -gt 3) { $directory = $directory.TrimEnd('\') }
+$executable = Join-Path $directory $name
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\' + $name
 $item = Get-Item -Path $key -ErrorAction SilentlyContinue
 if ($null -ne $item) {
   $registered = [string]$item.GetValue('')
-  if ($registered -and $registered.StartsWith($directory, [StringComparison]::OrdinalIgnoreCase)) {
+  if ($registered -and [string]::Equals($registered, $executable, [StringComparison]::OrdinalIgnoreCase)) {
     Remove-Item -Path $key -Recurse -Force
   }
 }
-$current = ''
-$item = Get-ItemProperty -Path 'HKCU:\Environment' -Name 'Path' -ErrorAction SilentlyContinue
-if ($null -ne $item) { $current = [string]$item.Path }
-if ($current -ne '') {
-  $parts = @($current -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' -and $_ -ne $directory })
-  New-ItemProperty -Path 'HKCU:\Environment' -Name 'Path' -Value ($parts -join ';') -PropertyType ExpandString -Force | Out-Null
-  try {
-    $signature = '[DllImport("user32.dll", CharSet=CharSet.Auto, SetLastError=true)] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);'
-    $broadcast = Add-Type -MemberDefinition $signature -Name 'JsgEnvironment' -Namespace 'JsgAiSetup' -PassThru
-    $result = [UIntPtr]::Zero
-    $broadcast::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$result) | Out-Null
-  } catch {
+$stateKey = 'HKCU:\Software\JingShuGe\CliSetup'
+$state = Get-ItemProperty -Path $stateKey -ErrorAction SilentlyContinue
+$added = ''
+if ($null -ne $state) { $added = [string]$state.PathAdded }
+if ($added -eq '1') {
+  $current = ''
+  $item = Get-ItemProperty -Path 'HKCU:\Environment' -Name 'Path' -ErrorAction SilentlyContinue
+  if ($null -ne $item) { $current = [string]$item.Path }
+  if ($current -ne '') {
+    $parts = @($current -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' -and $_ -ne $directory })
+    New-ItemProperty -Path 'HKCU:\Environment' -Name 'Path' -Value ($parts -join ';') -PropertyType ExpandString -Force | Out-Null
+    try {
+      $signature = '[DllImport("user32.dll", CharSet=CharSet.Auto, SetLastError=true)] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);'
+      $broadcast = Add-Type -MemberDefinition $signature -Name 'JsgEnvironment' -Namespace 'JsgAiSetup' -PassThru
+      $result = [UIntPtr]::Zero
+      $broadcast::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$result) | Out-Null
+    } catch {
+    }
   }
 }
+if ($null -ne $state) { Remove-Item -Path $stateKey -Recurse -Force }
 "#;
 
 #[cfg(test)]
@@ -200,10 +220,22 @@ mod tests {
         );
         assert!(install.contains("$parts += $directory"));
         assert!(install.contains("ExpandString"));
+        // 记录本次是否真的向 PATH 追加过目录，卸载时据此决定是否移除。
+        assert!(install.contains(r"HKCU:\Software\JingShuGe\CliSetup"));
+        assert!(install.contains("Name 'PathAdded'"));
+        assert!(install.contains("$present = $parts -contains $directory"));
         let remove = REMOVE_SCRIPT
             .replace("__DIRECTORY__", &quote(r"C:\净书阁"))
             .replace("__NAME__", &quote("jingshuge-cli.exe"));
         assert!(remove.contains("Remove-Item -Path $key -Recurse -Force"));
         assert!(remove.contains("$_.Trim()"));
+        // App Paths 只在注册值精确等于当前可执行文件时才删除，不用目录前缀匹配。
+        assert!(remove.contains(
+            "[string]::Equals($registered, $executable, [StringComparison]::OrdinalIgnoreCase)"
+        ));
+        assert!(!remove.contains("StartsWith"));
+        // 仅当安装时记录 PathAdded=1 才从 PATH 移除目录。
+        assert!(remove.contains("if ($added -eq '1')"));
+        assert!(remove.contains("Remove-Item -Path $stateKey -Recurse -Force"));
     }
 }

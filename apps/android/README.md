@@ -1,6 +1,6 @@
 # 净书阁 Android
 
-Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Windows 桌面端使用不同界面、依赖和应用版本，共享仓库 Rust 引擎及生成绑定。应用当前版本 `1.3.0`（`pubspec.yaml` 写 `1.3.0+5`，其中 `+5` 是 Android 内部 `versionCode`），包名 `com.jingshuge.app`，最低 API 24。桌面正式版版本号不代表 Android 应用版本。Android 1.3.0 与 Windows 2.1.0 合并在同一个 [GitHub Release v2.1.0](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.1.0) 发布（APK 附件 `jingshuge-android-1.3.0.apk`）。
+Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Windows 桌面端使用不同界面、依赖和应用版本，共享仓库 Rust 引擎及生成绑定。应用当前版本 `1.3.1`（`pubspec.yaml` 写 `1.3.1+6`，其中 `+6` 是 Android 内部 `versionCode`），包名 `com.jingshuge.app`，最低 API 24。桌面正式版版本号不代表 Android 应用版本。Android 1.3.1 与 Windows 2.1.1 合并在同一个 [GitHub Release v2.1.1](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.1.1) 发布（APK 附件 `jingshuge-android-1.3.1.apk`）。
 
 ## 功能范围
 
@@ -18,11 +18,12 @@ Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Win
 
 ## 版本、分发与隐私
 
-- 版本独立于桌面 v2.x，采用语义化版本；`pubspec.yaml` 写 `versionName+versionCode`（当前 `1.3.0+4`），用户可见版本为 `1.3.0`，`+N` 仅用于系统判断覆盖升级且每次发布递增。Android 不单独发 Release：与 Windows 合并在同一个标签 `v<桌面版本>` 的发布页，标题为“净书阁 <桌面版本>（Windows 桌面版 + Android <安卓版本>）”，更新说明写在同一份 `RELEASE_NOTES_<桌面版本>.md` 中。
+- 版本独立于桌面 v2.x，采用语义化版本；`pubspec.yaml` 写 `versionName+versionCode`（当前 `1.3.1+6`），用户可见版本为 `1.3.1`，`+N` 仅用于系统判断覆盖升级且每次发布递增。Android 不单独发 Release：与 Windows 合并在同一个标签 `v<桌面版本>` 的发布页，标题为“净书阁 <桌面版本>（Windows 桌面版 + Android <安卓版本>）”，更新说明写在同一份 `RELEASE_NOTES_<桌面版本>.md` 中。
 - 检查更新读取仓库根目录的 `android-version.json`（与桌面端的 `version.json` 分开维护）；发布时同步更新该文件、`lib/core/update/update_check.dart` 的 `kAndroidAppVersion` 与 `pubspec.yaml`，`tool/check_consistency.py` 会校验三者一致，并要求 `android-version.json` 与 `version.json` 的 `url` 指向同一个合并 Release。
-- 构建、附件命名、发布步骤与用户安装说明见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)；当前版本的合并发布说明见 [RELEASE_NOTES_2.1.0.md](../../RELEASE_NOTES_2.1.0.md)。
-- 项目不做代码签名（RQ-002），`release` 包使用调试签名，仅通过 GitHub Release 分发 APK；安装时需允许“安装未知应用”。
-- 隐私说明见 [docs/PRIVACY.md](docs/PRIVACY.md)：不收集、不上传数据；正式版仅申请网络权限用于检查更新（只读取 `android-version.json`，可关闭每周自动检查），书稿与编辑内容只在本机处理。
+- 构建、附件命名、发布步骤与用户安装说明见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)；当前版本的合并发布说明见 [RELEASE_NOTES_2.1.1.md](../../RELEASE_NOTES_2.1.1.md)。
+- 项目不做代码签名（RQ-002），`release` 包使用调试签名，仅通过 GitHub Release 分发 APK；安装时需允许“安装未知应用”。发布机必须保留 `~/.android/debug.keystore`，证书 SHA-256 指纹固定在 `apps/android/release-signing.json`，供 `tool/verify_release.py` 核对。
+- 隐私说明见 [docs/PRIVACY.md](docs/PRIVACY.md)：不收集、不上传数据；正式版仅申请网络权限用于检查更新（只读取 `android-version.json`，可关闭每周自动检查），书稿与编辑内容只在本机处理；清单关闭系统自动备份与设备迁移（`allowBackup=false`、`fullBackupContent=false`、`dataExtractionRules` 全部排除）。
+- 许可：APK 在 `assets/licenses/` 内置 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md` 与 `ANDROID_NOTICES.md`，“关于与致谢”可离线查看；`assets/licenses/` 中的前三个文件与仓库根目录保持同步，由 `tool/check_consistency.py` 校验。
 
 ## 代码位置
 
@@ -36,7 +37,7 @@ Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Win
 - `lib/core/update/`：检查更新。`update_check.dart` 与桌面端同一套版本解析、比较、镜像与超时规则，读取仓库根目录 `android-version.json`；`kAndroidAppVersion` 与 `pubspec.yaml`、`android-version.json` 由 `tool/check_consistency.py` 校验。
 - `lib/features/home/`：首页工作流。`HomeController` 管引擎、解析、私有副本、复核与导出；`ManualRevisionController`、`CoverController`、`SessionController` 分别管手工修订、封面和会话恢复；`home_page.dart` 组合流程页和控制器；`settings_page.dart` 是设置页（外观、版本与更新、关于入口、运行状态），`about_page.dart` 是关于与致谢页（版本、许可、仓库链接、Android 端实际使用的开源组件与致谢）。`home_layout.dart` 只做横排布局计算（单栏、双栏、铰链分栏）。
 - `lib/features/home/pages/`：只保留较长内容的完整页面——章节结构 `outline_page.dart` 与全量清理建议 `review_page.dart`；常用编辑和复核在五步首页模块内直接完成。
-- `lib/features/home/widgets/`：模块外壳 `workflow_module.dart`、章节目录分组 `module_group.dart`；`workflow_dock.dart` 组合底栏，`workflow_dock_motion.dart` 管交互与动画，`workflow_dock_presentation.dart` 管底板、玻璃块和入口绘制；其余包括未导入引导 `empty_book_card.dart`、书稿导入 `probe_card.dart`、排版控件 `layout_card.dart`、导出摘要 `epub_export_card.dart` 和状态卡片 `status_card.dart`。
+- `lib/features/home/widgets/`：模块外壳 `workflow_module.dart`、章节目录分组 `module_group.dart`；`workflow_dock.dart` 组合底栏，`workflow_dock_motion.dart` 管交互与动画，`workflow_dock_presentation.dart` 管底板、玻璃块和入口绘制；其余包括未导入引导 `empty_book_card.dart`、书稿导入 `probe_card.dart`、排版控件 `layout_card.dart`、导出卡片 `book_export_card.dart`（EPUB / AZW3 / KFX 格式选择）和状态卡片 `status_card.dart`。
 - `lib/app/system_bars.dart`：状态栏与导航栏样式，透明底、图标随主题明暗，关闭对比度遮罩。
 - `lib/src/rust/`：桌面端同步来的生成绑定，忽略且不手改。
 - `android/app/src/main/jniLibs/`：校验后同步的引擎库，忽略且不入库。
@@ -75,7 +76,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_apk.ps1 -Mode deb
 
 构建脚本默认同步共享文件，并固定 `--target-platform android-arm64`，安装包只含 `arm64-v8a`（自 1.2.0 起不再打包 `x86_64` 模拟器库，1.3.0 起因内置 boko 增至约 25 MB；Gradle 同时排除 32 位与 x86 / x86_64 残留库）。`-SkipSync` 只适用于本地已准备好绑定及原生库的构建。APK 输出为 `build/app/outputs/flutter-apk/app-debug.apk`；`-Mode release` 输出 `app-release.apk`（AOT，调试签名），真机验收手感与流畅度时优先安装 release 包。中文路径下 release 的 AOT 快照器会因路径编码失败，需把 `apps/android`、`packages/cover_art`、`packages/reader_profile` 按原相对位置复制到纯 ASCII 路径后执行 `flutter build apk --release --target-platform android-arm64`（本地已用此方式生成并安装 `app-release.apk`）。
 
-本次复核（2026-12-21）：静态分析通过，82 项 Flutter 测试通过，其中覆盖五步横向切换、Dock 点按与拖动、滑页跟随动效、清理建议就地复核、手工修订就地编辑、书名与书目信息就地编辑、封面图片和模板操作、完整目录入口、未导入时直接选择书稿、排版控件、导出摘要、主题配色对比度、自适应布局与系统栏样式、检查更新（版本比较、镜像与超时、设置页手动检查与下载提示、启动每周自动检查与设置持久化）以及关于与致谢页（仓库链接、Android 端组件、应用内开源许可）。当前版本 `1.3.0`（versionCode 5），只包含 arm64-v8a（不再打包 x86_64 模拟器库），APK 约 25 MB。release 包使用调试签名；项目不做正式代码签名。
+本次复核（2026-12-21）：静态分析通过，85 项 Flutter 测试通过，其中覆盖五步横向切换、Dock 点按与拖动、滑页跟随动效、清理建议就地复核、手工修订就地编辑（含相邻接句重叠本地拒绝）、书名与书目信息就地编辑、封面图片和模板操作、完整目录入口、未导入时直接选择书稿、排版控件、导出摘要与 EPUB / AZW3 / KFX 格式选择、主题配色对比度、自适应布局与系统栏样式、检查更新（版本比较、镜像与超时、设置页手动检查与下载提示、启动每周自动检查与设置持久化、失败不记检查时间）、存储覆盖写不残留临时文件、关于与致谢页（仓库链接、Android 端组件、应用内开源许可、内置许可文档离线查看）以及切换页与退出应用后自动恢复会话。当前版本 `1.3.1`（versionCode 6），只包含 arm64-v8a（不再打包 x86_64 模拟器库），APK 约 25 MB。release 包使用调试签名；项目不做正式代码签名。
 
 首次在新环境构建时，请先设置下列镜像变量，否则 Flutter 引擎产物会从 `storage.googleapis.com` 拉取并在国内网络下长时间停滞：
 
@@ -100,7 +101,7 @@ adb shell monkey -p com.jingshuge.app 1
 
 设备显示 `unauthorized` 时在解锁手机确认授权；`offline` 时重连设备再查。之后用合成样书验证导入、建议复核、EPUB 保存和系统阅读器选择，换文件名重复导出并记录取消状态。当前本机样书位于 Git 忽略的 `target/check-local/delivery-readers/sample.txt`，新环境不会自动带有。
 
-真机验收（2026-12-20）：Redmi Note 11T Pro（22041216C，Android 14，1080×2460，440 dpi）安装调试 APK，用合成样书 `sample.txt` 验证：系统文件选择器导入并保存私有副本、章节预览与清理建议（5 条，采纳 1 条）、书目信息（译者）编辑并随导出写入包内、多看阅读预设、导出到系统保存面板并改名保存、桌面 `jingshuge verify` 通过、系统应用列表选多看阅读 8.4.28（确认外部导入）与 Legado 阅读 3.23.110211 均正常打开渲染、取消保存与取消选择阅读器提示正常、强杀重启后会话恢复且默认排版保持在默认字号。横屏（约 895 dp 宽）显示双栏，左右两栏可独立滚动。底部手势条区域边到边沉浸：浅色与深色模式下背景都与页面一致，内容可延伸到其后，底部按钮不被遮挡。横屏两侧方向都确认窗口延伸到挖孔区、不再出现黑色边条，双栏内容仍避开挖孔（分栏逻辑只认铰链与折痕，不把挖孔当铰链）。折叠屏铰链分栏仍待实机验证；平板横屏双栏已由用户手测通过（2026-12-21）；以上只涉及合成样书。2026-12-21 底栏改版后用 release APK 在同一台 Redmi Note 11T Pro 验证：点按切页、长按抬起玻璃块、按住拖动跟手与落位、手指滑页时玻璃块抬起跟随并沉回均正常；本地 `build/app/outputs/flutter-apk/` 只保留 `app-release.apk`，其余构建中间产物已清理。同日发布 1.0.0：桌面同款图标与自适应 / 单色主题图标、浅深色启动图上线，release APK 覆盖安装并启动正常，版本显示 1.0.0（versionCode 2）。同日发布 1.1.0：设置页新增“版本与更新”检查更新与“关于与致谢”，正式版仅声明网络权限用于读取 `android-version.json`；release APK 覆盖安装并启动正常，版本显示 1.1.0（versionCode 3）。同日发布 1.2.0：安装包只打包 `arm64-v8a`，体积由约 45 MB 降到约 21 MB；release APK 仅含 `lib/arm64-v8a/` 原生库，覆盖安装并启动正常，版本显示 1.2.0（versionCode 4），设置页检查更新显示“已是最新版 v1.2.0。”。2026-12-21 发布 1.3.0：新增 AZW3 / KFX 导出（boko 0.6.0 编入共享引擎）；release APK（约 25 MB）在同一台 Redmi Note 11T Pro 覆盖安装并启动正常，版本显示 1.3.0（versionCode 5），`AndroidRuntime` 无报错。AZW3 / KFX 在真机上的阅读器打开效果待下一轮验收。
+真机验收（2026-12-20）：Redmi Note 11T Pro（22041216C，Android 14，1080×2460，440 dpi）安装调试 APK，用合成样书 `sample.txt` 验证：系统文件选择器导入并保存私有副本、章节预览与清理建议（5 条，采纳 1 条）、书目信息（译者）编辑并随导出写入包内、多看阅读预设、导出到系统保存面板并改名保存、桌面 `jingshuge verify` 通过、系统应用列表选多看阅读 8.4.28（确认外部导入）与 Legado 阅读 3.23.110211 均正常打开渲染、取消保存与取消选择阅读器提示正常、强杀重启后会话恢复且默认排版保持在默认字号。横屏（约 895 dp 宽）显示双栏，左右两栏可独立滚动。底部手势条区域边到边沉浸：浅色与深色模式下背景都与页面一致，内容可延伸到其后，底部按钮不被遮挡。横屏两侧方向都确认窗口延伸到挖孔区、不再出现黑色边条，双栏内容仍避开挖孔（分栏逻辑只认铰链与折痕，不把挖孔当铰链）。折叠屏铰链分栏仍待实机验证；平板横屏双栏已由用户手测通过（2026-12-21）；以上只涉及合成样书。2026-12-21 底栏改版后用 release APK 在同一台 Redmi Note 11T Pro 验证：点按切页、长按抬起玻璃块、按住拖动跟手与落位、手指滑页时玻璃块抬起跟随并沉回均正常；本地 `build/app/outputs/flutter-apk/` 只保留 `app-release.apk`，其余构建中间产物已清理。同日发布 1.0.0：桌面同款图标与自适应 / 单色主题图标、浅深色启动图上线，release APK 覆盖安装并启动正常，版本显示 1.0.0（versionCode 2）。同日发布 1.1.0：设置页新增“版本与更新”检查更新与“关于与致谢”，正式版仅声明网络权限用于读取 `android-version.json`；release APK 覆盖安装并启动正常，版本显示 1.1.0（versionCode 3）。同日发布 1.2.0：安装包只打包 `arm64-v8a`，体积由约 45 MB 降到约 21 MB；release APK 仅含 `lib/arm64-v8a/` 原生库，覆盖安装并启动正常，版本显示 1.2.0（versionCode 4），设置页检查更新显示“已是最新版 v1.2.0。”。2026-12-21 发布 1.3.0：新增 AZW3 / KFX 导出（boko 0.6.0 编入共享引擎）；release APK（约 25 MB）在同一台 Redmi Note 11T Pro 覆盖安装并启动正常，版本显示 1.3.0（versionCode 5），`AndroidRuntime` 无报错。AZW3 / KFX 在真机上的阅读器打开效果待下一轮验收。同日发布 1.3.1：关闭系统自动备份与设备迁移、APK 内置许可与离线查看、自动检查更新失败不记时间、相邻接句本地拒绝、存储覆盖写直接替换；release APK 在同一台 Redmi Note 11T Pro 覆盖安装并启动正常，版本显示 1.3.1（versionCode 6），`AndroidRuntime` 无报错。
 
 ## 发布构建
 

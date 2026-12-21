@@ -373,6 +373,13 @@ def _package(folder: Path, archive: ZipFile, cli: bool) -> tuple[dict, dict]:
     _require(cli_files == ({CLI} if cli else set()) and (not cli or files[CLI][0] > 0),
              "wrong_cli_variant")
     _require(not cli or files.get(CLI_ALIAS, (0,))[0] > 0, "missing_cli_alias")
+    if cli:
+        with archive.open(members[CLI_ALIAS]) as stream:
+            alias = stream.read(256)
+        expected_alias = b'@echo off\r\n"%~dp0jingshuge-cli.exe" %*\r\n'
+        normalized_alias = alias.replace(b"\r\n", b"\n")
+        expected_normalized = expected_alias.replace(b"\r\n", b"\n")
+        _require(normalized_alias == expected_normalized, "invalid_cli_alias")
     for name, member in members.items():
         original = folder / name
         _require(member.file_size == original.stat().st_size, "file_size_mismatch")

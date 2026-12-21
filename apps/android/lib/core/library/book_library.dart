@@ -30,7 +30,7 @@ class BookLibrary {
     try {
       await _root.create(recursive: true);
       await File(sourcePath).copy(temporary.path);
-      if (await target.exists()) await target.delete();
+      // 直接替换已有副本，避免先删后改名期间旧副本短暂消失。
       await temporary.rename(target.path);
       return target.path;
     } on FileSystemException {

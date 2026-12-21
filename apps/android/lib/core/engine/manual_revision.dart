@@ -47,10 +47,10 @@ class ManualRevisionStore {
       return '第 ${revision.line + 1} 行已有修订，无法在第 ${revision.line} 行接句。';
     }
     final previous = _byLine[revision.line - 1];
-    if (previous != null &&
-        previous.kind == ManualRevisionKind.join &&
-        revision.kind == ManualRevisionKind.replace) {
-      return '第 ${revision.line - 1} 行已与下一行接句，无法单独改这一行。';
+    if (previous != null && previous.kind == ManualRevisionKind.join) {
+      return revision.kind == ManualRevisionKind.replace
+          ? '第 ${revision.line - 1} 行已与下一行接句，无法单独改这一行。'
+          : '第 ${revision.line - 1} 行已与下一行接句，无法再在第 ${revision.line} 行接句。';
     }
     _byLine[revision.line] = revision;
     return null;

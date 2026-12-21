@@ -8,7 +8,9 @@ use regex::Regex;
 
 use super::{Book, ContextHit, ContextRule, is_heading_ad};
 use crate::book_context::{is_separator, loose_hits};
-use crate::chapter_candidate::{CandidateKind, RecognitionMode, recognize};
+use crate::chapter_candidate::{
+    CandidateKind, RecognitionMode, recognize, recognize_glued_chapter,
+};
 use crate::volume::{volume_heading, volume_key};
 
 pub(super) fn should_try_loose(strict: usize, lines: usize) -> bool {
@@ -194,7 +196,25 @@ impl Scan {
             let head = if let Some((_, chap)) = &pair {
                 Heading::from_line(chap, mode, None)
             } else {
-                Heading::from_line(s, mode, hits.remove(&at))
+                match Heading::from_line(s, mode, hits.remove(&at)) {
+                    Some(heading) => Some(heading),
+                    None => recognize_glued_chapter(s).and_then(|promoted| {
+                        // 粘连长标题只在编号承接上一章（或全书开头前几章）时
+                        // 才算章首，避免正文里“第X章……”的普通句子被拆成章。
+                        let number = promoted.number?;
+                        let continues = if state.started {
+                            number == state.cur + 1
+                        } else {
+                            number <= 3
+                        };
+                        continues.then(|| Heading {
+                            kind: promoted.kind,
+                            number: promoted.number,
+                            title: tidy_title(&promoted.title),
+                            context: None,
+                        })
+                    }),
+                }
             };
             let inline = pair.is_some();
             if !ad {

@@ -47,6 +47,12 @@ void main() {
     expect((await store.read()).themeStyle, AppThemeStyle.indigo);
     await store.write(const AppSettings(themeStyle: AppThemeStyle.plum));
     expect((await store.read()).themeStyle, AppThemeStyle.plum);
+    // 覆盖写直接替换原文件，不残留临时文件。
+    final leftovers = directory
+        .listSync()
+        .map((entity) => entity.path)
+        .where((path) => path.endsWith('.tmp'));
+    expect(leftovers, isEmpty);
   });
 
   test('unreadable settings fall back to the default theme', () async {

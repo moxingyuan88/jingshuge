@@ -69,6 +69,12 @@ void main() {
       store.add(const ManualRevision(line: 3, kind: ManualRevisionKind.join)),
       contains('无法在第 3 行接句'),
     );
+    // 第 4 行接句后，第 5 行无论改行还是接句都与它重叠，必须在本地拒绝。
+    expect(
+      store.add(const ManualRevision(line: 5, kind: ManualRevisionKind.join)),
+      '第 4 行已与下一行接句，无法再在第 5 行接句。',
+    );
+    expect(store.length, 1);
   });
 
   test('removes and clears entries', () {

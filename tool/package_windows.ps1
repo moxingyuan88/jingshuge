@@ -1,4 +1,4 @@
-﻿# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 JingShuGe contributors
 
 param(
@@ -9,7 +9,7 @@ param(
   [string]$BokoDirectory,
   [string]$OutputDirectory,
   [string]$SigningThumbprint,
-[string]$Version = '2.1.0'
+[string]$Version = '2.1.1'
 )
 
 $ErrorActionPreference = 'Stop'

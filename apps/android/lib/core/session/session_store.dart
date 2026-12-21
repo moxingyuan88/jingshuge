@@ -85,7 +85,8 @@ class SessionStore {
   Future<void> _atomicWrite(File target, List<int> bytes) async {
     final temporary = File('${target.path}.tmp');
     await temporary.writeAsBytes(bytes, flush: true);
-    if (await target.exists()) await target.delete();
+    // rename 直接替换已有目标（Windows 与 POSIX 均由运行时保证），不再先删后改名，
+    // 避免两者之间出现目标文件缺失的窗口。
     await temporary.rename(target.path);
   }
 

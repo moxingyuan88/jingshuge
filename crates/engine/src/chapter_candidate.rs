@@ -373,13 +373,25 @@ fn parse_ancient_inline(text: &str, raw: &str) -> Option<ChapterCandidate> {
 
 fn parse_special(text: &str, raw: &str) -> Option<ChapterCandidate> {
     let captures = RE_SPECIAL.captures(text)?;
-    let prefix = captures.get(1)?.as_str().trim();
+    let prefix_match = captures.get(1)?;
+    let prefix = prefix_match.as_str().trim();
     let tail = captures.get(2).map_or("", |value| value.as_str()).trim();
     let numbered_tail = RE_SPECIAL_NUMBERED_TAIL.is_match(tail);
     if utf16_len(tail) > if numbered_tail { 26 } else { 12 }
         || contains_chapter_title_punctuation(tail)
     {
         return None;
+    }
+    // 单字“序”“跋”只有独立成行或后接空白/冒号时才是标题，避免正文
+    // “序来?”这类普通句子被当成特殊章。
+    if matches!(prefix, "序" | "跋") {
+        let rest = &text[prefix_match.end()..];
+        if !rest.is_empty()
+            && !rest.starts_with(char::is_whitespace)
+            && !rest.starts_with([':', '：'])
+        {
+            return None;
+        }
     }
     let title = if tail.is_empty() {
         prefix.to_owned()
@@ -463,6 +475,45 @@ fn parse_chinese_unit(text: &str, raw: &str) -> Option<ChapterCandidate> {
         Some(number),
         &title,
         raw,
+        CandidateKind::Numbered,
+        RuleId::ChineseChapterUnit,
+    ))
+}
+
+/// Recognize a glued numbered heading that the strict prose guard rejects
+/// because its title is long and/or contains sentence punctuation, for example
+/// `第12章某标题，某副标题！`. Only callers that can check number continuity
+/// should use this: ordinary prose lines starting with `第X章` are usually
+/// short, so the segmenter accepts these only when the number follows the
+/// previous chapter.
+pub(crate) fn recognize_glued_chapter(line: &str) -> Option<ChapterCandidate> {
+    let text = line.trim();
+    if text.len() > 42 * 3 || utf16_len(text) > 42 {
+        return None;
+    }
+    let captures = RE_CN_HEAD.captures(text)?;
+    let number = parse_number(captures.get(1)?.as_str())?;
+    if number == 0 || number > 99_999 {
+        return None;
+    }
+    let unit = captures.get(2)?.as_str();
+    let unit_end = text.find(unit)? + unit.len();
+    let tail = &text[unit_end..];
+    if tail.is_empty() || starts_heading_separator(tail) {
+        return None;
+    }
+    let mut title = captures.get(3)?.as_str().trim().to_owned();
+    title = title
+        .trim_start_matches([':', '：', '、', '.', '．', ',', '，', ' '])
+        .to_owned();
+    let length = utf16_len(&title);
+    if !(15..=34).contains(&length) || !title.contains(['，', ',']) {
+        return None;
+    }
+    Some(candidate(
+        Some(number),
+        &title,
+        line,
         CandidateKind::Numbered,
         RuleId::ChineseChapterUnit,
     ))
@@ -776,7 +827,7 @@ fn contains_terminal_punctuation(text: &str) -> bool {
 }
 
 fn contains_chapter_title_punctuation(text: &str) -> bool {
-    text.contains(['。', '，', '！', '？', '；'])
+    text.contains(['。', '，', '！', '？', '；', '.', ',', '!', '?', ';'])
 }
 
 fn candidate(
@@ -1175,6 +1226,50 @@ mod tests {
         assert!(
             strict("第七天").is_none(),
             "day-unit fallback is loose-only"
+        );
+    }
+
+    #[test]
+    fn glued_long_comma_titles_need_sequence_checked_promotion() {
+        let heading = "第12章某标题，某副标题加长版继续加长直到超过二十字！";
+        assert!(
+            strict(heading).is_none(),
+            "strict guard still rejects glued prose-like titles"
+        );
+        let promoted = super::recognize_glued_chapter(heading).expect("glued heading");
+        assert_eq!(promoted.number, Some(12));
+        assert_eq!(
+            promoted.title,
+            "某标题，某副标题加长版继续加长直到超过二十字！"
+        );
+        assert_eq!(promoted.rule, RuleId::ChineseChapterUnit);
+        for prose in [
+            "第12章写完了，他就走了。",
+            "第12章，他走了。",
+            "第12章 标题，副标题加长版！",
+            "第12章某标题某副标题某副标题",
+        ] {
+            assert!(
+                super::recognize_glued_chapter(prose).is_none(),
+                "not a glued long comma title: {prose}"
+            );
+        }
+    }
+
+    #[test]
+    fn bare_special_words_require_a_separator_before_a_tail() {
+        assert!(
+            strict("序来?\"").is_none(),
+            "prose starting with 序 is not a heading"
+        );
+        assert!(strict("跋涉，继续前行。").is_none());
+        assert_eq!(strict("序").expect("bare 序").title, "序");
+        assert_eq!(strict("跋").expect("bare 跋").title, "跋");
+        assert_eq!(strict("序 远行").expect("spaced 序").title, "序 远行");
+        assert_eq!(strict("跋：后记").expect("colon 跋").title, "跋 后记");
+        assert!(
+            strict("后记? 不").is_none(),
+            "ASCII punctuation is rejected in special tails"
         );
     }
 

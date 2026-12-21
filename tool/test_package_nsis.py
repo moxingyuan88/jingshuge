@@ -92,6 +92,10 @@ class InstallerScriptTests(unittest.TestCase):
             'nsExec::Exec \'"$INSTDIR\\jingshuge-cli.exe" ai-setup --remove\'', uninstall)
         self.assertLess(uninstall.index("ai-setup --remove"),
                         uninstall.index('Delete "$INSTDIR\\'))
+        # 安装与卸载都检查 ai-setup 退出码，失败时只记录提示、不阻断流程。
+        self.assertEqual(install.count('${If} $0 != "0"'), 1)
+        self.assertEqual(uninstall.count('${If} $0 != "0"'), 1)
+        self.assertIn("将继续卸载", uninstall)
 
     def test_architecture_and_uninstall_key_cleanup(self):
         script = self.script()

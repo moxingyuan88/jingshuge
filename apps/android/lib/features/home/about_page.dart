@@ -85,6 +85,24 @@ class _AboutPageState extends State<AboutPage> {
     );
   }
 
+  /// 离线查看随 APK 打包的许可与声明文档（不依赖网络）。
+  Future<void> _openDocument(String title, String assetPath) async {
+    try {
+      final text = await DefaultAssetBundle.of(context).loadString(assetPath);
+      if (!mounted) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => _LicenseDocumentPage(title: title, text: text),
+        ),
+      );
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('读取内置许可文档失败。')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -168,8 +186,44 @@ class _AboutPageState extends State<AboutPage> {
               const _InfoLine(label: '包名', value: 'com.jingshuge.app'),
               _LinkButton(
                 key: const ValueKey('about-link-gpl'),
-                label: '查看 GPL-3.0 许可',
+                label: '查看 GPL-3.0 许可（在线）',
                 onTap: () => _openLink(_gpl),
+              ),
+              _LinkButton(
+                key: const ValueKey('about-offline-license'),
+                label: '内置许可全文（GPL-3.0）',
+                icon: Icons.description_outlined,
+                onTap: () => _openDocument(
+                  'GNU General Public License v3.0',
+                  'assets/licenses/LICENSE',
+                ),
+              ),
+              _LinkButton(
+                key: const ValueKey('about-offline-notice'),
+                label: '内置版权与第三方声明（NOTICE）',
+                icon: Icons.description_outlined,
+                onTap: () => _openDocument(
+                  '版权与第三方声明',
+                  'assets/licenses/NOTICE',
+                ),
+              ),
+              _LinkButton(
+                key: const ValueKey('about-offline-third-party'),
+                label: '内置第三方组件声明',
+                icon: Icons.description_outlined,
+                onTap: () => _openDocument(
+                  '第三方组件声明',
+                  'assets/licenses/THIRD_PARTY_NOTICES.md',
+                ),
+              ),
+              _LinkButton(
+                key: const ValueKey('about-offline-android-notices'),
+                label: 'Android 端组件清单',
+                icon: Icons.description_outlined,
+                onTap: () => _openDocument(
+                  'Android 端组件与许可',
+                  'assets/licenses/ANDROID_NOTICES.md',
+                ),
               ),
               _LinkButton(
                 key: const ValueKey('about-link-repository'),
@@ -317,10 +371,16 @@ class _InfoLine extends StatelessWidget {
 }
 
 class _LinkButton extends StatelessWidget {
-  const _LinkButton({super.key, required this.label, required this.onTap});
+  const _LinkButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.icon = Icons.open_in_new_rounded,
+  });
 
   final String label;
   final VoidCallback onTap;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
@@ -330,8 +390,32 @@ class _LinkButton extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
           onPressed: onTap,
-          icon: const Icon(Icons.open_in_new_rounded, size: 15),
+          icon: Icon(icon, size: 15),
           label: Text(label),
+        ),
+      ),
+    );
+  }
+}
+
+/// 显示随 APK 内置的纯文本许可/声明文档。
+class _LicenseDocumentPage extends StatelessWidget {
+  const _LicenseDocumentPage({required this.title, required this.text});
+
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      key: const ValueKey('license-document-page'),
+      appBar: AppBar(title: Text(title)),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        child: SelectableText(
+          text,
+          style: theme.textTheme.bodySmall?.copyWith(height: 1.55),
         ),
       ),
     );

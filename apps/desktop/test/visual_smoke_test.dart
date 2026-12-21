@@ -112,8 +112,8 @@ class _LatestUpdateChecker extends UpdateChecker {
   @override
   Future<UpdateCheckResult> check() async => const UpdateCheckResult(
     state: UpdateCheckState.latest,
-    current: '2.1.0',
-    latest: '2.1.0',
+    current: '2.1.1',
+    latest: '2.1.1',
   );
 }
 

@@ -108,6 +108,25 @@ def android_version_facts() -> list[str]:
     return errors
 
 
+def android_license_assets() -> list[str]:
+    """APK 内置的许可/声明副本必须与仓库根目录文件一致。"""
+    errors = []
+    for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"):
+        root = ROOT / name
+        copy = ROOT / "apps" / "android" / "assets" / "licenses" / name
+        if not copy.is_file():
+            errors.append(f"缺少 apps/android/assets/licenses/{name}")
+        elif copy.read_text(encoding="utf-8").replace("\r\n", "\n") != root.read_text(
+            encoding="utf-8"
+        ).replace("\r\n", "\n"):
+            errors.append(f"apps/android/assets/licenses/{name} 与根目录 {name} 不一致")
+    if not (ROOT / "apps/android/assets/licenses/ANDROID_NOTICES.md").is_file():
+        errors.append("缺少 apps/android/assets/licenses/ANDROID_NOTICES.md")
+    if "assets/licenses/" not in read("apps/android/pubspec.yaml"):
+        errors.append("apps/android/pubspec.yaml: 未声明 assets/licenses/ 资产")
+    return errors
+
+
 def main() -> int:
     versions = version_values()
     if not versions or len(set(versions.values())) != 1:
@@ -125,6 +144,7 @@ def main() -> int:
         return 1
     facts = repository_facts(version)
     facts.extend(android_version_facts())
+    facts.extend(android_license_assets())
     if facts:
         print("repository facts:", facts, file=sys.stderr)
         return 1

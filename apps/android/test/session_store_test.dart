@@ -165,4 +165,41 @@ void main() {
     expect(await store.read(), isNull);
     expect(await sessionFile().exists(), isFalse);
   });
+
+  test('overwrites an existing snapshot in place without leaving temp files', () async {
+    final store = SessionStore(data);
+    final base = snapshot();
+    await store.write(
+      SessionSnapshot(
+        fingerprint: base.fingerprint,
+        fileName: base.fileName,
+        sourceName: base.sourceName,
+        title: '第一次书名',
+        author: base.author,
+        metadata: base.metadata,
+        layout: base.layout,
+        template: base.template,
+        accepted: base.accepted,
+        revisions: base.revisions,
+      ),
+    );
+    await store.write(
+      SessionSnapshot(
+        fingerprint: base.fingerprint,
+        fileName: base.fileName,
+        sourceName: base.sourceName,
+        title: '第二次书名',
+        author: base.author,
+        metadata: base.metadata,
+        layout: base.layout,
+        template: base.template,
+        accepted: base.accepted,
+        revisions: base.revisions,
+      ),
+    );
+
+    expect((await store.read())?.title, '第二次书名');
+    final names = sessionFile().parent.listSync().map((entity) => entity.path).toList();
+    expect(names.where((path) => path.endsWith('.tmp')), isEmpty);
+  });
 }

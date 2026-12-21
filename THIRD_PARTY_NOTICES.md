@@ -4,7 +4,7 @@
 
 ## Flutter / Dart SDK
 
-桌面界面使用 Flutter 与 Dart SDK（BSD-3-Clause），并通过 Flutter 提供的 Windows runner 模板生成后改造（`apps/desktop/windows/`）。构建产物中的 `data/flutter_assets/NOTICES.Z` 包含 Flutter 引擎、Dart SDK 及全部 pub 依赖的许可通知。
+桌面与 Android 界面都使用 Flutter 与 Dart SDK（BSD-3-Clause）；桌面端通过 Flutter 提供的 Windows runner 模板生成后改造（`apps/desktop/windows/`）。构建产物中的 `data/flutter_assets/NOTICES.Z`（Windows）与 `assets/flutter_assets/NOTICES.Z`（Android APK）包含 Flutter 引擎、Dart SDK 及全部 pub 依赖的许可通知。
 
 ### Flutter
 
@@ -66,6 +66,21 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## Android 端组件
+
+Android APK 在 `assets/licenses/` 内置本项目 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md` 与 `ANDROID_NOTICES.md`，应用内“关于与致谢”可离线查看；`assets/flutter_assets/NOTICES.Z` 由 Flutter 自动汇总 Flutter 引擎、Dart SDK 与全部 pub 依赖的许可文本。Android 端实际使用的组件：
+
+- Flutter / Dart SDK（BSD-3-Clause）
+- `material_ui` / `cupertino_ui`（Flutter 官方 Material 与 Cupertino 组件库，BSD-3-Clause）
+- `file_selector`、`path_provider`（BSD-3-Clause）
+- `flutter_rust_bridge`（MIT）
+- `boko 0.6.0`（GPL-3.0-or-later，编入共享引擎；源码归档与许可见 `third_party/boko`）
+- Rust 引擎 Cargo 依赖（MIT / Apache-2.0 / BSD-3-Clause / MPL-2.0 等，清单见 `Cargo.lock`、`NOTICE` 与 `third_party/boko/licenses`）
+- AndroidX / Jetpack 运行时（Apache-2.0，经 Gradle 依赖打包）
+- 液态玻璃底栏的弹簧与形变参数参考 `react-native-liquid-tabs` 与 `liquid_glass_easy`，未包含其代码
+
+Android 端不包含桌面端的内置字体、VC++ 运行库与 Windows runner。
 
 ## 其他随包组件
 

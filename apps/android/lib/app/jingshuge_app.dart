@@ -76,14 +76,20 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
   }
 
   /// 启动时最多每七天查询一次版本信息；只提示新版本，不自动下载或安装。
+  ///
+  /// 只有拿到确定结果（已是最新、有更新或本地版本更高）才记录检查时间；
+  /// 离线、超时或响应异常不计入七天周期，下次启动仍会重试。
   Future<void> _maybeAutoCheckUpdate() async {
     if (!_settings.autoCheckUpdates ||
         !automaticUpdateDue(_settings.lastUpdateCheckAt)) {
       return;
     }
-    _markUpdateChecked();
     final result = await (widget.updateChecker ?? const UpdateChecker())
         .check();
+    if (result.state != UpdateCheckState.error &&
+        result.state != UpdateCheckState.unconfigured) {
+      _markUpdateChecked();
+    }
     if (!mounted || result.state != UpdateCheckState.newer) return;
     _messengerKey.currentState?.showSnackBar(
       SnackBar(content: Text('发现新版本 ${result.latest}，可在设置中查看。')),

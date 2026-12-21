@@ -259,7 +259,7 @@ fn capabilities_json() -> String {
     serde_json::json!({
         "tool": "净书阁",
         "binary": "jingshuge-cli.exe",
-        "aliases": ["jingshuge", "txt2epub"],
+        "aliases": ["jingshuge-cli", "txt2epub"],
         "version": env!("CARGO_PKG_VERSION"),
         "summary": "本机书稿整理与格式转换：TXT、EPUB、DOCX 转为 EPUB 3、AZW3、KFX 或 UTF-8 TXT。",
         "input_formats": ["txt", "epub", "docx"],
@@ -462,6 +462,10 @@ mod tests {
         assert_eq!(stderr, Vec::<u8>::new());
         let value: serde_json::Value =
             serde_json::from_slice(&stdout).expect("valid capabilities JSON");
+        assert_eq!(
+            value["aliases"],
+            serde_json::json!(["jingshuge-cli", "txt2epub"])
+        );
         assert_eq!(
             value["output_formats"],
             serde_json::json!(["epub", "azw3", "kfx", "txt"])

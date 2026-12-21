@@ -342,6 +342,18 @@ class PortableTests(unittest.TestCase):
         self.make(cli=payload(False))
         self.rejected("wrong_cli_variant")
 
+    def test_cli_alias_must_forward_to_the_cli_executable(self):
+        for alias in (b"@echo off\r\necho wrong\r\n", b"@echo off\r\n" + b"x" * 300):
+            with self.subTest(alias=alias[:20]):
+                broken = payload(True)
+                broken["txt2epub.cmd"] = alias
+                self.make(cli=broken)
+                self.rejected("invalid_cli_alias")
+        forwarded = payload(True)
+        forwarded["txt2epub.cmd"] = b'@echo off\n"%~dp0jingshuge-cli.exe" %*\n'
+        self.make(cli=forwarded)
+        self.assertTrue(verify.verify(self.root)["ok"])
+
     def test_individually_valid_but_inconsistent_shared_payload(self):
         self.make(gui={**payload(False), "data/app.so": b"another build"})
         self.rejected("shared_payload_mismatch")

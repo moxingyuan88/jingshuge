@@ -7,18 +7,21 @@ import unittest
 
 try:
     from . import verify_release
+    from .test_verify_apk import CERT_SHA, build_synthetic_apk
 except ImportError:
     import verify_release
+    from test_verify_apk import CERT_SHA, build_synthetic_apk
 
 
 VERSION = "2.0.5"
 TAG = "v2.0.5"
 ANDROID_VERSION = "1.2.0"
+ANDROID_CODE = 6
 
 
 def payloads(chinese_installer_name=False):
     zip_bytes, exe_bytes = b"portable zip payload", b"installer exe payload"
-    apk_bytes = b"android apk payload"
+    apk_bytes = build_synthetic_apk(version=ANDROID_VERSION, version_code=ANDROID_CODE)
     installer = {
         "schema_version": 1,
         "file": (f"净书阁-{VERSION}-图形与命令行版-安装程序.exe"
@@ -85,7 +88,8 @@ def fetcher(files):
 
 def verify(files):
     return verify_release.verify(
-        release_data(files), TAG, fetcher(files), ANDROID_VERSION
+        release_data(files), TAG, fetcher(files), ANDROID_VERSION,
+        apk_version_code=ANDROID_CODE, apk_cert_sha256=CERT_SHA,
     )
 
 
@@ -183,6 +187,64 @@ class ReleaseVerificationTests(unittest.TestCase):
         files[f"RELEASE_NOTES_{VERSION}.md"] = notes.replace(f"Android {ANDROID_VERSION}", "Android").encode("utf-8")
         with self.assertRaisesRegex(verify_release.ReleaseError, "^invalid_release_notes$"):
             verify(files)
+
+    def test_apk_metadata_is_verified_against_the_expected_release(self):
+        files = payloads()
+        apk_name = f"jingshuge-android-{ANDROID_VERSION}.apk"
+        files[apk_name] = build_synthetic_apk(version="9.9.9", version_code=ANDROID_CODE)
+        self._rehash(files)
+        with self.assertRaisesRegex(verify_release.ReleaseError, "^apk_version_mismatch$"):
+            verify(files)
+        files = payloads()
+        files[apk_name] = build_synthetic_apk(version=ANDROID_VERSION, version_code=7)
+        self._rehash(files)
+        with self.assertRaisesRegex(verify_release.ReleaseError, "^apk_version_code_mismatch$"):
+            verify(files)
+        files = payloads()
+        files[apk_name] = build_synthetic_apk(
+            version=ANDROID_VERSION, version_code=ANDROID_CODE,
+            manifest=None, cert=b"other-certificate",
+        )
+        self._rehash(files)
+        with self.assertRaisesRegex(verify_release.ReleaseError, "^apk_certificate_mismatch$"):
+            verify(files)
+
+    def _rehash(self, files):
+        names = (
+            f"jingshuge-{VERSION}-windows-x64-portable-with-cli.zip",
+            f"jingshuge-{VERSION}-windows-x64-setup-with-cli.json",
+            f"jingshuge-{VERSION}-windows-x64-setup-with-cli.exe",
+            f"jingshuge-android-{ANDROID_VERSION}.apk",
+        )
+        hashes = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+        files["SHA256SUMS.txt"] = "".join(
+            f"{hashes[name]} *{name}\n" for name in names
+        ).encode("utf-8")
+
+    def test_tag_tree_must_carry_the_released_versions(self):
+        verify_release.verify_tag_source(
+            VERSION, ANDROID_VERSION, "a" * 40,
+            {"version": VERSION}, {"version": ANDROID_VERSION},
+        )
+        cases = [
+            ("", {"version": VERSION}, {"version": ANDROID_VERSION}, "tag_source_unavailable"),
+            ("a" * 40, {"version": "2.0.4"}, {"version": ANDROID_VERSION},
+             "tag_source_version_mismatch"),
+            ("a" * 40, {"version": VERSION}, None, "tag_source_android_mismatch"),
+            ("a" * 40, {"version": VERSION}, {"version": "1.1.0"}, "tag_source_android_mismatch"),
+        ]
+        for commit, desktop, android, code in cases:
+            with self.subTest(code=code, commit=commit[:4], android=android):
+                with self.assertRaisesRegex(verify_release.ReleaseError, f"^{code}$"):
+                    verify_release.verify_tag_source(VERSION, ANDROID_VERSION, commit, desktop, android)
+        # 只有 Windows 的历史发布不要求 android-version.json。
+        verify_release.verify_tag_source(VERSION, None, "b" * 40, {"version": VERSION}, None)
+
+    def test_local_android_release_reads_pinned_code_and_certificate(self):
+        code, cert = verify_release.local_android_release()
+        self.assertIsInstance(code, int)
+        self.assertGreater(code, 0)
+        self.assertRegex(cert or "", "^[0-9a-f]{64}$")
 
 
 if __name__ == "__main__":
