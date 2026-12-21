@@ -19,9 +19,10 @@ if (-not $flutter) {
 }
 Push-Location -LiteralPath $repoRoot
 try {
-  # The shared engine only ships arm64-v8a and x86_64 libraries; building all
-  # default ABIs would produce an APK that crashes on 32-bit devices.
-  & $flutter.Source build apk "--$Mode" --target-platform android-arm64,android-x64
+  # Release APKs ship arm64-v8a only (real phones). The shared engine still
+  # builds and verifies an x86_64 library, but packaging it doubled the APK size
+  # for emulator-only use, so x86_64 is no longer bundled.
+  & $flutter.Source build apk "--$Mode" --target-platform android-arm64
   if ($LASTEXITCODE -ne 0) { throw 'Flutter Android APK build failed.' }
 } finally {
   Pop-Location

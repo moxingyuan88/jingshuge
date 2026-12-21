@@ -29,12 +29,17 @@ android {
         }
     }
 
-    // Dependency AARs (jni_flutter) still carry an armeabi-v7a helper library,
-    // but the shared engine only ships arm64-v8a and x86_64. Drop the leftover
-    // so 32-bit devices are rejected at install time instead of crashing.
+    // Release APKs ship arm64-v8a only. Dependency AARs (jni_flutter) still
+    // carry 32-bit helper libraries, and x86 / x86_64 are emulator-only; drop
+    // the leftovers so the APK stays small and unsupported devices are rejected
+    // at install time instead of crashing.
     packaging {
         jniLibs {
-            excludes += "lib/armeabi-v7a/**"
+            excludes += listOf(
+                "lib/armeabi-v7a/**",
+                "lib/x86/**",
+                "lib/x86_64/**",
+            )
         }
     }
 }

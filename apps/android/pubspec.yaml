@@ -1,7 +1,7 @@
 name: jingshuge_android
 description: "净书阁 Android 基础应用，共享仓库 Rust 引擎与生成绑定。"
 publish_to: 'none'
-version: 1.1.0+3
+version: 1.2.0+4
 
 environment:
   sdk: ^3.14.3

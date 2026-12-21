@@ -1,5 +1,13 @@
 # 更新日志
 
+## [Android 1.2.0] - 2026-12-21
+
+### Android
+
+- 安装包只打包 `arm64-v8a` 原生库，体积由约 45 MB 降到约 21 MB；不再包含 `x86_64` 模拟器库，功能不变。
+- 构建脚本固定 `--target-platform android-arm64`，Gradle 排除 32 位与 x86 / x86_64 残留库；共享引擎仍构建并校验两种 ABI。
+- 版本升至 1.2.0（`versionCode 4`）。
+
 ## [Android 1.1.0] - 2026-12-21
 
 ### Android
