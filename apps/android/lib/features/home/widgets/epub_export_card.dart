@@ -60,7 +60,7 @@ class EpubExportCard extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: onEditTitleAuthor,
               icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('修改书名与作者'),
+              label: const Text('修改书籍资料'),
             ),
             OutlinedButton.icon(
               onPressed: onOpenReview,

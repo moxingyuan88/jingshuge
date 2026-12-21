@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/book_probe.dart';
-import '../widgets/module_tile.dart';
+import '../widgets/module_group.dart';
 
 /// 章节结构页：直接列出卷与章节，不需要逐级展开。
 class OutlinePage extends StatelessWidget {

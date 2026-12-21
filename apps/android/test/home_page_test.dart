@@ -67,7 +67,6 @@ void main() {
     expect(find.text('书籍信息'), findsOneWidget);
     expect(find.byKey(const ValueKey('module-title-author')), findsOneWidget);
     expect(find.byKey(const ValueKey('module-book-metadata')), findsOneWidget);
-    expect(find.byKey(const ValueKey('module-book-cover')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('workflow-dock-3')));
     await tester.pumpAndSettle();
@@ -154,7 +153,6 @@ void main() {
     expect(find.byKey(const ValueKey('home-pager')), findsNothing);
     expect(find.text('更换书稿'), findsOneWidget);
     expect(find.byKey(const ValueKey('module-cleanup-review')), findsOneWidget);
-    expect(find.byKey(const ValueKey('module-book-cover')), findsOneWidget);
   });
 
   testWidgets('phone workflow swipes pages and the dock pill follows', (
@@ -202,8 +200,9 @@ void main() {
     final indicator = find.byKey(const ValueKey('workflow-dock-indicator'));
     final before = tester.getTopLeft(indicator).dx;
 
-    await tester.drag(
-      find.byKey(const ValueKey('home-pages')),
+    final pageView = find.byKey(const ValueKey('home-pages'));
+    await tester.dragFrom(
+      tester.getTopLeft(pageView) + const Offset(200, 40),
       const Offset(-300, 0),
     );
     await tester.pumpAndSettle();
@@ -267,8 +266,9 @@ void main() {
         .widget<PageView>(find.byKey(const ValueKey('home-pages')))
         .controller!;
 
+    final pageView = find.byKey(const ValueKey('home-pages'));
     final swipe = await tester.startGesture(
-      tester.getCenter(find.byKey(const ValueKey('home-pages'))),
+      tester.getTopLeft(pageView) + const Offset(200, 40),
     );
     await swipe.moveBy(const Offset(-60, 0));
     await _pumpFor(tester, 32);
@@ -473,7 +473,82 @@ void main() {
     expect(find.byKey(const ValueKey('module-cleanup-review')), findsOneWidget);
   });
 
-  testWidgets('module entries open their pages directly', (tester) async {
+  testWidgets('cleanup review and line edits stay inside their modules', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final engine = FakeEngine(
+      reviewRows: const [
+        CleanupSuggestion(
+          line: 11,
+          reason: '合成测试建议',
+          original: '可复核的测试原文',
+          replacement: '',
+          deleteLine: true,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          platform: FakePlatform(),
+          engine: engine,
+          pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选择书稿'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-1')));
+    await tester.pumpAndSettle();
+
+    final suggestion = find.byKey(const ValueKey('cleanup-quick-11'));
+    expect(tester.widget<CheckboxListTile>(suggestion).value, isFalse);
+    await tester.tap(suggestion);
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(suggestion).value, isTrue);
+    expect(find.byKey(const ValueKey('review-page')), findsNothing);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('manual-inline-line')),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('manual-inline-line')),
+      '3',
+    );
+    await tester.tap(find.text('读取原文'));
+    await tester.pumpAndSettle();
+    expect(find.text('第 3 行'), findsOneWidget);
+    expect(find.text('第一段原文'), findsWidgets);
+    expect(find.byKey(const ValueKey('manual-revision-page')), findsNothing);
+
+    final replacementField = find.byKey(
+      const ValueKey('manual-inline-replacement'),
+    );
+    await tester.enterText(replacementField, '合成候选修订');
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-4')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-1')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(replacementField);
+    expect(
+      tester.widget<TextField>(replacementField).controller!.text,
+      '合成候选修订',
+    );
+
+    await tester.ensureVisible(find.text('查看完整复核'));
+    await tester.tap(find.text('查看完整复核'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('review-page')), findsOneWidget);
+  });
+
+  testWidgets('book metadata and cover controls are directly available', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(420, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -490,60 +565,36 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('选择书稿'));
     await tester.pumpAndSettle();
-
-    expect(find.byType(ExpansionTile), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('module-cleanup-review')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('review-page')), findsOneWidget);
-    expect(find.text('没有发现可复核的清理建议。'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const ValueKey('module-cleanup-manual')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('manual-revision-page')), findsOneWidget);
-    await tester.enterText(find.byType(TextField).first, '3');
-    await tester.tap(find.text('读取该行'));
-    await tester.pumpAndSettle();
-    expect(find.text('第 3 行原文'), findsOneWidget);
-    expect(find.text('第一段原文'), findsWidgets);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-
     await tester.tap(find.byKey(const ValueKey('workflow-dock-2')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('module-title-author')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('title-author-page')), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('title-field')), '新书名');
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(find.textContaining('新书名'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('module-book-metadata')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('metadata-page')), findsOneWidget);
-    expect(find.text('译者（可选）'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    final title = find.byKey(const ValueKey('book-title-field'));
+    expect(title, findsOneWidget);
+    await tester.enterText(title, '合成书名');
+    expect(find.byKey(const ValueKey('title-author-page')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('module-book-cover')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('cover-page')), findsOneWidget);
-    expect(find.text('选择封面图片'), findsOneWidget);
-    await tester.tap(find.text('模板生成'));
-    await tester.pumpAndSettle();
+    final translator = find.byKey(const ValueKey('metadata-translator-field'));
+    await tester.ensureVisible(translator);
+    await tester.enterText(translator, '合成译者');
+    expect(find.byKey(const ValueKey('metadata-page')), findsNothing);
+
+    await tester.ensureVisible(find.text('生成模板封面'));
+    expect(find.text('选择图片'), findsOneWidget);
     expect(find.text('生成模板封面'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cover-template-style')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('cover-template-palette')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('cover-page')), findsNothing);
+    expect(find.byType(ExpansionTile), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('workflow-dock-0')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('module-outline')));
+    await tester.ensureVisible(find.text('查看完整目录'));
+    await tester.tap(find.text('查看完整目录'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('outline-page')), findsOneWidget);
-    expect(find.text('暂未识别到章节标题。'), findsOneWidget);
   });
 
   testWidgets('export tab summarizes choices and exports the draft', (

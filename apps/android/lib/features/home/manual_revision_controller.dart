@@ -1,4 +1,4 @@
-﻿import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../core/engine/book_probe.dart';
 import '../../core/engine/engine_failure.dart';
@@ -7,10 +7,7 @@ import '../../core/engine/manual_revision.dart';
 
 /// Owns the manual "改行 / 接句" workflow: load a line, preview it, keep edits.
 class ManualRevisionController extends ChangeNotifier {
-  ManualRevisionController({
-    required this.engine,
-    required this.currentBook,
-  });
+  ManualRevisionController({required this.engine, required this.currentBook});
 
   final EngineGateway engine;
   final BookProbeResult? Function() currentBook;
@@ -22,6 +19,8 @@ class ManualRevisionController extends ChangeNotifier {
   bool loading = false;
   String? lineError;
   String? actionError;
+  String lineDraft = '';
+  String replacementDraft = '';
 
   List<ManualRevision> get revisions => _store.revisions;
   int get count => _store.length;
@@ -92,6 +91,8 @@ class ManualRevisionController extends ChangeNotifier {
 
   void clearAll() {
     _store.clear();
+    lineDraft = '';
+    replacementDraft = '';
     loadedLine = null;
     original = null;
     next = null;
@@ -103,6 +104,8 @@ class ManualRevisionController extends ChangeNotifier {
   /// Replaces the list with revisions restored from a saved session.
   void replaceAll(List<ManualRevision> revisions) {
     _store.clear();
+    lineDraft = '';
+    replacementDraft = '';
     for (final revision in revisions) {
       _store.add(revision);
     }

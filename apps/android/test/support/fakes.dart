@@ -49,11 +49,13 @@ class FakeEngine implements EngineGateway {
       original: '第一段原文',
       next: '第二段原文',
     ),
+    this.reviewRows = const [],
   });
 
   final String message;
   final BookProbeResult probeResult;
   final BodyLinePreview linePreview;
+  final List<CleanupSuggestion> reviewRows;
 
   /// Records the most recent export request.
   ExportRequest? lastRequest;
@@ -74,7 +76,10 @@ class FakeEngine implements EngineGateway {
   Future<ReviewSuggestionsPage> reviewBook(
     BookProbeResult book, {
     int offset = 0,
-  }) async => const ReviewSuggestionsPage(total: 0, rows: []);
+  }) async => ReviewSuggestionsPage(
+    total: reviewRows.length,
+    rows: reviewRows.skip(offset).toList(),
+  );
 
   @override
   Future<BodyLinePreview> previewLine(BookProbeResult book, int line) async =>

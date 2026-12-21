@@ -31,7 +31,7 @@ features/  ──▶  core/engine/  ──▶  core/platform/
 ## 测试约定
 
 - `test/home_controller_test.dart`：用 `FakePlatform` / `FakeEngine` 测试控制器状态流转与错误文案。
-- `test/home_page_test.dart`：通过向 `HomePage` 注入假引擎与假选择器验证界面：五步横向切换、悬浮 Dock 胶囊随页面滑动、滑页时玻璃块抬起并在落位后沉回、长按抬起玻璃块、按住拖动跟手并落到最近步骤、落位途中滑页后胶囊与页面保持同步、模块入口直达功能页、未导入时直接选择书稿、排版控件无需展开、导出摘要等，不依赖原生库；页面测试不读写真实文件。
+- `test/home_page_test.dart`：通过向 `HomePage` 注入假引擎与假选择器验证界面：五步横向切换、悬浮 Dock 胶囊随页面滑动、滑页时玻璃块抬起并在落位后沉回、长按抬起玻璃块、按住拖动跟手并落到最近步骤、落位途中滑页后胶囊与页面保持同步、常用模块就地编辑与复核、完整目录入口、未导入时直接选择书稿、排版控件无需展开、导出摘要等，不依赖原生库；页面测试不读写真实文件。
 - `test/book_library_test.dart`：在系统临时目录验证私有副本的写入、命名与越界文件名拒绝。
 - `test/session_store_test.dart`：验证会话快照往返、封面清理、损坏文件隔离与清除。
 - `test/session_controller_test.dart`：验证导入后保存、下次启动恢复、副本缺失或指纹变化时安全丢弃。
@@ -52,7 +52,8 @@ features/  ──▶  core/engine/  ──▶  core/platform/
 - 已支持 TXT / EPUB / DOCX 导入、章节预览、清理建议逐条采纳；书名、作者与书目信息（`BookMetadataInput`）、排版（`BookLayoutInput`）、封面（本地图片或共享模板包生成）、按行号的改行/接句（`ManualRevision`）都会经 `ExportOptions` 组装成 `ExportRequest`，由 `EngineGateway.exportEpub` 映射为共享 `DesktopPlan` 与 `manualEdits` / `joins`。
 - 封面模板位于 `packages/cover_art`，桌面端与安卓端共用同一份绘制代码；包内引用桌面字体族名，安卓未打包字体时回落到系统默认字体。
 - 首页由四个控制器分工：`HomeController` 负责引擎、解析、私有副本、复核与导出；`ManualRevisionController` 负责按行读取、校验与修订清单；`CoverController` 负责图片来源、模板选择与生成；`SessionController` 负责恢复与自动保存。任一控制器变更都会通过 `Listenable.merge` 刷新页面。
-- 首页界面由 `home_page.dart` 组织：底部 `WorkflowDock` 切换“文件 / 清理 / 书籍 / 排版 / 导出”五页。底栏按 iOS 26 液态玻璃底栏的交互重做（参考开源实现 `react-native-liquid-tabs` 与 `liquid_glass_easy` 的弹簧参数）：整条底栏用 `GestureDetector` 统一处理点按与横向拖动（不再给每个入口放 `InkWell`）；按下后玻璃块经 40ms 延迟抬起（宽、高各放大 36%），下面图标随重合度放大 20% 并着色；拖动方向与手指一致（手指往哪拖，玻璃块往哪去），以 ω=27、ζ=0.7 的欠阻尼弹簧跟随手指（约 52ms 滞后）；抬起后玻璃块是略扁长的对称胶囊（宽 +32%、高 +24%，抬起弹簧 ζ=0.62 带轻微回弹），拖动时参考 `liquid_glass_easy` 的加速度形变沿运动方向拉长、垂直方向压扁（偏差上限 30%、高度压掉 55% 偏差，离最近一格越远越明显，两端保持圆润，不拉尾巴不倾斜）；停下时由 ω=5、ζ=0.7 的果冻弹簧增高 16%、收窄 9%，松手带速度预测落到最近步骤，接近目标后沉回底栏，越过两端时用更硬的弹簧回弹；全部弹簧在单个 `Ticker` 里按固定 4ms 步长积分，静止即停表。性能上底栏底板与玻璃块各自包 `RepaintBoundary`、整条底栏再包一层与页面隔离；玻璃块用 `CustomPainter` 画渐变、镜面高光、内圈厚度高光和三层半透明胶囊叠出的投影，不用 `MaskFilter.blur`；入口文字字重固定、拖动时只变色，避免每帧重排文字；去掉了每帧重算的 `BackdropFilter`。拖动经过步骤时通过 `onSelect` 让页面弹簧切到对应页，松手落到目标页；用户手指直接滑页时（`userScrollDirection` 非 idle 或 `isScrollingNotifier` 为真）进入跟随态：玻璃块 1:1 跟随 `PageController.page`、抬起并放大所在图标，用每帧页面位移估算速度驱动同样的拉长/压扁，页面滑完停下后沉回底栏并触发果冻回弹，跨过步骤中点有轻微震动反馈；落位途中若被手指滑页接管则取消落位并跟随页面，页面弹簧停稳后精确落到整页像素，避免胶囊与页面错位。每页由 `WorkflowModule`（直接展示内容）与 `ModuleGroup` + `ModuleTile`（可直接点击的模块入口）组成，入口点击进入 `pages/` 下的功能页，不再使用折叠展开卡片；未导入书稿时各页显示 `EmptyBookCard`，可直接点按选择书稿。
+- 首页界面由 `home_page.dart` 组织。`widgets/workflow_dock.dart` 负责组合交互区域；`WorkflowDockMotion`（`widgets/workflow_dock_motion.dart`）集中处理点按、长按拖动、PageView 滑动同步、落位与弹簧状态，并在固定 4 ms 步长中推进动画，静止后停止 Ticker。`widgets/workflow_dock_presentation.dart` 负责底板、玻璃块绘制和入口展示。Dock 的页面切换、长按拖动、滑页跟随与中途接管回归由 `test/home_page_test.dart` 验证。
+- 工作流模块把常用操作留在五步主页内：书名与作者、完整书目信息、封面图片或模板、清理建议快速复核、手工修订和排版均可直接操作；完整卷章目录和全量清理建议作为长内容页面单独打开。没有折叠卡片，也不需要先进入功能页才能编辑常见字段。
 - 手工修订的行号从 1 开始，重叠规则（同一行只能一条、接句不能与上下行改动冲突）在 `ManualRevisionStore` 内校验，最终仍由引擎复核。
 - 只提供 EPUB 导出。TXT 仅为输入格式，AZW3 / KFX 暂不支持，后续再评估。字体嵌入与自由编辑的自定义 CSS 尚未接入；目标阅读器预设见下节。
 - APK 只打包 `arm64-v8a` 与 `x86_64`：构建脚本固定 `--target-platform android-arm64,android-x64`，并用 `packaging.jniLibs.excludes` 去掉依赖 AAR 残留的 32 位库。

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_theme.dart';
 import '../../core/engine/book_layout.dart';
 import '../../core/engine/book_metadata.dart';
+import '../../core/engine/book_probe.dart';
 import '../../core/engine/cover_image.dart';
 import '../../core/engine/engine_gateway.dart';
 import '../../core/engine/export_options.dart';
@@ -15,23 +16,22 @@ import 'cover_controller.dart';
 import 'home_controller.dart';
 import 'home_layout.dart';
 import 'manual_revision_controller.dart';
-import 'pages/cover_page.dart';
-import 'pages/manual_revision_page.dart';
-import 'pages/metadata_page.dart';
 import 'pages/outline_page.dart';
 import 'pages/review_page.dart';
-import 'pages/title_author_page.dart';
 import 'session_controller.dart';
 import 'settings_page.dart';
 import 'widgets/empty_book_card.dart';
+import 'widgets/book_metadata_module.dart';
+import 'widgets/cleanup_review_module.dart';
+import 'widgets/cover_editor_module.dart';
 import 'widgets/epub_export_card.dart';
 import 'widgets/layout_card.dart';
-import 'widgets/module_tile.dart';
+import 'widgets/manual_revision_module.dart';
 import 'widgets/probe_card.dart';
 import 'widgets/workflow_dock.dart';
 import 'workflow_module.dart';
 
-/// 安卓首页：底部悬浮胶囊栏切换五个步骤，每个步骤由可直接点击的模块组成。
+/// 安卓首页：底部悬浮胶囊栏切换五个步骤，每个步骤由可直接操作的模块组成。
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
@@ -261,56 +261,6 @@ class _HomePageState extends State<HomePage>
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => ReviewPage(controller: _controller),
-      ),
-    );
-  }
-
-  Future<void> _openManualRevisionPage() async {
-    if (_controller.probe == null) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => ManualRevisionPage(controller: _manual),
-      ),
-    );
-  }
-
-  Future<void> _openTitleAuthorPage() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => TitleAuthorPage(
-          titleController: _titleController,
-          authorController: _authorController,
-          fileName: _controller.probe?.name,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openMetadataPage() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => MetadataPage(
-          initial: _metadata,
-          onChanged: (metadata) {
-            _metadata = metadata;
-            _scheduleSave();
-          },
-        ),
-      ),
-    );
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _openCoverPage() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => CoverPage(
-          controller: _cover,
-          onGenerateTemplate: () => _cover.generateFromTemplate(
-            title: _titleController.text,
-            author: _authorController.text,
-          ),
-        ),
       ),
     );
   }
@@ -561,6 +511,11 @@ class _HomePageState extends State<HomePage>
     final book = _controller.probe;
     final hasBook = book != null;
     final colors = Theme.of(context).colorScheme;
+    final chapters = book == null
+        ? const <BookChapter>[]
+        : [for (final volume in book.volumes) ...volume.chapters]
+              .take(3)
+              .toList();
     return [
       WorkflowModule(
         key: const ValueKey('module-manuscript'),
@@ -586,24 +541,48 @@ class _HomePageState extends State<HomePage>
           ),
         ],
       ),
-      if (hasBook) ...[
-        const ModuleSectionLabel('查看'),
-        ModuleGroup(
+      if (hasBook)
+        WorkflowModule(
+          key: const ValueKey('module-outline'),
+          icon: Icons.account_tree_outlined,
+          title: '章节结构',
+          summary: '${book.volumeCount} 卷 · ${book.chapterCount} 章',
+          status: book.chapterCount == 0 ? '待整理' : '已识别',
+          statusColor: book.chapterCount == 0
+              ? colors.onSurfaceVariant
+              : colors.primary,
           children: [
-            ModuleTile(
-              key: const ValueKey('module-outline'),
-              icon: Icons.account_tree_outlined,
-              title: '章节结构',
-              subtitle: '${book.volumeCount} 卷 · ${book.chapterCount} 章',
-              status: book.chapterCount == 0 ? '待整理' : '已识别',
-              statusColor: book.chapterCount == 0
-                  ? colors.onSurfaceVariant
-                  : colors.primary,
-              onTap: _openOutlinePage,
+            if (chapters.isEmpty)
+              Text(
+                '暂未识别到章节标题。',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: colors.onSurfaceVariant),
+              )
+            else ...[
+              for (final chapter in chapters)
+                ListTile(
+                  key: ValueKey('outline-preview-${chapter.startLine}'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.menu_book_outlined),
+                  title: Text(
+                    chapter.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text('第 ${chapter.startLine} 行'),
+                ),
+            ],
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _openOutlinePage,
+                icon: const Icon(Icons.open_in_full_rounded, size: 18),
+                label: const Text('查看完整目录'),
+              ),
             ),
           ],
         ),
-      ],
     ];
   }
 
@@ -611,42 +590,40 @@ class _HomePageState extends State<HomePage>
     if (_controller.probe == null) return [_emptyTab(1)];
     final colors = Theme.of(context).colorScheme;
     return [
-      const ModuleSectionLabel('清理'),
-      ModuleGroup(
+      WorkflowModule(
+        key: const ValueKey('module-cleanup-review'),
+        icon: Icons.cleaning_services_rounded,
+        title: '清理建议',
+        summary: _controller.reviewLoaded
+            ? '共 ${_controller.reviewTotal} 条 · 已采纳 ${_controller.acceptedLines.length} 条'
+            : '建议默认不采纳，可在这里直接复核',
+        status: _controller.reviewing
+            ? '分析中'
+            : _controller.reviewLoaded
+            ? '已载入'
+            : '待分析',
+        statusColor: _controller.reviewing || _controller.reviewLoaded
+            ? colors.primary
+            : colors.onSurfaceVariant,
         children: [
-          ModuleTile(
-            key: const ValueKey('module-cleanup-review'),
-            icon: Icons.cleaning_services_rounded,
-            title: '清理建议',
-            subtitle: _controller.reviewLoaded
-                ? '共 ${_controller.reviewTotal} 条 · 已采纳 ${_controller.acceptedLines.length} 条'
-                : '逐条检查并决定是否采纳',
-            status: _controller.reviewing
-                ? '分析中'
-                : _controller.reviewLoaded
-                ? '已载入'
-                : '待分析',
-            statusColor: _controller.reviewing || _controller.reviewLoaded
-                ? colors.primary
-                : colors.onSurfaceVariant,
-            onTap: _openReviewPage,
-          ),
-          ModuleTile(
-            key: const ValueKey('module-cleanup-manual'),
-            icon: Icons.edit_note_rounded,
-            title: '手工修订',
-            subtitle: _manual.revisions.isEmpty
-                ? '按行号改行或与下一行接句'
-                : '已添加 ${_manual.count} 条手工修订',
-            status: _manual.revisions.isEmpty
-                ? '未修改'
-                : '${_manual.revisions.length} 处',
-            statusColor: _manual.revisions.isEmpty
-                ? colors.onSurfaceVariant
-                : colors.primary,
-            onTap: _openManualRevisionPage,
+          CleanupReviewModule(
+            controller: _controller,
+            onOpenFullReview: _openReviewPage,
           ),
         ],
+      ),
+      WorkflowModule(
+        key: const ValueKey('module-cleanup-manual'),
+        icon: Icons.edit_note_rounded,
+        title: '手工修订',
+        summary: _manual.count == 0
+            ? '按行号改写或接上下一行'
+            : '已添加 ${_manual.count} 条修订',
+        status: _manual.count == 0 ? '就地编辑' : '${_manual.count} 处',
+        statusColor: _manual.count == 0
+            ? colors.onSurfaceVariant
+            : colors.primary,
+        children: [ManualRevisionModule(controller: _manual)],
       ),
     ];
   }
@@ -664,41 +641,64 @@ class _HomePageState extends State<HomePage>
         _metadata.description.trim().isNotEmpty;
     final hasCover = _cover.cover != null;
     return [
-      const ModuleSectionLabel('书籍资料'),
-      ModuleGroup(
+      WorkflowModule(
+        key: const ValueKey('module-title-author'),
+        icon: Icons.drive_file_rename_outline_rounded,
+        title: '书名与作者',
+        summary: title.isEmpty
+            ? '直接填写导出和封面所需信息'
+            : '《$title》${author.isEmpty ? '' : ' · $author'}',
+        status: title.isEmpty ? '待填写' : '已填写',
+        statusColor: title.isEmpty ? colors.onSurfaceVariant : colors.primary,
         children: [
-          ModuleTile(
-            key: const ValueKey('module-title-author'),
-            icon: Icons.drive_file_rename_outline_rounded,
-            title: '书名与作者',
-            subtitle: title.isEmpty
-                ? '填写书名与作者，用于导出和封面生成'
-                : '《$title》${author.isEmpty ? '' : ' · $author'}',
-            status: title.isEmpty ? '待填写' : '已填写',
-            statusColor: title.isEmpty
-                ? colors.onSurfaceVariant
-                : colors.primary,
-            onTap: _openTitleAuthorPage,
+          TextField(
+            key: const ValueKey('book-title-field'),
+            controller: _titleController,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(
+              labelText: '书名',
+              helperText: '导出前需要填写',
+            ),
           ),
-          ModuleTile(
-            key: const ValueKey('module-book-metadata'),
-            icon: Icons.description_outlined,
-            title: '书目信息',
-            subtitle: '译者、出版社、ISBN 等可选资料',
-            status: metadataFilled ? '已填写' : '可选',
-            statusColor: metadataFilled
-                ? colors.primary
-                : colors.onSurfaceVariant,
-            onTap: _openMetadataPage,
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('book-author-field'),
+            controller: _authorController,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(labelText: '作者（可选）'),
           ),
-          ModuleTile(
-            key: const ValueKey('module-book-cover'),
-            icon: Icons.image_outlined,
-            title: '封面',
-            subtitle: '选择图片或生成模板封面',
-            status: hasCover ? '已设置' : '未设置',
-            statusColor: hasCover ? colors.primary : colors.onSurfaceVariant,
-            onTap: _openCoverPage,
+        ],
+      ),
+      WorkflowModule(
+        key: const ValueKey('module-book-metadata'),
+        icon: Icons.description_outlined,
+        title: '书目信息',
+        summary: '译者、出版社、ISBN、语言、主题和简介',
+        status: metadataFilled ? '已填写' : '可选',
+        statusColor: metadataFilled ? colors.primary : colors.onSurfaceVariant,
+        children: [
+          BookMetadataModule(
+            key: ValueKey('metadata-$_draftGeneration'),
+            initial: _metadata,
+            onChanged: (metadata) {
+              setState(() => _metadata = metadata);
+              _scheduleSave();
+            },
+          ),
+        ],
+      ),
+      WorkflowModule(
+        key: const ValueKey('module-book-cover'),
+        icon: Icons.image_outlined,
+        title: '封面',
+        summary: hasCover ? '封面已设置，可直接更换或生成' : '图片选择和模板生成都在本模块',
+        status: hasCover ? '已设置' : '未设置',
+        statusColor: hasCover ? colors.primary : colors.onSurfaceVariant,
+        children: [
+          CoverEditorModule(
+            controller: _cover,
+            title: _titleController.text,
+            author: _authorController.text,
           ),
         ],
       ),
@@ -748,8 +748,8 @@ class _HomePageState extends State<HomePage>
             layoutSummary: describeLayout(_layout),
             busy: _controller.exporting,
             status: _controller.exportMessage,
-            onEditTitleAuthor: _openTitleAuthorPage,
-            onOpenReview: _openReviewPage,
+            onEditTitleAuthor: () => _goToPage(2),
+            onOpenReview: () => _goToPage(1),
             onExport: _export,
           ),
         ],
