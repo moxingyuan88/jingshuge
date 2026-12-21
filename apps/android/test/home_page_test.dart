@@ -79,7 +79,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('workflow-dock-4')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('module-export')), findsOneWidget);
-    expect(find.text('导出 EPUB'), findsWidgets);
+    expect(find.text('导出电子书'), findsWidgets);
   });
 
   testWidgets('layout controls are usable without expanding a tile', (
@@ -626,7 +626,7 @@ void main() {
     expect(find.text('已采纳 0 条'), findsOneWidget);
     expect(find.textContaining('标准段落 · 默认字号'), findsWidgets);
 
-    await tester.tap(find.text('导出并打开应用'));
+    await tester.tap(find.text('导出 EPUB 并打开应用'));
     await tester.pump();
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -634,7 +634,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(engine.lastRequest, isNotNull);
     expect(engine.lastRequest!.options.title, '样书');
+    expect(engine.lastRequest!.options.format, 'epub');
     expect(find.textContaining('EPUB 已保存'), findsOneWidget);
+  });
+
+  testWidgets('export format selection reaches the engine and the picker', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final engine = FakeEngine();
+    final platform = FakePlatform();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          platform: platform,
+          engine: engine,
+          pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选择书稿'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-4')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('AZW3 与 KFX 由引擎内置的 boko 0.6.0 生成，均为未加密文件。'), findsOneWidget);
+    await tester.ensureVisible(find.text('KFX'));
+    await tester.tap(find.text('KFX'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('导出 KFX 并打开应用'));
+    await tester.tap(find.text('导出 KFX 并打开应用'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+
+    expect(engine.lastRequest!.options.format, 'kfx');
+    expect(platform.savedNames.single, '样书.kfx');
+    expect(platform.savedMimeTypes.single, 'application/x-kfx');
+    expect(find.textContaining('KFX 已保存'), findsOneWidget);
   });
 
   testWidgets('settings page reports the selected interface style', (
@@ -865,7 +908,7 @@ void main() {
     expect(find.text('Flutter / Dart SDK'), findsOneWidget);
     expect(find.text('flutter_rust_bridge'), findsOneWidget);
     expect(find.text('material_ui / cupertino_ui'), findsOneWidget);
-    expect(find.text('boko 0.6.0'), findsNothing);
+    expect(find.text('boko 0.6.0'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('about-open-licenses')),

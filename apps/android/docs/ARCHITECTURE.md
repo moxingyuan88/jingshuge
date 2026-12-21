@@ -58,10 +58,10 @@ features/  ──▶  core/engine/  ──▶  core/platform/
 - 首页界面由 `home_page.dart` 组织。`widgets/workflow_dock.dart` 负责组合交互区域；`WorkflowDockMotion`（`widgets/workflow_dock_motion.dart`）集中处理点按、长按拖动、PageView 滑动同步、落位与弹簧状态，并在固定 4 ms 步长中推进动画，静止后停止 Ticker。`widgets/workflow_dock_presentation.dart` 负责底板、玻璃块绘制和入口展示。Dock 的页面切换、长按拖动、滑页跟随与中途接管回归由 `test/home_page_test.dart` 验证。
 - 工作流模块把常用操作留在五步主页内：书名与作者、完整书目信息、封面图片或模板、清理建议快速复核、手工修订和排版均可直接操作；完整卷章目录和全量清理建议作为长内容页面单独打开。没有折叠卡片，也不需要先进入功能页才能编辑常见字段。
 - 手工修订的行号从 1 开始，重叠规则（同一行只能一条、接句不能与上下行改动冲突）在 `ManualRevisionStore` 内校验，最终仍由引擎复核。
-- 只提供 EPUB 导出。TXT 仅为输入格式，AZW3 / KFX 暂不支持，后续再评估。字体嵌入与自由编辑的自定义 CSS 尚未接入；目标阅读器预设见下节。
+- 导出支持 EPUB、AZW3 与 KFX，TXT 仅为输入格式。AZW3/KFX 由编入共享引擎的 boko 0.6.0 直接转换，与桌面端走同一条调用路径，不额外分发转换程序。字体嵌入、自由编辑的自定义 CSS 与 TXT 导出尚未接入；目标阅读器预设见下节。
 - APK 自 1.2.0 起只打包 `arm64-v8a`：构建脚本固定 `--target-platform android-arm64`，并用 `packaging.jniLibs.excludes` 去掉依赖 AAR 残留的 32 位与 `x86` / `x86_64` 库（共享引擎仍构建并校验两种 ABI，便于以后单独出模拟器包）；APK 体积由约 45 MB 降到约 21 MB。
-- EPUB 通过 Android `ACTION_CREATE_DOCUMENT` 保存，并经 `ACTION_VIEW` 交给用户选择的应用打开。
-- 设置页（`settings_page.dart`）在主题与运行状态之外提供“版本与更新”（当前版本、手动检查更新、每周自动检查开关、新版本说明与下载入口）和“关于与致谢”入口；关于页（`about_page.dart`）展示版本、版权、GPL-3.0-or-later 授权、项目仓库 / NOTICE / 隐私说明 / 问题反馈链接、应用内开源许可，以及 Android 端实际使用的开源组件（Flutter / Dart SDK、material_ui / cupertino_ui、flutter_rust_bridge、file_selector、path_provider、Rust 引擎依赖与液态玻璃底栏参考实现），不列桌面端独有的 boko、内置字体与 VC++ 运行库。外部链接经 `AppPlatform.openUrl` 交给 `MainActivity`，只允许 http / https。
+- 导出文件通过 Android `ACTION_CREATE_DOCUMENT` 保存，按格式传 MIME（EPUB `application/epub+zip`、AZW3 `application/vnd.amazon.ebook`、KFX `application/x-kfx`），并经 `ACTION_VIEW` 交给用户选择的应用打开。
+- 设置页（`settings_page.dart`）在主题与运行状态之外提供“版本与更新”（当前版本、手动检查更新、每周自动检查开关、新版本说明与下载入口）和“关于与致谢”入口；关于页（`about_page.dart`）展示版本、版权、GPL-3.0-or-later 授权、项目仓库 / NOTICE / 隐私说明 / 问题反馈链接、应用内开源许可，以及 Android 端实际使用的开源组件（Flutter / Dart SDK、material_ui / cupertino_ui、flutter_rust_bridge、file_selector、path_provider、boko 0.6.0、Rust 引擎依赖与液态玻璃底栏参考实现），不列桌面端独有的内置字体与 VC++ 运行库。外部链接经 `AppPlatform.openUrl` 交给 `MainActivity`，只允许 http / https。
 - 检查更新位于 `core/update/update_check.dart`，规则与桌面端 `apps/desktop/lib/workspace/update_check.dart` 一致（同一套版本解析、比较、64 KiB 响应上限、3 秒总超时与双镜像），但读取仓库根目录的 `android-version.json`（桌面端为 `version.json`）；`kAndroidAppVersion`、`pubspec.yaml` 与 `android-version.json` 由 `tool/check_consistency.py` 校验。正式版只声明 `INTERNET` 权限用于该功能，只查询版本号，不自动下载或安装；检查记录与自动检查开关保存在 `settings.json`。
 
 ## 长期私有副本与会话恢复

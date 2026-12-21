@@ -7,11 +7,6 @@
   "source_url": "https://github.com/zacharydenton/boko/releases/download/v0.6.0/source.tar.gz",
   "files": [
     {
-      "path": "boko.exe",
-      "bytes": 7138304,
-      "sha256": "7474ee0dfa5b2c5acc39f2b7ec46eae8331694e87056b0b294a0ac15cd1a92d5"
-    },
-    {
       "path": "licenses/boko/LICENSE",
       "bytes": 35823,
       "sha256": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809"

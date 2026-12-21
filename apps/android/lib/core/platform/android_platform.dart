@@ -24,13 +24,15 @@ class AndroidPlatform implements AppPlatform {
   Future<Directory?> dataDirectory() => getApplicationSupportDirectory();
 
   @override
-  Future<bool> saveAndOpenEpub({
+  Future<bool> saveAndOpenBook({
     required String sourcePath,
     required String suggestedName,
+    required String mimeType,
   }) async =>
-      await _epubChannel.invokeMethod<bool>('saveAndOpenEpub', {
+      await _epubChannel.invokeMethod<bool>('saveAndOpenBook', {
         'sourcePath': sourcePath,
         'suggestedName': suggestedName,
+        'mimeType': mimeType,
       }) ??
       false;
 

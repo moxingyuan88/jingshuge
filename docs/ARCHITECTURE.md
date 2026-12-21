@@ -2,7 +2,7 @@
 
 ## 业务与平台边界
 
-`2.0.9` 的 Flutter 桌面端负责单本书的选书、章节分卷、清理正文、书目信息、排版和导出；设置抽屉、历史记录与关于页围绕同一工作流组织。独立 CLI 负责批量处理。两端共用 `crates/engine` 中的 Rust 文本提取、结构解析、清理规则、编辑校验和导出实现。输入支持 TXT、EPUB、DOCX，另存支持 UTF-8 TXT、EPUB 3、AZW3 和 KFX。非标准章首只读复核通过 CLI `headings` 提供，不参与默认解析。自定义广告词、整行白名单和逐行自定义规则经既有 allowlist 通道进入同一清理引擎（U+001F 内部标记），默认不配置时行为不变。桌面“清理正文”另可在“超大章”中确认保留或人工切分超过 2 万字的章节；人工切分在导出时以“原行替换为可识别的新章节标题行 + 原行”的手工修订实现。
+`2.1.0` 的 Flutter 桌面端负责单本书的选书、章节分卷、清理正文、书目信息、排版和导出；设置抽屉、历史记录与关于页围绕同一工作流组织。独立 CLI 负责批量处理。两端共用 `crates/engine` 中的 Rust 文本提取、结构解析、清理规则、编辑校验和导出实现。输入支持 TXT、EPUB、DOCX，另存支持 UTF-8 TXT、EPUB 3、AZW3 和 KFX。非标准章首只读复核通过 CLI `headings` 提供，不参与默认解析。自定义广告词、整行白名单和逐行自定义规则经既有 allowlist 通道进入同一清理引擎（U+001F 内部标记），默认不配置时行为不变。桌面“清理正文”另可在“超大章”中确认保留或人工切分超过 2 万字的章节；人工切分在导出时以“原行替换为可识别的新章节标题行 + 原行”的手工修订实现。
 
 结构识别提供两种结果。候选诊断回答哪些行具有标题形态。整本目录给出引擎结合上下文接受的卷章及其原文范围。两者各有用途，计数不能直接换算为章节正确率。规则及边界详见 [引擎迁移覆盖表](../crates/engine/ENGINE_RULE_COVERAGE.md)。
 
@@ -51,7 +51,7 @@
 
 ## Flutter 桥接与独立 CLI
 
-当前 `ENGINE_API_VERSION` 为 8。桥接失败返回 `EngineError { code, message }`，Flutter 根据 `code` 判断冲突，提示使用 `message`。CLI 的 JSON 格式保持不变。flutter_rust_bridge 生成器与运行依赖固定为 2.13.0。桌面行预览 API 核对指纹后返回指定正文行，并拒绝标题、分隔线、空行和保护词内容。另存任务接收建议修订、正文改写、接句和 `DesktopPlan`；`DesktopPlan` 除保留行、作者、封面和卷首外，还携带 `BookMetadata` 与 `LayoutPlan`（字号、行高、页边距、首行缩进、字体嵌入、正文目录页、自定义 CSS、阅读器排版 `reader_layout`、合并软换行 `merge_lines`、刷新标识 `refresh_identifier`）。CLI `export --plan plan.json` 使用同一份 `DesktopPlan` 字段（封面与字体按计划文件相对路径读取），计划 JSON 的 `schema_version` 必须为 1。手动修订与建议冲突时拒绝发布。任务异步执行，界面每 150 毫秒查询阶段，取消只设置该任务标志，最终状态由后台结果决定。保留 `export_book` 供无需进度的调用者使用。`DeskHome` 用请求序号和组件挂载状态拦截旧结果，切换书稿后已启动的分析任务仍会执行至结束。`ExportTask.run` 的输出扩展名决定 TXT、EPUB、AZW3 或 KFX；AZW3/KFX 由 `crates/engine/src/boko.rs` 调用固定版本 sidecar 转换后发布。
+当前 `ENGINE_API_VERSION` 为 8。桥接失败返回 `EngineError { code, message }`，Flutter 根据 `code` 判断冲突，提示使用 `message`。CLI 的 JSON 格式保持不变。flutter_rust_bridge 生成器与运行依赖固定为 2.13.0。桌面行预览 API 核对指纹后返回指定正文行，并拒绝标题、分隔线、空行和保护词内容。另存任务接收建议修订、正文改写、接句和 `DesktopPlan`；`DesktopPlan` 除保留行、作者、封面和卷首外，还携带 `BookMetadata` 与 `LayoutPlan`（字号、行高、页边距、首行缩进、字体嵌入、正文目录页、自定义 CSS、阅读器排版 `reader_layout`、合并软换行 `merge_lines`、刷新标识 `refresh_identifier`）。CLI `export --plan plan.json` 使用同一份 `DesktopPlan` 字段（封面与字体按计划文件相对路径读取），计划 JSON 的 `schema_version` 必须为 1。手动修订与建议冲突时拒绝发布。任务异步执行，界面每 150 毫秒查询阶段，取消只设置该任务标志，最终状态由后台结果决定。保留 `export_book` 供无需进度的调用者使用。`DeskHome` 用请求序号和组件挂载状态拦截旧结果，切换书稿后已启动的分析任务仍会执行至结束。`ExportTask.run` 的输出扩展名决定 TXT、EPUB、AZW3 或 KFX；AZW3/KFX 由 `crates/engine/src/boko.rs` 通过编入引擎的 boko 0.6.0 库转换后发布。
 
 | 入口 | 数据范围与显示策略 |
 | --- | --- |
@@ -76,15 +76,15 @@
 6. GUI 的 EPUB 导出可携带作者、译者、出版社、ISBN、语言、分类、简介、封面、卷首调整和排版计划；排版会追加字体声明、字号、行高、页边距、首行缩进、正文目录页、自定义 CSS、阅读器排版（`standard`/`no-indent`/`preserve`）、合并软换行与刷新标识。未设置或全零的默认计划保持原导出行为；桌面默认使用 `standard`。字体仅接受 TTF/OTF，字体大小与文件签名分别校验；自定义 CSS 限制在 64 KiB，校验前解码 CSS 转义并去除注释，拒绝 `@import` 与外部资源链接（仅允许相对路径、`#` 片段与 `data:`）；封面 PNG 校验签名、块顺序、CRC、IHDR 与 64 百万像素上限。封面额外写入 `cover.xhtml` 与 OPF `meta name="cover"`，作者写入 `aut` 角色。
 7. 保留换行（及旧默认）下首行缩进在源稿行首空白的基础上追加，二者可能同时生效；`standard`/`no-indent` 模式会去除源行首尾空白，`standard` 用全角空格实现缩进（首行缩进为 0 时默认 2 个，否则按十分之一 em 换算），`no-indent` 不缩进，两者都不再追加 CSS `text-indent`。
 8. AZW3、KFX 先按同一套书稿与 `DesktopPlan` 生成中间 EPUB。为规避 boko 0.6.0 的 KFX 目录项丢失问题，中间 EPUB 将卷前、卷和章的目标锚定到首个正文元素（`#chapter`），并让 nav/NCX 指向该元素；普通 EPUB 输出仍保持 `#start`。转换使用私有临时目录和隐藏控制台窗口，调用 `boko convert -q -t <格式> input.epub output.<格式>`；状态轮询期间检查宿主的取消回调，超时 300 秒会终止子进程。仅接受带 `BOOKMOBI`（AZW3）或 `CONT`（KFX）签名且不超过 512 MiB 的结果，成功后才用 `persist_noclobber` 发布。
-9. boko 版本固定为 0.6.0，位于 `third_party/boko/`；可执行文件和官方源码归档的 SHA-256 记录在 `manifest.json`。正式构建只接受与净书阁程序同目录或通过 `JINGSHUGE_BOKO` 指定的 boko.exe，并在执行前核对固定字节数与 SHA-256；只有调试构建会搜索源码树固定路径。未找到组件、校验失败、转换失败、超时、取消或输出无效均不留下最终目标文件。
+9. boko 版本固定为 0.6.0，以 Rust 依赖（关闭默认 `cli` 特性、保留 `parallel`）编入引擎，桌面与安卓共用同一套进程内转换；源码归档、许可与固定文件哈希见 `third_party/boko/`，其中 `manifest.json` 记录许可与源码归档的 SHA-256。转换在内存中完成，不再需要外部程序、临时文件或环境变量；只有非空且以 `BOOKMOBI`（偏移 60）或 `CONT` 开头的结果才会被接受。boko 的导出是同步调用，进度只在开始前回报一次，因此转换阶段无法中途取消；转换失败、输出为空或格式不符均不留下最终目标文件。
 
 ## 核验与交付
 
 合成测试逐段切片并重建原文。`tool/compare_txt_structure.py` 按输入 SHA-256 关联旧版报告，独立解码、检查每个区间并将旧版 LF 行号映射到物理行，再逐起点比较卷名散列、卷内章数、章名散列和章号。分卷模式、最终分章模式、页眉数、接句数、重复块数及折叠前接受数另行核对。官方目录的唯一整行匹配用于定位待复核行，详见 [回归与差异复核](REGRESSION_GUIDE.md)。
 
-Windows 已验证 Flutter 3.50.3、Dart 3.14.3、Rust 1.100.1、MSVC 和 Windows SDK。`rust-toolchain.toml` 锁定 Rust 版本与组件。`tool/build_windows.ps1` 使用临时 ASCII 盘符规避中文路径构建问题，结束时解除脚本创建的映射。Debug 和 Release 使用对应配置的 DLL 做真实 FFI 测试，桥接冒烟同时导出 AZW3/KFX；构建脚本把固定版本的 `boko.exe` 放入应用目录。桌面程序从可执行文件所在目录加载 `jingshuge_engine.dll` 和 `boko.exe`。
+Windows 已验证 Flutter 3.50.3、Dart 3.14.3、Rust 1.100.1、MSVC 和 Windows SDK。`rust-toolchain.toml` 锁定 Rust 版本与组件。`tool/build_windows.ps1` 使用临时 ASCII 盘符规避中文路径构建问题，结束时解除脚本创建的映射。Debug 和 Release 使用对应配置的 DLL 做真实 FFI 测试，桥接冒烟同时导出 AZW3/KFX；构建脚本只把引擎 DLL 放入应用目录，boko 已编入该 DLL，不再有独立转换程序。桌面程序从可执行文件所在目录加载 `jingshuge_engine.dll`。
 
-`tool/package_windows.ps1` 每次只生成一个图形界面与命令行合并版便携 ZIP（`jingshuge-版本-windows-x64-portable-with-cli.zip`），校验器允许单包目录且要求该包包含 CLI。脚本校验并携带固定版本的 `boko.exe`、官方源码归档、许可与依赖声明；`verify_portable.py` 同时核对 boko 固定文件、许可证覆盖和项目许可索引。2.0.9 正式交付提供含 CLI 的 NSIS 安装包与免安装包，见[Windows 安装包说明](WINDOWS_INSTALLERS.md)。安装器使用桌面应用图标，自动识别已安装目录；检测到运行中的净书阁时先写入 `%APPDATA%\JingShuGe\update-stop.request` 让程序把当前工作流程写入 `session.json` 后退出，安装完成后以 `--resume-session` 启动并恢复流程。包内一致性、运行时冒烟、签名和实际窗口交互分别验收。实际升级、配置迁移和多机兼容性仍待验证。
+`tool/package_windows.ps1` 每次只生成一个图形界面与命令行合并版便携 ZIP（`jingshuge-版本-windows-x64-portable-with-cli.zip`），校验器允许单包目录且要求该包包含 CLI。脚本校验并携带 boko 官方源码归档、许可与来源记录；`verify_portable.py` 同时核对 boko 固定文件清单、许可证覆盖和项目许可索引。2.1.0 正式交付提供含 CLI 的 NSIS 安装包与免安装包，见[Windows 安装包说明](WINDOWS_INSTALLERS.md)。安装器使用桌面应用图标，自动识别已安装目录；检测到运行中的净书阁时先写入 `%APPDATA%\JingShuGe\update-stop.request` 让程序把当前工作流程写入 `session.json` 后退出，安装完成后以 `--resume-session` 启动并恢复流程。包内一致性、运行时冒烟、签名和实际窗口交互分别验收。实际升级、配置迁移和多机兼容性仍待验证。
 
 ## 能力边界
 

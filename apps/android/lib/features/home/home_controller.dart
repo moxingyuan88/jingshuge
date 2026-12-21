@@ -213,6 +213,8 @@ class HomeController extends ChangeNotifier {
       _notify();
       return;
     }
+    final format = normalizeExportFormat(options.format);
+    final label = format.toUpperCase();
     exporting = true;
     exportMessage = null;
     _notify();
@@ -229,18 +231,21 @@ class HomeController extends ChangeNotifier {
         ),
       );
       generatedPath = receipt.outputPath;
-      final opened = await _platform.saveAndOpenEpub(
+      final opened = await _platform.saveAndOpenBook(
         sourcePath: receipt.outputPath,
-        suggestedName: '${_safeName(options.title)}.epub',
+        suggestedName: '${_safeName(options.title)}.$format',
+        mimeType: exportMimeType(format),
       );
-      exportMessage = opened ? 'EPUB 已保存，可从系统应用列表中选择阅读器打开。' : '你取消了保存，没有导出文件。';
+      exportMessage = opened
+          ? '$label 已保存，可从系统应用列表中选择阅读器打开。'
+          : '你取消了保存，没有导出文件。';
     } on PlatformException catch (error) {
-      exportMessage = error.message ?? 'EPUB 已生成，但保存或打开失败。';
+      exportMessage = error.message ?? '$label 已生成，但保存或打开失败。';
     } on EngineFailure catch (error) {
       exportMessage = error.message;
     } on Object catch (error) {
-      debugPrint('Android EPUB export failed: $error');
-      exportMessage = 'EPUB 导出失败，请检查空间后重试。';
+      debugPrint('Android $label export failed: $error');
+      exportMessage = '$label 导出失败，请检查空间后重试。';
     } finally {
       if (generatedPath != null) {
         try {

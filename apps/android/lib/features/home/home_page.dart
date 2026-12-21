@@ -25,7 +25,7 @@ import 'widgets/empty_book_card.dart';
 import 'widgets/book_metadata_module.dart';
 import 'widgets/cleanup_review_module.dart';
 import 'widgets/cover_editor_module.dart';
-import 'widgets/epub_export_card.dart';
+import 'widgets/book_export_card.dart';
 import 'widgets/layout_card.dart';
 import 'widgets/manual_revision_module.dart';
 import 'widgets/probe_card.dart';
@@ -80,6 +80,7 @@ class _HomePageState extends State<HomePage>
   final _authorController = TextEditingController();
   BookMetadataInput _metadata = const BookMetadataInput();
   BookLayoutInput _layout = const BookLayoutInput();
+  String _format = 'epub';
   String? _metadataSource;
   int _draftGeneration = 0;
   int _currentPage = 0;
@@ -128,7 +129,7 @@ class _HomePageState extends State<HomePage>
     '逐条复核清理建议，必要时手工修改。',
     '整理书名、作者、书目信息和封面。',
     '选择排版方案，调整字号、行距和段落格式。',
-    '检查书目信息和排版，保存为 EPUB 并打开阅读器。',
+    '检查书目信息和排版，保存为 EPUB、AZW3 或 KFX 并打开阅读器。',
   ];
 
   @override
@@ -219,6 +220,7 @@ class _HomePageState extends State<HomePage>
       layout: _layout,
       coverPng: _cover.cover?.bytes,
       manualRevisions: _manual.revisions,
+      format: _format,
     ),
   );
 
@@ -753,19 +755,21 @@ class _HomePageState extends State<HomePage>
       WorkflowModule(
         key: const ValueKey('module-export'),
         icon: Icons.ios_share_rounded,
-        title: '导出 EPUB',
-        summary: '检查书目信息和排版后保存',
+        title: '导出电子书',
+        summary: '选择格式，检查书目信息和排版后保存',
         status: _controller.exporting ? '导出中' : '就绪',
         statusColor: _controller.exporting ? colors.tertiary : colors.primary,
         children: [
-          EpubExportCard(
+          BookExportCard(
             title: _titleController.text.trim(),
             author: _authorController.text.trim(),
             reviewLoaded: _controller.reviewLoaded,
             acceptedCount: _controller.acceptedLines.length,
             layoutSummary: describeLayout(_layout),
+            format: _format,
             busy: _controller.exporting,
             status: _controller.exportMessage,
+            onFormatChanged: (value) => setState(() => _format = value),
             onEditTitleAuthor: () => _goToPage(2),
             onOpenReview: () => _goToPage(1),
             onExport: _export,

@@ -1,5 +1,26 @@
 # 更新日志
 
+## [2.1.0] - 2026-12-21（与 Android 1.3.0 合并为同一个发布）
+
+### Windows 桌面端、命令行与引擎
+
+- AZW3/KFX 转换由外部 `boko.exe` 改为编入引擎的 boko 0.6.0 库（`boko = "=0.6.0"`，关闭默认 `cli` 特性、保留 `parallel`）：桌面端、命令行与 Android 现在走同一条进程内调用路径，转换在内存中完成，不再需要临时文件、子进程、超时轮询与 `JINGSHUGE_BOKO` 环境变量。
+- 移除随包 `boko.exe` 及其实测哈希校验；安装包、免安装包与构建脚本不再复制或校验可执行文件，只保留 boko 的许可、官方源码归档、来源记录与依赖许可（`licenses/boko`），GPLv3 对应源码提供义务不变。
+- 转换失败改为固定的中文错误，不再暴露组件路径；输出仍限制 512 MiB 并校验 `BOOKMOBI`/`CONT` 容器签名。boko 的导出是同步调用，进度只在开始前回报一次，转换期间无法中途取消。
+- 依赖 `encoding_rs` 由 `=0.8.35` 升到 `=0.8.44`（boko 0.6.0 要求），其余依赖不变。
+- 桌面“导出”页与关于页文案改为“内置 boko 组件”，不再提示保留 `boko.exe`。
+
+### Android 1.3.0
+
+- 新增 AZW3 与 KFX 导出：导出页提供 EPUB / AZW3 / KFX 三选一，保存面板按格式传入 MIME（`application/epub+zip`、`application/vnd.amazon.ebook`、`application/x-kfx`），保存后交给可打开该格式的应用。
+- 与桌面端共用编入引擎的 boko 0.6.0，不再有“Android 不支持 AZW3/KFX”的限制；“关于与致谢”新增 boko 0.6.0 条目并更新说明。
+- 版本升至 1.3.0（versionCode 5）。
+
+### 发布与验证
+
+- Windows 与 Android 合并在同一个 GitHub Release（标签 `v2.1.0`），附件含 Windows 安装程序、免安装包、安装清单、Android APK、合并校验和与发布说明。
+- Rust workspace 测试、格式与 Clippy、Python 工具测试、桌面与 Android 静态分析均通过；AZW3/KFX 合成测试改为在引擎内回读 KFX 目录（9 项，含卷前、卷与章）。
+
 ## [2.0.9] - 2026-12-20（2026-12-21 并入 Android 1.2.0，合并为同一个发布）
 
 ### Windows 桌面端

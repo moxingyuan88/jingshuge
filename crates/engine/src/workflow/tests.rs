@@ -561,7 +561,7 @@ fn split_plan_keeps_multiline_paragraphs_and_oversized_natural_titles_together()
 }
 
 #[cfg(windows)]
-fn sidecar_options<'a>(hash: &'a str, title: &'a str) -> ExportOptions<'a> {
+fn conversion_options<'a>(hash: &'a str, title: &'a str) -> ExportOptions<'a> {
     ExportOptions {
         expected: Some(hash),
         allow: &[],
@@ -694,9 +694,15 @@ fn desktop_epub_writes_metadata_cover_and_new_volume() {
     assert!(nav.contains("下卷 &lt;潮&gt;"));
 }
 
-#[cfg(windows)]
+fn collect_toc_titles(entries: &[boko::TocEntry], titles: &mut Vec<String>) {
+    for entry in entries {
+        titles.push(entry.title.clone());
+        collect_toc_titles(&entry.children, titles);
+    }
+}
+
 #[test]
-fn sidecar_writes_azw3_and_kfx_with_complete_kfx_navigation() {
+fn bundled_boko_writes_azw3_and_kfx_with_complete_kfx_navigation() {
     let text = "卷前资料。\n第一卷 初开\n第一章 甲\n文甲。\n第二章 乙\n文乙。\n\
 第三章 丙\n文丙。\n第二卷 再始\n第一章 丁\n文丁。\n第二章 戊\n文戊。\n第三章 己\n文己。";
     let dir = tempdir().unwrap();
@@ -705,7 +711,7 @@ fn sidecar_writes_azw3_and_kfx_with_complete_kfx_navigation() {
     let hash = fingerprint(text);
 
     let azw3 = dir.path().join("样书.azw3");
-    let receipt = export(&input, &azw3, &sidecar_options(&hash, "合成样书")).unwrap();
+    let receipt = export(&input, &azw3, &conversion_options(&hash, "合成样书")).unwrap();
     let bytes = fs::read(&azw3).unwrap();
     assert_eq!(receipt.output_bytes, bytes.len());
     assert_eq!(receipt.chapters, 6);
@@ -713,32 +719,27 @@ fn sidecar_writes_azw3_and_kfx_with_complete_kfx_navigation() {
     assert_eq!(&bytes[60..68], b"BOOKMOBI");
 
     let kfx = dir.path().join("样书.kfx");
-    let receipt = export(&input, &kfx, &sidecar_options(&hash, "合成样书")).unwrap();
+    let receipt = export(&input, &kfx, &conversion_options(&hash, "合成样书")).unwrap();
     let bytes = fs::read(&kfx).unwrap();
     assert_eq!(receipt.output_bytes, bytes.len());
     assert_eq!(receipt.chapters, 6);
     assert!(bytes.starts_with(b"CONT"));
 
     let before = fs::read(&kfx).unwrap();
-    let collision = export(&input, &kfx, &sidecar_options(&hash, "合成样书")).unwrap_err();
+    let collision = export(&input, &kfx, &conversion_options(&hash, "合成样书")).unwrap_err();
     assert!(collision.contains("已存在"));
     assert_eq!(fs::read(&kfx).unwrap(), before);
 
-    let boko = crate::boko::executable().unwrap();
-    let dump = std::process::Command::new(boko)
-        .args(["kfx-dump", "-f", "navigation"])
-        .arg(&kfx)
-        .output()
-        .unwrap();
-    assert!(dump.status.success());
-    let navigation = String::from_utf8_lossy(&dump.stdout);
-    for entry in ["卷前内容", "第一卷 初开", "第二卷 再始", "第一章 甲"] {
+    let book = boko::Book::from_bytes(&bytes, boko::Format::Kfx).unwrap();
+    let mut titles = Vec::new();
+    collect_toc_titles(book.toc(), &mut titles);
+    assert_eq!(titles.len(), 9, "{titles:?}");
+    for entry in ["卷前内容", "第一卷 初开", "第二卷 再始", "甲"] {
         assert!(
-            navigation.contains(entry),
-            "missing KFX navigation entry: {entry}"
+            titles.iter().any(|title| title.contains(entry)),
+            "missing KFX navigation entry: {entry} in {titles:?}"
         );
     }
-    assert!(navigation.contains("Total entries: 9"));
 }
 
 #[test]

@@ -5,9 +5,9 @@ class ScopeCard extends StatelessWidget {
   const ScopeCard({super.key});
 
   static const _items = <String>[
-    '支持导入、章节预览、清理建议复核与 EPUB 导出。',
+    '支持导入、章节预览、清理建议复核与 EPUB、AZW3、KFX 导出。',
     '保存后可从系统应用列表选择阅读器打开。',
-    '当前不支持 TXT、AZW3 或 KFX 导出。',
+    'AZW3 与 KFX 由引擎内置的 boko 0.6.0 转换，均为未加密文件。',
   ];
 
   @override

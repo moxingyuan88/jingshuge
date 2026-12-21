@@ -47,6 +47,12 @@ class _AboutPageState extends State<AboutPage> {
       url: 'https://pub.dev/packages/path_provider',
     ),
     _Credit(
+      name: 'boko 0.6.0',
+      role: 'EPUB → AZW3 / KFX 转换，编入共享引擎',
+      license: 'GPL-3.0-or-later',
+      url: 'https://github.com/zacharydenton/boko',
+    ),
+    _Credit(
       name: 'Rust 引擎依赖',
       role: '共享引擎 jingshuge_engine 的 Cargo 依赖',
       license: 'MIT / Apache-2.0 / BSD-3-Clause / MPL-2.0 等',
@@ -205,7 +211,7 @@ class _AboutPageState extends State<AboutPage> {
               for (final credit in _credits) _CreditTile(credit: credit, onOpen: _openLink),
               const SizedBox(height: 8),
               Text(
-                '以上组件的完整许可文本可在“查看应用内开源许可”中查看。Android 端不包含桌面端的 boko 转换器、内置字体与 VC++ 运行库。',
+                '以上组件的完整许可文本可在“查看应用内开源许可”中查看。Android 端不含桌面端的内置字体与 VC++ 运行库；boko 0.6.0 与桌面端共用同一份引擎代码，其许可与源码归档见仓库 third_party/boko。',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
                   height: 1.55,
@@ -218,7 +224,7 @@ class _AboutPageState extends State<AboutPage> {
             title: '使用说明',
             children: [
               for (final bullet in const <String>[
-                '支持导入 TXT、EPUB 和 DOCX，导出 EPUB。',
+                '支持导入 TXT、EPUB 和 DOCX，导出 EPUB、AZW3 或 KFX。',
                 '书稿在本机处理，不会上传；源稿保持不变，另存一份整理后的文件。',
                 '格式和目录在不同阅读器上的显示可能略有差异。',
                 '“检查更新”只查询版本号，不会自动下载或安装。',

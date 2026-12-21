@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.9",
-  "notes": "1.2.0：安装包只打包 arm64-v8a 真机原生库，体积约 21 MB；与 Windows 2.0.9 在同一个发布页下载，页面里同时有 Windows 安装包与 Android APK。",
+  "version": "1.3.0",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.1.0",
+  "notes": "1.3.0：新增 AZW3 与 KFX 导出，与桌面端共用编入引擎的 boko 0.6.0；保存面板按格式选择 MIME 并交给对应阅读器；与 Windows 2.1.0 在同一个发布页下载。",
   "date": "2026-12-21"
 }

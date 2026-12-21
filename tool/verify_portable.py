@@ -53,7 +53,7 @@ REQUIRED = {
     "data/flutter_assets/packages/material_ui/shaders/ink_sparkle.frag",
     "LICENSE", "NOTICE", GUIDE, THIRD_PARTY_NOTICES, VC_RUNTIME_NOTICE,
     FONT_LICENSE, RUST + "index.json", SUPPLEMENTS + "index.json",
-    "boko.exe", BOKO + "LICENSE", BOKO + "README.md", BOKO + "UPSTREAM.md",
+    BOKO + "LICENSE", BOKO + "README.md", BOKO + "UPSTREAM.md",
     BOKO_MANIFEST, BOKO + "source/boko-0.6.0-source.tar.gz",
     BOKO + "upstream/README.md", BOKO + "upstream/CHANGELOG.md",
     BOKO_RUST + "index.json", BOKO_SUPPLEMENTS + "index.json",
@@ -351,8 +351,8 @@ def _boko(manifest: dict, files: dict[str, Fingerprint]) -> dict:
              and manifest["version"] == "0.6.0"
              and manifest["license"] == "GPL-3.0-or-later", "invalid_boko_manifest")
     listed = _files(manifest["files"])
-    required = {"boko.exe", BOKO + "LICENSE", BOKO + "source/boko-0.6.0-source.tar.gz"}
-    _require(all(path == "boko.exe" or path.startswith(BOKO) for path in listed),
+    required = {BOKO + "LICENSE", BOKO + "source/boko-0.6.0-source.tar.gz"}
+    _require(all(path.startswith(BOKO) for path in listed),
              "invalid_boko_manifest")
     _require(required <= listed.keys() and listed.keys() <= files.keys(),
              "invalid_boko_manifest")

@@ -1,16 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
-/// 导出前核对信息并保存为 EPUB。
-class EpubExportCard extends StatelessWidget {
-  const EpubExportCard({
+import '../../../core/engine/export_options.dart';
+
+/// 导出前核对信息、选择格式并保存为 EPUB、AZW3 或 KFX。
+class BookExportCard extends StatelessWidget {
+  const BookExportCard({
     super.key,
     required this.title,
     required this.author,
     required this.reviewLoaded,
     required this.acceptedCount,
     required this.layoutSummary,
+    required this.format,
     required this.busy,
     required this.status,
+    required this.onFormatChanged,
     required this.onEditTitleAuthor,
     required this.onOpenReview,
     required this.onExport,
@@ -21,8 +25,10 @@ class EpubExportCard extends StatelessWidget {
   final bool reviewLoaded;
   final int acceptedCount;
   final String layoutSummary;
+  final String format;
   final bool busy;
   final String? status;
+  final ValueChanged<String> onFormatChanged;
   final VoidCallback onEditTitleAuthor;
   final VoidCallback onOpenReview;
   final VoidCallback onExport;
@@ -31,6 +37,7 @@ class EpubExportCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final label = format.toUpperCase();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -53,6 +60,29 @@ class EpubExportCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
+        SegmentedButton<String>(
+          key: const ValueKey('export-format'),
+          segments: [
+            for (final option in androidExportFormats)
+              ButtonSegment<String>(
+                value: option,
+                label: Text(option.toUpperCase()),
+              ),
+          ],
+          selected: {format},
+          showSelectedIcon: false,
+          onSelectionChanged: busy
+              ? null
+              : (selection) => onFormatChanged(selection.first),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'AZW3 与 KFX 由引擎内置的 boko 0.6.0 生成，均为未加密文件。',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 12),
         Wrap(
           spacing: 8,
           runSpacing: 4,
@@ -71,7 +101,7 @@ class EpubExportCard extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          '导出后选择保存位置，再从系统列表中选择 EPUB 阅读器。',
+          '导出后选择保存位置，再从系统列表中选择可打开 $label 的应用。',
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),
@@ -109,7 +139,7 @@ class EpubExportCard extends StatelessWidget {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.ios_share_outlined),
-          label: Text(busy ? '正在生成 EPUB…' : '导出并打开应用'),
+          label: Text(busy ? '正在生成 $label…' : '导出 $label 并打开应用'),
         ),
       ],
     );

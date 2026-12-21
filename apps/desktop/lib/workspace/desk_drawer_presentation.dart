@@ -50,7 +50,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
           onChanged: (value) => _change(prefs.copyWith(defaultFormat: value)),
           compact: true,
         ),
-        _hint(context, 'AZW3 与 KFX 由随包的 boko 组件生成，不需要另装 Kindle 工具。'),
+        _hint(context, 'AZW3 与 KFX 由内置的 boko 组件生成，不需要另装 Kindle 工具。'),
         const SizedBox(height: 20),
         _sectionTitle(context, '外观'),
         const SizedBox(height: 4),

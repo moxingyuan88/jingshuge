@@ -43,10 +43,14 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_readme_body_version_drift_fails(self):
         original = check_consistency.read
+        current = re.search(
+            r"当前版本\s*\*\*(\d+\.\d+\.\d+)\*\*", original("README.md")
+        ).group(1)
+        drift = "2.0.4" if current != "2.0.4" else "2.0.5"
 
         def change(path):
             text = original(path)
-            return text.replace("当前版本 **2.0.9**", "当前版本 **2.0.4**") if path == "README.md" else text
+            return text.replace(f"当前版本 **{current}**", f"当前版本 **{drift}**") if path == "README.md" else text
 
         with patch.object(check_consistency, "read", side_effect=change), \
                 contextlib.redirect_stderr(io.StringIO()):

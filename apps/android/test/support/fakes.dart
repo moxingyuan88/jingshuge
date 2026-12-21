@@ -21,10 +21,21 @@ class FakePlatform implements AppPlatform {
   Future<Directory?> dataDirectory() async => directory;
 
   @override
-  Future<bool> saveAndOpenEpub({
+  Future<bool> saveAndOpenBook({
     required String sourcePath,
     required String suggestedName,
-  }) async => true;
+    required String mimeType,
+  }) async {
+    savedNames.add(suggestedName);
+    savedMimeTypes.add(mimeType);
+    return true;
+  }
+
+  /// Suggested file names handed to the document picker, in call order.
+  final List<String> savedNames = <String>[];
+
+  /// MIME types handed to the document picker, in call order.
+  final List<String> savedMimeTypes = <String>[];
 
   /// Links opened through [openUrl], in call order.
   final List<String> openedUrls = <String>[];

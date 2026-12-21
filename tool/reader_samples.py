@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import os
 import struct
 import subprocess
 import zipfile
@@ -37,10 +36,9 @@ def cover() -> bytes:
 
 def build(cli: Path, dest: Path, kindle: bool, epubcheck: Path | None = None) -> None:
     dest.mkdir(parents=True, exist_ok=False)
-    env = dict(os.environ, JINGSHUGE_BOKO=str(ROOT / "third_party/boko/windows-x64/boko.exe"))
 
     def run(*args):
-        result = subprocess.run([str(cli.resolve()), *args], env=env, capture_output=True)
+        result = subprocess.run([str(cli.resolve()), *args], capture_output=True)
         if result.returncode:
             raise RuntimeError(result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
         return json.loads(result.stdout)

@@ -11,7 +11,7 @@ jingshuge export --json --state-file batch-state.json --out-dir out --format txt
 jingshuge export --json --state-file batch-state.json --resume --out-dir out --format txt a.txt b.txt
 ```
 
-Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 `.\jingshuge-cli.exe --help`。在源码仓库也可以将下文的 `.\jingshuge-cli.exe` 换为 `cargo run -q -p jingshuge-cli --`。`export` 的 AZW3/KFX 输出需要与 `jingshuge-cli.exe` 同目录的 `boko.exe`；源码树中的调试构建会自动查找 `third_party/boko/windows-x64/boko.exe`，正式构建只接受同目录或环境变量 `JINGSHUGE_BOKO` 指定的路径。运行前会校验 boko 0.6.0 的固定字节数与 SHA-256，校验失败拒绝执行。
+Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 `.\jingshuge-cli.exe --help`。在源码仓库也可以将下文的 `.\jingshuge-cli.exe` 换为 `cargo run -q -p jingshuge-cli --`。`export` 的 AZW3/KFX 由引擎内置的 boko 0.6.0 直接转换，不需要外部程序，也没有额外环境变量。
 
 ## 命令一览
 
@@ -58,7 +58,7 @@ python -B tool\batch_export.py books.json --cli .\jingshuge-cli.exe --state batc
 
 ## 另存并选择建议
 
-直接另存默认保留所有行。`--out` 仅接受一个输入，格式取决于目标扩展名（`.txt`、`.epub`、`.azw3` 或 `.kfx`）。电子书书名默认取输入文件主名，可用 `--title` 指定。AZW3/KFX 会先生成带元素锚点的中间 EPUB，再由固定版本 boko 0.6.0 转换；中间文件与最终目标都不会覆盖已有文件。
+直接另存默认保留所有行。`--out` 仅接受一个输入，格式取决于目标扩展名（`.txt`、`.epub`、`.azw3` 或 `.kfx`）。电子书书名默认取输入文件主名，可用 `--title` 指定。AZW3/KFX 会先生成带元素锚点的中间 EPUB，再由内置 boko 0.6.0 库转换；中间文件与最终目标都不会覆盖已有文件。
 
 ### 导出计划（`--plan plan.json`）
 
@@ -137,7 +137,7 @@ $plan.rows | Format-List line, reason, delete_line, original, replacement
 .\jingshuge-cli.exe export --apply-all --protect "作者声明" --out-dir "." --format txt "甲.txt" "乙.epub"
 ```
 
-电子书转换以提取文字为主。原书版式、封面和插图等限制见[电子书格式说明](EBOOK_FORMATS.md)。AZW3/KFX 转换需要随包 boko 组件；缺少组件时该本导出失败并给出中文错误，不产生半成品。导出只创建新文件，不能覆盖原稿或已有目标。建议先复核正文，尤其是分隔线、站点名称和联系方式。
+电子书转换以提取文字为主。原书版式、封面和插图等限制见[电子书格式说明](EBOOK_FORMATS.md)。AZW3/KFX 在引擎内转换；转换失败时该本导出给出中文错误，不产生半成品。导出只创建新文件，不能覆盖原稿或已有目标。建议先复核正文，尤其是分隔线、站点名称和联系方式。
 
 ## 研发版手动编辑与中止导出
 
@@ -145,7 +145,7 @@ $plan.rows | Format-List line, reason, delete_line, original, replacement
 
 手动模式与 `--accept`、`--apply-all` 互斥。`--replace` 和 `--join` 不能改动卷章标题，`--rename-heading` 专门用于已识别标题。普通手动编辑仍禁止分隔线、保护词命中行、空白行、含 NUL 或超过 16 KiB 的行。替换文字必须非空、单行、无 NUL 且最多 16 KiB。另存前复查全部卷章。
 
-`export --progress` 向标准错误输出批次序号和阶段。可同时指定 `--cancel-file 停止.flag`，运行时在另一个窗口创建此文件。引擎在阶段切换、严格和宽松扫描及章界确认每 4096 行、EPUB 条目写入每 256 KiB、每 1 MiB 暂存写入前和文件同步后发布前检查标记；boko 转换期间轮询取消标记并终止子进程。读取、上下文计算和清理规划等操作仍需等待下一检查点。发布检查通过后不能撤回。
+`export --progress` 向标准错误输出批次序号和阶段。可同时指定 `--cancel-file 停止.flag`，运行时在另一个窗口创建此文件。引擎在阶段切换、严格和宽松扫描及章界确认每 4096 行、EPUB 条目写入每 256 KiB、每 1 MiB 暂存写入前和文件同步后发布前检查标记；boko 转换是同步调用，期间无法中断，取消标记在转换结束后的发布前检查点生效。读取、上下文计算和清理规划等操作仍需等待下一检查点。发布检查通过后不能撤回。
 
 多文件批次恢复见本文开头的[批次状态与恢复](#批次状态与恢复)，通过 `--state-file` 和 `--resume` 启用。
 

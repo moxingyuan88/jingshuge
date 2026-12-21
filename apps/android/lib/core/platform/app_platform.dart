@@ -16,10 +16,12 @@ abstract interface class AppPlatform {
   /// Writable app-private directory for settings, cache and session data.
   Future<Directory?> dataDirectory();
 
-  /// Copies an EPUB to an Android document destination and opens the app chooser.
-  Future<bool> saveAndOpenEpub({
+  /// Copies a generated EPUB, AZW3 or KFX to an Android document destination
+  /// and opens the app chooser for [mimeType].
+  Future<bool> saveAndOpenBook({
     required String sourcePath,
     required String suggestedName,
+    required String mimeType,
   });
 
   /// Opens an http / https link (release page, license, repository) in the browser.

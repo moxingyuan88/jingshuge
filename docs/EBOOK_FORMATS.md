@@ -2,7 +2,7 @@
 
 ## 处理范围
 
-`crates/engine/src/ebook.rs` 提供电子书导入与 EPUB 生成；`crates/engine/src/boko.rs` 提供 AZW3/KFX 的 sidecar 转换。调用方负责选择文件、复核与清理、重新解析最终文本，以及安全写出成品。
+`crates/engine/src/ebook.rs` 提供电子书导入与 EPUB 生成；`crates/engine/src/boko.rs` 通过编入引擎的 boko 0.6.0 库提供 AZW3/KFX 转换。调用方负责选择文件、复核与清理、重新解析最终文本，以及安全写出成品。
 
 - `ebook::import(path)` 只读打开 EPUB 或 DOCX，返回可直接传给 `structure::parse_book` 的纯文本。扩展名不区分大小写，路径可含中文和空格。
 - `ebook::epub(text, book, title)` 接受书稿、由这份书稿生成的 `BookStructure` 和书名，返回内存中的 EPUB 3 字节。编辑正文后必须用新文本重新分章。导出会检查行号、UTF-8 字节边界及范围连续性，无法单靠范围识别所有等长改字。
@@ -35,12 +35,12 @@
 
 ## AZW3 与 KFX 输出
 
-- 两种格式都先生成当前书稿与导出计划对应的 EPUB，再调用固定版本 boko 0.6.0（`third_party/boko/windows-x64/boko.exe`）转换。AZW3 是未加密的独立 KF8；KFX 是未加密的单文件 KDF/Ion KFX。输出不会伪装扩展名，也不包含 Amazon DRM。
+- 两种格式都先生成当前书稿与导出计划对应的 EPUB，再交给编入引擎的 boko 0.6.0（`crates/engine/src/boko.rs`，依赖声明见 `crates/engine/Cargo.toml`）转换。AZW3 是未加密的独立 KF8；KFX 是未加密的单文件 KDF/Ion KFX。输出不会伪装扩展名，也不包含 Amazon DRM。桌面、命令行与安卓共用这一条转换路径。
 - 为兼容 boko 0.6.0 的 KFX 导航解析，送给 boko 的中间 EPUB 将卷前、卷和章目录目标改到首个正文元素锚点（`#chapter`），nav 与 NCX 同步修改；正常 EPUB 输出仍使用 `<body id="start">` / `#start`。合成两卷六章样例实测 KFX 目录从 6 项恢复为 9 项（卷前、卷、章两级）。
-- 转换在私有临时目录（`input.epub`、`output.azw3|kfx`）进行，标准输出与标准错误被抑制，Windows 下不创建控制台窗口。宿主每 80 毫秒轮询子进程并检查取消回调，默认超时 300 秒；取消、超时、boko 非零退出、未生成文件或签名不合法都会终止并清理。
-- 只有以 `BOOKMOBI`（偏移 60）或 `CONT` 开头的非空结果才会被接受，且限制 512 MiB。成功后由现有 `persist_noclobber` 发布；boko 自身会覆盖目标，因此绝不会直接调用最终目标路径。已有目标、源稿变化、修订守卫失败或发布冲突都不会留下半成品。
-- 转换依赖 `boko.exe` 与净书阁程序位于同一目录；源码树调试构建可自动搜索固定路径，正式构建只接受同目录或 `JINGSHUGE_BOKO` 指定路径，并在执行前校验固定字节数与 SHA-256。缺少组件或校验失败时返回中文错误。
-- boko 0.6.0 为 GPL-3.0-or-later；Windows 包在 `licenses/boko` 放入其许可、官方源码归档、固定文件清单、上游说明和依赖许可。boko 的 AZW3 写入时间戳会变化，不能用输出 SHA-256 要求逐字节可复现；KFX 在相同源 EPUB 下字节稳定。
+- 转换在内存中完成：`boko::Book::from_bytes(epub, Format::Epub)` 之后调用 `book.export(Format::Azw3|Kfx, &mut Cursor)`，不写临时文件、不启动子进程、不创建控制台窗口。boko 的导出是同步调用，因此进度只在开始转换前回报一次，转换期间无法中途取消。
+- 只有以 `BOOKMOBI`（偏移 60）或 `CONT` 开头的非空结果才会被接受，且限制 512 MiB。成功后由现有 `persist_noclobber` 发布，因此最终目标路径只由净书阁写入。已有目标、源稿变化、修订守卫失败或发布冲突都不会留下半成品。
+- 解析或转换失败时返回中文错误，不暴露内部细节；不再需要定位外部可执行文件，也没有 `JINGSHUGE_BOKO` 之类的覆盖入口。
+- boko 0.6.0 为 GPL-3.0-or-later，关闭默认 `cli` 特性、保留 `parallel`；Windows 包在 `licenses/boko` 放入其许可、官方源码归档、固定文件清单、上游说明和依赖许可。boko 的 AZW3 写入时间戳会变化，不能用输出 SHA-256 要求逐字节可复现；KFX 在相同源 EPUB 下字节稳定。
 - 外部格式兼容性仍有限：合成测试验证了文本与目录，未验证实体 Kindle、Fire、移动应用、旧固件和 KFX 长中文书冻结场景。KFX 仍属实验性格式，界面和说明均不应承诺所有设备表现一致；评估背景与待测矩阵见历史归档的 AZW3/KFX 输出评估报告。
 
 ## 资源与路径保护
@@ -55,7 +55,7 @@ ZIP 条目只在内存中读取，不解压到用户目录。正文引用越出�
 | 累计解压读取量或写出前各条目大小总和 | 256 MiB，重复读取仍计入 |
 | 嵌入字体 / 自定义 CSS | 字体 32 MiB；CSS 64 KiB |
 | 纯文本 | 128 MiB UTF-8，最多 4,194,304 行 |
-| AZW3/KFX 中间 EPUB 与转换输出 | 中间 EPUB 沿用 128 MiB 正文上限；boko 输出 512 MiB，默认转换超时 300 秒 |
+| AZW3/KFX 中间 EPUB 与转换输出 | 中间 EPUB 沿用 128 MiB 正文上限；转换输出 512 MiB |
 | 单个 XML 文档 | 1,500,000 个节点，非空元素嵌套最多 32 层 |
 | 导出单行及单个标题 | 正文单行 8 MiB，书名、卷名或章名各 4096 个 UTF-8 字节 |
 

@@ -47,7 +47,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool/measure_windows_extreme
 
 ```powershell
 $env:JINGSHUGE_ENGINE_DLL = Join-Path $PWD 'target/release/jingshuge_engine.dll'
-$env:JINGSHUGE_BOKO = Join-Path $PWD 'third_party/boko/windows-x64/boko.exe'
 $shots = Join-Path $PWD 'target/ci-shots'
 $env:JINGSHUGE_VISUAL_OUTPUT = Join-Path $shots 'workspace.png'
 $env:JINGSHUGE_DIAGNOSTIC_VISUAL_OUTPUT = Join-Path $shots 'diagnostic.png'

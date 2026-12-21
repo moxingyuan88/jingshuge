@@ -46,8 +46,8 @@ JingShuGe contributors 所有。许可证全文见同目录 `LICENSE`（GPL-3.0 
 3. boko 0.6.0
    项目：https://github.com/zacharydenton/boko
    协议：GPL-3.0-or-later
-   用途：EPUB → AZW3 / KFX 转换 sidecar（boko.exe）。
-   说明：未修改 boko 二进制与源码；官方源码归档、许可证、Rust 依赖许可与来源记录在
+   用途：EPUB → AZW3 / KFX 转换，以 Rust 依赖编入 jingshuge_engine（桌面与安卓共用）。
+   说明：未修改 boko 源码；官方源码归档、许可证、Rust 依赖许可与来源记录在
          third_party/boko，并随 Windows 包放入 licenses/boko。其中一个依赖采用 MPL-2.0
          （文件级弱著佐权），源码获取说明见 third_party/boko/UPSTREAM.md。
 

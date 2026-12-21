@@ -46,7 +46,7 @@ export 可用 --progress 显示阶段，--cancel-file 路径 在标记出现时�
 多文件 export 可用 --state-file 路径保存批次状态，重启时加 --resume。
 --out-dir 按原文件名加 -整理 后缀导出，须同时指定 --format。
 --plan 计划.json 的 layout.reader_profile 可选 generic|wechat|duokan|readest：套用该阅读器的段落、合段与目录页建议，并把推荐 CSS 追加在自定义 CSS 之前。
-AZW3/KFX 由随包 boko 0.6.0 转换，输出未加密文件；boko.exe 须与程序同目录，或通过 JINGSHUGE_BOKO 指定。
+AZW3/KFX 由引擎内置的 boko 0.6.0 转换，输出未加密文件，无需外部程序。
 --json 输出结构化 JSON。
 安装包内含 txt2epub.cmd 别名，参数与命令行程序相同。
 --preview N 仅用于 inspect，显示至多 N 个候选标题，默认 0，上限 2000。

@@ -17,6 +17,7 @@ class MainActivity : FlutterActivity() {
     private var pendingExport: MethodChannel.Result? = null
     private var exportSource: File? = null
     private var suggestedName: String = "净书阁导出.epub"
+    private var exportMimeType: String = "application/epub+zip"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,7 +42,7 @@ class MainActivity : FlutterActivity() {
                     openExternalUrl(call.argument<String>("url"), result)
                     return@setMethodCallHandler
                 }
-                if (call.method != "saveAndOpenEpub") {
+                if (call.method != "saveAndOpenBook") {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
@@ -52,15 +53,16 @@ class MainActivity : FlutterActivity() {
                 val sourcePath = call.argument<String>("sourcePath")
                 val source = sourcePath?.let(::File)
                 if (source == null || !source.isFile) {
-                    result.error("missing_export", "找不到已生成的 EPUB 文件。", null)
+                    result.error("missing_export", "找不到已生成的文件。", null)
                     return@setMethodCallHandler
                 }
                 exportSource = source
                 suggestedName = call.argument<String>("suggestedName") ?: "净书阁导出.epub"
+                exportMimeType = call.argument<String>("mimeType") ?: "application/epub+zip"
                 pendingExport = result
                 val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "application/epub+zip"
+                    type = exportMimeType
                     putExtra(Intent.EXTRA_TITLE, suggestedName)
                 }
                 try {
@@ -107,19 +109,19 @@ class MainActivity : FlutterActivity() {
             source.inputStream().use { input -> output.use { input.copyTo(it) } }
 
             val view = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(destination, "application/epub+zip")
+                setDataAndType(destination, exportMimeType)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             if (view.resolveActivity(packageManager) == null) {
-                result.error("no_reader", "EPUB 已保存，但没有可打开它的阅读器应用。", null)
+                result.error("no_reader", "文件已保存，但没有可打开它的应用。", null)
                 return
             }
-            startActivity(Intent.createChooser(view, "选择阅读器打开 EPUB").apply {
+            startActivity(Intent.createChooser(view, "选择应用打开").apply {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             })
             result.success(true)
         } catch (error: Exception) {
-            result.error("save_or_open_failed", "保存或打开 EPUB 时遇到问题。", null)
+            result.error("save_or_open_failed", "保存或打开文件时遇到问题。", null)
         }
     }
 }

@@ -135,8 +135,9 @@ class RustEngineGateway implements EngineGateway {
     if (directory == null) throw StateError('应用数据目录暂不可用。');
     final exportDirectory = Directory('${directory.path}/exports');
     await exportDirectory.create(recursive: true);
+    final format = normalizeExportFormat(options.format);
     final output =
-        '${exportDirectory.path}/${_safeName(options.title)}-${DateTime.now().microsecondsSinceEpoch}.epub';
+        '${exportDirectory.path}/${_safeName(options.title)}-${DateTime.now().microsecondsSinceEpoch}.$format';
     final metadata = options.metadata;
     final layout = options.layout;
     final plan = rust_api.DesktopPlan(
@@ -195,7 +196,7 @@ class RustEngineGateway implements EngineGateway {
       );
     } on Object catch (error, stack) {
       Error.throwWithStackTrace(
-        mapEngineFailure(error, fallback: 'EPUB 导出失败，请重试。'),
+        mapEngineFailure(error, fallback: '导出失败，请重试。'),
         stack,
       );
     }

@@ -97,8 +97,7 @@ def payload(cli):
         "schema_version": 1,
         "licenses": [{**row("notice.txt", b"official"), "packages": [missing], "license": "MIT"}],
     })
-    boko_exe, boko_license, boko_source = b"boko-exe", b"boko-license", b"boko-source"
-    files["boko.exe"] = boko_exe
+    boko_license, boko_source = b"boko-license", b"boko-source"
     files["licenses/boko/LICENSE"] = boko_license
     files["licenses/boko/source/boko-0.6.0-source.tar.gz"] = boko_source
     boko_missing = {"name": "boko-bridge", "version": "1"}
@@ -123,7 +122,6 @@ def payload(cli):
         "schema_version": 1, "name": "boko", "version": "0.6.0",
         "license": "GPL-3.0-or-later",
         "files": [
-            row("boko.exe", boko_exe),
             row("licenses/boko/LICENSE", boko_license),
             row("licenses/boko/source/boko-0.6.0-source.tar.gz", boko_source),
         ],
@@ -257,7 +255,7 @@ class PortableTests(unittest.TestCase):
                      "licenses/THIRD_PARTY_NOTICES.md", "licenses/vc-runtime/README.md",
                      "data/flutter_assets/assets/fonts/OFL.txt",
                      "data/flutter_assets/NOTICES.Z", RUST_INDEX, SUPPLEMENT_INDEX,
-                     "boko.exe", "licenses/boko/source/boko-0.6.0-source.tar.gz",
+                     "licenses/boko/source/boko-0.6.0-source.tar.gz",
                      BOKO_MANIFEST, BOKO_RUST_INDEX, BOKO_SUPPLEMENT_INDEX]:
             with self.subTest(path=path):
                 gui = payload(False)
@@ -319,8 +317,8 @@ class PortableTests(unittest.TestCase):
                        kaiti: synthetic_font("净书阁楷体", "JSGKai-Regular", cff=False)})
         verify.verify(self.root)
 
-    def test_boko_executable_license_and_source_must_match_manifest(self):
-        for path in ["boko.exe", "licenses/boko/LICENSE",
+    def test_boko_license_and_source_must_match_manifest(self):
+        for path in ["licenses/boko/LICENSE",
                      "licenses/boko/source/boko-0.6.0-source.tar.gz"]:
             with self.subTest(path=path):
                 gui = payload(False)

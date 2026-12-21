@@ -9,7 +9,7 @@ param(
   [string]$BokoDirectory,
   [string]$OutputDirectory,
   [string]$SigningThumbprint,
-[string]$Version = '2.0.9'
+[string]$Version = '2.1.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -92,7 +92,6 @@ if ($Version -notmatch '^\d+\.\d+\.\d+(?:-alpha\.\d+)?$') {
 
 $bokoManifestPath = Join-Path $BokoDirectory 'manifest.json'
 foreach ($required in @(
-  'windows-x64\boko.exe',
   'LICENSE',
   'README.md',
   'CHANGELOG.md',
@@ -112,7 +111,6 @@ if ($bokoManifest.schema_version -ne 1 -or $bokoManifest.name -ne 'boko' -or $bo
   throw 'The boko manifest does not describe the pinned 0.6.0 GPL release.'
 }
 $bokoPinnedSources = @{
-  'boko.exe' = Join-Path $BokoDirectory 'windows-x64\boko.exe'
   'licenses/boko/LICENSE' = Join-Path $BokoDirectory 'LICENSE'
   'licenses/boko/source/boko-0.6.0-source.tar.gz' = Join-Path $BokoDirectory 'source\boko-0.6.0-source.tar.gz'
 }
@@ -128,7 +126,7 @@ foreach ($entry in @($bokoManifest.files)) {
   }
 }
 if (@($bokoManifest.files).Count -ne $bokoPinnedSources.Count) {
-  throw 'The boko manifest must pin the executable, license and source archive.'
+  throw 'The boko manifest must pin the license and source archive.'
 }
 
 # Each run uses a fresh directory so existing packages are kept intact.
@@ -148,7 +146,6 @@ Copy-Item -LiteralPath (Join-Path $BundleDirectory 'jingshuge_desktop.exe') -Des
 Copy-Item -LiteralPath (Join-Path $BundleDirectory 'data') -Destination $packageFolder -Recurse
 Get-ChildItem -LiteralPath $CrtDirectory -Filter '*.dll' -File |
   ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $packageFolder }
-Copy-Item -LiteralPath (Join-Path $BokoDirectory 'windows-x64\boko.exe') -Destination (Join-Path $packageFolder 'boko.exe')
 Copy-Item -LiteralPath (Join-Path $repositoryRoot 'LICENSE') -Destination $packageFolder
 Copy-Item -LiteralPath (Join-Path $repositoryRoot 'NOTICE') -Destination $packageFolder
 $licenseFolder = Join-Path $packageFolder 'licenses'
@@ -196,14 +193,14 @@ if ($SigningThumbprint) {
 
 去芜存菁，净字成书
 
-完整解压文件夹后双击 jingshuge.exe 启动图形界面。请保留旁边的 DLL、boko.exe 和 data 文件夹。此包适用于 Windows x64，$signatureText。
+完整解压文件夹后双击 jingshuge.exe 启动图形界面。请保留旁边的 DLL 和 data 文件夹。此包适用于 Windows x64，$signatureText。
 
 1. “选择文件”：选择或拖入一本 TXT、EPUB 或 DOCX，书稿只在本机处理；已载入后仍可直接拖入新书稿更换，也可点击“更换书稿”。
 2. “章节分卷”：查看编码、行数、卷数、章节数、平均字数和每章字数；可按章名或章号查找，并将章节设为卷首。
 3. “清理正文”：左侧按广告、分隔线、章尾等类别查看建议，右侧并排对照原稿与清理结果；广告和分隔线默认清理，逐项检查后可保留原文或修改。按原稿行号可预览并编辑正文。超大章可查看正文并人工切分，或明确确认保留原文；导出前也会检查未确认项目。
 4. “书籍信息”：填写书名、作者、译者、出版社、ISBN、语言、分类和简介；可选择自己的 PNG 封面，也可生成古风封面并应用到封面预览。
 5. “排版”：选择标准、舒朗、紧凑或自定义预设，调整字号、行高、边距和首行缩进；可嵌入随包字体、加入正文目录页，并追加自定义 CSS。原稿行首已有的空白会保留，首行缩进会在其上追加。
-6. “导出”：选择保存目录并导出 EPUB 3、AZW3、KFX 或 UTF-8 TXT。AZW3/KFX 会先生成 EPUB，再由随包 boko 0.6.0 转换为未加密文件。未采纳的行保持原样，已有目标不会被覆盖；书稿内容变化会中止导出，另存期间可以取消。遇到 XML 禁用字符时，请先核对原稿，或另存为 TXT。文件发布后无法撤回。
+6. “导出”：选择保存目录并导出 EPUB 3、AZW3、KFX 或 UTF-8 TXT。AZW3/KFX 会先生成 EPUB，再由内置的 boko 0.6.0 库转换为未加密文件。未采纳的行保持原样，已有目标不会被覆盖；书稿内容变化会中止导出，另存期间可以取消。遇到 XML 禁用字符时，请先核对原稿，或另存为 TXT。文件发布后无法撤回。
 
 顶部“转换/历史记录/关于”和设置抽屉用于全局操作；设置会记住输出目录、默认格式、主题、默认字体与排版、封面默认版式和默认保护词。浅色为宣纸朱砂，深色为墨砚纸墨，也可跟随系统。AZW3 为未加密 KF8；KFX 的显示与目录支持仍取决于目标阅读设备，建议先在设备上核对。
 
@@ -211,7 +208,7 @@ if ($SigningThumbprint) {
 
 $cliNote
 
-项目许可证为 GPL-3.0-or-later（GPL-3.0 或更高版本），版权归 JingShuGe contributors 所有，见 LICENSE 与 NOTICE。对应源码见 https://github.com/moxingyuan88/jingshuge/tree/v$Version （可按仓库 README 的构建步骤自行构建）；boko 0.6.0 的对应源码归档随本包放在 licenses/boko/source。Flutter 及插件等第三方声明见 data/flutter_assets/NOTICES.Z，Flutter / Dart SDK 许可文本见 licenses/THIRD_PARTY_NOTICES.md；内置五款字体（宋体、黑体、楷体、仿宋、圆体，均为 SIL OFL 1.1 子集修改版并已改名）的版权、来源与许可见 data/flutter_assets/assets/fonts/OFL.txt。Rust 依赖许可文本与索引见 licenses/rust，注册源包未携带的官方许可补充见 licenses/supplements。AZW3/KFX 转换使用 boko 0.6.0（GPL-3.0-or-later）：其许可、官方源码归档、依赖许可与来源记录见 licenses/boko；请保留同目录的 boko.exe，无需另外安装 Kindle 工具。本包包含 Microsoft Visual C++ x64 运行库，版权归 Microsoft Corporation，再分发与许可说明见 licenses/vc-runtime/README.md。
+项目许可证为 GPL-3.0-or-later（GPL-3.0 或更高版本），版权归 JingShuGe contributors 所有，见 LICENSE 与 NOTICE。对应源码见 https://github.com/moxingyuan88/jingshuge/tree/v$Version （可按仓库 README 的构建步骤自行构建）；boko 0.6.0 的对应源码归档随本包放在 licenses/boko/source。Flutter 及插件等第三方声明见 data/flutter_assets/NOTICES.Z，Flutter / Dart SDK 许可文本见 licenses/THIRD_PARTY_NOTICES.md；内置五款字体（宋体、黑体、楷体、仿宋、圆体，均为 SIL OFL 1.1 子集修改版并已改名）的版权、来源与许可见 data/flutter_assets/assets/fonts/OFL.txt。Rust 依赖许可文本与索引见 licenses/rust，注册源包未携带的官方许可补充见 licenses/supplements。AZW3/KFX 转换使用 boko 0.6.0（GPL-3.0-or-later）：其许可、官方源码归档、依赖许可与来源记录见 licenses/boko；boko 已编入 jingshuge_engine.dll，无需另外安装 Kindle 工具或转换组件。本包包含 Microsoft Visual C++ x64 运行库，版权归 Microsoft Corporation，再分发与许可说明见 licenses/vc-runtime/README.md。
 "@ | Set-Content -LiteralPath (Join-Path $packageFolder '开始阅读.md') -Encoding utf8
 
 $files = @(Get-ChildItem -LiteralPath $packageFolder -Recurse -File | ForEach-Object {

@@ -71,7 +71,6 @@ try {
   $localBundleDirectory = Join-Path $desktopProject "build\windows\x64\runner\$bundleConfiguration"
   $engineLibrary = Join-Path $repositoryRoot "target\$engineConfiguration\jingshuge_engine.dll"
   $bundleLibrary = Join-Path $bundleDirectory 'jingshuge_engine.dll'
-  $bokoExecutable = Join-Path $repositoryRoot 'third_party\boko\windows-x64\boko.exe'
 
   if (-not (Test-Path -LiteralPath $engineLibrary -PathType Leaf)) {
     throw "The Rust engine DLL was not produced at $engineLibrary"
@@ -79,18 +78,12 @@ try {
   if (-not (Test-Path -LiteralPath $bundleDirectory -PathType Container)) {
     throw "The Flutter app bundle was not produced at $bundleDirectory"
   }
-  if (-not (Test-Path -LiteralPath $bokoExecutable -PathType Leaf)) {
-    throw "The pinned boko sidecar was not found at $bokoExecutable"
-  }
 
   Copy-Item -LiteralPath $engineLibrary -Destination $bundleLibrary -Force
-  Copy-Item -LiteralPath $bokoExecutable -Destination (Join-Path $bundleDirectory 'boko.exe') -Force
 
   $previousEngineDll = $env:JINGSHUGE_ENGINE_DLL
-  $previousBoko = $env:JINGSHUGE_BOKO
   try {
     $env:JINGSHUGE_ENGINE_DLL = $bundleLibrary
-    $env:JINGSHUGE_BOKO = Join-Path $bundleDirectory 'boko.exe'
     Push-Location $mappedDesktopProject
     try {
       & $flutterCommand.Source test test\rust_bridge_smoke_test.dart
@@ -104,7 +97,6 @@ try {
   }
   finally {
     $env:JINGSHUGE_ENGINE_DLL = $previousEngineDll
-    $env:JINGSHUGE_BOKO = $previousBoko
   }
 
   Write-Output "Windows $Configuration bundle is ready at $localBundleDirectory"
