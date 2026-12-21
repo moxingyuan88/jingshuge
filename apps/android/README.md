@@ -78,13 +78,14 @@ $env:FLUTTER_STORAGE_BASE_URL = 'https://storage.flutter-io.cn'
 
 ```powershell
 adb devices -l
-adb install -r build\app\outputs\flutter-apk\app-debug.apk
+adb install -r build\app\outputs\flutter-apk\app-release.apk   # 手感与流畅度验收优先用 release（AOT）
+# 或调试包：adb install -r build\app\outputs\flutter-apk\app-debug.apk
 adb shell monkey -p com.jingshuge.app 1
 ```
 
 设备显示 `unauthorized` 时在解锁手机确认授权；`offline` 时重连设备再查。之后用合成样书验证导入、建议复核、EPUB 保存和系统阅读器选择，换文件名重复导出并记录取消状态。当前本机样书位于 Git 忽略的 `target/check-local/delivery-readers/sample.txt`，新环境不会自动带有。
 
-真机验收（2026-12-20）：Redmi Note 11T Pro（22041216C，Android 14，1080×2460，440 dpi）安装调试 APK，用合成样书 `sample.txt` 验证：系统文件选择器导入并保存私有副本、章节预览与清理建议（5 条，采纳 1 条）、书目信息（译者）编辑并随导出写入包内、多看阅读预设、导出到系统保存面板并改名保存、桌面 `jingshuge verify` 通过、系统应用列表选多看阅读 8.4.28（确认外部导入）与 Legado 阅读 3.23.110211 均正常打开渲染、取消保存与取消选择阅读器提示正常、强杀重启后会话恢复且默认排版保持在默认字号。横屏（约 895 dp 宽）显示双栏，左右两栏可独立滚动。底部手势条区域边到边沉浸：浅色与深色模式下背景都与页面一致，内容可延伸到其后，底部按钮不被遮挡。横屏两侧方向都确认窗口延伸到挖孔区、不再出现黑色边条，双栏内容仍避开挖孔（分栏逻辑只认铰链与折痕，不把挖孔当铰链）。折叠屏铰链分栏与平板尚未实机验证；以上只涉及合成样书。
+真机验收（2026-12-20）：Redmi Note 11T Pro（22041216C，Android 14，1080×2460，440 dpi）安装调试 APK，用合成样书 `sample.txt` 验证：系统文件选择器导入并保存私有副本、章节预览与清理建议（5 条，采纳 1 条）、书目信息（译者）编辑并随导出写入包内、多看阅读预设、导出到系统保存面板并改名保存、桌面 `jingshuge verify` 通过、系统应用列表选多看阅读 8.4.28（确认外部导入）与 Legado 阅读 3.23.110211 均正常打开渲染、取消保存与取消选择阅读器提示正常、强杀重启后会话恢复且默认排版保持在默认字号。横屏（约 895 dp 宽）显示双栏，左右两栏可独立滚动。底部手势条区域边到边沉浸：浅色与深色模式下背景都与页面一致，内容可延伸到其后，底部按钮不被遮挡。横屏两侧方向都确认窗口延伸到挖孔区、不再出现黑色边条，双栏内容仍避开挖孔（分栏逻辑只认铰链与折痕，不把挖孔当铰链）。折叠屏铰链分栏与平板尚未实机验证；以上只涉及合成样书。2026-12-21 底栏改版后用 release APK 在同一台 Redmi Note 11T Pro 验证：点按切页、长按抬起玻璃块、按住拖动跟手与落位、手指滑页时玻璃块抬起跟随并沉回均正常；本地 `build/app/outputs/flutter-apk/` 只保留 `app-release.apk`，其余构建中间产物已清理。
 
 ## 发布构建
 
