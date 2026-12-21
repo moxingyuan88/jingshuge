@@ -1,5 +1,6 @@
 import contextlib
 import io
+import re
 import sys
 import unittest
 from unittest.mock import patch
@@ -53,11 +54,16 @@ class ConsistencyTests(unittest.TestCase):
     def test_android_version_facts_stay_in_sync(self):
         self.assertEqual(check_consistency.android_version_facts(), [])
         original = check_consistency.read
+        current = re.search(
+            r"^version:\s*(\d+\.\d+\.\d+)\+",
+            original("apps/android/pubspec.yaml"),
+            re.M,
+        ).group(1)
 
         def change(path):
             text = original(path)
             if path == "android-version.json":
-                return text.replace('"version": "1.1.0"', '"version": "9.9.9"', 1)
+                return text.replace(f'"version": "{current}"', '"version": "9.9.9"', 1)
             return text
 
         with patch.object(check_consistency, "read", side_effect=change):
