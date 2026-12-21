@@ -560,7 +560,6 @@ fn split_plan_keeps_multiline_paragraphs_and_oversized_natural_titles_together()
     );
 }
 
-#[cfg(windows)]
 fn conversion_options<'a>(hash: &'a str, title: &'a str) -> ExportOptions<'a> {
     ExportOptions {
         expected: Some(hash),
