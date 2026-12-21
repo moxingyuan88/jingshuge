@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | Windows 10/11 x64 | `jingshuge-2.1.0-windows-x64-setup-with-cli.exe` | 安装程序（图形界面 + 命令行），安装时自动把命令行接入 PATH 与 App Paths |
 | Windows 10/11 x64 | `jingshuge-2.1.0-windows-x64-portable-with-cli.zip` | 免安装版（图形界面 + 命令行） |
-| Android 7.0+（arm64-v8a） | `jingshuge-android-1.3.0.apk` | 约 22 MB，导出 EPUB、AZW3 或 KFX；调试签名，安装需允许未知来源 |
+| Android 7.0+（arm64-v8a） | `jingshuge-android-1.3.0.apk` | 约 25 MB，导出 EPUB、AZW3 或 KFX；调试签名，安装需允许未知来源 |
 | 校验 | `SHA256SUMS.txt` | 以上文件的 SHA-256 校验值 |
 | 说明 | `RELEASE_NOTES_2.1.0.md` | 两端更新内容与安装提示 |
 
@@ -62,7 +62,7 @@ Windows 安装包与免安装包未做代码签名（SmartScreen 会提示未知
 
 ### Android
 
-应用位于 [`apps/android`](apps/android/README.md)，与桌面端共享 Rust 引擎，当前版本 1.3.0，支持 Android 7.0 及以上 `arm64-v8a` 真机（安装包只打包 `arm64-v8a`，约 22 MB）。
+应用位于 [`apps/android`](apps/android/README.md)，与桌面端共享 Rust 引擎，当前版本 1.3.0，支持 Android 7.0 及以上 `arm64-v8a` 真机（安装包只打包 `arm64-v8a`，约 25 MB）。
 
 - **五步工作流**：文件 / 清理 / 书籍 / 排版 / 导出，左右滑页或点按底部液态玻璃悬浮 Dock 切换。
 - **模块内就地操作**：清理建议直接勾选采纳，手工修订直接读行改行、与下一行接句，书名、作者、书目信息、封面和排版控件常驻显示；完整卷章目录与全量清理建议保留专门页面。
@@ -135,7 +135,7 @@ python -B tool\package_nsis.py target\packages\v2.1.0 --output target\installers
 - [阅读器适配清单](docs/READER_COMPATIBILITY.md)提供合成样书、EPUBCheck 检查和验收表。微信读书、多看阅读、Readest 和 Kindle 等仍待实机验收。
 - 工作区的“以后都保留”按完整行匹配。当前行立即保留，其他匹配项在重新打开书稿时生效。
 - 发布新版本时需同步更新仓库根目录 `version.json`（Windows）与 `android-version.json`（Android），两者的 `url` 指向同一个合并 Release；并保持 `apps/desktop/lib/workspace/update_check.dart` 与 `apps/android/lib/core/update/update_check.dart` 的地址可用。
-- Android 应用位于 [`apps/android`](apps/android/README.md)，支持 TXT/EPUB/DOCX 导入、章节预览、清理建议复核、书名与书目、封面、手工修订、排版、会话恢复与 EPUB/AZW3/KFX 导出，并交由用户选择应用打开。当前版本 1.3.0 与 Windows 2.1.0 同页发布（调试签名，安装需允许未知来源；只打包 `arm64-v8a` 真机库，约 22 MB，不提供模拟器 `x86_64` 包），图标与桌面端一致，设置页含“版本与更新”检查更新与“关于与致谢”（网络权限仅用于读取 `android-version.json`）。Android 不提供 TXT 导出与字体嵌入。
+- Android 应用位于 [`apps/android`](apps/android/README.md)，支持 TXT/EPUB/DOCX 导入、章节预览、清理建议复核、书名与书目、封面、手工修订、排版、会话恢复与 EPUB/AZW3/KFX 导出，并交由用户选择应用打开。当前版本 1.3.0 与 Windows 2.1.0 同页发布（调试签名，安装需允许未知来源；只打包 `arm64-v8a` 真机库，约 25 MB，不提供模拟器 `x86_64` 包），图标与桌面端一致，设置页含“版本与更新”检查更新与“关于与致谢”（网络权限仅用于读取 `android-version.json`）。Android 不提供 TXT 导出与字体嵌入。
 
 ## 许可证与版权
 

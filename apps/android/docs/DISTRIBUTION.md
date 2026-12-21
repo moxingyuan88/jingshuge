@@ -30,7 +30,7 @@ Android 应用与 Windows 桌面端共享仓库的 Rust 引擎，版本号独立
 | `jingshuge-<桌面版本>-windows-x64-setup-with-cli.exe` | Windows 安装程序（图形界面 + 命令行） |
 | `jingshuge-<桌面版本>-windows-x64-portable-with-cli.zip` | Windows 免安装版（图形界面 + 命令行） |
 | `jingshuge-<桌面版本>-windows-x64-setup-with-cli.json` | Windows 安装清单 |
-| `jingshuge-android-<安卓版本>.apk` | Android APK（显示名 `净书阁 Android <安卓版本> 安装包`）；自 1.2.0 起只含 `arm64-v8a` 原生库（约 21 MB） |
+| `jingshuge-android-<安卓版本>.apk` | Android APK（显示名 `净书阁 Android <安卓版本> 安装包`）；自 1.2.0 起只含 `arm64-v8a` 原生库（1.3.0 约 25 MB） |
 | `SHA256SUMS.txt` | 覆盖上面四个二进制文件的 SHA-256 校验值 |
 | `RELEASE_NOTES_<桌面版本>.md` | 两端合并的发布说明（同时包含 Windows 与 Android 更新内容） |
 
@@ -56,7 +56,7 @@ flutter pub get
 flutter build apk --release --target-platform android-arm64
 ```
 
-产物位于 `build\app\outputs\flutter-apk\app-release.apk`，包名 `com.jingshuge.app`，只含 `arm64-v8a` 原生库（约 21 MB）。发布前把它重命名为 `jingshuge-android-<安卓版本>.apk`，与其他附件一起生成一份合并的校验值（见 [Windows 安装包与打包说明](../../../docs/WINDOWS_INSTALLERS.md)）：
+产物位于 `build\app\outputs\flutter-apk\app-release.apk`，包名 `com.jingshuge.app`，只含 `arm64-v8a` 原生库（1.3.0 约 25 MB）。发布前把它重命名为 `jingshuge-android-<安卓版本>.apk`，与其他附件一起生成一份合并的校验值（见 [Windows 安装包与打包说明](../../../docs/WINDOWS_INSTALLERS.md)）：
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath 'jingshuge-android-1.2.0.apk'

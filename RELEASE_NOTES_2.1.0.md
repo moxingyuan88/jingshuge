@@ -15,7 +15,7 @@
 - 新增 AZW3 与 KFX 导出：导出页可在 EPUB、AZW3、KFX 之间切换，保存面板按格式传入 MIME，保存后交给能打开该格式的应用。
 - AZW3/KFX 由与桌面端相同的引擎内 boko 0.6.0 转换，均为未加密文件；“关于与致谢”新增 boko 0.6.0 条目，并移除“Android 不支持 AZW3/KFX”的说明。
 - 版本升至 1.3.0（versionCode 5），书稿副本、会话与设置可直接覆盖升级保留。
-- 仍只打包 `arm64-v8a` 真机原生库，APK 约 22 MB；不提供 TXT 导出与字体嵌入。
+- 仍只打包 `arm64-v8a` 真机原生库，APK 约 25 MB；不提供 TXT 导出与字体嵌入。
 
 ## 下载文件
 
@@ -24,7 +24,7 @@
 | `jingshuge-2.1.0-windows-x64-setup-with-cli.exe` | Windows | 安装程序（图形界面 + 命令行） |
 | `jingshuge-2.1.0-windows-x64-portable-with-cli.zip` | Windows | 免安装版（图形界面 + 命令行） |
 | `jingshuge-2.1.0-windows-x64-setup-with-cli.json` | Windows | 安装清单 |
-| `jingshuge-android-1.3.0.apk` | Android 7.0+ arm64-v8a | 约 22 MB，导出 EPUB / AZW3 / KFX |
+| `jingshuge-android-1.3.0.apk` | Android 7.0+ arm64-v8a | 约 25 MB，导出 EPUB / AZW3 / KFX |
 | `SHA256SUMS.txt` | 通用 | 以上文件的 SHA-256 校验值 |
 | `RELEASE_NOTES_2.1.0.md` | 通用 | 本发布说明 |
 

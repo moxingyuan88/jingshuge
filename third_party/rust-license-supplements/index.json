@@ -54,6 +54,21 @@
       "source_archive_member": "dart-sys-4.1.5/dart-sdk/LICENSE",
       "source_archive_sha256": "57967e4b200d767d091b961d6ab42cc7d0cc14fe9e052e75d0d3cf9eb732d895",
       "scope": "Dart SDK files bundled within the published dart-sys crate. This license applies to the SDK component."
+    },
+    {
+      "path": "selectors-0.42.0-MPL-2.0.txt",
+      "license": "MPL-2.0",
+      "packages": [
+        {
+          "name": "selectors",
+          "version": "0.42.0"
+        }
+      ],
+      "source_url": "https://www.mozilla.org/media/MPL/2.0/index.txt",
+      "bytes": 16726,
+      "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+      "declared_license": "MPL-2.0",
+      "scope": "Standard Mozilla Public License 2.0 text; boko 0.6.0 depends on selectors and the registry crate archive omitted a license file."
     }
   ]
 }
