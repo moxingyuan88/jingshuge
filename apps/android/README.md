@@ -1,6 +1,6 @@
 # 净书阁 Android
 
-Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Windows 桌面端使用不同界面、依赖和应用版本，共享仓库 Rust 引擎及生成绑定。应用当前版本 `0.1.0+1`，包名 `com.jingshuge.app`，最低 API 24。桌面正式版版本号不代表 Android 应用版本。
+Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Windows 桌面端使用不同界面、依赖和应用版本，共享仓库 Rust 引擎及生成绑定。应用当前版本 `1.0.0`（`pubspec.yaml` 写 `1.0.0+2`，其中 `+2` 是 Android 内部 `versionCode`），包名 `com.jingshuge.app`，最低 API 24。桌面正式版版本号不代表 Android 应用版本。首个公开版已发布在 [GitHub Release android-v1.0.0](https://github.com/moxingyuan88/jingshuge/releases/tag/android-v1.0.0)。
 
 ## 功能范围
 
@@ -9,6 +9,19 @@ Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Win
 当前只提供 EPUB 导出。TXT 仅为导入格式，不支持 TXT、AZW3 或 KFX 导出。AZW3 和 KFX 后续再评估。模板封面使用系统默认字体（不打包桌面端字体，避免 APK 增大约 12 MB）。字体嵌入与自由编辑的自定义 CSS 尚未实现；已提供目标阅读器预设，手机端不复用桌面的 CSS 文本框，评估见 `docs/ARCHITECTURE.md`。
 
 界面按窗口宽度自适应：功能按书稿、章节结构、清理建议、手工修订、书名与作者、书目信息、封面、排版设置、EPUB 导出划分为独立模块，统一使用带图标、状态摘要与圆角容器的模块卡片和入口；手机使用五步横向分页（文件 / 清理 / 书籍 / 排版 / 导出），每页按任务排列可直接编辑和执行的模块卡片，页内纵向滚动并限制正文最大宽度；完整目录和完整清理建议另有专门页面；底部固定圆角胶囊 Dock 显示五个步骤，选中项带随页面滑动的玻璃胶囊底板；左右滑页时玻璃块跟着页面移动并抬起形变，滑完沉回；长按抬起玻璃块并放大所在步骤图标，按住拖动时玻璃块跟着手指走（方向与手指一致），沿运动方向拉长、垂直方向压扁成对称胶囊，停下时果冻回弹，松手落到最近的步骤；右上角“设置”页集中管理主题样式、系统明暗说明和运行状态。平板横屏与展开的折叠屏在载入书稿后改为双栏，左栏是书稿，右栏是清理、书籍、排版与导出的模块入口；检测到竖直铰链或折痕时按它分栏，内容不压在铰链上；铰链两侧过窄则退回较宽一侧的单栏。应用以边到边模式绘制到系统栏后面（Android 15 起由系统强制，Android 14 及以下启动时显式开启），状态栏与底部手势条区域透明并关闭系统对比度遮罩，内容自行按系统栏留白，图标颜色跟随系统明暗主题；窗口也延伸到相机挖孔区域，横屏时不再留出黑色边条，内容仍按安全区避开挖孔。
+
+## 图标与启动图
+
+- 应用图标与桌面端同源：`apps/desktop/assets/app_icon.png`（朱砂圆角底、浅色描边与“書”字）。
+- 传统图标 `mipmap-*/ic_launcher.png` 由桌面图标直接缩放到各密度；API 26+ 使用自适应图标 `mipmap-anydpi-v26/ic_launcher.xml`（朱砂渐变底 `drawable/ic_launcher_background.xml` + 同比例“書”字前景 `mipmap-*/ic_launcher_foreground.png`）；Android 13+ 的 `mipmap-anydpi-v33/ic_launcher.xml` 额外提供单色主题图标（复用前景字形，由系统着色）。
+- 启动图：浅色为宣纸底 `#F2EEE3`、深色为纸面底 `#171A1B`（与赭石主题纸面一致），居中显示桌面同款图标（`drawable-xxxhdpi/splash_logo.png` 与 `launch_background.xml`）；Android 12+ 由 `values-v31`、`values-night-v31` 的 `windowSplashScreenBackground` 与 `windowSplashScreenAnimatedIcon` 接管。
+
+## 版本、分发与隐私
+
+- 版本独立于桌面 v2.x，采用语义化版本；`pubspec.yaml` 写 `versionName+versionCode`（当前 `1.0.0+2`），用户可见版本为 `1.0.0`，`+N` 仅用于系统判断覆盖升级且每次发布递增。Git 标签使用 `android-v<版本号>`，发布标题为“净书阁 Android <版本号>”。
+- 构建、附件命名、发布步骤与用户安装说明见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)；当前版本的发布说明见 [RELEASE_NOTES_1.0.0.md](RELEASE_NOTES_1.0.0.md)。
+- 项目不做代码签名（RQ-002），`release` 包使用调试签名，仅通过 GitHub Release 分发 APK；安装时需允许“安装未知应用”。
+- 隐私说明见 [docs/PRIVACY.md](docs/PRIVACY.md)：不收集、不上传数据，正式版不申请网络权限，书稿与编辑内容只在本机处理。
 
 ## 代码位置
 
@@ -60,7 +73,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_apk.ps1 -Mode deb
 
 构建脚本默认同步共享文件，并固定 `--target-platform android-arm64,android-x64`，与共享引擎提供的两种 ABI 一致。`-SkipSync` 只适用于本地已准备好绑定及原生库的构建。APK 输出为 `build/app/outputs/flutter-apk/app-debug.apk`；`-Mode release` 输出 `app-release.apk`（AOT，调试签名），真机验收手感与流畅度时优先安装 release 包。中文路径下 release 的 AOT 快照器会因路径编码失败，需把 `apps/android`、`packages/cover_art`、`packages/reader_profile` 按原相对位置复制到纯 ASCII 路径后执行 `flutter build apk --release --target-platform android-arm64,android-x64`（本地已用此方式生成并安装 `app-release.apk`）。
 
-本次复核（2026-12-21）：静态分析通过，65 项 Flutter 测试通过，其中覆盖五步横向切换、Dock 点按与拖动、滑页跟随动效、清理建议就地复核、手工修订就地编辑、书名与书目信息就地编辑、封面图片和模板操作、完整目录入口、未导入时直接选择书稿、排版控件、导出摘要、主题配色对比度、自适应布局与系统栏样式。调试 APK 版本 `0.1.0`，只包含 arm64-v8a 与 x86_64，与共享引擎提供的原生库保持一致。调试 APK 使用调试签名；项目不做正式代码签名。
+本次复核（2026-12-21）：静态分析通过，65 项 Flutter 测试通过，其中覆盖五步横向切换、Dock 点按与拖动、滑页跟随动效、清理建议就地复核、手工修订就地编辑、书名与书目信息就地编辑、封面图片和模板操作、完整目录入口、未导入时直接选择书稿、排版控件、导出摘要、主题配色对比度、自适应布局与系统栏样式。当前版本 `1.0.0`（versionCode 2），只包含 arm64-v8a 与 x86_64，与共享引擎提供的原生库保持一致。release 包使用调试签名；项目不做正式代码签名。
 
 首次在新环境构建时，请先设置下列镜像变量，否则 Flutter 引擎产物会从 `storage.googleapis.com` 拉取并在国内网络下长时间停滞：
 
@@ -85,8 +98,8 @@ adb shell monkey -p com.jingshuge.app 1
 
 设备显示 `unauthorized` 时在解锁手机确认授权；`offline` 时重连设备再查。之后用合成样书验证导入、建议复核、EPUB 保存和系统阅读器选择，换文件名重复导出并记录取消状态。当前本机样书位于 Git 忽略的 `target/check-local/delivery-readers/sample.txt`，新环境不会自动带有。
 
-真机验收（2026-12-20）：Redmi Note 11T Pro（22041216C，Android 14，1080×2460，440 dpi）安装调试 APK，用合成样书 `sample.txt` 验证：系统文件选择器导入并保存私有副本、章节预览与清理建议（5 条，采纳 1 条）、书目信息（译者）编辑并随导出写入包内、多看阅读预设、导出到系统保存面板并改名保存、桌面 `jingshuge verify` 通过、系统应用列表选多看阅读 8.4.28（确认外部导入）与 Legado 阅读 3.23.110211 均正常打开渲染、取消保存与取消选择阅读器提示正常、强杀重启后会话恢复且默认排版保持在默认字号。横屏（约 895 dp 宽）显示双栏，左右两栏可独立滚动。底部手势条区域边到边沉浸：浅色与深色模式下背景都与页面一致，内容可延伸到其后，底部按钮不被遮挡。横屏两侧方向都确认窗口延伸到挖孔区、不再出现黑色边条，双栏内容仍避开挖孔（分栏逻辑只认铰链与折痕，不把挖孔当铰链）。折叠屏铰链分栏与平板尚未实机验证；以上只涉及合成样书。2026-12-21 底栏改版后用 release APK 在同一台 Redmi Note 11T Pro 验证：点按切页、长按抬起玻璃块、按住拖动跟手与落位、手指滑页时玻璃块抬起跟随并沉回均正常；本地 `build/app/outputs/flutter-apk/` 只保留 `app-release.apk`，其余构建中间产物已清理。
+真机验收（2026-12-20）：Redmi Note 11T Pro（22041216C，Android 14，1080×2460，440 dpi）安装调试 APK，用合成样书 `sample.txt` 验证：系统文件选择器导入并保存私有副本、章节预览与清理建议（5 条，采纳 1 条）、书目信息（译者）编辑并随导出写入包内、多看阅读预设、导出到系统保存面板并改名保存、桌面 `jingshuge verify` 通过、系统应用列表选多看阅读 8.4.28（确认外部导入）与 Legado 阅读 3.23.110211 均正常打开渲染、取消保存与取消选择阅读器提示正常、强杀重启后会话恢复且默认排版保持在默认字号。横屏（约 895 dp 宽）显示双栏，左右两栏可独立滚动。底部手势条区域边到边沉浸：浅色与深色模式下背景都与页面一致，内容可延伸到其后，底部按钮不被遮挡。横屏两侧方向都确认窗口延伸到挖孔区、不再出现黑色边条，双栏内容仍避开挖孔（分栏逻辑只认铰链与折痕，不把挖孔当铰链）。折叠屏铰链分栏仍待实机验证；平板横屏双栏已由用户手测通过（2026-12-21）；以上只涉及合成样书。2026-12-21 底栏改版后用 release APK 在同一台 Redmi Note 11T Pro 验证：点按切页、长按抬起玻璃块、按住拖动跟手与落位、手指滑页时玻璃块抬起跟随并沉回均正常；本地 `build/app/outputs/flutter-apk/` 只保留 `app-release.apk`，其余构建中间产物已清理。同日发布 1.0.0：桌面同款图标与自适应 / 单色主题图标、浅深色启动图上线，release APK 覆盖安装并启动正常，版本显示 1.0.0（versionCode 2）。
 
 ## 发布构建
 
-项目决定不做代码签名，`release` 构建继续使用调试签名，分发 APK 时需提示用户允许安装未知来源；应用商店上架暂不考虑。Android 版本独立于桌面 v2.x.x。
+项目决定不做代码签名，`release` 构建继续使用调试签名，分发 APK 时需提示用户允许安装未知来源；应用商店上架暂不考虑。Android 版本独立于桌面 v2.x.x。当前公开版为 1.0.0（标签 `android-v1.0.0`，附件 `jingshuge-android-1.0.0.apk`、`SHA256SUMS.txt`、`RELEASE_NOTES_ANDROID_1.0.0.md`）；版本递增、ASCII 路径构建、校验与 `gh release create` 发布步骤见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)。

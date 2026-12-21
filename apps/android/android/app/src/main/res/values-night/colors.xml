@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 与赭石深色主题的纸面一致。 -->
+    <color name="splash_background">#171A1B</color>
+</resources>

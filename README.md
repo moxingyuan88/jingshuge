@@ -6,7 +6,7 @@
 [![Version](https://img.shields.io/badge/version-2.0.9-6b7a58.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-4a6fa5.svg)](#已知限制)
 
-净书阁桌面端与 Rust 引擎重构版，当前版本 **2.0.9**（桌面、引擎与 CLI 同步）。Android 独立开发版版本号为 `0.1.0+1`。
+净书阁桌面端与 Rust 引擎重构版，当前版本 **2.0.9**（桌面、引擎与 CLI 同步）。Android 独立维护版本，首个公开版 **1.0.0** 已发布（[GitHub Release](https://github.com/moxingyuan88/jingshuge/releases/tag/android-v1.0.0)），版本号与桌面互不关联。
 
 ![净书阁主界面](docs/screenshots/01-home.png)
 
@@ -32,7 +32,7 @@
 
 ## 功能概览
 
-> 桌面端正式发行包、校验值与发布说明见 [GitHub Releases v2.0.9](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.9)，命令行用法见[命令行指南](docs/CLI.md)。Android 作为独立开发版在 apps/android 维护，不随 Windows 包发布。
+> 桌面端正式发行包、校验值与发布说明见 [GitHub Releases v2.0.9](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.0.9)，命令行用法见[命令行指南](docs/CLI.md)。Android 在 apps/android 独立维护，通过自己的 GitHub Release 分发 APK，不随 Windows 包发布。
 
 Windows 桌面端支持导入 TXT、EPUB、DOCX，本机解析并另存为 EPUB 3、AZW3、KFX 或 UTF-8 TXT。界面为六步工作流：**选择文件 → 章节分卷 → 清理正文 → 书籍信息 → 排版 → 导出**，初始窗口 1180 × 860、最小 940 × 640，支持浅色 / 深色 / 跟随系统。
 
@@ -105,7 +105,7 @@ python -B tool\package_nsis.py target\packages\v2.0.9 --output target\installers
 - [阅读器适配清单](docs/READER_COMPATIBILITY.md)提供合成样书、EPUBCheck 检查和验收表。微信读书、多看阅读、Readest 和 Kindle 等仍待实机验收。
 - 工作区的“以后都保留”按完整行匹配。当前行立即保留，其他匹配项在重新打开书稿时生效。
 - 发布新版本时需同步更新仓库根目录 `version.json`（`version`/`url`/`notes`/`date`），并保持 `apps/desktop/lib/workspace/update_check.dart` 的地址可用。
-- Android 应用位于 [`apps/android`](apps/android/)，支持 TXT/EPUB/DOCX 导入、章节预览、清理建议复核、EPUB 导出并交由用户选择阅读器打开。Android 不提供 TXT、AZW3 或 KFX 导出。
+- Android 应用位于 [`apps/android`](apps/android/)，支持 TXT/EPUB/DOCX 导入、章节预览、清理建议复核、书名与书目、封面、手工修订、排版、会话恢复与 EPUB 导出，并交由用户选择阅读器打开。首个公开版 1.0.0 已通过 GitHub Release 分发 APK（调试签名，安装需允许未知来源），图标与桌面端一致；版本策略与发布步骤见 [Android 版本与分发](apps/android/docs/DISTRIBUTION.md)，隐私说明见 [Android 隐私说明](apps/android/docs/PRIVACY.md)。Android 不提供 TXT、AZW3 或 KFX 导出。
 
 ## 许可证与版权
 
@@ -140,6 +140,8 @@ python -B tool\package_nsis.py target\packages\v2.0.9 --output target\installers
 <!-- docs-index:end -->
 
 - [Android 应用说明](apps/android/README.md)
+- [Android 版本、构建与分发](apps/android/docs/DISTRIBUTION.md)
+- [Android 隐私说明](apps/android/docs/PRIVACY.md)
 - [更新日志](CHANGELOG.md)
 - [引擎规则覆盖表](crates/engine/ENGINE_RULE_COVERAGE.md)
 - [界面截图说明](docs/screenshots/README.md)
