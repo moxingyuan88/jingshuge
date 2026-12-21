@@ -31,7 +31,7 @@ class OutlinePage extends StatelessWidget {
                 dense: true,
                 leading: Text('${chapter.startLine}'),
                 title: Text(
-                  chapter.title,
+                  chapter.displayTitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),

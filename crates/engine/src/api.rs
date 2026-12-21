@@ -128,6 +128,8 @@ pub struct VolumePreview {
 
 pub struct ChapterPreview {
     pub title: String,
+    /// Original heading line trimmed as written in the source.
+    pub heading: String,
     pub number: Option<u32>,
     pub start_line: usize,
     pub end_line_inclusive: usize,
@@ -181,8 +183,15 @@ fn workspace(
                             (String::new(), String::new())
                         };
                     chapter_index += 1;
+                    let heading = ch
+                        .source
+                        .start_line
+                        .checked_sub(1)
+                        .and_then(|index| lines.get(index))
+                        .map_or_else(String::new, |line| line.trim().to_owned());
                     ChapterPreview {
                         title: ch.title,
+                        heading,
                         number: ch.number,
                         start_line: ch.source.start_line,
                         end_line_inclusive: ch.source.end_line_exclusive - 1,
@@ -771,6 +780,19 @@ mod tests {
         );
         assert_eq!(truncated.volumes[0].chapters.len(), 1);
         assert_eq!(truncated.volumes[0].chapters[0].character_count, 8);
+    }
+
+    #[test]
+    fn chapter_preview_keeps_the_original_heading_line() {
+        let text = "第一卷 海\n第一章 东\n甲。\n第二章 西\n乙。\n";
+        let inspect = inspect_decoded(text, TxtEncoding::Utf8, text.len() as u64, None);
+        let record = workspace(text, inspect, parse_book(text), 512, 10_000);
+        let chapters = &record.volumes[0].chapters;
+        assert_eq!(chapters.len(), 2);
+        assert_eq!(chapters[0].heading, "第一章 东");
+        assert_eq!(chapters[0].title, "东");
+        assert_eq!(chapters[1].heading, "第二章 西");
+        assert_eq!(chapters[1].title, "西");
     }
 
     #[test]

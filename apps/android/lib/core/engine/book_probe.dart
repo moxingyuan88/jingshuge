@@ -62,13 +62,19 @@ class BookVolume {
 class BookChapter {
   const BookChapter({
     required this.title,
+    this.heading = '',
     required this.startLine,
     required this.characterCount,
   });
 
   final String title;
+
+  /// Original heading line trimmed as written in the source, when available.
+  final String heading;
   final int startLine;
   final int characterCount;
+
+  String get displayTitle => heading.trim().isEmpty ? title : heading.trim();
 }
 
 class CleanupSuggestion {
@@ -137,6 +143,7 @@ Future<BookProbeResult> probeBookFile({
               for (final chapter in volume.chapters)
                 BookChapter(
                   title: chapter.title,
+                  heading: chapter.heading,
                   startLine: chapter.startLine,
                   characterCount: chapter.characterCount,
                 ),

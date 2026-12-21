@@ -121,9 +121,13 @@ class _FlatChapter {
   final int ordinal;
 
   int get index => chapter.index;
-  String get title => chapter.title.trim().isEmpty
-      ? '第 ${ordinal + 1} 章'
-      : chapter.title.trim();
+  String get title {
+    final heading = chapter.heading.trim();
+    if (heading.isNotEmpty) return heading;
+    final title = chapter.title.trim();
+    return title.isEmpty ? '第 ${ordinal + 1} 章' : title;
+  }
+
   int get characters => chapter.characterCount;
 }
 
@@ -313,14 +317,25 @@ class _OutlineWorkspaceState extends State<OutlineWorkspace> {
     return rows;
   }
 
+  int? _queryNumber(String query) {
+    final direct = int.tryParse(query);
+    if (direct != null) return direct;
+    final match = RegExp(r'^第?\s*([0-9]+)\s*章?$').firstMatch(query);
+    return match == null ? null : int.tryParse(match.group(1)!);
+  }
+
   void _search() {
     final query = _volumeSearch.text.trim();
     final lower = query.toLowerCase();
-    final number = int.tryParse(lower);
+    final compactQuery = lower.replaceAll(RegExp(r'\s+'), '');
+    final number = _queryNumber(lower);
     final found = <_FlatChapter>[];
     for (final chapter in _flat) {
+      final title = chapter.title.toLowerCase();
       if ((number != null && chapter.chapter.number == number) ||
-          chapter.title.toLowerCase().contains(lower)) {
+          title.contains(lower) ||
+          (compactQuery.isNotEmpty &&
+              title.replaceAll(RegExp(r'\s+'), '').contains(compactQuery))) {
         found.add(chapter);
         if (found.length > 150) break;
       }
@@ -341,7 +356,7 @@ class _OutlineWorkspaceState extends State<OutlineWorkspace> {
       title: '设为卷首',
       hint: '新卷从「${chapter.title}」开始。',
       initial: current ?? '第 ${_volumes.length + 1} 卷',
-      startLabel: '第 ${chapter.index + 1} 章 · ${chapter.title}',
+      startLabel: '目录第 ${chapter.index + 1} 章',
       allowReset: _starts.containsKey(chapter.index),
     );
     if (name == null || !mounted) return;

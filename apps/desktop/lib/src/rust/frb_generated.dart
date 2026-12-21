@@ -955,17 +955,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChapterPreview dco_decode_chapter_preview(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return ChapterPreview(
       title: dco_decode_String(arr[0]),
-      number: dco_decode_opt_box_autoadd_u_32(arr[1]),
-      startLine: dco_decode_CastedPrimitive_usize(arr[2]),
-      endLineInclusive: dco_decode_CastedPrimitive_usize(arr[3]),
-      characterCount: dco_decode_CastedPrimitive_usize(arr[4]),
-      bodyUnits: dco_decode_CastedPrimitive_usize(arr[5]),
-      oversizedMode: dco_decode_String(arr[6]),
-      oversizedReason: dco_decode_String(arr[7]),
+      heading: dco_decode_String(arr[1]),
+      number: dco_decode_opt_box_autoadd_u_32(arr[2]),
+      startLine: dco_decode_CastedPrimitive_usize(arr[3]),
+      endLineInclusive: dco_decode_CastedPrimitive_usize(arr[4]),
+      characterCount: dco_decode_CastedPrimitive_usize(arr[5]),
+      bodyUnits: dco_decode_CastedPrimitive_usize(arr[6]),
+      oversizedMode: dco_decode_String(arr[7]),
+      oversizedReason: dco_decode_String(arr[8]),
     );
   }
 
@@ -1502,6 +1503,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChapterPreview sse_decode_chapter_preview(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_title = sse_decode_String(deserializer);
+    var var_heading = sse_decode_String(deserializer);
     var var_number = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_startLine = sse_decode_CastedPrimitive_usize(deserializer);
     var var_endLineInclusive = sse_decode_CastedPrimitive_usize(deserializer);
@@ -1511,6 +1513,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_oversizedReason = sse_decode_String(deserializer);
     return ChapterPreview(
       title: var_title,
+      heading: var_heading,
       number: var_number,
       startLine: var_startLine,
       endLineInclusive: var_endLineInclusive,
@@ -2177,6 +2180,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.title, serializer);
+    sse_encode_String(self.heading, serializer);
     sse_encode_opt_box_autoadd_u_32(self.number, serializer);
     sse_encode_CastedPrimitive_usize(self.startLine, serializer);
     sse_encode_CastedPrimitive_usize(self.endLineInclusive, serializer);

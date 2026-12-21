@@ -62,7 +62,6 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
       ),
       child: Row(
         children: [
-          SizedBox(width: 38, child: Text('编号', style: style)),
           Expanded(child: Text('标题', style: style)),
           SizedBox(
             width: 56,
@@ -133,9 +132,6 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
   }) {
     final palette = context.palette;
     final selected = _selected == flat.index;
-    final numberLabel = (flat.chapter.number ?? flat.ordinal + 1)
-        .toString()
-        .padLeft(3, '0');
     final textStyle = TextStyle(
       fontSize: 13.5,
       height: 1.25,
@@ -161,17 +157,6 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
           ),
           child: Row(
             children: [
-              SizedBox(
-                width: 38,
-                child: Text(
-                  numberLabel,
-                  style: textStyle.copyWith(
-                    fontSize: 11,
-                    color: palette.inkFaint,
-                    fontFamily: DeskType.sans,
-                  ),
-                ),
-              ),
               Expanded(
                 child: Tooltip(
                   message:

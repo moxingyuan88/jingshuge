@@ -1,6 +1,6 @@
 # 界面截图
 
-本目录图片由 `apps/desktop/test/visual_smoke_test.dart` 使用合成书稿数据渲染，不含任何真实语料、书名、作者、正文或本机路径。当前对应 2.1.1。
+本目录图片由 `apps/desktop/test/visual_smoke_test.dart` 使用合成书稿数据渲染，不含任何真实语料、书名、作者、正文或本机路径。当前对应 2.1.2。
 
 | 文件 | 内容 |
 | --- | --- |

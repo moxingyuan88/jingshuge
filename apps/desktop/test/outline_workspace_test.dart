@@ -157,6 +157,81 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('shows original headings and searches chapter prefixes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1180, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DeskTheme.light,
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(18),
+            child: OutlineWorkspace(
+              inspection: BookInspection(
+                encoding: 'UTF-8',
+                inputBytes: 124000,
+                characterCount: 42000,
+                lineCount: 2500,
+                strictCandidateCount: 2,
+                looseOnlyCandidateCount: 0,
+                previewTruncated: false,
+                candidates: const <HeadingCandidatePreview>[],
+                outline: const BookOutline(
+                  volumeCount: 1,
+                  chapterCount: 2,
+                  loose: false,
+                  repeatedHeaders: 0,
+                  recoveredNumbers: 0,
+                  volumes: <OutlineVolume>[
+                    OutlineVolume(
+                      name: '全书',
+                      startLine: 1,
+                      chapterCount: 2,
+                      chapters: <OutlineChapter>[
+                        OutlineChapter(
+                          index: 0,
+                          title: '山雨初晴',
+                          heading: '第28章 山雨初晴',
+                          number: 28,
+                          startLine: 8,
+                          endLineInclusive: 177,
+                          characterCount: 3048,
+                        ),
+                        OutlineChapter(
+                          index: 1,
+                          title: '灯下归人',
+                          heading: '第46章灯下归人',
+                          number: 46,
+                          startLine: 2866,
+                          endLineInclusive: 3043,
+                          characterCount: 3322,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全书').first);
+    await tester.pumpAndSettle();
+    expect(find.text('第28章 山雨初晴'), findsOneWidget);
+    expect(find.text('第46章灯下归人'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '第46章');
+    await tester.tap(find.text('查找'));
+    await tester.pumpAndSettle();
+    expect(find.text('设为卷首'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('searching a chapter sets a new volume start', (tester) async {
     Map<int, String>? changed;
     await _show(tester, onChanged: (value) => changed = value);

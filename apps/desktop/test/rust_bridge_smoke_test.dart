@@ -62,7 +62,9 @@ void main() {
       expect(book.volumes.last.startLine, 8);
       expect(book.volumes.last.chapters.first.startLine, 9);
       expect(book.volumes.last.chapters.first.number, 1);
+      expect(book.volumes.last.chapters.first.heading, '第一章 风');
       expect(book.volumes.last.chapters.last.title, '雷');
+      expect(book.volumes.last.chapters.last.heading, '第三章 雷');
       expect(await manuscript.readAsString(), multiVolume);
       await manuscript.writeAsString('神仙一\n甲。\n神仙二\n乙。');
       final fallback = await inspectBookWithRust(manuscript.path);

@@ -586,7 +586,7 @@ class _HomePageState extends State<HomePage>
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.menu_book_outlined),
                   title: Text(
-                    chapter.title,
+                    chapter.displayTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

@@ -45,6 +45,7 @@ BookInspection mapTxtWorkspace(rust_api.TxtWorkspace data) {
         OutlineChapter(
           index: chapterOffset + chapterIndex,
           title: chapter.title,
+          heading: chapter.heading,
           number: chapter.number,
           startLine: chapter.startLine,
           endLineInclusive: chapter.endLineInclusive,

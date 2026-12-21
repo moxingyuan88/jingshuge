@@ -9,9 +9,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'txt_inspection.dart';
 
-// These functions are ignored because they are not marked as `pub`: `character_count`, `cleanup`, `new`, `read_error`, `workspace`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ExportState`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `character_count`, `cleanup`, `new`, `read_error`, `run_request`, `workspace`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ExportState`, `ExportTaskRequest`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
 /// Confirms that the Flutter desktop client can call the shared Rust engine.
 Future<String> greeting({required String name}) =>
@@ -267,6 +267,9 @@ class BookMetadata {
 
 class ChapterPreview {
   final String title;
+
+  /// Original heading line trimmed as written in the source.
+  final String heading;
   final int? number;
   final int startLine;
   final int endLineInclusive;
@@ -285,6 +288,7 @@ class ChapterPreview {
 
   const ChapterPreview({
     required this.title,
+    required this.heading,
     this.number,
     required this.startLine,
     required this.endLineInclusive,
@@ -297,6 +301,7 @@ class ChapterPreview {
   @override
   int get hashCode =>
       title.hashCode ^
+      heading.hashCode ^
       number.hashCode ^
       startLine.hashCode ^
       endLineInclusive.hashCode ^
@@ -311,6 +316,7 @@ class ChapterPreview {
       other is ChapterPreview &&
           runtimeType == other.runtimeType &&
           title == other.title &&
+          heading == other.heading &&
           number == other.number &&
           startLine == other.startLine &&
           endLineInclusive == other.endLineInclusive &&

@@ -874,6 +874,7 @@ impl SseDecode for crate::api::ChapterPreview {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_heading = <String>::sse_decode(deserializer);
         let mut var_number = <Option<u32>>::sse_decode(deserializer);
         let mut var_startLine = <usize>::sse_decode(deserializer);
         let mut var_endLineInclusive = <usize>::sse_decode(deserializer);
@@ -883,6 +884,7 @@ impl SseDecode for crate::api::ChapterPreview {
         let mut var_oversizedReason = <String>::sse_decode(deserializer);
         return crate::api::ChapterPreview {
             title: var_title,
+            heading: var_heading,
             number: var_number,
             start_line: var_startLine,
             end_line_inclusive: var_endLineInclusive,
@@ -1638,6 +1640,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::ChapterPreview {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.title.into_into_dart().into_dart(),
+            self.heading.into_into_dart().into_dart(),
             self.number.into_into_dart().into_dart(),
             self.start_line.into_into_dart().into_dart(),
             self.end_line_inclusive.into_into_dart().into_dart(),
@@ -2166,6 +2169,7 @@ impl SseEncode for crate::api::ChapterPreview {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.title, serializer);
+        <String>::sse_encode(self.heading, serializer);
         <Option<u32>>::sse_encode(self.number, serializer);
         <usize>::sse_encode(self.start_line, serializer);
         <usize>::sse_encode(self.end_line_inclusive, serializer);

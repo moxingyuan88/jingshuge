@@ -59,6 +59,7 @@ void main() {
             chapters: [
               api.ChapterPreview(
                 title: '序章',
+                heading: '序章',
                 startLine: 5,
                 endLineInclusive: 40,
                 characterCount: 700,
@@ -68,6 +69,7 @@ void main() {
               ),
               api.ChapterPreview(
                 title: '晨起',
+                heading: '第1章 晨起',
                 number: 1,
                 startLine: 41,
                 endLineInclusive: 99,
@@ -96,6 +98,8 @@ void main() {
     expect(volume.chapterCount, 25);
     expect(volume.chapters.first.number, isNull);
     expect(volume.chapters.first.title, '序章');
+    expect(volume.chapters.first.heading, '序章');
+    expect(volume.chapters.last.heading, '第1章 晨起');
     expect(volume.chapters.last.number, 1);
     expect(volume.chapters.last.startLine, 41);
     expect(volume.chapters.last.endLineInclusive, 99);

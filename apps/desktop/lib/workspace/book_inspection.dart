@@ -75,6 +75,7 @@ class OutlineChapter {
   const OutlineChapter({
     this.index = 0,
     required this.title,
+    this.heading = '',
     required this.startLine,
     required this.endLineInclusive,
     required this.number,
@@ -87,6 +88,9 @@ class OutlineChapter {
   /// Zero-based index in the complete chapter sequence.
   final int index;
   final String title;
+
+  /// Original heading line trimmed as written in the source, when available.
+  final String heading;
   final int startLine;
   final int endLineInclusive;
   final int? number;

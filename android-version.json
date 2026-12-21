@@ -1,6 +1,6 @@
 {
-  "version": "1.3.1",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.1.1",
-  "notes": "1.3.1：关闭系统自动备份与设备迁移；APK 内置 GPL 许可、NOTICE 与 Android 组件清单并可在“关于与致谢”离线查看；修复自动检查更新失败后误记检查时间、存储替换窗口与相邻接句重叠；与 Windows 2.1.1 在同一个发布页下载。",
-  "date": "2026-12-21"
+  "version": "1.3.2",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.1.2",
+  "notes": "1.3.2：章节结构预览与完整目录按原文标题行显示（含“第N章”），同步共享引擎的原文标题字段；与 Windows 2.1.2 在同一个发布页下载。",
+  "date": "2026-12-22"
 }
