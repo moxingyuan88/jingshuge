@@ -75,7 +75,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_apk.ps1 -Mode deb
 
 构建脚本默认同步共享文件，并固定 `--target-platform android-arm64`，安装包只含 `arm64-v8a`（自 1.2.0 起不再打包 `x86_64` 模拟器库，1.3.0 起因内置 boko 增至约 25 MB；Gradle 同时排除 32 位与 x86 / x86_64 残留库）。`-SkipSync` 只适用于本地已准备好绑定及原生库的构建。APK 输出为 `build/app/outputs/flutter-apk/app-debug.apk`；`-Mode release` 输出 `app-release.apk`（AOT，调试签名），真机验收手感与流畅度时优先安装 release 包。中文路径下 release 的 AOT 快照器会因路径编码失败，需把 `apps/android`、`packages/cover_art`、`packages/reader_profile` 按原相对位置复制到纯 ASCII 路径后执行 `flutter build apk --release --target-platform android-arm64`（本地已用此方式生成并安装 `app-release.apk`）。
 
-本次复核（2026-12-21）：静态分析通过，81 项 Flutter 测试通过，其中覆盖五步横向切换、Dock 点按与拖动、滑页跟随动效、清理建议就地复核、手工修订就地编辑、书名与书目信息就地编辑、封面图片和模板操作、完整目录入口、未导入时直接选择书稿、排版控件、导出摘要、主题配色对比度、自适应布局与系统栏样式、检查更新（版本比较、镜像与超时、设置页手动检查与下载提示、启动每周自动检查与设置持久化）以及关于与致谢页（仓库链接、Android 端组件、应用内开源许可）。当前版本 `1.3.0`（versionCode 5），只包含 arm64-v8a（不再打包 x86_64 模拟器库），APK 约 25 MB。release 包使用调试签名；项目不做正式代码签名。
+本次复核（2026-12-21）：静态分析通过，82 项 Flutter 测试通过，其中覆盖五步横向切换、Dock 点按与拖动、滑页跟随动效、清理建议就地复核、手工修订就地编辑、书名与书目信息就地编辑、封面图片和模板操作、完整目录入口、未导入时直接选择书稿、排版控件、导出摘要、主题配色对比度、自适应布局与系统栏样式、检查更新（版本比较、镜像与超时、设置页手动检查与下载提示、启动每周自动检查与设置持久化）以及关于与致谢页（仓库链接、Android 端组件、应用内开源许可）。当前版本 `1.3.0`（versionCode 5），只包含 arm64-v8a（不再打包 x86_64 模拟器库），APK 约 25 MB。release 包使用调试签名；项目不做正式代码签名。
 
 首次在新环境构建时，请先设置下列镜像变量，否则 Flutter 引擎产物会从 `storage.googleapis.com` 拉取并在国内网络下长时间停滞：
 
