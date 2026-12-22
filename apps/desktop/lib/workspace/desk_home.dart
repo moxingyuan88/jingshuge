@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
@@ -9,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api.dart' as bridge;
 import 'book_inspection.dart';
+import 'cover_art.dart';
 import 'desk_chrome.dart';
 import 'desk_drawer.dart';
 import 'desk_pages.dart';
@@ -16,11 +18,13 @@ import 'desk_theme.dart';
 import 'desktop_data.dart';
 import 'outline_workspace.dart';
 import 'review_flow.dart';
+import 'rust_book_inspection.dart' show engineFailure;
 import 'session_save_controller.dart';
 import 'update_check.dart';
 
 part 'desk_home_presentation.dart';
 part 'desk_home_widgets.dart';
+part 'simple_mode.dart';
 
 const _bookTypes = XTypeGroup(
   label: '书籍文件',
@@ -92,6 +96,10 @@ class DeskHomeState extends State<DeskHome>
   final _sessionController = SessionSaveController();
   bool _sessionRestoring = false;
   Map<String, dynamic>? _restoreReview;
+  int _simpleRevision = 0;
+  String? _simpleDraftTitle;
+  String? _simpleDraftAuthor;
+  String? _simpleDraftFormat;
 
   late final AnimationController _settingsController = AnimationController(
     vsync: this,
@@ -238,14 +246,35 @@ class DeskHomeState extends State<DeskHome>
 
   void _exportComplete(String message) {
     if (!mounted) return;
+    _resetWorkbench();
+    _showNotice(message);
+  }
+
+  /// Returns to the empty first screen after an export without an extra toast.
+  void _returnHome() {
+    if (!mounted) return;
+    _resetWorkbench();
+  }
+
+  void _resetWorkbench() {
+    _sessionController.cancel();
+    ++_inspectionRequest;
     setState(() {
+      _book = null;
+      _inspection = const BookInspectionState.idle();
+      _volumeStarts = <int, String>{};
       _step = 0;
       _reviewStarted = false;
       _restoreReview = null;
       _review = GlobalKey<ReviewFlowState>();
+      _simpleDraftTitle = null;
+      _simpleDraftAuthor = null;
+      _simpleDraftFormat = null;
+      _simpleRevision++;
+      _isDragging = false;
     });
+    unawaited(widget.store?.clearSession());
     _scheduleSessionSave();
-    _showNotice(message);
   }
 
   void _exportLocation(String output) {
@@ -322,6 +351,10 @@ class DeskHomeState extends State<DeskHome>
       _sessionRestoring = false;
       _review = GlobalKey<ReviewFlowState>();
       _volumeStarts = <int, String>{};
+      _simpleRevision++;
+      _simpleDraftTitle = null;
+      _simpleDraftAuthor = null;
+      _simpleDraftFormat = null;
       _inspection = service == null
           ? BookInspectionState.notice(
               BookInspectionStatus.unavailable,
@@ -436,25 +469,54 @@ class DeskHomeState extends State<DeskHome>
           preferences: prefs,
           onOpenSettings: _openSettings,
           onToggleTheme: _toggleTheme,
+          onToggleMode: _toggleMode,
           engineConnected: widget.engineConnected,
         ),
-        if (onConvert)
+        if (onConvert && !prefs.simpleMode)
           _DeskStepper(step: _step, ready: stepperEnabled, onSelect: _goToStep),
         Expanded(
           child: IndexedStack(
             index: _view == _DeskView.convert ? 0 : 1,
             sizing: StackFit.expand,
             children: [
-              // Keep the six-step workspace mounted while browsing history or
-              // about so review selections and running exports are not lost.
-              _convertBody(book, result),
+              // Keep both workspaces mounted so switching modes keeps the
+              // loaded book and everything already filled in.
+              _ModeFade(
+                simple: prefs.simpleMode,
+                child: IndexedStack(
+                  index: prefs.simpleMode ? 1 : 0,
+                  sizing: StackFit.expand,
+                  children: [
+                    _convertBody(book, result),
+                    SimpleModeWorkspace(
+                      key: ValueKey('simple-$_simpleRevision'),
+                      book: book,
+                      state: _inspection,
+                      dragging: _isDragging,
+                      choosing: _isChoosingFile,
+                      preferences: prefs,
+                      store: widget.store,
+                      write: widget.reviewWriter,
+                      initialTitle: _simpleDraftTitle,
+                      initialAuthor: _simpleDraftAuthor,
+                      initialFormat: _simpleDraftFormat,
+                      onChoose: _chooseBook,
+                      onSwitchToDetailed: _toggleMode,
+                      onHome: _returnHome,
+                      onDraftChanged: _updateSimpleDraft,
+                      onPreferencesChanged: _setPreferences,
+                      onExported: _onSimpleExported,
+                    ),
+                  ],
+                ),
+              ),
               _view == _DeskView.convert
                   ? const SizedBox.shrink()
                   : _pageBody(),
             ],
           ),
         ),
-        if (onConvert)
+        if (onConvert && !prefs.simpleMode)
           _DeskFooter(
             step: _step,
             canGoBack: _step > 0 && !saving,
@@ -638,6 +700,47 @@ class DeskHomeState extends State<DeskHome>
     _setPreferences(next);
   }
 
+  /// Simple and detailed share the loaded book; only the interface changes.
+  void _toggleMode() {
+    final next = !_prefs.simpleMode;
+    if (next) {
+      _seedSimpleFromReview();
+    } else {
+      _review.currentState?.applyReaderProfile(_prefs.readerProfile);
+    }
+    setState(() => _simpleRevision++);
+    _setPreferences(_prefs.copyWith(simpleMode: next));
+  }
+
+  void _seedSimpleFromReview() {
+    final session = _review.currentState?.exportSession();
+    if (session == null) return;
+    final title = session['title'];
+    final author = session['author'];
+    final format = session['format'];
+    if (title is String && title.trim().isNotEmpty) {
+      _simpleDraftTitle = title.trim();
+    }
+    if (author is String && author.trim().isNotEmpty) {
+      _simpleDraftAuthor = author.trim();
+    }
+    if (format is String && deskExportFormats.contains(format)) {
+      _simpleDraftFormat = format;
+    }
+  }
+
+  void _updateSimpleDraft(String title, String author, String format) {
+    _simpleDraftTitle = title;
+    _simpleDraftAuthor = author;
+    _simpleDraftFormat = format;
+  }
+
+  void _onSimpleExported(String message, String output) {
+    if (!mounted) return;
+    _showNotice(message);
+    _exportLocation(output);
+  }
+
   void _setVolumeStarts(Map<int, String> starts) {
     if (!mounted) return;
     setState(() => _volumeStarts = Map<int, String>.of(starts));
@@ -781,6 +884,21 @@ class DeskHomeState extends State<DeskHome>
       _sessionRestoring = false;
       if (!matches) {
         _showNotice('书稿内容已变化，未能恢复更新前的工作流程。');
+      } else if (review != null) {
+        final title = review['title'];
+        final author = review['author'];
+        final format = review['format'];
+        _simpleDraftTitle = title is String && title.trim().isNotEmpty
+            ? title.trim()
+            : _simpleDraftTitle;
+        _simpleDraftAuthor = author is String && author.trim().isNotEmpty
+            ? author.trim()
+            : _simpleDraftAuthor;
+        _simpleDraftFormat =
+            format is String && deskExportFormats.contains(format)
+            ? format
+            : _simpleDraftFormat;
+        setState(() => _simpleRevision++);
       }
       _scheduleSessionSave();
     } on Object catch (error) {

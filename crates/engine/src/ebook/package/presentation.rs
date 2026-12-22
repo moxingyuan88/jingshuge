@@ -33,6 +33,9 @@ pub(super) enum ReaderLayout {
     Preserve,
     Standard,
     NoIndent,
+    /// `WeChat` Reading drops leading full-width spaces and mostly ignores the
+    /// external stylesheet, so this layout writes an inline `text-indent`.
+    IndentCss,
 }
 
 impl ReaderLayout {
@@ -41,12 +44,18 @@ impl ReaderLayout {
             "" | "preserve" | "classic" => Ok(Self::Preserve),
             "standard" => Ok(Self::Standard),
             "no-indent" | "no_indent" => Ok(Self::NoIndent),
-            _ => Err("阅读排版仅支持 standard、no-indent 或 preserve。".into()),
+            "indent-css" | "indent_css" => Ok(Self::IndentCss),
+            _ => Err("阅读排版仅支持 standard、no-indent、indent-css 或 preserve。".into()),
         }
     }
 
     pub(super) fn modern(self) -> bool {
         !matches!(self, Self::Preserve)
+    }
+
+    /// First-line indent written into the paragraph's inline style.
+    pub(super) fn inline_indent(self) -> bool {
+        self == Self::IndentCss
     }
 
     /// Full-width indentation count used by `standard`; 0 means no extra
@@ -81,7 +90,13 @@ pub(super) fn heading_open(modern: bool, eol: &str) -> String {
     }
 }
 
-pub(super) fn paragraph_open(modern: bool, anchored: bool, style: Style, eol: &str) -> String {
+pub(super) fn paragraph_open(
+    modern: bool,
+    anchored: bool,
+    style: Style,
+    eol: &str,
+    inline_indent: bool,
+) -> String {
     let id = if anchored { r#" id="chapter""# } else { "" };
     if !modern {
         let class = match style {
@@ -91,9 +106,14 @@ pub(super) fn paragraph_open(modern: bool, anchored: bool, style: Style, eol: &s
         };
         return format!(r#"<p{id}{class} data-eol="{eol}">"#);
     }
+    let indent = if inline_indent {
+        "text-indent:2em;"
+    } else {
+        ""
+    };
     match style {
         Style::Plain => format!(
-            r#"<p{id} style="text-align:justify;text-justify:inter-ideograph;white-space:normal;word-break:normal;line-break:strict" data-eol="{eol}">"#
+            r#"<p{id} style="{indent}text-align:justify;text-justify:inter-ideograph;white-space:normal;word-break:normal;line-break:strict" data-eol="{eol}">"#
         ),
         Style::Note => format!(
             r#"<p{id} class="note" style="font-size:.9em;margin-left:1em;white-space:normal;text-align:justify" data-eol="{eol}">"#
@@ -114,11 +134,12 @@ pub(super) fn append_merged_paragraph(
     style: Style,
     modern: bool,
     indent: usize,
+    inline_indent: bool,
 ) {
     if paragraph.is_empty() {
         return;
     }
-    html.push_str(&paragraph_open(modern, false, style, "n"));
+    html.push_str(&paragraph_open(modern, false, style, "n", inline_indent));
     if modern && style == Style::Plain && indent > 0 {
         for _ in 0..indent {
             html.push('\u{3000}');
@@ -557,6 +578,9 @@ fn build_css(
         let indent = em_value(layout.first_line_indent_tenths);
         write!(css, "\np{{text-indent:{indent}em}}").unwrap();
     }
+    if reader.inline_indent() {
+        css.push_str("\np{text-indent:2em}");
+    }
     if !custom.is_empty() {
         css.push('\n');
         css.push_str(custom);
@@ -577,6 +601,7 @@ pub(super) struct Presentation {
     pub(super) font: Option<FontAsset>,
     pub(super) reader_layout: ReaderLayout,
     pub(super) indent_spaces: usize,
+    pub(super) inline_indent: bool,
     pub(super) merge_lines: bool,
 }
 
@@ -615,6 +640,7 @@ impl Presentation {
             font,
             reader_layout,
             indent_spaces: reader_layout.indent_spaces(plan.layout.first_line_indent_tenths),
+            inline_indent: reader_layout.inline_indent(),
             merge_lines: plan.layout.merge_lines,
         })
     }

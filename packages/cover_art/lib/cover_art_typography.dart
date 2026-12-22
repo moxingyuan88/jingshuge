@@ -101,23 +101,6 @@ void _paintCentered(
   }
 }
 
-void _drawTextCentered(
-  Canvas canvas,
-  String text,
-  double x,
-  double yCenter,
-  String fontKey,
-  double px,
-  Color color, {
-  FontWeight? weight,
-  double? maxWidth,
-}) {
-  if (text.isEmpty) return;
-  final painter = _textPainter(text, fontKey, px, color, weight: weight);
-  _paintCentered(canvas, painter, x, yCenter, maxWidth: maxWidth);
-  painter.dispose();
-}
-
 class _Run {
   _Run(this.latin, this.text);
 
@@ -264,14 +247,6 @@ void _drawRun(
   painter.dispose();
 }
 
-class _Shadow {
-  const _Shadow(this.color, this.dx, this.dy);
-
-  final Color color;
-  final double dx;
-  final double dy;
-}
-
 double _drawV(
   Canvas canvas,
   _Column column,
@@ -281,22 +256,10 @@ double _drawV(
   String fontKey,
   Color color,
   double lineH,
-  _Shadow? shadow,
 ) {
   var y = yTop;
   for (final run in column.items) {
     final height = _runHeight(run, fs, fontKey, lineH);
-    if (shadow != null) {
-      _drawRun(
-        canvas,
-        run,
-        x + shadow.dx,
-        y + height / 2 + shadow.dy,
-        fs,
-        fontKey,
-        shadow.color,
-      );
-    }
     _drawRun(canvas, run, x, y + height / 2, fs, fontKey, color);
     y += height;
   }

@@ -140,11 +140,22 @@ class RustEngineGateway implements EngineGateway {
         '${exportDirectory.path}/${_safeName(options.title)}-${DateTime.now().microsecondsSinceEpoch}.$format';
     final metadata = options.metadata;
     final layout = options.layout;
+    final volumeStarts = <rust_api.VolumeStart>[];
+    var chapterIndex = 0;
+    for (final volume in request.book.volumes) {
+      final name = volume.name.trim();
+      if (name.isNotEmpty) {
+        volumeStarts.add(
+          rust_api.VolumeStart(chapterIndex: chapterIndex, name: name),
+        );
+      }
+      chapterIndex += volume.chapters.length;
+    }
     final plan = rust_api.DesktopPlan(
       keepLines: const [],
       author: options.author.trim(),
       coverPng: options.coverPng ?? Uint8List(0),
-      volumeStarts: const [],
+      volumeStarts: volumeStarts,
       metadata: rust_api.BookMetadata(
         translator: metadata.translator.trim(),
         publisher: metadata.publisher.trim(),

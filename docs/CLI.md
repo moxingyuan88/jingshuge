@@ -22,7 +22,7 @@ Windows 便携包中可在命令行程序所在目录打开 PowerShell，执行 
 | `inspect` | TXT | 检查编码、字符、行数和行级候选 | 候选标题和正文 |
 | `structure` | TXT | 基于整本上下文生成卷、章和原文范围 | 卷名、章节标题和正文 |
 | `headings` | TXT | 只读列出非标准章首和缺号区间复核候选，不改变默认分章分卷 | 正文、卷章标题 |
-| `verify` | EPUB | 检查 ZIP、mimetype、OPF、spine、导航、封面和常见残留 | 正文内容 |
+| `verify` | EPUB | 检查 ZIP、mimetype、OPF、spine、导航、封面、目录章号连续性和常见残留 | 正文内容 |
 | `review` | TXT、EPUB、DOCX | 在原稿上生成清理建议和文本指纹 | 原文和替换内容 |
 | `export` | TXT、EPUB、DOCX | 另存为 UTF-8 TXT、EPUB 3、AZW3 或 KFX | 只报告结果，默认保留每一行 |
 
@@ -54,7 +54,24 @@ python -B tool\batch_export.py books.json --cli .\jingshuge-cli.exe --state batc
 
 `headings` 只返回候选行号、版式类别和序号，供人工复核非标准章首或缺号区间候选；不会修改原文，也不会改变默认分章、分卷或导出目录。候选规则与限制见引擎实现及测试。
 
-`review` 与 `export` 还支持 `--ad-word`（自定义广告词）、`--allow-line`（整行精确白名单）、`--cleanup-rule`（逐行自定义规则）和 `--rules-file`（UTF-8 规则文件，每行一条，空行和 `#` 注释跳过），均可重复。规则格式为 `查找 => 替换` 或 `/正则/标志 => 替换`，正则支持 `g/i/m/s/u/x` 和 `$1` 捕获，替换留空且整行清空时删除该行；格式或正则无效时该本报错并停止。复核与导出必须提供相同的自定义选项；具体护栏和与旧版的差异见[正文清理规则](CLEANUP_RULES.md)。
+`review` 与 `export` 还支持 `--ad-word`（自定义广告词）、`--allow-line`（整行精确白名单）、`--cleanup-rule`（逐行自定义规则）和 `--rules-file`（UTF-8 规则文件），均可重复。`--rules-file` 按文件首字符分流：以 `{` 开头按 JSON 规则包解析，其余按逐行文本解析（每行一条，空行和 `#` 注释跳过）。文本规则格式为 `查找 => 替换` 或 `/正则/标志 => 替换`，正则支持 `g/i/m/s/u/x` 和 `$1` 捕获，替换留空且整行清空时删除该行；格式或正则无效时该本报错并停止。复核与导出必须提供相同的自定义选项；具体护栏和与旧版的差异见[正文清理规则](CLEANUP_RULES.md)。
+
+### JSON 规则包（`--rules-file`）
+
+规则包用于把一组规则共享给别人，只追加、不覆盖内置规则。字段全部可选：`version`（出现时必须为 `1`）、`name`（1–60 字，仅供识别）、`cleanup`（同文本规则）、`allowLines`（整行白名单）、`adWords`（自定义广告词）、`exclude`（行级排除正则）。未知字段会直接报错，避免拼错字段后静默失效。
+
+```json
+{
+  "version": 1,
+  "name": "示例规则包",
+  "cleanup": ["某词 => 某替换"],
+  "allowLines": ["某整行"],
+  "adWords": ["某站点"],
+  "exclude": ["^第\\d+章 他说"]
+}
+```
+
+`exclude` 里的正则命中整行时，该行仍留在正文里，但不再被当作章首或卷首，用来修正“正文里正好长得像章节标题”的误判。它只做减法，默认不提供任何排除规则，因此不开规则包时行为与内置规则完全一致。
 
 ## 另存并选择建议
 
@@ -97,9 +114,9 @@ python -B tool\batch_export.py books.json --cli .\jingshuge-cli.exe --state batc
 }
 ```
 
-`layout.reader_profile` 可选 `generic`（默认，不改动）、`wechat`（微信读书）、`duokan`（多看阅读）或 `readest`。非 `generic` 时，计划中的 `reader_layout`、`merge_lines`、`toc_page` 会被替换为该阅读器的推荐值（两端对齐、合段、无目录页），推荐 CSS 追加在自定义 CSS 之前：`body{margin:0;padding:0}` 把左右边距交还给阅读器，微信读书另加 `p{margin:0}` 压缩段间距，多看与 Readest 加 `p{text-indent:0}` 避免缩进叠加。自定义 CSS 仍排在最后，可覆盖预设；合计超过 64 KiB 时引擎拒绝导出。`reader_profile` 也与桌面排版页、安卓排版卡片适用同一套推荐值。
+`layout.reader_profile` 可选 `generic`（默认，不改动）、`wechat`（微信读书）、`duokan`（多看阅读）或 `readest`。非 `generic` 时，计划中的 `reader_layout`、`merge_lines`、`toc_page` 会被替换为该阅读器的推荐值（两端对齐、合段、无目录页），推荐 CSS 追加在自定义 CSS 之前：`body{margin:0;padding:0}` 把左右边距交还给阅读器，微信读书另加 `p{margin:0}` 压缩段间距，多看与 Readest 加 `p{text-indent:0}` 避免缩进叠加。微信读书会丢弃行首全角空格，因此它的 `reader_layout` 为 `indent-css`：正文每个 `<p>` 的内联样式写 `text-indent:2em`，样式表再追加同值规则兜底。自定义 CSS 仍排在最后，可覆盖预设；合计超过 64 KiB 时引擎拒绝导出。`reader_profile` 也与桌面排版页、安卓排版卡片适用同一套推荐值。
 
-`layout.reader_layout` 可选 `standard`（默认，两端对齐 + 全角空格缩进）、`no-indent`（两端对齐无缩进）或 `preserve`（保留原始换行的旧输出）；`merge_lines` 按空行分段合并软换行；`refresh_identifier` 在标识中混入导出时间以刷新阅读器缓存。`layout.font_name` 可指定已安装字体族；同时给出 `font_file` 时嵌入该 TTF/OTF（需填写 `font_name`）。`toc_page` 生成可点击正文目录页。`cover` 仅接受 PNG（桌面端可直接选 JPEG/WebP 自动转 PNG）。
+`layout.reader_layout` 可选 `standard`（默认，两端对齐 + 全角空格缩进）、`indent-css`（两端对齐 + 内联 `text-indent:2em`，微信读书等丢弃行首空白的阅读器用）、`no-indent`（两端对齐无缩进）或 `preserve`（保留原始换行的旧输出）；`merge_lines` 按空行分段合并软换行；`refresh_identifier` 在标识中混入导出时间以刷新阅读器缓存。`layout.font_name` 可指定已安装字体族；同时给出 `font_file` 时嵌入该 TTF/OTF（需填写 `font_name`）。`toc_page` 生成可点击正文目录页。`cover` 仅接受 PNG（桌面端可直接选 JPEG/WebP 自动转 PNG）。
 
 ```powershell
 .\jingshuge-cli.exe export --json --plan plan.json --out "示例书名.epub" "书稿.txt"
@@ -159,7 +176,7 @@ $plan.rows | Format-List line, reason, delete_line, original, replacement
 | --- | --- |
 | `line_candidates_only` | `encoding`、`strict_candidate_count`、`loose_candidate_count`、`preview` |
 | `book_structure` | `encoding`、`book.volumes`、`book.total_lines`，章节范围见 `chapters[].source`；另有顶层 `volumes[]`（`volume_index`、`name`、`start_line`、`chapters[]`，章内含 `volume_index`、`chapter_index`、`heading_line`、`start_line`、`end_line_exclusive`）、`diagnostics.duplicate_chapters`、`diagnostics.numbering_jumps`、`diagnostics.numbering_gaps`、`diagnostics.duplicate_numbering`、`diagnostics.numbering_resets`、`diagnostics.volume_numbering_gaps`、`diagnostics.duplicate_volume_numbering`、`diagnostics.volume_numbering_resets` 和 `oversized_chapters[]`（`volume`、`chapter`、`number`、`start_line`、`end_line_exclusive`、`body_units`，不含标题） |
-| `book_verify` | 每个文件返回 `checks`（13 项明细）、`valid`、`chapters`、`volumes`、`leftovers`、`warnings`、`errors`、`elapsed_ms` |
+| `book_verify` | 每个文件返回 `checks`（14 项明细）、`valid`、`chapters`、`volumes`、`leftovers`、`numbering_missing`、`numbering_duplicates`、`warnings`、`errors`、`elapsed_ms` |
 | `cleanup_review` | `fingerprint`、`volumes`、`chapters`、`total`、`rows[].line/reason/delete_line`，指定 `--text` 后还含非空的 `original`、`replacement` |
 | `book_export` | `output`、`applied`、`output_bytes`、`volumes`、`chapters`、`source_hash`、`output_hash`。后者为实际输出文件字节的 SHA-256 |
 
@@ -210,7 +227,7 @@ $plan.rows | Format-List line, reason, delete_line, original, replacement
 
 | 旧版能力 | 当前入口与边界 |
 | --- | --- |
-| 验收与批次历史 | `verify` / `audit` 逐项检查输入、压缩包、mimetype、容器、包文档、资源清单、导航、NCX、书目、阅读顺序、正文、封面和残留。导航包含目标锚点校验，未执行的检查单独标记。批次历史留在本机状态文件，GUI 有导出历史。未沿用旧版开关和原报告格式。 |
+| 验收与批次历史 | `verify` / `audit` 逐项检查输入、压缩包、mimetype、容器、包文档、资源清单、导航、NCX、书目、阅读顺序、正文、封面、章号和残留。导航包含目标锚点校验，未执行的检查单独标记。章号检查读取正文 `h1`，遇到卷另起一卷统计，缺口与重复只标“提示”并给出 `numbering_missing`、`numbering_duplicates` 两个数字，不影响 `valid`。批次历史留在本机状态文件，GUI 有导出历史。未沿用旧版开关和原报告格式。 |
 | 简繁与注释诗词 | `manuscript.py` 另存简繁与圈码注释。EPUB 输出保留诗词和尾注样式。 |
 | 分卷与章顶导航 | `volume_starts`、`group_size` 和 `chapter_links`，通过 CLI 计划启用。 |
 | 持久保留 | 复核页“以后都保留”将本行加入整行白名单，当前行立即保留，以后打开的书稿应用白名单。 |

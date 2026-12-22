@@ -313,7 +313,7 @@ class _SplitDialogState extends State<_SplitDialog> {
           if (cuts.isNotEmpty) ...[
             const SizedBox(height: 5),
             Text(
-              '建议方案：共 ${cuts.length} 刀 → ${plan.segments.length} 段；最大约 ${_formatCount(maxSegment)} 字；自然切点 ${plan.naturalCuts} 处、段落补齐 ${plan.paragraphCuts} 处。',
+              '建议方案：共 ${cuts.length} 刀 → ${plan.segments.length} 段；最大约 ${formatWordCount(maxSegment)}；自然切点 ${plan.naturalCuts} 处、段落补齐 ${plan.paragraphCuts} 处。',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -371,7 +371,7 @@ class _SplitDialogState extends State<_SplitDialog> {
                     ),
                     onPressed: () => _selectCut(cut),
                     child: Text(
-                      '第 ${cut.line} 行 · ${cut.natural ? '自然' : '段落'} · 新章约 ${_formatCount(cut.units)} 字',
+                      '第 ${cut.line} 行 · ${cut.natural ? '自然' : '段落'} · 新章约 ${formatWordCount(cut.units)}',
                     ),
                   ),
               ],
@@ -517,7 +517,7 @@ class _SplitDialogState extends State<_SplitDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${widget.chapter.displayTitle} · 约 ${_formatCount(widget.chapter.units)} 字 · 第 $_start–$_end 行',
+              '${widget.chapter.displayTitle} · 约 ${formatWordCount(widget.chapter.units)} · 第 $_start–$_end 行',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,

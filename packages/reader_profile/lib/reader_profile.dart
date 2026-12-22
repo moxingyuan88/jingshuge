@@ -14,11 +14,11 @@ enum ReaderProfile {
   wechat(
     id: 'wechat',
     label: '微信读书',
-    hint: '微信读书会重排正文：合并软换行、不生成目录页，段间距、行距和页边距交给 App 控制。',
+    hint: '微信读书会重排正文并丢掉行首空白：合并软换行、改用书内首行缩进、不生成目录页，段间距与页边距交给 App 控制。',
     mergeLines: true,
-    readerLayout: 'standard',
+    readerLayout: 'indent-css',
     tocPage: false,
-    css: 'body{margin:0;padding:0}\np{margin:0;text-indent:0;text-align:justify}',
+    css: 'body{margin:0;padding:0}\np{margin:0;text-align:justify}',
   ),
   duokan(
     id: 'duokan',

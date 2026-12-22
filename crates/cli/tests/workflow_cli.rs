@@ -902,8 +902,9 @@ fn confirmed_headings_survive_cleanup_and_metadata_stays_out_of_navigation() {
     let audit = json(&fixture.run(["verify", "--json", "out.epub"]), 0);
     assert_eq!(audit["results"][0]["chapters"], 2);
     let checks = &audit["results"][0]["checks"];
-    assert_eq!(checks.as_object().unwrap().len(), 13);
+    assert_eq!(checks.as_object().unwrap().len(), 14);
     assert_eq!(checks["导航"], "通过");
+    assert_eq!(checks["章号"], "通过");
     assert_eq!(checks["封面"], "未声明");
     let mut zip = zip::ZipArchive::new(fs::File::open(&out).unwrap()).unwrap();
     let mut read = |name: &str| {
@@ -977,4 +978,21 @@ fn rename_keeps_chapter_number_and_guards_volume_boundaries() {
             .unwrap()
             .starts_with("第一卷 春日\n第一章 晨光\n")
     );
+}
+
+#[test]
+fn verify_reports_chapter_number_gaps_as_a_hint() {
+    let mut f = Fixture::new();
+    let source = "第一章 甲\n正文第一段。\n第二章 乙\n正文第二段。\n第五章 丙\n正文第三段。\n";
+    f.file("a.txt", source);
+    let out = f.output("b.epub");
+    let exported = json(&f.run(["export", "--json", "--out", "b.epub", "a.txt"]), 0);
+    assert_eq!(exported["results"][0]["result"]["chapters"], 3);
+    let report = json(&f.run(["verify", "--json", "b.epub"]), 0);
+    let result = &report["results"][0];
+    assert_eq!(result["valid"], true, "章号缺口只提示，不判失败");
+    assert_eq!(result["checks"]["章号"], "提示");
+    assert_eq!(result["numbering_missing"], 2);
+    assert_eq!(result["numbering_duplicates"], 0);
+    assert!(fs::metadata(out).is_ok());
 }

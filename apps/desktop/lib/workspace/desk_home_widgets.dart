@@ -1,5 +1,54 @@
 part of 'desk_home.dart';
 
+class _ModeFade extends StatefulWidget {
+  const _ModeFade({required this.simple, required this.child});
+
+  final bool simple;
+  final Widget child;
+
+  @override
+  State<_ModeFade> createState() => _ModeFadeState();
+}
+
+class _ModeFadeState extends State<_ModeFade>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1,
+  );
+  late final Animation<double> _curve = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOutCubic,
+  );
+
+  @override
+  void didUpdateWidget(covariant _ModeFade oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.simple != widget.simple) _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: Tween<double>(begin: .55, end: 1).animate(_curve),
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, .012),
+          end: Offset.zero,
+        ).animate(_curve),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 class _OpenBookIntent extends Intent {
   const _OpenBookIntent();
 }
@@ -15,6 +64,7 @@ class _DeskTopBar extends StatelessWidget {
     required this.preferences,
     required this.onOpenSettings,
     required this.onToggleTheme,
+    required this.onToggleMode,
     required this.engineConnected,
   });
 
@@ -23,6 +73,7 @@ class _DeskTopBar extends StatelessWidget {
   final DesktopPreferences preferences;
   final VoidCallback onOpenSettings;
   final Future<void> Function() onToggleTheme;
+  final VoidCallback onToggleMode;
   final bool engineConnected;
 
   @override
@@ -130,6 +181,11 @@ class _DeskTopBar extends StatelessWidget {
                 ),
               ),
             ),
+          _ModeSwitch(
+            simple: preferences.simpleMode,
+            onChanged: (_) => onToggleMode(),
+          ),
+          const SizedBox(width: 8),
           _RoundIconButton(
             tooltip: '设置',
             icon: Icons.tune_rounded,
@@ -189,6 +245,92 @@ class _RoundIconButton extends StatelessWidget {
         backgroundColor: palette.card.withValues(alpha: .55),
         foregroundColor: palette.inkSoft,
         shape: CircleBorder(side: BorderSide(color: palette.line)),
+      ),
+    );
+  }
+}
+
+class _ModeSwitch extends StatelessWidget {
+  const _ModeSwitch({required this.simple, required this.onChanged});
+
+  final bool simple;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Tooltip(
+      message: simple ? '当前为简单模式：放入书稿，自动整理后直接导出' : '当前为详细模式：逐步核对清理、排版与导出',
+      child: Container(
+        height: 34,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: palette.card.withValues(alpha: .55),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: palette.line),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _ModeOption(
+              key: const ValueKey('mode-simple'),
+              label: '简单',
+              selected: simple,
+              onTap: simple ? null : () => onChanged(true),
+            ),
+            _ModeOption(
+              key: const ValueKey('mode-detailed'),
+              label: '详细',
+              selected: !simple,
+              onTap: simple ? () => onChanged(false) : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeOption extends StatelessWidget {
+  const _ModeOption({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? palette.ink : Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.2,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? palette.paper : palette.inkFaint,
+                fontFamily: DeskType.sans,
+                fontFamilyFallback: DeskType.fallback,
+                decoration: TextDecoration.none,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -974,7 +1116,7 @@ class _BookStats extends StatelessWidget {
       ('行数', _formatCount(inspection.lineCount)),
       ('卷数', '${outline?.volumeCount ?? 0}'),
       ('章节数', '${outline?.chapterCount ?? 0}'),
-      ('字符数', _formatCount(inspection.characterCount)),
+      ('字符数', formatWordCount(inspection.characterCount)),
     ];
     return LayoutBuilder(
       builder: (context, box) {

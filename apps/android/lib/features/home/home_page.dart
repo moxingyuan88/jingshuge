@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/physics.dart';
+import 'package:jingshuge_reader_profile/reader_profile.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_theme.dart';
@@ -8,6 +9,7 @@ import '../../core/engine/book_layout.dart';
 import '../../core/engine/book_metadata.dart';
 import '../../core/engine/book_probe.dart';
 import '../../core/engine/cover_image.dart';
+import '../../core/engine/cover_template.dart';
 import '../../core/engine/engine_gateway.dart';
 import '../../core/engine/export_options.dart';
 import '../../core/files/book_picker.dart';
@@ -40,6 +42,8 @@ class HomePage extends StatefulWidget {
     this.engine,
     this.pickBook,
     this.pickCover,
+    this.simpleMode = false,
+    this.onSimpleModeChanged,
     this.themeStyle = AppThemeStyle.ochre,
     this.onThemeStyleChanged,
     this.autoCheckUpdates = true,
@@ -52,6 +56,10 @@ class HomePage extends StatefulWidget {
   final EngineGateway? engine;
   final BookPicker? pickBook;
   final CoverPicker? pickCover;
+
+  /// 常驻简单模式：整屏只保留放入书稿、作品信息和导出。
+  final bool simpleMode;
+  final ValueChanged<bool>? onSimpleModeChanged;
   final AppThemeStyle themeStyle;
   final ValueChanged<AppThemeStyle>? onThemeStyleChanged;
 
@@ -82,6 +90,7 @@ class _HomePageState extends State<HomePage>
   BookLayoutInput _layout = const BookLayoutInput();
   String _format = 'epub';
   String? _metadataSource;
+  String? _simpleError;
   int _draftGeneration = 0;
   int _currentPage = 0;
   final PageController _pageController = PageController();
@@ -209,20 +218,103 @@ class _HomePageState extends State<HomePage>
     }
     await _controller.loadReview();
     _scheduleSave();
-    if (mounted) _goToPage(1);
+    if (mounted && !widget.simpleMode) _goToPage(1);
   }
 
-  Future<void> _export() => _controller.exportEpub(
-    ExportOptions(
-      title: _titleController.text,
-      author: _authorController.text,
-      metadata: _metadata,
-      layout: _layout,
-      coverPng: _cover.cover?.bytes,
-      manualRevisions: _manual.revisions,
-      format: _format,
-    ),
-  );
+  Future<void> _export() async {
+    final ok = await _controller.exportEpub(
+      ExportOptions(
+        title: _titleController.text,
+        author: _authorController.text,
+        metadata: _metadata,
+        layout: _layout,
+        coverPng: _cover.cover?.bytes,
+        manualRevisions: _manual.revisions,
+        format: _format,
+      ),
+    );
+    if (!mounted || !ok) return;
+    final message = _controller.exportMessage;
+    await _resetWorkbench();
+    if (mounted && message != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  void _selectReaderProfile(ReaderProfile profile) {
+    if (profile == _layout.readerProfile) return;
+    setState(() {
+      _layout = BookLayoutInput(
+        fontSizePercent: _layout.fontSizePercent,
+        lineHeightPercent: _layout.lineHeightPercent,
+        pageMarginTenths: _layout.pageMarginTenths,
+        firstLineIndentTenths: _layout.firstLineIndentTenths,
+        readerLayout: profile.readerLayout ?? _layout.readerLayout,
+        readerProfile: profile,
+        tocPage: profile.tocPage ?? _layout.tocPage,
+        mergeLines: profile.mergeLines ?? _layout.mergeLines,
+        refreshIdentifier: _layout.refreshIdentifier,
+      );
+    });
+    _scheduleSave();
+  }
+
+  Future<void> _simpleExport() async {
+    if (_controller.probing || _controller.exporting) return;
+    final title = _titleController.text.trim();
+    if (title.isEmpty) {
+      setState(() => _simpleError = '请填写书名。');
+      return;
+    }
+    setState(() => _simpleError = null);
+    if (_cover.cover == null) {
+      await _cover.generateFromTemplate(
+        title: title,
+        author: _authorController.text,
+      );
+      if (!mounted) return;
+      if (_cover.error != null) {
+        setState(() => _simpleError = _cover.error);
+        return;
+      }
+    }
+    final ok = await _controller.exportEpub(
+      ExportOptions(
+        title: title,
+        author: _authorController.text,
+        metadata: _metadata,
+        layout: _layout,
+        coverPng: _cover.cover?.bytes,
+        format: _format,
+      ),
+      autoClean: true,
+    );
+    if (!mounted || !ok) return;
+    final message = _controller.exportMessage;
+    await _resetWorkbench();
+    if (mounted && message != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _resetWorkbench() async {
+    _session.cancelScheduled();
+    _cover.clear();
+    _manual.clearAll();
+    _controller.clearWorkbench();
+    _metadataSource = null;
+    _metadata = const BookMetadataInput();
+    _layout = const BookLayoutInput();
+    _simpleError = null;
+    _titleController.clear();
+    _authorController.clear();
+    _draftGeneration++;
+    _goToPage(0);
+    if (mounted) setState(() {});
+    await _session.clearSaved();
+  }
 
   @override
   void dispose() {
@@ -372,7 +464,20 @@ class _HomePageState extends State<HomePage>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('净书阁'),
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            const Text('净书阁'),
+            Expanded(
+              child: Center(
+                child: _AndroidModeSwitch(
+                  simple: widget.simpleMode,
+                  onChanged: widget.onSimpleModeChanged,
+                ),
+              ),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             key: const ValueKey('settings-page'),
@@ -382,61 +487,67 @@ class _HomePageState extends State<HomePage>
           ),
         ],
       ),
-      body: AnimatedBuilder(
-        animation: _listenable,
-        builder: (context, _) {
-          final media = MediaQuery.of(context);
-          final plan = planHomeLayout(
-            size: media.size,
-            safeInsets: media.padding,
-            features: media.displayFeatures,
-            hasBook: _controller.probe != null,
-          );
-          if (plan.secondary != null) {
-            return _buildTwoPane(context, media, plan);
-          }
-          return Stack(
-            key: const ValueKey('home-pager'),
-            children: [
-              NotificationListener<ScrollNotification>(
-                onNotification: (notification) {
-                  // 手指直接滑页时接管滚动，停掉切页弹簧。
-                  if (notification is ScrollStartNotification &&
-                      notification.dragDetails != null) {
-                    _stopPageSpring();
-                  }
-                  return false;
-                },
-                child: PageView(
-                  key: const ValueKey('home-pages'),
-                  controller: _pageController,
-                  onPageChanged: _onPageChanged,
-                  children: [
-                    for (var page = 0; page < _dockTabs.length; page++)
-                      _tabPage(context, media, plan, page),
-                  ],
+      body: _ModeFade(
+        simple: widget.simpleMode,
+        child: AnimatedBuilder(
+          animation: _listenable,
+          builder: (context, _) {
+            final media = MediaQuery.of(context);
+            if (widget.simpleMode) {
+              return _simpleBody(context, media);
+            }
+            final plan = planHomeLayout(
+              size: media.size,
+              safeInsets: media.padding,
+              features: media.displayFeatures,
+              hasBook: _controller.probe != null,
+            );
+            if (plan.secondary != null) {
+              return _buildTwoPane(context, media, plan);
+            }
+            return Stack(
+              key: const ValueKey('home-pager'),
+              children: [
+                NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    // 手指直接滑页时接管滚动，停掉切页弹簧。
+                    if (notification is ScrollStartNotification &&
+                        notification.dragDetails != null) {
+                      _stopPageSpring();
+                    }
+                    return false;
+                  },
+                  child: PageView(
+                    key: const ValueKey('home-pages'),
+                    controller: _pageController,
+                    onPageChanged: _onPageChanged,
+                    children: [
+                      for (var page = 0; page < _dockTabs.length; page++)
+                        _tabPage(context, media, plan, page),
+                    ],
+                  ),
                 ),
-              ),
-              Positioned(
-                left: 12,
-                right: 12,
-                bottom: media.padding.bottom + 10,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560),
-                    child: WorkflowDock(
-                      key: const ValueKey('workflow-floating-bar'),
-                      controller: _pageController,
-                      currentIndex: _currentPage,
-                      tabs: _dockTabs,
-                      onSelect: _goToPage,
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: media.padding.bottom + 10,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      child: WorkflowDock(
+                        key: const ValueKey('workflow-floating-bar'),
+                        controller: _pageController,
+                        currentIndex: _currentPage,
+                        tabs: _dockTabs,
+                        onSelect: _goToPage,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -513,7 +624,8 @@ class _HomePageState extends State<HomePage>
             description: _pageDescriptions[page],
             bookSummary: book == null
                 ? null
-                : '${book.name} · ${book.volumeCount} 卷 · ${book.chapterCount} 章',
+                : '${book.name} · ${book.volumeCount} 卷 · ${book.chapterCount} 章'
+                      '${book.characterCount > 0 ? ' · ${formatWordCount(book.characterCount)}' : ''}',
           ),
           ...cards,
         ],
@@ -777,6 +889,631 @@ class _HomePageState extends State<HomePage>
         ],
       ),
     ];
+  }
+
+  Widget _simpleBody(BuildContext context, MediaQueryData media) {
+    final book = _controller.probe;
+    if (book == null) return _simpleEmpty(context, media);
+    return _simpleWorkspace(context, media, book);
+  }
+
+  Widget _simpleEmpty(BuildContext context, MediaQueryData media) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final busy = _controller.probing;
+    return ListView(
+      key: const ValueKey('simple-empty'),
+      padding: EdgeInsets.fromLTRB(20, 22, 20, media.padding.bottom + 28),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.fromLTRB(22, 30, 22, 26),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: colors.outlineVariant.withValues(alpha: .8),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.auto_stories_rounded,
+                        size: 46,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        '把书稿放进来，剩下的交给净书阁',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '自动清理正文、自动分卷，填入作品名即可导出。',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      FilledButton.icon(
+                        key: const ValueKey('simple-pick-book'),
+                        onPressed: busy ? null : _pickAndAnalyze,
+                        icon: busy
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.folder_open_rounded),
+                        label: Text(busy ? '正在读取…' : '选择书稿'),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        '支持 TXT、EPUB、DOCX · 只在本机处理',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      if (_controller.probeError != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          _controller.probeError!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: colors.error),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextButton(
+                  onPressed: () => widget.onSimpleModeChanged?.call(false),
+                  child: const Text('切换到详细工作流'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _simpleWorkspace(
+    BuildContext context,
+    MediaQueryData media,
+    BookProbeResult book,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final meta = <String>[
+      '${book.volumeCount} 卷',
+      '${book.chapterCount} 章',
+      if (book.characterCount > 0) formatWordCount(book.characterCount),
+    ].join(' · ');
+    return ListView(
+      key: const ValueKey('simple-workspace'),
+      padding: EdgeInsets.fromLTRB(16, 10, 16, media.padding.bottom + 28),
+      children: [
+        _SimpleSection(
+          key: const ValueKey('simple-book-card'),
+          icon: Icons.menu_book_rounded,
+          title: '已放入书稿',
+          trailing: TextButton(
+            onPressed: _controller.probing ? null : _pickAndAnalyze,
+            child: const Text('换一本'),
+          ),
+          children: [
+            Text(
+              book.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              meta,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '正文会在导出时按净书阁规则自动清理，不需要逐条复核。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        _SimpleSection(
+          key: const ValueKey('simple-info-card'),
+          icon: Icons.drive_file_rename_outline_rounded,
+          title: '作品信息',
+          children: [
+            TextField(
+              key: const ValueKey('simple-title-field'),
+              controller: _titleController,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: '作品名',
+                helperText: '会作为导出文件名',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('simple-author-field'),
+              controller: _authorController,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(labelText: '作者（可选）'),
+            ),
+          ],
+        ),
+        _simpleCoverSection(context),
+        _simpleExportSection(context),
+      ],
+    );
+  }
+
+  Widget _simpleCoverSection(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cover = _cover.cover;
+    final busy = _cover.picking || _cover.generating;
+    return _SimpleSection(
+      key: const ValueKey('simple-cover-card'),
+      icon: Icons.image_outlined,
+      title: '封面',
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: cover == null
+                  ? Container(
+                      width: 78,
+                      height: 104,
+                      color: colors.surfaceContainerHighest,
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.book_outlined,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    )
+                  : Image.memory(
+                      cover.bytes,
+                      width: 78,
+                      height: 104,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                    ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          key: const ValueKey('simple-cover-style'),
+                          initialValue: _cover.template.styleKey,
+                          isDense: true,
+                          decoration: const InputDecoration(
+                            labelText: '样式',
+                            isDense: true,
+                          ),
+                          items: [
+                            for (final entry in coverTemplateStyles.entries)
+                              DropdownMenuItem(
+                                value: entry.key,
+                                child: Text(
+                                  entry.value,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: busy
+                              ? null
+                              : (value) {
+                                  if (value == null) return;
+                                  _cover.selectTemplate(
+                                    _cover.template.copyWith(styleKey: value),
+                                  );
+                                },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          key: const ValueKey('simple-cover-palette'),
+                          initialValue: _cover.template.paletteKey,
+                          isDense: true,
+                          decoration: const InputDecoration(
+                            labelText: '配色',
+                            isDense: true,
+                          ),
+                          items: [
+                            for (final entry in coverTemplatePalettes.entries)
+                              DropdownMenuItem(
+                                value: entry.key,
+                                child: Text(
+                                  entry.value,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: busy
+                              ? null
+                              : (value) {
+                                  if (value == null) return;
+                                  _cover.selectTemplate(
+                                    _cover.template.copyWith(paletteKey: value),
+                                  );
+                                },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      OutlinedButton(
+                        onPressed: busy ? null : _cover.pick,
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        child: Text(_cover.picking ? '正在选择…' : '选择图片'),
+                      ),
+                      OutlinedButton(
+                        onPressed: busy
+                            ? null
+                            : () => _cover.generateFromTemplate(
+                                title: _titleController.text,
+                                author: _authorController.text,
+                              ),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        child: Text(_cover.generating ? '正在绘制…' : '生成样板'),
+                      ),
+                      if (cover != null)
+                        TextButton(
+                          onPressed: busy ? null : _cover.clear,
+                          child: const Text('移除'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '未设置封面时，导出会按当前样板自动生成。',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        if (_cover.error != null) ...[
+          const SizedBox(height: 6),
+          Text(_cover.error!, style: TextStyle(color: colors.error)),
+        ],
+      ],
+    );
+  }
+
+  Widget _simpleExportSection(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final busy = _controller.exporting;
+    final label = _format.toUpperCase();
+    final message = _simpleError ?? _controller.exportMessage;
+    final successful =
+        _simpleError == null &&
+        _controller.exportMessage != null &&
+        _controller.exportMessage!.contains('已保存');
+    return _SimpleSection(
+      key: const ValueKey('simple-export-card'),
+      icon: Icons.ios_share_rounded,
+      title: '导出',
+      children: [
+        Text('目标阅读器', style: theme.textTheme.labelLarge),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final profile in ReaderProfile.values)
+              ChoiceChip(
+                label: Text(profile.label),
+                selected: _layout.readerProfile == profile,
+                showCheckmark: false,
+                onSelected: busy
+                    ? null
+                    : (selected) {
+                        if (selected) _selectReaderProfile(profile);
+                      },
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _layout.readerProfile.hint,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 10),
+        SegmentedButton<String>(
+          key: const ValueKey('simple-export-format'),
+          segments: [
+            for (final option in androidExportFormats)
+              ButtonSegment<String>(
+                value: option,
+                label: Text(option.toUpperCase()),
+              ),
+          ],
+          selected: {_format},
+          showSelectedIcon: false,
+          onSelectionChanged: busy
+              ? null
+              : (selection) => setState(() => _format = selection.first),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '导出时会自动清理正文，保存时再选择要放到哪里。',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        if (message != null) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: (successful ? colors.primary : colors.errorContainer)
+                  .withValues(alpha: successful ? .09 : .5),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  successful
+                      ? Icons.check_circle_outline_rounded
+                      : Icons.info_outline_rounded,
+                  size: 18,
+                  color: successful ? colors.primary : colors.onErrorContainer,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: successful ? null : colors.onErrorContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          key: const ValueKey('simple-export-button'),
+          onPressed: busy ? null : _simpleExport,
+          icon: busy
+              ? const SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.ios_share_outlined),
+          label: Text(busy ? '正在生成 $label…' : '导出 $label 并保存'),
+        ),
+        const SizedBox(height: 4),
+        TextButton(
+          onPressed: () => widget.onSimpleModeChanged?.call(false),
+          child: const Text('切换到详细工作流'),
+        ),
+      ],
+    );
+  }
+}
+
+class _SimpleSection extends StatelessWidget {
+  const _SimpleSection({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.children,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final String title;
+  final List<Widget> children;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: colors.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: colors.outlineVariant.withValues(alpha: .8)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 19, color: colors.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  ?trailing,
+                ],
+              ),
+              const SizedBox(height: 8),
+              ...children,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AndroidModeSwitch extends StatelessWidget {
+  const _AndroidModeSwitch({required this.simple, required this.onChanged});
+
+  final bool simple;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      height: 34,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _AndroidModeOption(
+            key: const ValueKey('android-mode-simple'),
+            label: '简单',
+            selected: simple,
+            onTap: simple ? null : () => onChanged?.call(true),
+          ),
+          _AndroidModeOption(
+            key: const ValueKey('android-mode-detailed'),
+            label: '详细',
+            selected: !simple,
+            onTap: simple ? () => onChanged?.call(false) : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AndroidModeOption extends StatelessWidget {
+  const _AndroidModeOption({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Material(
+      color: selected ? colors.primary : Colors.transparent,
+      borderRadius: BorderRadius.circular(99),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(99),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          child: Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeFade extends StatefulWidget {
+  const _ModeFade({required this.simple, required this.child});
+
+  final bool simple;
+  final Widget child;
+
+  @override
+  State<_ModeFade> createState() => _ModeFadeState();
+}
+
+class _ModeFadeState extends State<_ModeFade>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1,
+  );
+  late final Animation<double> _curve = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOutCubic,
+  );
+
+  @override
+  void didUpdateWidget(covariant _ModeFade oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.simple != widget.simple) _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: Tween<double>(begin: .55, end: 1).animate(_curve),
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, .015),
+          end: Offset.zero,
+        ).animate(_curve),
+        child: widget.child,
+      ),
+    );
   }
 }
 

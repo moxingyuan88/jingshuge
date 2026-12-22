@@ -20,6 +20,10 @@ struct VerifyReport {
     chapters: usize,
     volumes: usize,
     leftovers: usize,
+    /// 目录里跳过的章号合计，只作提示，不影响 valid。
+    numbering_missing: usize,
+    /// 同一卷内重复出现的章号次数，只作提示，不影响 valid。
+    numbering_duplicates: usize,
     elapsed_ms: u128,
     warnings: Vec<String>,
     errors: Vec<String>,
@@ -89,6 +93,7 @@ fn verify_file(path: &Path) -> VerifyReport {
             "阅读顺序",
             "正文",
             "封面",
+            "章号",
             "残留",
         ]
         .into_iter()
@@ -100,6 +105,8 @@ fn verify_file(path: &Path) -> VerifyReport {
         chapters: 0,
         volumes: 0,
         leftovers: 0,
+        numbering_missing: 0,
+        numbering_duplicates: 0,
         elapsed_ms: 0,
         warnings: Vec::new(),
         errors: Vec::new(),
@@ -299,6 +306,8 @@ fn verify_file(path: &Path) -> VerifyReport {
         fail(&mut report, "阅读顺序", "spine 不能为空。");
     }
     let mut visited = std::collections::HashSet::new();
+    // 按卷收集目录章号：遇到 part 页就开一卷，用来发现跳号与重复号。
+    let mut numbered: Vec<Vec<u32>> = vec![Vec::new()];
     for itemref in spine.children().filter(|node| node.has_tag_name("itemref")) {
         let Some(idref) = itemref.attribute("idref") else {
             fail(&mut report, "阅读顺序", "spine itemref 缺少 idref。");
@@ -342,11 +351,27 @@ fn verify_file(path: &Path) -> VerifyReport {
                             || n.attribute(("http://www.idpf.org/2007/ops", "type")) == Some("part")
                     })
             })
+            .map(|node| {
+                for text in node.descendants().filter_map(|n| n.text()) {
+                    if let Some(number) = jingshuge_engine::structure::heading_number(text) {
+                        if let Some(volume) = numbered.last_mut() {
+                            volume.push(number);
+                        }
+                        break;
+                    }
+                }
+            })
             .count();
-        report.volumes += usize::from(document.descendants().any(|node| {
+        let part = document.descendants().any(|node| {
             node.attribute(("http://www.idpf.org/2007/ops", "type"))
                 .is_some_and(|types| types.split_whitespace().any(|v| v == "part"))
-        }));
+        });
+        if part {
+            report.volumes += 1;
+            if !numbered.last().is_some_and(Vec::is_empty) {
+                numbered.push(Vec::new());
+            }
+        }
         for needle in [
             "请退出转码页面",
             "最快更新请浏览器输入",
@@ -364,6 +389,42 @@ fn verify_file(path: &Path) -> VerifyReport {
         report
             .warnings
             .push("正文仍含常见推广或分页残留提示，请人工复核。".into());
+    }
+    for volume in &numbered {
+        let mut seen = std::collections::HashSet::new();
+        let mut previous: Option<u32> = None;
+        for &number in volume {
+            if !seen.insert(number) {
+                report.numbering_duplicates += 1;
+            }
+            if let Some(prev) = previous
+                && number > prev + 1
+            {
+                report.numbering_missing +=
+                    usize::try_from(number - prev - 1).unwrap_or(usize::MAX);
+            }
+            previous = Some(number);
+        }
+    }
+    report.checks.insert(
+        "章号",
+        if report.numbering_missing == 0 && report.numbering_duplicates == 0 {
+            "通过"
+        } else {
+            "提示"
+        },
+    );
+    if report.numbering_missing > 0 {
+        report.warnings.push(format!(
+            "目录章号跳过了 {} 个编号，可能缺章，请对照原稿复核。",
+            report.numbering_missing
+        ));
+    }
+    if report.numbering_duplicates > 0 {
+        report.warnings.push(format!(
+            "同一卷内有 {} 个重复章号，可能是重复章或卷内重新编号。",
+            report.numbering_duplicates
+        ));
     }
     report.checks.insert(
         "封面",

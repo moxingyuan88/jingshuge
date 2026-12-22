@@ -20,11 +20,13 @@ class BookLayoutInput {
   static const String standard = 'standard';
   static const String preserve = 'preserve';
   static const String noIndent = 'no-indent';
+  static const String indentCss = 'indent-css';
 
   static const Map<String, String> readerLayoutLabels = {
     standard: '标准段落',
     preserve: '保留原样',
     noIndent: '不缩进',
+    indentCss: '书内缩进',
   };
 
   static const int minFontSizePercent = 50;

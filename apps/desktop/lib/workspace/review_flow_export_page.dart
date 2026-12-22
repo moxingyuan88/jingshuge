@@ -247,6 +247,9 @@ extension _FlowExportPage on ReviewFlowState {
             if (translator.isNotEmpty) '译 $translator',
             if (widget.volumeCount != null && widget.chapterCount != null)
               '${widget.volumeCount} 卷 ${widget.chapterCount! + _splits.length} 章${_splits.isNotEmpty ? '（含人工切分 ${_splits.length} 处）' : ''}',
+            if (widget.inspection != null &&
+                widget.inspection!.characterCount > 0)
+              formatWordCount(widget.inspection!.characterCount),
           ].join('  ·  '),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,

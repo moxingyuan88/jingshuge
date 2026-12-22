@@ -20,12 +20,14 @@ pub(super) const ENTRY_PREFIX: char = '\u{1f}';
 pub(super) const AD_TAG: &str = "ad:";
 pub(super) const ALLOW_TAG: &str = "allow:";
 pub(super) const RULE_TAG: &str = "rule:";
+pub(super) const EXCLUDE_TAG: &str = "exclude:";
 pub(super) const AD_REASON: &str = "自定义广告词";
 pub(super) const RULE_REASON: &str = "自定义规则";
 
 const MAX_AD_WORDS: usize = 500;
 const MAX_ALLOW_LINES: usize = 2000;
 const MAX_RULES: usize = 200;
+const MAX_EXCLUDES: usize = 200;
 const MAX_FIND_CHARS: usize = 2000;
 const MAX_REPLACE_CHARS: usize = 4096;
 
@@ -37,6 +39,8 @@ pub(super) struct CustomConfig {
     ad_any: Option<Regex>,
     rules: Vec<Rule>,
     rule_any: Option<RegexSet>,
+    /// 行级排除规则：命中整行的行不参与章首、卷首判定。
+    pub(super) excludes: Vec<String>,
 }
 
 enum RuleKind {
@@ -291,6 +295,23 @@ pub(super) fn parse(allowlist: &[String]) -> Result<(Vec<String>, CustomConfig),
             let (parsed, set_pattern) = parse_rule(index, rule)?;
             config.rules.push(parsed);
             set_patterns.push(set_pattern);
+        } else if let Some(pattern) = rest.strip_prefix(EXCLUDE_TAG) {
+            let pattern = pattern.trim();
+            if pattern.is_empty() {
+                continue;
+            }
+            if pattern.chars().count() > MAX_FIND_CHARS {
+                return Err(format!("排除规则每条最多 {MAX_FIND_CHARS} 个字符。"));
+            }
+            if config.excludes.len() >= MAX_EXCLUDES {
+                return Err(format!("排除规则最多 {MAX_EXCLUDES} 条。"));
+            }
+            Regex::new(pattern).map_err(|error| {
+                format!("第 {} 条排除规则无效：{error}", config.excludes.len() + 1)
+            })?;
+            if !config.excludes.iter().any(|known| known == pattern) {
+                config.excludes.push(pattern.to_owned());
+            }
         } else {
             return Err("自定义清理条目格式无效。".into());
         }

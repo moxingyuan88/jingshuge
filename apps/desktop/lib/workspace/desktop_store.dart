@@ -39,17 +39,19 @@ class DesktopStore {
       _withWriteLock(_readPreferences);
   Future<DesktopPreferences> _readPreferences() async {
     try {
-      if (!await _preferences.exists()) return const DesktopPreferences();
+      if (!await _preferences.exists()) {
+        return const DesktopPreferences(simpleMode: true);
+      }
       final raw = await _preferences.readAsString();
       final decoded = jsonDecode(raw);
       if (decoded is! Map ||
-          (decoded['version'] is num && (decoded['version'] as num) > 2)) {
+          (decoded['version'] is num && (decoded['version'] as num) > 3)) {
         throw const FormatException();
       }
       return DesktopPreferences.decode(raw);
     } on FormatException {
       await _quarantine(_preferences);
-      return const DesktopPreferences();
+      return const DesktopPreferences(simpleMode: true);
     }
   }
 

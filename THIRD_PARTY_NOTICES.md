@@ -80,12 +80,12 @@ Android APK 在 `assets/licenses/` 内置本项目 `LICENSE`、`NOTICE`、`THIRD
 - AndroidX / Jetpack 运行时（Apache-2.0，经 Gradle 依赖打包）
 - 液态玻璃底栏的弹簧与形变参数参考 `react-native-liquid-tabs` 与 `liquid_glass_easy`，未包含其代码
 
-Android 端不包含桌面端的内置字体、VC++ 运行库与 Windows runner。
+Android 端界面使用内置圆体（`assets/fonts/yuanti.ttf`，SIL OFL 1.1 子集修改版），不包含桌面端其余内置字体、VC++ 运行库与 Windows runner。字体版权、来源、版本与 OFL 全文见 `assets/fonts/OFL.txt`。
 
 ## 其他随包组件
 
 - **Rust 依赖**：构建时由 `tool/collect_rust_notices.py` 按 `Cargo.lock` 收集，随包放入 `licenses/rust` 与 `licenses/supplements`。
 - **boko 0.6.0**：GPL-3.0-or-later，源码归档、许可与依赖声明见 `third_party/boko` 与包内 `licenses/boko`。
-- **内置字体**：宋体、黑体、楷体、仿宋、圆体均为 SIL OFL 1.1 子集修改版并已改名，版权、来源、版本、哈希与 OFL 全文见 `apps/desktop/assets/fonts/OFL.txt`。
+- **内置字体**：宋体、黑体、楷体、仿宋、圆体均为 SIL OFL 1.1 子集修改版并已改名，版权、来源、版本、哈希与 OFL 全文见 `apps/desktop/assets/fonts/OFL.txt`；Android 随包的圆体许可见 `apps/android/assets/fonts/OFL.txt`。
 - **Microsoft Visual C++ x64 运行库**：随 Windows 包分发，说明见 `third_party/vc-runtime/README.md` 与包内 `licenses/vc-runtime/README.md`。
 - **格式参考与开发期验证工具**：calibre、kfxlib、EPUBCheck 未随包分发、未复制其代码，详见 [NOTICE](NOTICE)。

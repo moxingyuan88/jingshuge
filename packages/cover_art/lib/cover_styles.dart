@@ -1,20 +1,23 @@
+const defaultCoverStyle = 'bind';
+
+// Keep persisted keys stable when replacing the illustrations.
 const deskCoverStyles = <String, String>{
-  'horizon': '山河远照',
-  'scroll': '立轴画卷',
-  'bind': '线装题签',
-  'jian': '素笺朱栏',
+  'bind': '巷口烟火',
+  'jian': '雨夜长街',
+  'horizon': '花间比翼',
+  'scroll': '荷塘佳人',
+  'gong': '星海远航',
+  'shuimo': '霓光矩阵',
   'qinglv': '青绿山水',
-  'gong': '朱墙鎏金',
-  'shuimo': '水墨寒江',
   'bamboo': '月下风竹',
 };
 
 const deskCoverPalettes = <String, String>{
   'xuan': '宣纸',
-  'silk': '绢金',
-  'dai': '黛青',
-  'zhu': '朱砂',
-  'mo': '墨黑',
+  'silk': '杏暖',
+  'dai': '天青',
+  'zhu': '桃夭',
+  'mo': '藤雾',
 };
 
 /// Keys persisted by earlier 2.0 previews map onto the 1.1.9 cover keys.
@@ -28,10 +31,10 @@ const _coverStyleAliases = <String, String>{
 
 const _coverPaletteAliases = <String, String>{'jin': 'silk'};
 
-String normalizeDeskCoverStyle(Object? value, {String fallback = 'scroll'}) {
-  if (value is! String) return fallback;
+String normalizeDeskCoverStyle(Object? value) {
+  if (value is! String) return defaultCoverStyle;
   if (deskCoverStyles.containsKey(value)) return value;
-  return _coverStyleAliases[value] ?? fallback;
+  return _coverStyleAliases[value] ?? defaultCoverStyle;
 }
 
 String normalizeDeskCoverPalette(Object? value) {

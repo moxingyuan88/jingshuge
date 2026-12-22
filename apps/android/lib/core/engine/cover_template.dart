@@ -4,7 +4,10 @@ import 'package:jingshuge_cover_art/cover_art.dart' as art;
 
 /// Template cover choice shared with the desktop app.
 class CoverTemplate {
-  const CoverTemplate({this.styleKey = 'horizon', this.paletteKey = 'xuan'});
+  const CoverTemplate({
+    this.styleKey = art.defaultCoverStyle,
+    this.paletteKey = 'xuan',
+  });
 
   final String styleKey;
   final String paletteKey;

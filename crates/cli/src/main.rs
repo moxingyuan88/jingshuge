@@ -34,12 +34,12 @@ capabilities 输出能力清单，供 AI 助手快速了解命令、格式、示
 ai-setup 仅用于 Windows：把命令行程序所在目录加入当前用户 PATH 并注册 App Paths；--remove 撤回这些设置。
 structure 按整本上下文对 TXT 分章和分卷。
 headings 只读列出两类非标准章首复核候选；不改变默认分章和分卷。
-verify 检查 EPUB 的 ZIP、mimetype、OPF、导航、正文 XHTML、封面和常见残留提示。
+verify 检查 EPUB 的 ZIP、mimetype、OPF、导航、正文 XHTML、封面、目录章号连续性和常见残留提示；章号缺口与重复只作提示，不影响通过与否。
 audit 是 verify 的同义命令。
 review 复核 TXT、EPUB 或 DOCX 清理建议，默认隐藏正文，--text 显示建议涉及的原文和替换内容。
 export 将上述书稿另存为 TXT、EPUB、AZW3 或 KFX，默认不清理，不覆盖已有文件。--title 指定电子书书名。
 --protect 可重复，保护含指定关键词的整行。--apply-all 接受全部建议，--accept 按原稿行号接受建议。
---ad-word 可重复，添加 2–30 字的自定义广告词（整行或行首水印形态）；--allow-line 可重复，整行白名单（去首尾空白精确匹配）；--cleanup-rule 可重复，逐行自定义规则，格式“查找 => 替换”或“/正则/标志 => 替换”，正则支持 g/i/m/s/u/x，替换可留空，整行清空则删除该行；--rules-file 从 UTF-8 文件逐行读取同样的规则，空行和 # 开头的注释会跳过。
+--ad-word 可重复，添加 2–30 字的自定义广告词（整行或行首水印形态）；--allow-line 可重复，整行白名单（去首尾空白精确匹配）；--cleanup-rule 可重复，逐行自定义规则，格式“查找 => 替换”或“/正则/标志 => 替换”，正则支持 g/i/m/s/u/x，替换可留空，整行清空则删除该行；--rules-file 从 UTF-8 文件读取规则：逐行文本按 --cleanup-rule 解析，空行和 # 注释会跳过；以 { 开头则按 JSON 规则包解析，可选字段 cleanup、allowLines、adWords、exclude（exclude 为行级排除正则，命中整行不作章首、卷首），version 须为 1，全部只追加不覆盖内置规则。
 --accept 须搭配 review 返回的 --fingerprint。--accept、--fingerprint 和 --out 仅适用于单文件。
 export 可用 --replace 行号 文字、--join 行号 或 --rename-heading 行号 新标题，需 --fingerprint；标题修订只作用于已识别的卷章标题。
 export 可用 --progress 显示阶段，--cancel-file 路径 在标记出现时停止，取消退出码 130。

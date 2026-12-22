@@ -128,43 +128,83 @@ void main() {
     expect(controller.probeError, isNull);
   });
 
-  test('export forwards metadata, layout and manual edits to the engine', () async {
-    final engine = FakeEngine();
-    final controller = HomeController(
-      platform: FakePlatform(),
-      engine: engine,
-      pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
-    );
-    addTearDown(controller.dispose);
+  test(
+    'export forwards metadata, layout and manual edits to the engine',
+    () async {
+      final engine = FakeEngine();
+      final controller = HomeController(
+        platform: FakePlatform(),
+        engine: engine,
+        pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+      );
+      addTearDown(controller.dispose);
 
-    await controller.pickAndProbe();
-    await controller.loadReview();
-    await controller.exportEpub(
-      const ExportOptions(
-        title: '样书',
-        author: '测试作者',
-        metadata: BookMetadataInput(
-          translator: '测试译者',
-          publisher: '合成出版社',
-          isbn: '9780000000002',
-          subjects: ['测试主题'],
-          description: '合成简介',
+      await controller.pickAndProbe();
+      await controller.loadReview();
+      await controller.exportEpub(
+        const ExportOptions(
+          title: '样书',
+          author: '测试作者',
+          metadata: BookMetadataInput(
+            translator: '测试译者',
+            publisher: '合成出版社',
+            isbn: '9780000000002',
+            subjects: ['测试主题'],
+            description: '合成简介',
+          ),
+          manualRevisions: [
+            ManualRevision(
+              line: 3,
+              kind: ManualRevisionKind.replace,
+              replacement: '改后',
+            ),
+            ManualRevision(line: 7, kind: ManualRevisionKind.join),
+          ],
         ),
-        manualRevisions: [
-          ManualRevision(line: 3, kind: ManualRevisionKind.replace, replacement: '改后'),
-          ManualRevision(line: 7, kind: ManualRevisionKind.join),
-        ],
-      ),
-    );
+      );
 
-    final request = engine.lastRequest;
-    expect(request?.options.metadata.translator, '测试译者');
-    expect(request?.options.metadata.publisher, '合成出版社');
-    expect(request?.options.metadata.isbn, '9780000000002');
-    expect(request?.options.metadata.subjects, ['测试主题']);
-    expect(request?.options.metadata.description, '合成简介');
-    expect(request?.options.manualRevisions.length, 2);
-  });
+      final request = engine.lastRequest;
+      expect(request?.options.metadata.translator, '测试译者');
+      expect(request?.options.metadata.publisher, '合成出版社');
+      expect(request?.options.metadata.isbn, '9780000000002');
+      expect(request?.options.metadata.subjects, ['测试主题']);
+      expect(request?.options.metadata.description, '合成简介');
+      expect(request?.options.manualRevisions.length, 2);
+    },
+  );
+
+  test(
+    'simple export skips review and lets the engine apply every rule',
+    () async {
+      final engine = FakeEngine(
+        reviewRows: const [
+          CleanupSuggestion(
+            line: 3,
+            reason: '广告',
+            original: '广告原文',
+            replacement: '',
+            deleteLine: true,
+          ),
+        ],
+      );
+      final controller = HomeController(
+        platform: FakePlatform(),
+        engine: engine,
+        pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+      );
+      addTearDown(controller.dispose);
+
+      await controller.pickAndProbe();
+      await controller.exportEpub(
+        const ExportOptions(title: '样书', author: ''),
+        autoClean: true,
+      );
+
+      expect(engine.lastRequest, isNotNull);
+      expect(engine.lastRequest!.accepted, isEmpty);
+      expect(controller.exportMessage, contains('已保存'));
+    },
+  );
 
   test('subject line splits on Chinese and ASCII separators', () {
     expect(BookMetadataInput.splitSubjects('甲，乙、丙;丁  '), ['甲', '乙', '丙', '丁']);

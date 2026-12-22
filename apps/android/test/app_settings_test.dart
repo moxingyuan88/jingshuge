@@ -88,10 +88,11 @@ void main() {
       jsonEncode(const AppSettings(themeStyle: AppThemeStyle.jade).toJson()),
     );
     expect(encoded, {
-      'version': 1,
+      'version': 2,
       'themeStyle': 'jade',
       'autoCheckUpdates': true,
       'lastUpdateCheckAt': '',
+      'simpleMode': true,
     });
   });
 
@@ -123,6 +124,7 @@ void main() {
     expect(legacy.themeStyle, AppThemeStyle.indigo);
     expect(legacy.autoCheckUpdates, isTrue);
     expect(legacy.lastUpdateCheckAt, '');
+    expect(legacy.simpleMode, isTrue);
 
     await file.writeAsString(
       '{"version": 1, "autoCheckUpdates": "yes", "lastUpdateCheckAt": 42}',

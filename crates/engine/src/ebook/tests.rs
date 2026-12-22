@@ -1207,6 +1207,27 @@ fn reader_layout_modes_emit_inline_markup_and_modern_css() {
 }
 
 #[test]
+fn indent_css_layout_writes_inline_text_indent_without_full_width_spaces() {
+    let text = "第一章 甲\n正文一。\n正文二。";
+    let plan = DesktopPlan {
+        layout: LayoutPlan {
+            reader_layout: "indent-css".into(),
+            merge_lines: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &plan).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    assert!(read(&mut zip, "EPUB/style.css").contains("p{text-indent:2em}"));
+    let page = read(&mut zip, "EPUB/p1.xhtml");
+    assert!(page.contains(r#"style="text-indent:2em;text-align:justify;"#));
+    assert!(page.contains(">正文一。</p>"));
+    assert!(page.contains(">正文二。</p>"));
+    assert!(!page.contains(">　　正文一。</p>"));
+}
+
+#[test]
 fn modern_layout_writes_dedicated_part_pages_and_roundtrips() {
     let text = "卷前资料。\n第一卷 初开\n第一章 甲\n文甲。\n第二章 乙\n文乙。\n第三章 丙\n文丙。\n第二卷 再始\n第一章 丁\n文丁。\n第二章 戊\n文戊。\n第三章 己\n文己。";
     let plan = DesktopPlan {
@@ -1289,6 +1310,26 @@ fn merged_lines_join_soft_wraps_and_split_at_blank_lines() {
     assert!(page.contains(">　　第一行第二行</p>"));
     assert!(page.contains(">　　第三行 English words here</p>"));
     assert!(!page.contains("<br/>"));
+}
+
+#[test]
+fn merged_lines_keep_paragraphs_when_source_has_no_blank_lines() {
+    let text = "第一章 甲\n第一段。\n第二段！\n第三段”\n第二章 乙\n文乙。";
+    let plan = DesktopPlan {
+        layout: LayoutPlan {
+            reader_layout: "standard".into(),
+            merge_lines: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let bytes = with_plan(text, &plan).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+    let page = read(&mut zip, "EPUB/p1.xhtml");
+    assert!(page.contains(">　　第一段。</p>"));
+    assert!(page.contains(">　　第二段！</p>"));
+    assert!(page.contains(">　　第三段”</p>"));
+    assert!(!page.contains("第一段。第二段"));
 }
 
 #[test]

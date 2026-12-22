@@ -386,7 +386,7 @@ void main() {
     await _tap(tester, '超大章');
     expect(find.textContaining('卷 1 · 第 1 章 · 长章'), findsOneWidget);
     expect(find.text('待确认'), findsOneWidget);
-    expect(find.text('约 30,000 字 · 第 1–20 行'), findsOneWidget);
+    expect(find.text('约 3万字 · 第 1–20 行'), findsOneWidget);
 
     await _tap(tester, '导出');
     await _tap(tester, '开始导出');
@@ -531,7 +531,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('large-split-0')));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('建议方案：共 2 刀 → 3 段；最大约 18,000 字'),
+      find.textContaining('建议方案：共 2 刀 → 3 段；最大约 1.8万字'),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('split-suggestion-6')), findsOneWidget);

@@ -866,9 +866,9 @@ void main() {
     final layout = fake.lastPlan!.layout!;
     expect(layout.mergeLines, isTrue);
     expect(layout.tocPage, isFalse);
-    expect(layout.readerLayout, 'standard');
+    expect(layout.readerLayout, 'indent-css');
     expect(layout.customCss, contains('body{margin:0;padding:0}'));
-    expect(layout.customCss, contains('p{margin:0;text-indent:0'));
+    expect(layout.customCss, contains('p{margin:0;text-align:justify}'));
   });
 
   testWidgets('AZW3 and KFX formats reach the writer', (tester) async {

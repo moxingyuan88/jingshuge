@@ -3,5 +3,5 @@
   "certificate_sha256": "a9798966a36345633ebd2f13ccbdbd7434876f2ca1106865e26407989215d52a",
   "subject": "CN=Android Debug, O=Android, C=US",
   "debug_keystore": "~/.android/debug.keystore",
-  "note": "项目不做正式代码签名（RQ-002），release 包沿用构建机 ~/.android/debug.keystore 的调试签名。发布机必须保留该密钥库；丢失后新包无法覆盖安装旧版。verify_release.py 用这里的 SHA-256 指纹核对 APK 证书。"
+  "note": "项目不做正式代码签名，release 包沿用构建机 ~/.android/debug.keystore 的调试签名。发布机必须保留该密钥库；丢失后新包无法覆盖安装旧版。verify_release.py 用这里的 SHA-256 指纹核对 APK 证书。"
 }

@@ -35,7 +35,7 @@ class OutlinePage extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                trailing: Text('${chapter.characterCount} 字'),
+                trailing: Text(formatWordCount(chapter.characterCount)),
               ),
           ],
         ),

@@ -13,6 +13,13 @@ CoverImage _cover(String name) => CoverImage(
 );
 
 void main() {
+  test('the first cover is the default city illustration', () {
+    final controller = CoverController();
+    addTearDown(controller.dispose);
+    expect(controller.template.styleKey, coverTemplateStyles.keys.first);
+    expect(coverTemplateStyles[controller.template.styleKey], '巷口烟火');
+  });
+
   test('keeps the picked cover', () async {
     final controller = CoverController(picker: () async => _cover('封面.png'));
     addTearDown(controller.dispose);
@@ -88,6 +95,37 @@ void main() {
     expect(controller.cover?.width, 900);
     expect(controller.error, isNull);
   });
+
+  test(
+    'all six illustrations generate offline through the Android controller',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final controller = CoverController();
+      addTearDown(controller.dispose);
+      for (final key in [
+        'horizon',
+        'scroll',
+        'bind',
+        'jian',
+        'gong',
+        'shuimo',
+      ]) {
+        controller.clear();
+        controller.selectTemplate(
+          CoverTemplate(styleKey: key, paletteKey: 'dai'),
+        );
+        await controller.generateFromTemplate(
+          title: '当城市的最后一盏灯亮起时 2088',
+          author: '',
+        );
+        expect(controller.error, isNull, reason: key);
+        final header = ByteData.sublistView(controller.cover!.bytes);
+        expect(header.getUint32(0), 0x89504e47);
+        expect(header.getUint32(16), 900);
+        expect(header.getUint32(20), 1200);
+      }
+    },
+  );
 
   test('template generation needs a title', () async {
     final controller = CoverController(

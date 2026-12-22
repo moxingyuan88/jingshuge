@@ -14,7 +14,7 @@ part 'desktop_preferences.dart';
 part 'desktop_store.dart';
 part 'session_codec.dart';
 
-const kAppVersion = '2.1.2';
+const kAppVersion = '2.2.0';
 
 /// Export formats shared by settings, saved review plans and the export step.
 /// AZW3 and KFX are generated from the formatted EPUB through the bundled boko.
@@ -77,7 +77,7 @@ const _fontFamilies = <String>{
   'KaiTi',
 };
 
-const _defaultInterfaceFont = '净书阁黑体';
+const _defaultInterfaceFont = DeskType.round;
 
 /// Earlier 2.0.2 previews stored upstream font names; keep those preferences valid.
 const _legacyFontFamilies = <String, String>{

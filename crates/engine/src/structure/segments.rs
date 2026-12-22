@@ -1,4 +1,4 @@
-//! Estimate volume boundaries before applying the stricter per-volume parser.
+﻿//! Estimate volume boundaries before applying the stricter per-volume parser.
 //! Keep sparse events so candidate recognition is not repeated on every pass.
 
 use std::collections::HashMap;
@@ -19,6 +19,53 @@ pub(super) fn should_try_loose(strict: usize, lines: usize) -> bool {
 
 pub(super) fn prefer_loose(strict: usize, loose: usize, lines: usize) -> bool {
     loose > strict && (strict < 5 || loose * 2 >= strict * 3) && loose <= 12.max(lines / 3)
+}
+
+/// 连续空行通常出现在合订本的分部处，等同于一条分隔线：只影响编号承接的判定，
+/// 不会单独制造卷边界。
+pub(super) const BLANK_RUN_BREAK: usize = 8;
+
+/// 一次切分结果的整体形状，用于在不重复读文本的前提下比较严格与宽松两种扫描。
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Quality {
+    pub chapters: usize,
+    pub oversized: usize,
+    pub tiny: usize,
+}
+
+/// 短于该长度的正文视为可疑碎片，用于判断宽松扫描是否把正文句误判成章。
+const TINY_BODY_UNITS: usize = 300;
+
+impl Quality {
+    pub(super) fn of(volumes: &[super::Volume]) -> Self {
+        let mut quality = Self::default();
+        for chapter in volumes.iter().flat_map(|v| &v.chapters) {
+            quality.chapters += 1;
+            quality.oversized += usize::from(chapter.body_units > super::OVERSIZED_BODY_UNITS);
+            quality.tiny += usize::from(chapter.body_units < TINY_BODY_UNITS);
+        }
+        quality
+    }
+}
+
+/// 严格扫描出现超大章时也要再跑一次宽松扫描，否则永远没有机会修正。
+pub(super) fn needs_loose(quality: Quality, strict: usize, lines: usize) -> bool {
+    quality.oversized > 0 || should_try_loose(strict, lines)
+}
+
+/// 只有直接修好了超大章，或者没有超大章但符合旧的命中增长规则时，才换用宽松结果。
+pub(super) fn prefer_loose_quality(strict: Quality, loose: Quality, lines: usize) -> bool {
+    if loose.chapters == 0 || loose.chapters < strict.chapters || loose.chapters > 12.max(lines / 3)
+    {
+        return false;
+    }
+    if strict.oversized == 0 {
+        return prefer_loose(strict.chapters, loose.chapters, lines);
+    }
+    // 超大章不变差、章节确有增加、碎片章不过量，就采用宽松切分。
+    loose.oversized <= strict.oversized
+        && loose.chapters > strict.chapters
+        && loose.tiny <= strict.tiny + (loose.chapters / 4).max(4)
 }
 
 fn tidy_title(raw: &str) -> String {
@@ -82,6 +129,17 @@ pub(super) struct Segment {
     pub start: usize,
     pub name: String,
     count: usize,
+}
+
+impl Segment {
+    /// 以任意行范围构造一个分段，供局部重切复用已有的接受流程。
+    pub(super) fn at(start: usize, name: &str) -> Self {
+        Self {
+            start,
+            name: name.to_owned(),
+            count: 0,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -169,6 +227,7 @@ impl Scan {
         };
         let mut state = Estimate::default();
         let mut marks = Vec::new();
+        let mut blanks = 0_usize;
         for (at, line) in book.lines.iter().enumerate() {
             if at.is_multiple_of(4096) {
                 progress(if loose {
@@ -179,10 +238,18 @@ impl Scan {
             }
             let s = line.trim();
             if s.is_empty() {
+                blanks += 1;
                 continue;
+            }
+            if std::mem::take(&mut blanks) >= BLANK_RUN_BREAK {
+                state.separated = true;
             }
             if is_separator(s) {
                 state.separated = true;
+                continue;
+            }
+            // 用户排除规则命中整行时按正文处理：既不产生章标记，也不开新卷。
+            if book.excluded(s) {
                 continue;
             }
             let ad = is_heading_ad(s);

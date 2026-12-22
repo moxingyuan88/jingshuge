@@ -29,12 +29,12 @@ void main() {
     () {
       final legacy = DesktopPreferences.decode('{"darkMode":true}');
       expect(legacy.themeMode, DeskThemeMode.dark);
-      expect(legacy.fontFamily, '净书阁黑体');
+      expect(legacy.fontFamily, '净书阁圆体');
       expect(legacy.defaultFormat, 'epub');
       expect(legacy.effectiveOutputDirectory, isNotEmpty);
 
       const legacyFonts = <String, String>{
-        'Source Han Sans SC': '净书阁黑体',
+        'Source Han Sans SC': '净书阁圆体',
         'Source Han Serif SC': '净书阁宋体',
         'LXGW WenKai': '净书阁楷体',
         'Zhuque Fangsong': '净书阁仿宋',
@@ -79,7 +79,7 @@ void main() {
       );
       expect(invalid.themeMode, DeskThemeMode.system);
       expect(invalid.themeStyle, DeskThemeStyle.ochre);
-      expect(invalid.fontFamily, '净书阁黑体');
+      expect(invalid.fontFamily, '净书阁圆体');
       expect(invalid.fontScale, 1);
       expect(invalid.outputDirectory, '');
       expect(invalid.defaultFormat, 'epub');
@@ -90,7 +90,7 @@ void main() {
       expect(invalid.layoutIndent, 20);
       expect(invalid.readerProfile, ReaderProfile.generic);
       expect(invalid.tocPage, isFalse);
-      expect(invalid.coverStyle, 'scroll');
+      expect(invalid.coverStyle, 'bind');
       expect(invalid.coverPalette, 'xuan');
       expect(invalid.protectedWords, isEmpty);
       expect(invalid.customAdWords, isEmpty);
@@ -156,15 +156,16 @@ void main() {
     },
   );
 
-  test('cover styles and palettes match 1.1.9 and migrate preview keys', () {
+  test('cover styles default to the first choice and migrate preview keys', () {
+    expect(const DesktopPreferences().coverStyle, deskCoverStyles.keys.first);
     expect(deskCoverStyles.keys, [
-      'horizon',
-      'scroll',
       'bind',
       'jian',
-      'qinglv',
+      'horizon',
+      'scroll',
       'gong',
       'shuimo',
+      'qinglv',
       'bamboo',
     ]);
     expect(deskCoverPalettes.keys, ['xuan', 'silk', 'dai', 'zhu', 'mo']);
@@ -176,7 +177,7 @@ void main() {
       'ink': 'shuimo',
       'scroll': 'scroll',
       'bamboo': 'bamboo',
-      'missing': 'scroll',
+      'missing': 'bind',
     };
     for (final entry in aliases.entries) {
       final prefs = DesktopPreferences.decode(

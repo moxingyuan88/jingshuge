@@ -18,6 +18,61 @@ Future<void> _pumpFor(WidgetTester tester, int milliseconds) async {
 }
 
 void main() {
+  testWidgets('simple mode keeps the whole workflow on one screen', (
+    tester,
+  ) async {
+    final engine = FakeEngine(
+      probeResult: const BookProbeResult(
+        name: '样书.txt',
+        path: '/cache/sample.txt',
+        fingerprint: 'sample-fingerprint',
+        sourceFormat: 'txt',
+        encoding: 'UTF-8',
+        inputBytes: 2048,
+        lineCount: 120,
+        volumeCount: 1,
+        chapterCount: 2,
+        candidateCount: 12,
+        characterCount: 4321,
+        volumes: [],
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          platform: FakePlatform(),
+          engine: engine,
+          simpleMode: true,
+          onSimpleModeChanged: (_) {},
+          pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('simple-empty')), findsOneWidget);
+    expect(find.byKey(const ValueKey('workflow-dock-0')), findsNothing);
+    expect(find.byKey(const ValueKey('android-mode-simple')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('simple-pick-book')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('simple-workspace')), findsOneWidget);
+    expect(find.byKey(const ValueKey('simple-title-field')), findsOneWidget);
+    expect(find.byKey(const ValueKey('simple-cover-card')), findsOneWidget);
+    expect(find.text('1 卷 · 2 章 · 4,321字'), findsOneWidget);
+
+    await tester.drag(
+      find.byKey(const ValueKey('simple-workspace')),
+      const Offset(0, -500),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('simple-export-button')), findsOneWidget);
+    expect(find.text('目标阅读器'), findsOneWidget);
+    expect(find.byKey(const ValueKey('workflow-dock-0')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('shows parsed draft summary across all five steps', (
     tester,
   ) async {
@@ -636,6 +691,8 @@ void main() {
     expect(engine.lastRequest!.options.title, '样书');
     expect(engine.lastRequest!.options.format, 'epub');
     expect(find.textContaining('EPUB 已保存'), findsOneWidget);
+    expect(find.text('选择书稿'), findsOneWidget);
+    expect(find.textContaining('1 卷'), findsNothing);
   });
 
   testWidgets('export format selection reaches the engine and the picker', (
@@ -662,7 +719,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('workflow-dock-4')));
     await tester.pumpAndSettle();
 
-    expect(find.text('AZW3 与 KFX 由引擎内置的 boko 0.6.0 生成，均为未加密文件。'), findsOneWidget);
+    expect(
+      find.text('AZW3 与 KFX 由引擎内置的 boko 0.6.0 生成，均为未加密文件。'),
+      findsOneWidget,
+    );
     await tester.ensureVisible(find.text('KFX'));
     await tester.tap(find.text('KFX'));
     await tester.pumpAndSettle();
@@ -766,10 +826,7 @@ void main() {
       180,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(
-      find.textContaining('当前版本 v$kAndroidAppVersion'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('当前版本 v$kAndroidAppVersion'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('check-update')));
     await tester.pumpAndSettle();
     expect(checked, 1);
@@ -882,10 +939,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-about')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('about-page')), findsOneWidget);
-    expect(
-      find.text('v$kAndroidAppVersion · 去芜存菁，净字成书'),
-      findsOneWidget,
-    );
+    expect(find.text('v$kAndroidAppVersion · 去芜存菁，净字成书'), findsOneWidget);
     expect(find.textContaining('GPL-3.0-or-later'), findsWidgets);
 
     // 离线许可文档直接读取 APK 内置资产，不依赖网络。
@@ -903,9 +957,7 @@ void main() {
     await tester.ensureVisible(find.text('项目仓库'));
     await tester.tap(find.text('项目仓库'));
     await tester.pumpAndSettle();
-    expect(platform.openedUrls, [
-      'https://github.com/moxingyuan88/jingshuge',
-    ]);
+    expect(platform.openedUrls, ['https://github.com/moxingyuan88/jingshuge']);
 
     await tester.ensureVisible(find.text('隐私说明'));
     await tester.tap(find.text('隐私说明'));

@@ -180,16 +180,6 @@ const _layoutPresets =
 
 const _largeChapterThreshold = 20000;
 
-String _formatCount(int value) {
-  final text = value.toString();
-  final buffer = StringBuffer();
-  for (var i = 0; i < text.length; i++) {
-    if (i > 0 && (text.length - i) % 3 == 0) buffer.write(',');
-    buffer.write(text[i]);
-  }
-  return buffer.toString();
-}
-
 class _LargeChapter {
   const _LargeChapter({
     required this.chapterIndex,
@@ -442,6 +432,18 @@ class ReviewFlowState extends State<ReviewFlow> {
   void setState(VoidCallback fn) {
     super.setState(fn);
     widget.onStateChanged?.call();
+  }
+
+  /// Keeps the detailed workflow in sync when the target reader is changed in
+  /// the simple workspace and the reader then switches back.
+  void applyReaderProfile(ReaderProfile profile) {
+    if (profile == _readerProfile) return;
+    setState(() {
+      _readerProfile = profile;
+      if (profile.mergeLines != null) _mergeLines = profile.mergeLines!;
+      if (profile.readerLayout != null) _readerLayout = profile.readerLayout!;
+      if (profile.tocPage != null) _tocPage = profile.tocPage!;
+    });
   }
 
   @override

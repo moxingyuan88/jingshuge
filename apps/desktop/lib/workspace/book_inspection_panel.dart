@@ -180,6 +180,8 @@ class _BookInspectionPanelState extends State<BookInspectionPanel> {
               else ...[
                 if (inspection.nulCharacterCount > 0)
                   _Warning(count: inspection.nulCharacterCount),
+                if (outline != null && !outline.numbering.isEmpty)
+                  _NumberingWarning(numbering: outline.numbering),
                 Expanded(
                   child: IndexedStack(
                     index: candidates ? 1 : 0,
@@ -260,6 +262,51 @@ class _Warning extends StatelessWidget {
   }
 }
 
+class _NumberingWarning extends StatelessWidget {
+  const _NumberingWarning({required this.numbering});
+
+  final OutlineNumbering numbering;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = <String>[
+      if (numbering.missing > 0) '缺章号 ${numbering.missing} 处',
+      if (numbering.duplicates > 0) '重复章号 ${numbering.duplicates} 处',
+    ];
+    final message = '目录章号${parts.join('、')}，可能缺章或重复编号，请对照原稿复核。';
+    final short = MediaQuery.sizeOf(context).height < 650;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: short ? 4 : 8),
+      margin: EdgeInsets.only(bottom: short ? 4 : 10),
+      decoration: BoxDecoration(
+        color: DeskColors.gold.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.tag_rounded, color: DeskColors.gold, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Tooltip(
+              message: message,
+              child: Text(
+                message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: DeskColors.gold,
+                  fontSize: 12,
+                  height: 1.5,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CandidatePane extends StatefulWidget {
   const _CandidatePane({super.key, required this.inspection});
 
@@ -278,7 +325,7 @@ class _CandidatePaneState extends State<_CandidatePane> {
     final metrics = [
       _Metric(label: '文件编码', value: report.encoding),
       _Metric(label: '文件大小', value: _byteSize(report.inputBytes)),
-      _Metric(label: '字符数', value: '${report.characterCount}'),
+      _Metric(label: '字符数', value: formatWordCount(report.characterCount)),
       _Metric(label: '总行数', value: '${report.lineCount}'),
       _Metric(label: '严格候选', value: '${report.strictCandidateCount}'),
       _Metric(label: '宽松补充候选', value: '${report.looseOnlyCandidateCount}'),

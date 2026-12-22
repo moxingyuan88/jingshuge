@@ -1,4 +1,4 @@
-﻿import 'dart:io';
+import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,49 +73,94 @@ void main() {
 
   XFile draft() => XFile(draftFile.path, name: '样书.txt');
 
-  test('saves the current draft and restores it on the next launch', () async {
-    final engine = FakeEngine();
-    final first = buildHome(data, engine, draft: draft());
+  test(
+    'upgrade install restores the draft saved by the previous version',
+    () async {
+      final engine = FakeEngine();
+      final first = buildHome(data, engine, draft: draft());
+      addTearDown(first.dispose);
+
+      await first.home.pickAndProbe();
+      expect(first.home.probe, isNotNull);
+      expect(first.home.privateCopyMessage, contains('已保存私有副本'));
+      final libraryPath = first.home.probe!.path;
+
+      first.home.setSuggestionAccepted(3, true);
+      await first.manual.loadLine(3);
+      first.manual.addJoin();
+      expect(first.manual.count, 1);
+
+      first.session.scheduleSave(
+        title: '合成样书',
+        author: '测试作者',
+        metadata: const BookMetadataInput(publisher: '合成出版社'),
+        layout: const BookLayoutInput(fontSizePercent: 110),
+        template: const CoverTemplate(),
+      );
+      await first.session.flush();
+      expect(first.session.saveError, isNull);
+
+      final saved = await SessionStore(data).read();
+      expect(saved, isNotNull);
+      await SessionStore(data).write(
+        SessionSnapshot(
+          fingerprint: saved!.fingerprint,
+          fileName: saved.fileName,
+          sourceName: saved.sourceName,
+          title: saved.title,
+          author: saved.author,
+          appVersion: '1.2.0',
+          metadata: saved.metadata,
+          layout: saved.layout,
+          template: saved.template,
+          cover: saved.cover,
+          accepted: saved.accepted,
+          revisions: saved.revisions,
+        ),
+      );
+
+      final second = buildHome(data, FakeEngine());
+      addTearDown(second.dispose);
+
+      await second.session.restore();
+
+      expect(second.session.notice, '已恢复上次的编辑会话。');
+      expect(second.home.probe?.fingerprint, 'sample-fingerprint');
+      expect(second.home.probe?.path, libraryPath);
+      expect(second.home.acceptedLines, {3});
+      expect(second.manual.revisions.single.line, 3);
+      expect(second.home.reviewLoaded, isTrue);
+
+      final restored = second.session.takeRestored();
+      expect(restored?.title, '合成样书');
+      expect(restored?.author, '测试作者');
+      expect(restored?.metadata.publisher, '合成出版社');
+      expect(restored?.layout.fontSizePercent, 110);
+      expect(second.session.takeRestored(), isNull);
+    },
+  );
+
+  test('normal relaunch starts fresh instead of restoring', () async {
+    final first = buildHome(data, FakeEngine(), draft: draft());
     addTearDown(first.dispose);
-
     await first.home.pickAndProbe();
-    expect(first.home.probe, isNotNull);
-    expect(first.home.privateCopyMessage, contains('已保存私有副本'));
-    final libraryPath = first.home.probe!.path;
-
-    first.home.setSuggestionAccepted(3, true);
-    await first.manual.loadLine(3);
-    first.manual.addJoin();
-    expect(first.manual.count, 1);
-
     first.session.scheduleSave(
       title: '合成样书',
       author: '测试作者',
-      metadata: const BookMetadataInput(publisher: '合成出版社'),
-      layout: const BookLayoutInput(fontSizePercent: 110),
+      metadata: const BookMetadataInput(),
+      layout: const BookLayoutInput(),
       template: const CoverTemplate(),
     );
     await first.session.flush();
-    expect(first.session.saveError, isNull);
+    expect(await SessionStore(data).read(), isNotNull);
 
     final second = buildHome(data, FakeEngine());
     addTearDown(second.dispose);
-
     await second.session.restore();
 
-    expect(second.session.notice, '已恢复上次的编辑会话。');
-    expect(second.home.probe?.fingerprint, 'sample-fingerprint');
-    expect(second.home.probe?.path, libraryPath);
-    expect(second.home.acceptedLines, {3});
-    expect(second.manual.revisions.single.line, 3);
-    expect(second.home.reviewLoaded, isTrue);
-
-    final restored = second.session.takeRestored();
-    expect(restored?.title, '合成样书');
-    expect(restored?.author, '测试作者');
-    expect(restored?.metadata.publisher, '合成出版社');
-    expect(restored?.layout.fontSizePercent, 110);
-    expect(second.session.takeRestored(), isNull);
+    expect(second.session.notice, contains('从头开始'));
+    expect(second.home.probe, isNull);
+    expect(await SessionStore(data).read(), isNull);
   });
 
   test('discards a session whose private copy disappeared', () async {

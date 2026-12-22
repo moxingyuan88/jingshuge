@@ -82,7 +82,7 @@ def build(cli: Path, dest: Path, kindle: bool, epubcheck: Path | None = None) ->
             audit = run("verify", "--json", str(output))["results"][0]
             if not audit["valid"] or audit["chapters"] != 6 or (style != "preserve" and audit["volumes"] != 2) or audit["leftovers"]:
                 raise ValueError(audit)
-            if len(audit["checks"]) != 13 or set(audit["checks"].values()) != {"通过"}:
+            if len(audit["checks"]) != 14 or set(audit["checks"].values()) != {"通过"}:
                 raise ValueError(audit["checks"])
             if epubcheck:
                 subprocess.run(["java", "-jar", str(epubcheck), str(output)], check=True, timeout=120)

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import 'cover_styles.dart';
@@ -12,23 +13,13 @@ part 'cover_art_palette.dart';
 part 'cover_art_typography.dart';
 part 'cover_art_drawing.dart';
 part 'cover_art_inscription.dart';
-part 'cover_art/horizon.dart';
-part 'cover_art/scroll.dart';
-part 'cover_art/bind.dart';
-part 'cover_art/jian.dart';
+part 'cover_art/illustration.dart';
 part 'cover_art/qinglv.dart';
-part 'cover_art/gong.dart';
-part 'cover_art/shuimo.dart';
 part 'cover_art/bamboo.dart';
 
 const double _coverWidth = 900;
 const double _coverHeight = 1200;
 
-/// Cover templates and palettes ported from 净书阁 1.1.9 (`cover-art.js`).
-///
-/// The canvas is always laid out at 900×1200 and then scaled to the paint
-/// bounds, so previews and exported PNGs are identical. All random marks come
-/// from a deterministic seed derived from style, palette, title and author.
 class CoverArt extends CustomPainter {
   const CoverArt({
     required this.title,
@@ -42,11 +33,17 @@ class CoverArt extends CustomPainter {
   final String styleKey;
   final String paletteKey;
 
+  String get _style => normalizeDeskCoverStyle(styleKey);
+  _Illustration? get _illustration => _illustrations[_style];
+  _CoverPalette get _palette =>
+      _coverPalettes[normalizeDeskCoverPalette(paletteKey)]!;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final style = normalizeDeskCoverStyle(styleKey, fallback: 'horizon');
-    final palette = _coverPalettes[normalizeDeskCoverPalette(paletteKey)]!;
-    final cleanTitle = _cleanText(title).isEmpty ? '未命名' : _cleanText(title);
+    final style = _style;
+    final palette = _palette;
+    final cleaned = _cleanText(title);
+    final cleanTitle = cleaned.isEmpty ? '未命名' : cleaned;
     final cleanAuthor = _cleanText(author);
     final random = _Rng(
       _hashStr('$style|${palette.id}|$cleanTitle|$cleanAuthor'),
@@ -55,27 +52,13 @@ class CoverArt extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     canvas.scale(size.width / _coverWidth, size.height / _coverHeight);
-    canvas.drawRect(
-      const Rect.fromLTWH(0, 0, _coverWidth, _coverHeight),
-      Paint()..color = _hex(palette.base),
-    );
-    switch (style) {
-      case 'horizon':
-        _drawHorizon(canvas, palette, random, cleanTitle, cleanAuthor, info);
-      case 'scroll':
-        _drawScroll(canvas, palette, random, cleanTitle, cleanAuthor, info);
-      case 'bind':
-        _drawBind(canvas, palette, random, cleanTitle, cleanAuthor, info);
-      case 'jian':
-        _drawJian(canvas, palette, random, cleanTitle, cleanAuthor, info);
-      case 'qinglv':
-        _drawQinglv(canvas, palette, random, cleanTitle, cleanAuthor, info);
-      case 'gong':
-        _drawGong(canvas, palette, random, cleanTitle, cleanAuthor, info);
-      case 'shuimo':
-        _drawShuimo(canvas, palette, random, cleanTitle, cleanAuthor, info);
-      default:
-        _drawBamboo(canvas, palette, random, cleanTitle, cleanAuthor, info);
+    final art = _illustration;
+    if (art != null) {
+      art.paintLettering(canvas, palette, cleanTitle, cleanAuthor);
+    } else if (style == 'qinglv') {
+      _drawQinglv(canvas, palette, random, cleanTitle, cleanAuthor, info);
+    } else {
+      _drawBamboo(canvas, palette, random, cleanTitle, cleanAuthor, info);
     }
     canvas.restore();
   }
@@ -110,16 +93,27 @@ class CoverPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final painter = CoverArt(
+      title: title,
+      author: author,
+      styleKey: styleKey,
+      paletteKey: paletteKey,
+    );
+    final art = painter._illustration;
+    Widget? background;
+    if (art != null) {
+      background = Image.asset(
+        art.asset,
+        fit: BoxFit.fill,
+        filterQuality: FilterQuality.medium,
+      );
+      final grade = painter._palette.grade;
+      if (grade != null)
+        background = ColorFiltered(colorFilter: grade, child: background);
+    }
     final preview = AspectRatio(
       aspectRatio: 3 / 4,
-      child: CustomPaint(
-        painter: CoverArt(
-          title: title,
-          author: author,
-          styleKey: styleKey,
-          paletteKey: paletteKey,
-        ),
-      ),
+      child: CustomPaint(foregroundPainter: painter, child: background),
     );
     final shadowColor = Theme.of(context).colorScheme.shadow;
     return Container(
@@ -153,24 +147,41 @@ Future<Uint8List> renderCoverPng({
   required String styleKey,
   required String paletteKey,
 }) async {
-  const width = 900.0;
-  const height = 1200.0;
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, width, height));
-  CoverArt(
+  const size = Size(_coverWidth, _coverHeight);
+  final painter = CoverArt(
     title: title,
     author: author,
     styleKey: styleKey,
     paletteKey: paletteKey,
-  ).paint(canvas, const Size(width, height));
-  final image = await recorder.endRecording().toImage(
-    width.toInt(),
-    height.toInt(),
   );
+  final background = await painter._illustration?.load();
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder, Offset.zero & size);
   try {
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    if (background != null) {
+      canvas.drawImage(
+        background,
+        Offset.zero,
+        Paint()..colorFilter = painter._palette.grade,
+      );
+    }
+    painter.paint(canvas, size);
+    final picture = recorder.endRecording();
+    try {
+      final image = await picture.toImage(
+        size.width.toInt(),
+        size.height.toInt(),
+      );
+      try {
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      } finally {
+        image.dispose();
+      }
+    } finally {
+      picture.dispose();
+    }
   } finally {
-    image.dispose();
+    background?.dispose();
   }
 }

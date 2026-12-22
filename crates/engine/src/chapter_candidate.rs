@@ -431,10 +431,51 @@ fn parse_special_sequence(text: &str, raw: &str) -> Option<ChapterCandidate> {
     ))
 }
 
+/// 量词排除表：量词后面紧跟这些字时，这一行是正文里的数量短语，不是章节标题。
+/// 表结构便于后续由用户规则追加同类排除项。
+pub(crate) const UNIT_COLLISIONS: &[(char, &[char])] = &[
+    ('节', &['课']),
+    ('回', &['合']),
+    (
+        '集',
+        &[
+            '合', '和', '体', '团', '中', '会', '市', '贸', '邮', '结', '训', '散', '资', '聚',
+        ],
+    ),
+    (
+        '部',
+        &['分', '门', '队', '长', '落', '署', '位', '属', '下'],
+    ),
+    ('篇', &['目', '幅']),
+    (
+        '本',
+        &[
+            '人', '身', '书', '子', '事', '命', '领', '来', '就', '是', '在', '有', '没', '的',
+            '月', '年', '期',
+        ],
+    ),
+];
+
+/// 量词后面紧跟常用词的下一字时（第一节课、第一回合、第三集中营），
+/// 这一行是正文里的数量短语，不是章节标题。
+pub(crate) fn unit_word_collision(unit: char, rest: &str) -> bool {
+    let Some(next) = rest.chars().next() else {
+        return false;
+    };
+    UNIT_COLLISIONS
+        .iter()
+        .find(|(known, _)| *known == unit)
+        .is_some_and(|(_, blocked)| blocked.contains(&next))
+}
+
 fn parse_chinese_unit(text: &str, raw: &str) -> Option<ChapterCandidate> {
     let captures = RE_CN_HEAD.captures(text)?;
     let number_text = captures.get(1)?.as_str();
-    let unit = captures.get(2)?.as_str();
+    let unit_match = captures.get(2)?;
+    let unit = unit_match.as_str();
+    if unit_word_collision(unit.chars().next()?, &text[unit_match.end()..]) {
+        return None;
+    }
     let number = parse_number(number_text)?;
     if number == 0 {
         return Some(candidate(
@@ -632,6 +673,11 @@ fn parse_loose(text: &str, raw: &str) -> Option<ChapterCandidate> {
 fn parse_loose_episode(text: &str, raw: &str) -> Option<ChapterCandidate> {
     let captures = RE_JI_HEAD.captures(text)?;
     let number_text = captures.get(1)?.as_str();
+    if let Some(unit_end) = text.find('集')
+        && unit_word_collision('集', &text[unit_end + '集'.len_utf8()..])
+    {
+        return None;
+    }
     let number = parse_number(number_text)?;
     let tail = captures.get(2).map_or("", |value| value.as_str()).trim();
     if !(1..=9999).contains(&number) || !loose_title_ok(tail, true) {
@@ -1398,5 +1444,24 @@ mod tests {
             loose("BOOK VIIIIII").expect("legacy captures at most six numeral letters");
         assert_eq!(overflow_tail.number, Some(10));
         assert_eq!(overflow_tail.title, "I");
+    }
+
+    #[test]
+    fn unit_plus_common_word_stays_a_quantity_phrase() {
+        for line in ["第一节课开始", "第一回合 开始"] {
+            assert!(strict(line).is_none(), "{line}");
+        }
+        // 「章」不参与量词消歧：标题常直接接「程序」「承诺」等词。
+        assert_eq!(strict("第一章程序").expect("chapter title").number, Some(1));
+        for line in ["第三集合", "第二集中营", "第一节课 开始"] {
+            assert!(loose(line).is_none(), "{line}");
+        }
+        // 带分隔符的正常章节标题不受影响。
+        assert_eq!(
+            strict("第一节 风起").expect("plain section").number,
+            Some(1)
+        );
+        assert_eq!(strict("第一回 归来").expect("plain round").number, Some(1));
+        assert_eq!(loose("第2集 出发").expect("episode").number, Some(2));
     }
 }

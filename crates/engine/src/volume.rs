@@ -9,21 +9,21 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::chapter_candidate::{
-    CandidateKind, RecognitionMode, RuleId, parse_number, recognize, utf16_len,
+    CandidateKind, RecognitionMode, RuleId, parse_number, recognize, unit_word_collision, utf16_len,
 };
 
 const VOL_NUM: &str = r"[0-9０-９一二三四五六七八九十百千零〇两Ⅰ-Ⅻ]{1,9}";
 const CHAP_NUM: &str = r"[0-9０-９一二三四五六七八九十百千零〇两]{1,9}";
-const PLAIN: &str = r"[上中下终续外][卷部篇]";
+const PLAIN: &str = r"[上中下终续外][卷部篇册]";
 static PREFIX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"^(?:第\s*{VOL_NUM}\s*[卷部篇集]|卷\s*{VOL_NUM}|{VOL_NUM}(\S{{0,6}})之卷)"
+        r"^(?:第\s*{VOL_NUM}\s*[卷部篇集册本]|卷\s*{VOL_NUM}|{VOL_NUM}(\S{{0,6}})之卷)"
     ))
     .expect("valid volume prefix")
 });
 static NUMBERED_VOLUME: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"^(?:第\s*)?({VOL_NUM})\s*[卷部篇集册]|^卷\s*({VOL_NUM})"
+        r"^(?:第\s*)?({VOL_NUM})\s*[卷部篇集册本]|^卷\s*({VOL_NUM})"
     ))
     .expect("valid numbered volume expression")
 });
@@ -127,15 +127,26 @@ fn pure_shape(s: &str) -> bool {
             if after.starts_with('分') {
                 return false;
             }
+            // “第一本”单独成行通常是正文里的数量短语，只有带副标题才算卷。
+            if prefix.as_str().ends_with('本') && after.trim().is_empty() {
+                return false;
+            }
         } else if !after.starts_with(char::is_whitespace) || after.trim().is_empty() {
             return false;
         }
-        after.trim_start()
+        after
     } else if let Some(prefix) = PLAIN_PREFIX.find(s) {
-        s[prefix.end()..].trim_start()
+        &s[prefix.end()..]
     } else {
         return false;
     };
+    // 第三集合 / 第一部长 / 第五部分 之类的数量短语不是卷标题。
+    if let Some(unit) = s[..s.len() - tail.len()].chars().last()
+        && unit_word_collision(unit, tail)
+    {
+        return false;
+    }
+    let tail = tail.trim_start();
     // The original VOL_TAIL accepts any non-space first character, then up to
     // 18 UTF-16 units without strong punctuation.
     utf16_len(tail) <= 19 && !tail.chars().skip(1).any(|c| "。！？—…".contains(c))
@@ -154,7 +165,7 @@ pub(crate) fn volume_heading(s: &str, mode: RecognitionMode) -> Option<String> {
         s
     };
     if s.len() > 90
-        || !s.contains(['卷', '部', '篇', '集'])
+        || !s.contains(['卷', '部', '篇', '集', '册', '本'])
         || utf16_len(s) > 30
         || !pure_shape(s)
         || (mode == RecognitionMode::Loose && EPISODE.is_match(s))
@@ -605,6 +616,33 @@ mod tests {
             VolumeContext::new(&rows[1..])
                 .split(rows[0], Strict)
                 .is_some()
+        );
+    }
+
+    #[test]
+    fn booklet_units_are_volumes_only_with_a_real_title() {
+        for (line, expected) in [
+            ("第三册", "第三册"),
+            ("第三册 风起", "第三册 风起"),
+            ("第一本 风起", "第一本 风起"),
+            ("上册", "上册"),
+            ("下册 归途", "下册 归途"),
+            ("第2册：再会", "第2册：再会"),
+        ] {
+            assert_eq!(
+                volume_heading(line, Strict).as_deref(),
+                Some(expected),
+                "{line}"
+            );
+        }
+        for line in ["第一本", "第一本书", "第三集合", "第一部长", "第二篇目录"]
+        {
+            assert_eq!(volume_heading(line, Strict), None, "{line}");
+        }
+        assert_eq!(volume_number("第三册"), Some(3));
+        assert_eq!(
+            VolumeContext::new(&[]).split("第三册 第5章 风起", Strict),
+            Some(("第三册".into(), "第5章 风起".into()))
         );
     }
 }

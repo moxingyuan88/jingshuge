@@ -82,6 +82,7 @@ Future<void> _chooseBook(WidgetTester tester) async {
 }
 
 void main() {
+  _numberingTests();
   testWidgets('shows the loading state and bounded inspection statistics', (
     tester,
   ) async {
@@ -109,7 +110,7 @@ void main() {
 
     expect(find.text('UTF-8'), findsOneWidget);
     expect(find.text('80'), findsOneWidget);
-    expect(find.text('400'), findsOneWidget);
+    expect(find.text('400字'), findsOneWidget);
     expect(find.text('检查完成，可以进入章节分卷。'), findsOneWidget);
     expect(find.textContaining('空字符'), findsNothing);
     expect(
@@ -326,5 +327,70 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
+  });
+}
+
+OutlineChapter _numbered(int number) => OutlineChapter(
+  title: '第$number章',
+  number: number,
+  startLine: 1,
+  endLineInclusive: 2,
+);
+
+void _numberingTests() {
+  test('章号体检统计缺章号与重复章号', () {
+    final outline = BookOutline(
+      volumeCount: 2,
+      chapterCount: 5,
+      loose: false,
+      repeatedHeaders: 0,
+      recoveredNumbers: 0,
+      volumes: <OutlineVolume>[
+        OutlineVolume(
+          name: '第一卷',
+          startLine: 1,
+          chapterCount: 3,
+          chapters: <OutlineChapter>[
+            _numbered(1),
+            _numbered(2),
+            _numbered(5),
+          ],
+        ),
+        OutlineVolume(
+          name: '第二卷',
+          startLine: 9,
+          chapterCount: 2,
+          chapters: <OutlineChapter>[
+            _numbered(1),
+            _numbered(1),
+          ],
+        ),
+      ],
+    );
+    final numbering = outline.numbering;
+    expect(numbering.missing, 2, reason: '第 3、4 章缺失');
+    expect(numbering.duplicates, 1, reason: '第二卷重复第 1 章');
+    expect(numbering.isEmpty, isFalse);
+  });
+
+  test('没有编号的书不算异常', () {
+    const outline = BookOutline(
+      volumeCount: 1,
+      chapterCount: 1,
+      loose: false,
+      repeatedHeaders: 0,
+      recoveredNumbers: 0,
+      volumes: <OutlineVolume>[
+        OutlineVolume(
+          name: '',
+          startLine: 1,
+          chapterCount: 1,
+          chapters: <OutlineChapter>[
+            OutlineChapter(title: '楔子', number: null, startLine: 1, endLineInclusive: 3),
+          ],
+        ),
+      ],
+    );
+    expect(outline.numbering.isEmpty, isTrue);
   });
 }

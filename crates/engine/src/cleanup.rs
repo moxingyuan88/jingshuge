@@ -78,6 +78,18 @@ pub fn encode_custom_rule(rule: &str) -> String {
     custom::encode(custom::RULE_TAG, rule)
 }
 
+/// Encode one line-level exclusion pattern for chapter and volume detection.
+#[must_use]
+pub fn encode_exclusion_rule(pattern: &str) -> String {
+    custom::encode(custom::EXCLUDE_TAG, pattern)
+}
+
+/// 从保护通道里取出用户排除规则并编译。排除规则只影响卷章判定。
+pub(crate) fn exclusions(allowlist: &[String]) -> Result<crate::structure::Exclusions, String> {
+    let (_, config) = custom::parse(allowlist)?;
+    crate::structure::Exclusions::new(&config.excludes)
+}
+
 /// Validate all custom entries before a review or export starts. Plain
 /// protection words are left untouched.
 pub(crate) fn validate_custom(allowlist: &[String]) -> Result<(), String> {

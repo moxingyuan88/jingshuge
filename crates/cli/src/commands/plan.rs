@@ -277,7 +277,7 @@ mod tests {
         )
         .unwrap();
         let loaded = load(&path).unwrap();
-        assert_eq!(loaded.plan.layout.reader_layout, "standard");
+        assert_eq!(loaded.plan.layout.reader_layout, "indent-css");
         assert!(loaded.plan.layout.merge_lines);
         assert!(!loaded.plan.layout.toc_page);
         assert!(

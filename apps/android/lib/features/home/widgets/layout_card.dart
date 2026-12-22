@@ -81,6 +81,19 @@ class _LayoutCardState extends State<LayoutCard> {
   static double _metricOr(int value, int fallback) =>
       (value == 0 ? fallback : value).toDouble();
 
+  @override
+  void didUpdateWidget(covariant LayoutCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = widget.initial;
+    if (next.readerProfile == _readerProfile) return;
+    setState(() {
+      _readerProfile = next.readerProfile;
+      _readerLayout = next.readerLayout;
+      _tocPage = next.tocPage;
+      _mergeLines = next.mergeLines;
+    });
+  }
+
   void _emit() {
     widget.onChanged(
       BookLayoutInput(

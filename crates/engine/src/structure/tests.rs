@@ -1,4 +1,4 @@
-use super::{BookStructure, ContextRule, parse_book, segments};
+use super::{BookStructure, ContextRule, Exclusions, parse_book, parse_book_with, segments};
 use std::fmt::Write as _;
 
 fn synthetic(headings: &[&str]) -> String {
@@ -514,4 +514,312 @@ fn first_body_after_a_repeated_header_clears_the_join_state() {
             .collect::<Vec<_>>(),
         ["开篇", "感言"]
     );
+}
+
+#[test]
+fn loose_is_chosen_only_when_it_actually_fixes_oversized_chapters() {
+    let strict = segments::Quality {
+        chapters: 5,
+        oversized: 1,
+        tiny: 0,
+    };
+    assert!(segments::needs_loose(strict, 5, 600));
+    assert!(segments::prefer_loose_quality(
+        strict,
+        segments::Quality {
+            chapters: 30,
+            oversized: 0,
+            tiny: 1,
+        },
+        600
+    ));
+    // 修好了超大章，但短碎片章明显增多时仍保留严格结果。
+    assert!(!segments::prefer_loose_quality(
+        strict,
+        segments::Quality {
+            chapters: 60,
+            oversized: 0,
+            tiny: 40,
+        },
+        600
+    ));
+    // 超大章没变少但也没变差、章节又确实增加，可以采用。
+    assert!(segments::prefer_loose_quality(
+        strict,
+        segments::Quality {
+            chapters: 30,
+            oversized: 1,
+            tiny: 0,
+        },
+        600
+    ));
+    // 超大章反而变多，或者章节数变少，都不采用。
+    assert!(!segments::prefer_loose_quality(
+        strict,
+        segments::Quality {
+            chapters: 30,
+            oversized: 3,
+            tiny: 0,
+        },
+        600
+    ));
+    assert!(!segments::prefer_loose_quality(
+        strict,
+        segments::Quality {
+            chapters: 4,
+            oversized: 0,
+            tiny: 0,
+        },
+        600
+    ));
+    // 没有超大章时仍沿用原来的命中增长规则。
+    let plain = segments::Quality {
+        chapters: 30,
+        oversized: 0,
+        tiny: 0,
+    };
+    assert!(!segments::prefer_loose_quality(
+        plain,
+        segments::Quality {
+            chapters: 31,
+            oversized: 0,
+            tiny: 0,
+        },
+        3000
+    ));
+    assert!(!segments::needs_loose(plain, 30, 3000));
+}
+
+#[test]
+fn long_blank_runs_let_an_out_of_order_number_open_a_chapter() {
+    let mut body = String::new();
+    for n in 1..=10 {
+        writeln!(body, "第{n}章 短章{n}\n　　正文。").unwrap();
+    }
+    let accepted = format!("{body}{}020 新篇\n　　正文。\n", "\n".repeat(8));
+    let parsed = check_partition(&accepted);
+    assert_eq!(parsed.chapter_count(), 11);
+    assert_eq!(numbers(&parsed).last(), Some(&Some(20)));
+    // 少于阈值时保持原样，空行本身不会制造新章。
+    let short = format!("{body}{}020 新篇\n　　正文。\n", "\n".repeat(7));
+    assert_eq!(check_partition(&short).chapter_count(), 10);
+}
+
+#[test]
+fn oversized_strict_chapter_is_resplit_by_loose_markers_only() {
+    let mut text = String::new();
+    for n in 1..=40 {
+        writeln!(text, "第{n}章 短章{n}\n　　正文。").unwrap();
+    }
+    text.push_str("第41章 长夜\n");
+    text.push_str(&"云".repeat(7000));
+    text.push('\n');
+    for heading in ["一、风起", "二、云散", "三、归来"] {
+        writeln!(text, "{heading}\n{}", "云".repeat(6000)).unwrap();
+    }
+    let parsed = check_partition(&text);
+    assert!(
+        !parsed.segment_loose,
+        "整本宽松切分会超过行数上限，必须保留严格分段"
+    );
+    assert!(parsed.loose, "超大章内部改用宽松标记");
+    assert_eq!(parsed.chapter_count(), 44);
+    assert_eq!(
+        super::oversized_chapters(&parsed, super::OVERSIZED_BODY_UNITS).len(),
+        0
+    );
+    assert_eq!(numbers(&parsed)[40], Some(41));
+}
+
+#[test]
+fn whole_book_switches_to_loose_when_only_that_fixes_oversized_chapters() {
+    let mut text = String::new();
+    for n in 1..=5 {
+        writeln!(text, "第{n}章 短章{n}\n　　正文。").unwrap();
+    }
+    text.push_str("第6章 长夜\n");
+    text.push_str(&"云".repeat(7000));
+    text.push('\n');
+    for heading in ["一、风起", "二、云散", "三、归来"] {
+        writeln!(text, "{heading}\n{}", "云".repeat(6000)).unwrap();
+    }
+    let parsed = check_partition(&text);
+    assert!(parsed.segment_loose);
+    assert_eq!(parsed.chapter_count(), 9);
+    assert_eq!(
+        super::oversized_chapters(&parsed, super::OVERSIZED_BODY_UNITS).len(),
+        0
+    );
+}
+
+#[test]
+fn book_without_any_heading_gets_length_sections() {
+    let mut text = String::new();
+    for _ in 0..40 {
+        writeln!(text, "{}\n", "云".repeat(500)).unwrap();
+    }
+    let parsed = check_partition(&text);
+    assert_eq!(parsed.chapter_count(), 3);
+    assert_eq!(numbers(&parsed), [Some(1), Some(2), Some(3)]);
+    assert_eq!(
+        parsed.volumes[0]
+            .chapters
+            .iter()
+            .map(|chapter| chapter.title.as_str())
+            .collect::<Vec<_>>(),
+        ["第1节", "第2节", "第3节"]
+    );
+    assert!(
+        parsed
+            .volumes
+            .iter()
+            .flat_map(|volume| &volume.chapters)
+            .all(|chapter| (5_000..=9_600).contains(&chapter.body_units))
+    );
+}
+
+#[test]
+fn oversized_single_chapter_keeps_its_name_and_gains_sections() {
+    let mut text = String::from("第一章 长夜\n");
+    for _ in 0..60 {
+        writeln!(text, "{}\n", "云".repeat(500)).unwrap();
+    }
+    let parsed = check_partition(&text);
+    assert!(parsed.chapter_count() >= 3);
+    let chapters = &parsed.volumes[0].chapters;
+    assert_eq!(chapters[0].title, "长夜");
+    assert_eq!(chapters[0].number, Some(1));
+    assert_eq!(chapters[1].title, "第2节");
+    assert_eq!(numbers(&parsed)[2], Some(3));
+}
+
+#[test]
+fn short_unsegmented_book_keeps_a_single_body() {
+    let mut text = String::new();
+    for _ in 0..4 {
+        writeln!(text, "{}\n", "云".repeat(500)).unwrap();
+    }
+    let parsed = check_partition(&text);
+    assert_eq!(parsed.chapter_count(), 0);
+}
+
+#[test]
+fn fallback_sections_continue_the_original_chapter_number() {
+    let mut text = String::from("第十二章 长夜\n");
+    for _ in 0..60 {
+        writeln!(text, "{}\n", "云".repeat(500)).unwrap();
+    }
+    let parsed = check_partition(&text);
+    assert_eq!(parsed.volumes[0].chapters[0].title, "长夜");
+    assert_eq!(parsed.volumes[0].chapters[1].title, "第13节");
+    assert_eq!(
+        numbers(&parsed)[..3].to_vec(),
+        [Some(12), Some(13), Some(14)]
+    );
+}
+
+#[test]
+fn boilerplate_tiny_chapter_folds_into_the_previous_chapter() {
+    let mut text = String::new();
+    writeln!(text, "第一章 长章").unwrap();
+    for _ in 0..30 {
+        writeln!(text, "{}", "云".repeat(60)).unwrap();
+    }
+    writeln!(text, "第二章 （本章完）\n本章完，感谢支持。").unwrap();
+    writeln!(text, "第三章 长章").unwrap();
+    for _ in 0..30 {
+        writeln!(text, "{}", "云".repeat(60)).unwrap();
+    }
+    let parsed = check_partition(&text);
+    assert_eq!(parsed.chapter_count(), 2);
+    assert_eq!(numbers(&parsed), [Some(1), Some(3)], "只丢标题，不丢正文");
+    assert!(parsed.decisions.folded_empty >= 1);
+}
+
+#[test]
+fn short_but_real_chapter_is_kept() {
+    let mut text = String::new();
+    writeln!(text, "第一章 长章").unwrap();
+    for _ in 0..30 {
+        writeln!(text, "{}", "云".repeat(60)).unwrap();
+    }
+    writeln!(text, "第二章 短章\n尾段。").unwrap();
+    let parsed = check_partition(&text);
+    assert_eq!(parsed.chapter_count(), 2);
+}
+
+#[test]
+fn tiny_boilerplate_after_a_short_chapter_is_kept() {
+    let text = "第一章 短章\n正文。\n第二章 （本章完）\n本章完。\n";
+    let parsed = check_partition(text);
+    assert_eq!(parsed.chapter_count(), 2);
+}
+
+#[test]
+fn exclusion_rule_turns_a_prose_heading_back_into_body() {
+    let text = "第1章 初见\n　　正文第一段。\n第2章 他说这句话的时候\n　　正文第二段。\n第3章 收束\n　　正文第三段。\n";
+    let default = check_partition(text);
+    assert_eq!(default.chapter_count(), 3);
+    let rules = Exclusions::new(&[r"^第2章 他说".to_owned()]).expect("valid exclusion");
+    let parsed = parse_book_with(text, &rules);
+    assert_eq!(parsed.chapter_count(), 2, "被排除的行回到正文里");
+    assert_eq!(numbers(&parsed), [Some(1), Some(3)]);
+}
+
+#[test]
+fn exclusion_rule_keeps_the_line_in_its_chapter_span() {
+    let text = "第1章 初见\n　　正文第一段。\n第2章 他说这句话的时候\n　　正文第二段。\n";
+    let rules = Exclusions::new(&[r"^第2章 他说".to_owned()]).expect("valid exclusion");
+    let parsed = parse_book_with(text, &rules);
+    assert_eq!(parsed.chapter_count(), 1);
+    let chapter = &parsed.volumes[0].chapters[0];
+    assert_eq!(chapter.source.end_line_exclusive, 5, "被排除的行仍属上一章");
+}
+
+#[test]
+fn empty_exclusions_reproduce_the_default_outline() {
+    let text = synthetic(&["第一章 甲", "第二章 乙", "第三章 丙"]);
+    let rules = Exclusions::default();
+    assert_eq!(parse_book_with(&text, &rules), parse_book(&text));
+}
+
+#[test]
+fn invalid_exclusion_reports_its_position() {
+    let error =
+        Exclusions::new(&[r"^第1章".to_owned(), "(".to_owned()]).expect_err("invalid regex");
+    assert!(error.contains("第 2 条"), "{error}");
+}
+#[test]
+fn numbering_report_counts_skipped_chapter_numbers() {
+    let text = "第1章 甲\n正文。\n第2章 乙\n正文。\n第5章 丙\n正文。\n";
+    let report = check_partition(text).numbering();
+    assert_eq!(report.missing, 2, "第 3、4 章缺失");
+    assert_eq!(report.duplicates, 0);
+    assert_eq!(report.volumes_with_missing, 1);
+    assert_eq!(report.volumes_starting_after_one, 0);
+}
+
+#[test]
+fn numbering_report_counts_repeated_chapter_numbers() {
+    let gap = "\n\n\n\n\n\n\n\n";
+    let text = format!("第1章 甲\n正文。{gap}第1章 乙\n正文。{gap}第3章 丙\n正文。\n");
+    let report = check_partition(&text).numbering();
+    assert_eq!(report.duplicates, 1, "同一卷内第 1 章出现两次");
+    assert_eq!(report.missing, 1);
+    assert_eq!(report.volumes_with_duplicates, 1);
+}
+
+#[test]
+fn numbering_report_flags_a_volume_that_starts_after_one() {
+    let text = "第5章 甲\n正文。\n第6章 乙\n正文。\n第7章 丙\n正文。\n";
+    let report = check_partition(text).numbering();
+    assert_eq!(report.volumes_starting_after_one, 1);
+    assert_eq!(report.missing, 0);
+}
+
+#[test]
+fn numbering_report_is_empty_for_unnumbered_books() {
+    let text = "楔子\n正文。\n尾声\n正文。\n";
+    let report = check_partition(text).numbering();
+    assert_eq!(report, super::NumberingReport::default());
 }

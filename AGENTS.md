@@ -1,10 +1,11 @@
 # 净书阁 · AI 代理入口
 
-本仓库是 Windows 桌面与 Android 的本地书稿整理工具：导入 TXT / EPUB / DOCX，复核清理建议，另存为 EPUB 3、AZW3、KFX 或 UTF-8 TXT。命令行与桌面端共用 `crates/engine`。收到任务时先读本文件，再按需求进入对应文档。
+本仓库是 Windows 桌面与 Android 的本地书稿整理工具：导入 TXT / EPUB / DOCX，复核清理建议，另存为 EPUB 3、AZW3、KFX 或 UTF-8 TXT。命令行与桌面端共用 `crates/engine`。本文件只写仓库内的开发约定；接手整包交接资料时，先读交接目录一级的 `AGENTS.md`（先读我），再回到本文件按任务进入对应文档。
 
 ## 先看哪里
 
-- 命令行用法与导出计划 JSON：`docs/CLI.md`（`schema_version: 1`，未知字段会被拒绝）
+- 命令行用法与导出计划 JSON：`docs/CLI.md`（`schema_version: 1`，未知字段会被拒绝；`--rules-file` 既可读逐行文本，也可读 JSON 规则包）
+- 分章、清理与章号体检的实现边界：`crates/engine/ENGINE_RULE_COVERAGE.md`、`docs/ARCHITECTURE.md`、`docs/CLEANUP_RULES.md`
 - 阅读器兼容与“目标阅读器”预设：`docs/READER_COMPATIBILITY.md`
 - 构建、打包与签名：`docs/WINDOWS_INSTALLERS.md`
 - 架构与维护约定：`docs/ARCHITECTURE.md`、`docs/MAINTAINABILITY.md`
@@ -38,6 +39,7 @@ jingshuge-cli.exe export --apply-all --out-dir out --format epub "书稿.txt"
 ## 约束
 
 - 只用合成样书和示例路径；不要把真实书名、作者、正文、语料路径或本机私有配置写进测试、报告或提交。
+- 会推送到 GitHub 的内容（代码、注释、文档、提交说明、发布说明）只用用户可见名称：不写内部代号（需求编号、审查条目编号、内部规则编号）、本机路径和具体交接目录名。
 - 导出默认不覆盖已有文件；不要建议绕过 `persist_noclobber` 的流程。
 - `apps/*/lib/src/rust/` 与 `apps/android/.../jniLibs/` 是同步产物，不要手改；改引擎后按 `tool/sync_shared_engine.ps1` 重新同步。
 - 桌面端与安卓端的阅读器预设定义在 `packages/reader_profile`，CLI 的对应实现在 `crates/cli/src/commands/reader.rs`，修改时两处保持一致。

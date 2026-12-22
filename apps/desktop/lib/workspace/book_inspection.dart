@@ -55,6 +55,60 @@ class BookOutline {
   final int repeatedHeaders;
   final int recoveredNumbers;
   final List<OutlineVolume> volumes;
+
+  /// 章号体检：按卷统计缺章号与重复章号，只读，不改目录。
+  OutlineNumbering get numbering {
+    var missing = 0;
+    var duplicates = 0;
+    for (final volume in volumes) {
+      final seen = <int>{};
+      int? previous;
+      for (final chapter in volume.chapters) {
+        final number = chapter.number;
+        if (number == null) {
+          continue;
+        }
+        if (!seen.add(number)) {
+          duplicates++;
+        }
+        if (previous != null && number > previous + 1) {
+          missing += number - previous - 1;
+        }
+        previous = number;
+      }
+    }
+    return OutlineNumbering(missing: missing, duplicates: duplicates);
+  }
+}
+
+/// 字数统一按千位精度展示：一万以上折算为「万字」一位小数。
+String formatWordCount(int value) {
+  if (value <= 0) return '0字';
+  if (value >= 10000) {
+    final wan = (value / 1000).round() / 10;
+    final text = wan.toStringAsFixed(1);
+    return '${text.endsWith('.0') ? text.substring(0, text.length - 2) : text}万字';
+  }
+  final digits = value.toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
+    buffer.write(digits[i]);
+  }
+  return '$buffer字';
+}
+
+/// 章号体检结果。
+class OutlineNumbering {
+  const OutlineNumbering({required this.missing, required this.duplicates});
+
+  /// 章号跳过的合计数量。
+  final int missing;
+
+  /// 同一卷内重复出现的章号次数。
+  final int duplicates;
+
+  bool get isEmpty => missing == 0 && duplicates == 0;
 }
 
 class OutlineVolume {

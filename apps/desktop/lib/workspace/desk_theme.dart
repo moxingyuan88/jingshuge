@@ -419,10 +419,12 @@ abstract final class DeskColors {
 }
 
 abstract final class DeskType {
-  static const serif = '净书阁宋体';
-  static const sans = '净书阁黑体';
-  static const kai = '净书阁楷体';
-  static const fangsong = '净书阁仿宋';
+  // 圆体试用：界面里的宋/黑/楷/仿宋角色统一落到圆体，便于整体观感评估。
+  // 书稿预览与导出字体仍由字体预设决定，不受这里影响。
+  static const serif = round;
+  static const sans = round;
+  static const kai = round;
+  static const fangsong = round;
   static const round = '净书阁圆体';
   static const fallback = <String>[
     'Microsoft YaHei UI',

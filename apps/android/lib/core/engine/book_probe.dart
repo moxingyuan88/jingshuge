@@ -16,6 +16,7 @@ class BookProbeResult {
     required this.chapterCount,
     required this.candidateCount,
     required this.volumes,
+    this.characterCount = 0,
     this.suggestedTitle,
     this.suggestedAuthor,
   });
@@ -30,6 +31,7 @@ class BookProbeResult {
   final int volumeCount;
   final int chapterCount;
   final int candidateCount;
+  final int characterCount;
   final List<BookVolume> volumes;
   final String? suggestedTitle;
   final String? suggestedAuthor;
@@ -46,6 +48,7 @@ class BookProbeResult {
     volumeCount: volumeCount,
     chapterCount: chapterCount,
     candidateCount: candidateCount,
+    characterCount: characterCount,
     volumes: volumes,
     suggestedTitle: suggestedTitle,
     suggestedAuthor: suggestedAuthor,
@@ -57,6 +60,23 @@ class BookVolume {
 
   final String name;
   final List<BookChapter> chapters;
+}
+
+/// 字数统一按千位精度展示：一万以上折算为「万字」一位小数。
+String formatWordCount(int value) {
+  if (value <= 0) return '0字';
+  if (value >= 10000) {
+    final wan = (value / 1000).round() / 10;
+    final text = wan.toStringAsFixed(1);
+    return '${text.endsWith('.0') ? text.substring(0, text.length - 2) : text}万字';
+  }
+  final digits = value.toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
+    buffer.write(digits[i]);
+  }
+  return '$buffer字';
 }
 
 class BookChapter {
@@ -135,6 +155,7 @@ Future<BookProbeResult> probeBookFile({
       chapterCount: workspace.chapterCount,
       candidateCount:
           inspection.strictCandidateCount + inspection.looseOnlyCandidateCount,
+      characterCount: inspection.decodedCharacters,
       volumes: [
         for (final volume in workspace.volumes)
           BookVolume(

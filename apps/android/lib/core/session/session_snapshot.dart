@@ -17,6 +17,7 @@ class SessionSnapshot {
     required this.sourceName,
     required this.title,
     required this.author,
+    this.appVersion = '',
     this.metadata = const BookMetadataInput(),
     this.layout = const BookLayoutInput(),
     this.template = const CoverTemplate(),
@@ -32,6 +33,7 @@ class SessionSnapshot {
   final String sourceName;
   final String title;
   final String author;
+  final String appVersion;
   final BookMetadataInput metadata;
   final BookLayoutInput layout;
   final CoverTemplate template;
@@ -50,6 +52,7 @@ class SessionSnapshot {
       },
       'title': title,
       'author': author,
+      'appVersion': appVersion,
       'metadata': {
         'translator': metadata.translator,
         'publisher': metadata.publisher,
@@ -128,6 +131,7 @@ class SessionSnapshot {
       sourceName: _string(book['sourceName']),
       title: _string(json['title']),
       author: _string(json['author']),
+      appVersion: _string(json['appVersion']),
       metadata: _metadata(metadataJson is Map ? metadataJson : const {}),
       layout: _layout(layoutJson is Map ? layoutJson : const {}),
       template: _template(templateJson is Map ? templateJson : const {}),

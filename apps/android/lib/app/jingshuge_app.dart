@@ -108,6 +108,12 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
     await _persistSettings();
   }
 
+  Future<void> _changeSimpleMode(bool value) async {
+    if (value == _settings.simpleMode) return;
+    setState(() => _settings = _settings.copyWith(simpleMode: value));
+    await _persistSettings();
+  }
+
   void _markUpdateChecked() {
     setState(
       () => _settings = _settings.copyWith(
@@ -133,6 +139,8 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
       home: HomePage(
         platform: widget.platform,
         engine: widget.engine,
+        simpleMode: _settings.simpleMode,
+        onSimpleModeChanged: _changeSimpleMode,
         themeStyle: _settings.themeStyle,
         onThemeStyleChanged: _changeThemeStyle,
         autoCheckUpdates: _settings.autoCheckUpdates,

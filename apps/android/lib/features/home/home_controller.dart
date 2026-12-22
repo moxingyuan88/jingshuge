@@ -200,18 +200,25 @@ class HomeController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> exportEpub(ExportOptions options) async {
+  /// Exports the loaded book.
+  ///
+  /// [autoClean] is used by the simple workspace: the engine's default desktop
+  /// selection applies every cleanup suggestion, so no manual review is needed.
+  Future<bool> exportEpub(
+    ExportOptions options, {
+    bool autoClean = false,
+  }) async {
     final book = probe;
-    if (book == null || exporting) return;
-    if (!reviewLoaded) {
+    if (book == null || exporting) return false;
+    if (!autoClean && !reviewLoaded) {
       exportMessage = '请先载入清理建议并复核。';
       _notify();
-      return;
+      return false;
     }
     if (options.title.trim().isEmpty) {
       exportMessage = '请填写书名。';
       _notify();
-      return;
+      return false;
     }
     final format = normalizeExportFormat(options.format);
     final label = format.toUpperCase();
@@ -219,15 +226,18 @@ class HomeController extends ChangeNotifier {
     exportMessage = null;
     _notify();
     String? generatedPath;
+    var succeeded = false;
     try {
       final receipt = await _engine.exportEpub(
         ExportRequest(
           book: book,
           options: options,
-          accepted: [
-            for (final row in reviewRows)
-              if (acceptedLines.contains(row.line)) row,
-          ],
+          accepted: autoClean
+              ? const []
+              : [
+                  for (final row in reviewRows)
+                    if (acceptedLines.contains(row.line)) row,
+                ],
         ),
       );
       generatedPath = receipt.outputPath;
@@ -239,6 +249,7 @@ class HomeController extends ChangeNotifier {
       exportMessage = opened
           ? '$label 已保存，可从系统应用列表中选择阅读器打开。'
           : '你取消了保存，没有导出文件。';
+      succeeded = opened;
     } on PlatformException catch (error) {
       exportMessage = error.message ?? '$label 已生成，但保存或打开失败。';
     } on EngineFailure catch (error) {
@@ -258,6 +269,21 @@ class HomeController extends ChangeNotifier {
       exporting = false;
       _notify();
     }
+    return succeeded;
+  }
+
+  /// Clears the current workbench after a finished export.
+  void clearWorkbench() {
+    probe = null;
+    probeError = null;
+    reviewRows = const [];
+    acceptedLines.clear();
+    reviewLoaded = false;
+    reviewTotal = 0;
+    reviewError = null;
+    exportMessage = null;
+    privateCopyMessage = '选择书稿后会复制到应用私有目录。';
+    _notify();
   }
 
   void _notify() {

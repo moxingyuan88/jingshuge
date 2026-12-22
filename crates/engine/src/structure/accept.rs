@@ -6,11 +6,49 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::segments::{Heading, Mark, Scan, Segment};
+use super::segments::{BLANK_RUN_BREAK, Heading, Mark, Scan, Segment};
 use super::{Book, Chapter, Decisions, SourceSpan, Volume, is_heading_ad};
 use crate::book_context::is_separator;
-use crate::chapter_candidate::{CandidateKind, RecognitionMode, possible_bare_number, utf16_len};
+use crate::chapter_candidate::{
+    CandidateKind, RecognitionMode, possible_bare_number, recognize, utf16_len,
+};
 use crate::volume::volume_heading;
+
+/// 正文不足约三行的章才可能是目录噪音。
+const TINY_CHAPTER_UNITS: usize = 120;
+/// 只有前一章明显更长时才吞并短章，避免把整本短篇并成一章。
+const TINY_CHAPTER_NEIGHBOR_UNITS: usize = 400;
+
+/// 标题或正文只剩这类字样时，这一行是重排标题、请假条或求票，不是真章节。
+static BOILERPLATE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(本章完|未完待续|求票|月票|推荐票|推荐|收藏|打赏|订阅|感谢|请假|公告|通知|说明|感言|上架|码字|字数|更新|错别字|捉虫|加更|断更|首发|转载|防盗|支持正版)",
+    )
+    .unwrap()
+});
+
+/// 极短章里只有套话，或者正文还夹着下一章的标题时，才算目录噪音。
+fn tiny_noise(ch: &Chapter, lines: &[&str], end: usize) -> bool {
+    if ch.body_units >= TINY_CHAPTER_UNITS {
+        return false;
+    }
+    if BOILERPLATE.is_match(&ch.title) {
+        return true;
+    }
+    let start = ch.source.start_line.min(end);
+    let body: Vec<&str> = lines[start..end]
+        .iter()
+        .map(|line| line.trim())
+        .filter(|line| !line.is_empty() && !is_separator(line))
+        .collect();
+    if body.is_empty() {
+        return false;
+    }
+    body.iter().all(|line| BOILERPLATE.is_match(line))
+        || body
+            .iter()
+            .any(|line| recognize(line, RecognitionMode::Loose).is_some())
+}
 
 fn normalized_title(title: &str) -> String {
     static UNIT: LazyLock<Regex> = LazyLock::new(|| {
@@ -84,6 +122,7 @@ struct State {
     chapter: Option<Chapter>,
     kept: Vec<Chapter>,
     leading_units: usize,
+    longest_kept: usize,
 }
 
 enum Action {
@@ -136,11 +175,15 @@ impl State {
         Action::Accept
     }
 
-    fn flush(&mut self, lines: &[&str], stats: &mut Decisions) {
+    fn flush(&mut self, lines: &[&str], end: usize, stats: &mut Decisions) {
         if let Some(mut ch) = self.chapter.take() {
-            if ch.body_units == 0 {
+            // 空章无条件折进上一章；极短章只有在整卷确有长章、且确认是目录噪音时才折。
+            let foldable = ch.body_units == 0
+                || (tiny_noise(&ch, lines, end)
+                    && self.longest_kept >= TINY_CHAPTER_NEIGHBOR_UNITS);
+            if foldable {
                 stats.folded_empty += 1;
-                let units = utf16_len(lines[ch.source.start_line - 1].trim());
+                let units = utf16_len(lines[ch.source.start_line - 1].trim()) + ch.body_units;
                 if let Some(prev) = self.kept.last_mut() {
                     prev.body_units += units;
                 } else {
@@ -151,6 +194,7 @@ impl State {
                     self.plan.carry = Some((ch.source.start_line, self.leading_units));
                     ch.body_units += std::mem::take(&mut self.leading_units);
                 }
+                self.longest_kept = self.longest_kept.max(ch.body_units);
                 self.kept.push(ch);
             }
         }
@@ -159,7 +203,7 @@ impl State {
     fn consume(&mut self, h: &Heading, i: usize, book: &Book<'_>, stats: &mut Decisions) -> bool {
         match self.decide(h, i, book.trust.contains(&i), stats) {
             Action::Accept => {
-                self.flush(&book.lines, stats);
+                self.flush(&book.lines, i, stats);
                 self.join = false;
                 if let Some(n) = h.number {
                     self.current = n;
@@ -234,6 +278,7 @@ pub(super) fn volume<E>(
     let mut repeated = duplicate.into_iter().peekable();
     let mut events = marks.iter().peekable();
     let mut parser = State::default();
+    let mut blanks = 0_usize;
     for i in start..end {
         if i.is_multiple_of(4096) {
             progress("确认章界")?;
@@ -265,7 +310,11 @@ pub(super) fn volume<E>(
             }
         }
         if s.is_empty() {
+            blanks += 1;
             continue;
+        }
+        if std::mem::take(&mut blanks) >= BLANK_RUN_BREAK {
+            parser.separated = true;
         }
         if is_separator(s) {
             parser.separated = true;
@@ -278,7 +327,7 @@ pub(super) fn volume<E>(
         }
         parser.separated = false;
     }
-    parser.flush(&book.lines, stats);
+    parser.flush(&book.lines, end, stats);
     stats.joined_headers += parser.plan.continuations.len();
     *tail = parser.plan;
     let mut until = end + 1;

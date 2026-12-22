@@ -24,6 +24,7 @@ const CONTAINER: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 const OFL_TEXT: &str = include_str!("../../../../../apps/desktop/assets/fonts/OFL.txt");
 const ZIP_ERROR: &str = "无法创建 EPUB 压缩包。";
 type Progress<'a> = dyn FnMut(&str) -> Result<(), String> + 'a;
+#[allow(clippy::struct_excessive_bools)] // Independent EPUB packaging switches.
 pub(super) struct Package<'a> {
     progress: &'a mut Progress<'a>,
     zip: ZipWriter<Cursor<Vec<u8>>>,
@@ -48,7 +49,32 @@ pub(super) struct Package<'a> {
     element_anchors: bool,
     pub(super) reader_layout: ReaderLayout,
     indent_spaces: usize,
+    inline_indent: bool,
     paragraph_mode: ParagraphMode,
+}
+
+fn ends_paragraph(ch: char) -> bool {
+    matches!(
+        ch,
+        '。' | '！'
+            | '？'
+            | '!'
+            | '?'
+            | '…'
+            | '”'
+            | '’'
+            | '」'
+            | '』'
+            | '】'
+            | '）'
+            | ')'
+            | '.'
+    )
+}
+
+/// A hard-wrapped continuation rarely starts with paragraph indentation.
+fn starts_paragraph(line: &str) -> bool {
+    line.starts_with('\u{3000}') || line.starts_with("  ") || line.starts_with('\t')
 }
 
 impl<'a> Package<'a> {
@@ -68,6 +94,7 @@ impl<'a> Package<'a> {
             font,
             reader_layout,
             indent_spaces,
+            inline_indent,
             merge_lines,
         } = Presentation::from_plan(plan)?;
         let mut output = Self {
@@ -104,6 +131,7 @@ impl<'a> Package<'a> {
             element_anchors,
             reader_layout,
             indent_spaces,
+            inline_indent,
             paragraph_mode: if merge_lines {
                 ParagraphMode::Merge
             } else {
@@ -303,7 +331,13 @@ impl<'a> Package<'a> {
                 html.push_str("</h1>");
                 continue;
             }
-            html.push_str(&paragraph_open(modern, anchored, style, eol));
+            html.push_str(&paragraph_open(
+                modern,
+                anchored,
+                style,
+                eol,
+                self.inline_indent,
+            ));
             if content.is_empty() {
                 html.push_str("<br/>");
             } else {
@@ -317,6 +351,24 @@ impl<'a> Package<'a> {
             html.push_str("</p>");
         }
         self.page(title, &html, kind)
+    }
+
+    /// Flushes the paragraph being assembled with this package's indent settings.
+    fn flush_merged(
+        &mut self,
+        html: &mut String,
+        paragraph: &mut String,
+        style: Style,
+        modern: bool,
+    ) {
+        append_merged_paragraph(
+            html,
+            paragraph,
+            style,
+            modern,
+            self.indent_spaces,
+            self.inline_indent,
+        );
     }
 
     fn section_merged(
@@ -347,13 +399,7 @@ impl<'a> Package<'a> {
             let style = styles.get(i).copied().unwrap_or(Style::Plain);
             let content = if modern { trim_modern(line) } else { line };
             if i == 0 && heading {
-                append_merged_paragraph(
-                    &mut html,
-                    &mut paragraph,
-                    paragraph_style,
-                    modern,
-                    self.indent_spaces,
-                );
+                self.flush_merged(&mut html, &mut paragraph, paragraph_style, modern);
                 html.push_str(&heading_open(modern, eol));
                 if content.is_empty() {
                     html.push_str("<br/>");
@@ -364,15 +410,15 @@ impl<'a> Package<'a> {
                 continue;
             }
             if content.is_empty() || style != Style::Plain {
-                append_merged_paragraph(
-                    &mut html,
-                    &mut paragraph,
-                    paragraph_style,
-                    modern,
-                    self.indent_spaces,
-                );
+                self.flush_merged(&mut html, &mut paragraph, paragraph_style, modern);
                 if !content.is_empty() {
-                    html.push_str(&paragraph_open(modern, false, style, eol));
+                    html.push_str(&paragraph_open(
+                        modern,
+                        false,
+                        style,
+                        eol,
+                        self.inline_indent,
+                    ));
                     escape_into(&mut html, content);
                     html.push_str("</p>");
                 }
@@ -386,6 +432,12 @@ impl<'a> Package<'a> {
             if paragraph.is_empty() {
                 paragraph_style = style;
                 paragraph.push_str(content);
+            } else if starts_paragraph(line)
+                || ends_paragraph(paragraph.chars().last().unwrap_or(' '))
+            {
+                self.flush_merged(&mut html, &mut paragraph, paragraph_style, modern);
+                paragraph_style = style;
+                paragraph.push_str(content);
             } else {
                 let previous = paragraph.chars().last().unwrap_or(' ');
                 let next = content.chars().next().unwrap_or(' ');
@@ -395,25 +447,13 @@ impl<'a> Package<'a> {
                 paragraph.push_str(content);
             }
             if html.len() + paragraph.len() >= 1024 * 1024 {
-                append_merged_paragraph(
-                    &mut html,
-                    &mut paragraph,
-                    paragraph_style,
-                    modern,
-                    self.indent_spaces,
-                );
+                self.flush_merged(&mut html, &mut paragraph, paragraph_style, modern);
                 self.page(title, &html, kind)?;
                 html.clear();
                 pages += 1;
             }
         }
-        append_merged_paragraph(
-            &mut html,
-            &mut paragraph,
-            paragraph_style,
-            modern,
-            self.indent_spaces,
-        );
+        self.flush_merged(&mut html, &mut paragraph, paragraph_style, modern);
         if !html.is_empty() || pages == 0 {
             self.page(title, &html, kind)?;
         }

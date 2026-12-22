@@ -9,6 +9,7 @@ class AppSettings {
     this.themeStyle = AppThemeStyle.ochre,
     this.autoCheckUpdates = true,
     this.lastUpdateCheckAt = '',
+    this.simpleMode = true,
   });
 
   final AppThemeStyle themeStyle;
@@ -19,35 +20,43 @@ class AppSettings {
   /// 最近一次检查更新的 UTC 时间（ISO-8601），空串表示尚未检查。
   final String lastUpdateCheckAt;
 
+  /// 常驻简单模式：放入书稿，自动清理后直接导出。
+  final bool simpleMode;
+
   AppSettings copyWith({
     AppThemeStyle? themeStyle,
     bool? autoCheckUpdates,
     String? lastUpdateCheckAt,
+    bool? simpleMode,
   }) => AppSettings(
     themeStyle: themeStyle ?? this.themeStyle,
     autoCheckUpdates: autoCheckUpdates ?? this.autoCheckUpdates,
     lastUpdateCheckAt: lastUpdateCheckAt ?? this.lastUpdateCheckAt,
+    simpleMode: simpleMode ?? this.simpleMode,
   );
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     final version = json['version'];
-    if (version is num && version > 1) return const AppSettings();
+    if (version is num && version > 2) return const AppSettings();
     final autoCheck = json['autoCheckUpdates'];
     final lastCheck = json['lastUpdateCheckAt'];
+    final simple = json['simpleMode'];
     return AppSettings(
       themeStyle: AppThemeStyle.fromKey(json['themeStyle']),
       autoCheckUpdates: autoCheck is bool ? autoCheck : true,
       lastUpdateCheckAt: lastCheck is String && lastCheck.length <= 40
           ? lastCheck
           : '',
+      simpleMode: simple is bool ? simple : true,
     );
   }
 
   Map<String, Object?> toJson() => <String, Object?>{
-    'version': 1,
+    'version': 2,
     'themeStyle': themeStyle.name,
     'autoCheckUpdates': autoCheckUpdates,
     'lastUpdateCheckAt': lastUpdateCheckAt,
+    'simpleMode': simpleMode,
   };
 }
 

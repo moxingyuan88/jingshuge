@@ -1,6 +1,30 @@
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_desktop/main.dart';
+import 'package:jingshuge_desktop/workspace/book_inspection.dart';
+
+BookInspection _simpleInspection() => const BookInspection(
+  encoding: 'UTF-8',
+  inputBytes: 4096,
+  characterCount: 4321,
+  lineCount: 120,
+  strictCandidateCount: 2,
+  looseOnlyCandidateCount: 0,
+  previewTruncated: false,
+  candidates: <HeadingCandidatePreview>[],
+  fingerprint: 'simple-fingerprint',
+  suggestedTitle: '合成书稿',
+  suggestedAuthor: '合成作者',
+  outline: BookOutline(
+    volumeCount: 1,
+    chapterCount: 2,
+    loose: false,
+    repeatedHeaders: 0,
+    recoveredNumbers: 0,
+    volumes: <OutlineVolume>[],
+  ),
+);
 
 void main() {
   testWidgets('shows the six-step single-book desktop workspace', (
@@ -91,7 +115,10 @@ void main() {
         find.text('GNU General Public License v3.0 或更高版本（GPL-3.0-or-later）'),
         findsOneWidget,
       );
-      expect(find.text('Copyright (C) 2026 JingShuGe contributors'), findsOneWidget);
+      expect(
+        find.text('Copyright (C) 2026 JingShuGe contributors'),
+        findsOneWidget,
+      );
       expect(find.text('宋体、黑体、楷体、仿宋、圆体'), findsOneWidget);
       expect(find.text('查看应用内开源许可'), findsOneWidget);
 
@@ -102,4 +129,40 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('simple mode hides the steps and keeps the loaded book', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      JingShuGeApp(
+        bookPicker: () async => XFile('simple.txt', name: 'simple.txt'),
+        inspectionService: (_) async => _simpleInspection(),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('mode-simple')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('第 1 步 / 共 6 步'), findsNothing);
+    expect(find.byKey(const ValueKey('workflow-step-1')), findsNothing);
+    expect(find.text('把书稿放进来，剩下的交给净书阁'), findsOneWidget);
+
+    await tester.tap(find.text('把书稿放进来，剩下的交给净书阁'));
+    await tester.pumpAndSettle();
+    expect(find.text('合成书稿'), findsWidgets);
+    expect(find.text('4,321字'), findsOneWidget);
+    expect(find.text('导出 EPUB'), findsOneWidget);
+    expect(find.text('目标阅读器'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('mode-detailed')));
+    await tester.pumpAndSettle();
+    expect(find.text('第 1 步 / 共 6 步'), findsOneWidget);
+    expect(find.text('检查完成，可以进入章节分卷。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

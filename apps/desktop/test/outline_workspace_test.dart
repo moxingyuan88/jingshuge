@@ -131,16 +131,16 @@ void main() {
     await tester.tap(find.text('第一卷　春山初霁').first);
     await tester.pumpAndSettle();
     expect(find.text('山雨初晴'), findsOneWidget);
-    expect(find.text('3,680'), findsOneWidget);
+    expect(find.text('3,680字'), findsOneWidget);
     expect(find.textContaining('发现 2 个空字符'), findsOneWidget);
-    expect(find.text('42,000'), findsOneWidget);
+    expect(find.text('4.2万字'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('warns about oversized chapters', (tester) async {
     await _show(tester, largeChapterCharacters: 20001);
     expect(find.textContaining('超过 2 万字的章节'), findsOneWidget);
-    expect(find.textContaining('最长约 20,001 字'), findsOneWidget);
+    expect(find.textContaining('最长约 2万字'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -153,7 +153,7 @@ void main() {
       largeChapterBodyUnits: 20001,
     );
     expect(find.textContaining('超过 2 万字的章节'), findsOneWidget);
-    expect(find.textContaining('最长约 20,001 字'), findsOneWidget);
+    expect(find.textContaining('最长约 2万字'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

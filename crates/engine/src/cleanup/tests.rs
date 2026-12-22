@@ -1,6 +1,6 @@
 use super::{
     Suggestion, apply, encode_custom_ad_word, encode_custom_allow_line, encode_custom_rule,
-    suggest, validate_custom,
+    encode_exclusion_rule, exclusions, suggest, validate_custom,
 };
 use crate::structure::parse_book;
 use std::collections::HashSet;
@@ -622,4 +622,33 @@ fn custom_whitelist_is_exact_and_invalid_custom_entries_are_reported() {
         let error = validate_custom(&[entry]).expect_err("invalid custom entry");
         assert!(error.contains(expected), "{error}");
     }
+}
+
+#[test]
+fn exclusion_entries_are_collected_deduplicated_and_validated() {
+    let entries = vec![
+        encode_exclusion_rule(r"^第\d+章 他说"),
+        encode_exclusion_rule(r"^第\d+章 他说"),
+        encode_exclusion_rule(r"^第\d+章 他说"),
+    ];
+    let rules = exclusions(&entries).expect("valid exclusion entries");
+    assert!(!rules.is_empty());
+    assert!(validate_custom(&entries).is_ok(), "排除规则不阻断清理校验");
+
+    let invalid = vec![encode_exclusion_rule("(")];
+    assert!(exclusions(&invalid).is_err(), "无效正则必须报错");
+    assert!(validate_custom(&invalid).is_err());
+}
+
+#[test]
+fn exclusion_entries_do_not_disturb_other_custom_entries() {
+    let entries = vec![
+        encode_exclusion_rule(r"^第\d+章节列表$"),
+        encode_custom_ad_word("某站点"),
+        encode_custom_allow_line("某允许行"),
+        encode_custom_rule("某词 =>"),
+    ];
+    let rules = exclusions(&entries).expect("valid mixed entries");
+    assert!(!rules.is_empty());
+    assert!(validate_custom(&entries).is_ok());
 }

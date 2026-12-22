@@ -205,7 +205,7 @@ extension _FlowCleanup on ReviewFlowState {
           ),
           const SizedBox(height: 2),
           Text(
-            '约 ${_formatCount(chapter.units)} 字 · 第 ${chapter.startLine}–${chapter.endLineInclusive} 行',
+            '约 ${formatWordCount(chapter.units)} · 第 ${chapter.startLine}–${chapter.endLineInclusive} 行',
             style: TextStyle(
               fontSize: 12,
               color: palette.inkSoft,
@@ -329,7 +329,7 @@ extension _FlowCleanup on ReviewFlowState {
                 children: [
                   Expanded(
                     child: Text(
-                      '第 ${split.line} 行前插入「${split.heading}」${split.secondUnits > 0 ? ' · ${split.natural ? '自然边界' : '段落补齐'}，新章约 ${_formatCount(split.secondUnits)} 字' : ''}',
+                      '第 ${split.line} 行前插入「${split.heading}」${split.secondUnits > 0 ? ' · ${split.natural ? '自然边界' : '段落补齐'}，新章约 ${formatWordCount(split.secondUnits)}' : ''}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

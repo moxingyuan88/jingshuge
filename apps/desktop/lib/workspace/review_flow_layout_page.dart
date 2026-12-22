@@ -60,9 +60,12 @@ extension _FlowLayout on ReviewFlowState {
         .take(28);
     final size = 15.5 * _fontSize / 100;
     final height = _lineHeight / 100;
-    final indent = _readerLayout != 'standard'
-        ? 0.0
-        : size * (_indent == 0 ? 2 : (_indent / 10).ceil());
+    final indentUnits = _readerLayout == 'indent-css'
+        ? 2
+        : _readerLayout == 'standard'
+        ? (_indent == 0 ? 2 : (_indent / 10).ceil())
+        : 0;
+    final indent = size * indentUnits;
     final bodyStyle = TextStyle(
       fontFamily: family,
       fontFamilyFallback: const ['净书阁宋体', 'SimSun'],
@@ -318,6 +321,7 @@ extension _FlowLayout on ReviewFlowState {
             value: _readerLayout,
             options: const [
               ('standard', '两端对齐'),
+              ('indent-css', '书内缩进'),
               ('no-indent', '无缩进'),
               ('preserve', '保留换行'),
             ],

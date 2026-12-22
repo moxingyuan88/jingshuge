@@ -440,7 +440,7 @@ class _OutlineWorkspaceState extends State<OutlineWorkspace> {
         if (oversized.isNotEmpty) ...[
           const SizedBox(height: 8),
           DeskNotice(
-            '当前目录中发现 ${oversized.length} 个超过 2 万字的章节（最长约 ${_groupCount(largestChapter)} 字），建议复核分章；超大单章可能影响排版与阅读。',
+            '当前目录中发现 ${oversized.length} 个超过 2 万字的章节（最长约 ${_groupCount(largestChapter)}），建议复核分章；超大单章可能影响排版与阅读。',
             kind: DeskNoticeKind.warning,
           ),
         ],

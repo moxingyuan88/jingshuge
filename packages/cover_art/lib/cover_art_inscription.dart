@@ -66,7 +66,6 @@ class _InscribeConfig {
     this.maxCols = 2,
     this.font = 'song',
     this.authorFont,
-    this.shadow,
   });
 
   final String title;
@@ -83,7 +82,6 @@ class _InscribeConfig {
   final Color subColor;
   final Color sealBg;
   final Color sealFg;
-  final _Shadow? shadow;
 }
 
 class _CoverInfo {
@@ -122,7 +120,6 @@ void _inscribe(
       cfg.font,
       cfg.color,
       1.16,
-      cfg.shadow,
     );
     bottom = math.max(bottom, cfg.yTop + height);
     x -= colGap;
@@ -141,17 +138,7 @@ void _inscribe(
         cfg.yTop + math.max(0, (bottom - cfg.yTop - authorHeight) * 0.62);
     var lx = ax;
     for (final column in authorLayout.columns) {
-      _drawV(
-        cx,
-        column,
-        lx,
-        ay,
-        afs,
-        authorFont,
-        cfg.subColor,
-        1.2,
-        cfg.shadow,
-      );
+      _drawV(cx, column, lx, ay, afs, authorFont, cfg.subColor, 1.2);
       lx -= afs * 1.3;
     }
     sealSize = math.max(54, math.min(96, (afs * 2.1).round())).toDouble();

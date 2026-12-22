@@ -37,10 +37,10 @@ impl ReaderProfile {
         Some(match self {
             Self::Generic => return None,
             Self::Wechat => Recommendation {
-                reader_layout: "standard",
+                reader_layout: "indent-css",
                 merge_lines: true,
                 toc_page: false,
-                css: "body{margin:0;padding:0}\np{margin:0;text-indent:0;text-align:justify}",
+                css: "body{margin:0;padding:0}\np{margin:0;text-align:justify}",
             },
             Self::Duokan | Self::Readest => Recommendation {
                 reader_layout: "standard",
@@ -93,7 +93,7 @@ mod tests {
     #[test]
     fn wechat_resets_margins_before_the_custom_css() {
         let recommendation = ReaderProfile::Wechat.recommendation().unwrap();
-        assert_eq!(recommendation.reader_layout, "standard");
+        assert_eq!(recommendation.reader_layout, "indent-css");
         assert!(recommendation.merge_lines);
         assert!(!recommendation.toc_page);
 

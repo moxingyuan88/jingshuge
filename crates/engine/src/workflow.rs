@@ -94,7 +94,8 @@ pub(crate) fn preview_line(
 ) -> Result<crate::api::BodyLine, EngineError> {
     with_document(path, |text, _, _, _| {
         checked(text, Some(expected))?;
-        let book = structure::parse_with_progress(text, &mut |_| Ok::<_, String>(()))?;
+        let exclusions = crate::cleanup::exclusions(allow).map_err(EngineError::cleanup)?;
+        let book = structure::parse_with_progress(text, &exclusions, &mut |_| Ok::<_, String>(()))?;
         manual::preview(text, &book, allow, line).map_err(Into::into)
     })
 }
@@ -195,7 +196,8 @@ fn review_checked(
     with_document(path, |text, _, _, _| {
         let fingerprint = checked(text, expected)?;
         crate::cleanup::validate_custom(allow).map_err(EngineError::cleanup)?;
-        let book = structure::parse_book(text);
+        let exclusions = crate::cleanup::exclusions(allow).map_err(EngineError::cleanup)?;
+        let book = structure::parse_book_with(text, &exclusions);
         let changes = outline_guard::plan(text, &book, allow);
         let total = changes.len();
         let range = offset.min(total)..offset.saturating_add(limit).min(total);
@@ -590,6 +592,7 @@ fn apply_revisions(
     book: &mut BookStructure,
     plan: &RevisionPlan,
     multiline: bool,
+    exclusions: &structure::Exclusions,
     progress: &mut impl FnMut(&str) -> Result<(), String>,
 ) -> Result<(String, Option<Vec<usize>>), String> {
     progress("应用修订")?;
@@ -598,7 +601,7 @@ fn apply_revisions(
     }
     let revised = cleanup::apply_edits(text, &plan.changes, &plan.selected, multiline);
     progress("复查卷章")?;
-    let after = structure::parse_with_progress(&revised, progress)?;
+    let after = structure::parse_with_progress(&revised, exclusions, progress)?;
     let inserted =
         outline_guard::inserted_line_starts(&plan.changes, &plan.selected, &plan.manual_lines);
     let Some(mapping) =
@@ -653,9 +656,10 @@ fn export_document(
     progress("核对指纹")?;
     let source_hash = checked(text, options.expected)?;
     crate::cleanup::validate_custom(options.allow).map_err(EngineError::cleanup)?;
+    let exclusions = cleanup::exclusions(options.allow).map_err(EngineError::cleanup)?;
     progress("解析卷章")?;
     let (mut book, content, split_mapping, applied) = if edition.chapters.is_empty() {
-        let mut book = structure::parse_with_progress(text, progress)?;
+        let mut book = structure::parse_with_progress(text, &exclusions, progress)?;
         progress("检查修订")?;
         let plan = plan_revisions(text, &book, options)?;
         let (content, mapping) = apply_revisions(
@@ -663,6 +667,7 @@ fn export_document(
             &mut book,
             &plan,
             options.selection.permits_multiline(),
+            &exclusions,
             progress,
         )?;
         (book, content, mapping, plan.selected.len())

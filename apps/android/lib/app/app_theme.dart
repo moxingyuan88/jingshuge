@@ -243,6 +243,7 @@ ThemeData buildAppTheme(
   return ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
+    fontFamily: 'JingShuGeRound',
     scaffoldBackgroundColor: palette.paper,
     appBarTheme: AppBarTheme(
       backgroundColor: palette.paper,

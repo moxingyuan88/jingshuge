@@ -10,6 +10,7 @@ import '../../core/library/book_library.dart';
 import '../../core/platform/app_platform.dart';
 import '../../core/session/session_snapshot.dart';
 import '../../core/session/session_store.dart';
+import '../../core/update/update_check.dart';
 import 'cover_controller.dart';
 import 'home_controller.dart';
 import 'manual_revision_controller.dart';
@@ -89,6 +90,13 @@ class SessionController extends ChangeNotifier {
         if (store.recoveredCorruptData) {
           notice = '上次会话的数据无法读取，已移到备份文件。';
         }
+        return;
+      }
+      if (snapshot.appVersion == kAndroidAppVersion) {
+        // 正常关闭或进程被结束后再次打开时不再恢复；只有升级安装
+        // （版本号变化）才把更新前未完成的工作流程接回来。
+        await store.clear();
+        notice = '已从头开始，上次未完成的编辑不会恢复。';
         return;
       }
       final file = await library.find(snapshot.fileName);
@@ -178,6 +186,21 @@ class SessionController extends ChangeNotifier {
     });
   }
 
+  /// Drops any queued save, used when the workbench is cleared.
+  void cancelScheduled() {
+    _timer?.cancel();
+    _timer = null;
+    _pending = null;
+  }
+
+  /// Removes the stored snapshot after a successful export or a reset.
+  Future<void> clearSaved() async {
+    cancelScheduled();
+    _restored = null;
+    if (!await _ensureStorage()) return;
+    await _store!.clear();
+  }
+
   /// Creates the store and library on first use, when the app directory exists.
   Future<bool> _ensureStorage() async {
     if (_store != null && _library != null) return true;
@@ -206,6 +229,7 @@ class SessionController extends ChangeNotifier {
       sourceName: book.name,
       title: draft.title,
       author: draft.author,
+      appVersion: kAndroidAppVersion,
       metadata: draft.metadata,
       layout: draft.layout,
       template: draft.template,

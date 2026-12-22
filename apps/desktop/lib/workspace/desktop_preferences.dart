@@ -16,7 +16,7 @@ class DesktopPreferences {
     this.readerProfile = ReaderProfile.generic,
     this.tocPage = false,
     this.customCss = '',
-    this.coverStyle = 'scroll',
+    this.coverStyle = defaultCoverStyle,
     this.coverPalette = 'xuan',
     this.protectedWords = const <String>[],
     this.customAdWords = const <String>[],
@@ -24,6 +24,7 @@ class DesktopPreferences {
     this.customRules = const <String>[],
     this.autoCheckUpdates = true,
     this.lastUpdateCheckAt = '',
+    this.simpleMode = false,
   });
 
   final DeskThemeMode themeMode;
@@ -56,6 +57,9 @@ class DesktopPreferences {
   final List<String> customRules;
   final bool autoCheckUpdates;
   final String lastUpdateCheckAt;
+
+  /// Simple one-click workspace: drop a book, fill in the title and export.
+  final bool simpleMode;
 
   /// Internal transport through the existing allowlist FFI parameter.
   List<String> get customCleanupEntries => [
@@ -102,6 +106,7 @@ class DesktopPreferences {
     List<String>? customRules,
     bool? autoCheckUpdates,
     String? lastUpdateCheckAt,
+    bool? simpleMode,
   }) => DesktopPreferences(
     themeMode: themeMode ?? this.themeMode,
     themeStyle: themeStyle ?? this.themeStyle,
@@ -125,6 +130,7 @@ class DesktopPreferences {
     customRules: customRules ?? this.customRules,
     autoCheckUpdates: autoCheckUpdates ?? this.autoCheckUpdates,
     lastUpdateCheckAt: lastUpdateCheckAt ?? this.lastUpdateCheckAt,
+    simpleMode: simpleMode ?? this.simpleMode,
   );
 
   factory DesktopPreferences.decode(String source) {
@@ -134,7 +140,7 @@ class DesktopPreferences {
         return const DesktopPreferences();
       }
       final version = value['version'];
-      if (version is num && version > 2) {
+      if (version is num && version > 3) {
         return const DesktopPreferences();
       }
       final themeMode = switch (value['themeMode']) {
@@ -160,10 +166,16 @@ class DesktopPreferences {
         return raw is num && raw >= min && raw <= max ? raw.toInt() : fallback;
       }
 
+      final storedFont = normalizeDeskFontFamily(font);
+      final fontFamily =
+          (version is! num || version < 3) && storedFont == '净书阁黑体'
+          ? DeskType.round
+          : storedFont;
+
       return DesktopPreferences(
         themeMode: themeMode,
         themeStyle: DeskThemeStyle.fromKey(value['themeStyle']),
-        fontFamily: normalizeDeskFontFamily(font),
+        fontFamily: fontFamily,
         fontScale: scale is num && scale >= .85 && scale <= 1.3
             ? scale.toDouble()
             : 1,
@@ -229,6 +241,9 @@ class DesktopPreferences {
         lastUpdateCheckAt: lastCheck is String && lastCheck.length <= 40
             ? lastCheck
             : '',
+        simpleMode: value['simpleMode'] is bool
+            ? value['simpleMode'] as bool
+            : true,
       );
     } on Object {
       return const DesktopPreferences();
@@ -236,7 +251,7 @@ class DesktopPreferences {
   }
 
   String encode() => jsonEncode({
-    'version': 2,
+    'version': 3,
     'themeMode': themeMode.name,
     'themeStyle': themeStyle.name,
     'fontFamily': fontFamily,
@@ -259,5 +274,6 @@ class DesktopPreferences {
     'customRules': customRules,
     'autoCheckUpdates': autoCheckUpdates,
     'lastUpdateCheckAt': lastUpdateCheckAt,
+    'simpleMode': simpleMode,
   });
 }

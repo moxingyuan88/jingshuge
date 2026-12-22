@@ -86,7 +86,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
         DropdownButtonFormField<String>(
           initialValue: _interfaceFonts.containsKey(prefs.fontFamily)
               ? prefs.fontFamily
-              : '净书阁黑体',
+              : DeskType.round,
           isExpanded: true,
           items: [
             for (final entry in _interfaceFonts.entries)

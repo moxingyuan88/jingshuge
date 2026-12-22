@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use jingshuge_engine::cleanup::{
-    encode_custom_ad_word, encode_custom_allow_line, encode_custom_rule,
+    encode_custom_ad_word, encode_custom_allow_line, encode_custom_rule, encode_exclusion_rule,
 };
 
 use super::{Action, Destination, Export, Mode, Options, Revision};
@@ -143,13 +143,64 @@ fn string(args: &mut impl Iterator<Item = OsString>) -> Parsed<String> {
         .map_err(|_| "选项值必须是有效文本。")
 }
 
+/// 规则包版本。只做追加，不覆盖内置规则。
+const PACK_VERSION: u32 = 1;
+
+/// JSON 规则包：四个数组都是可选，按文件里的顺序追加。
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RulesPack {
+    #[serde(default)]
+    version: Option<u32>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    cleanup: Vec<String>,
+    #[serde(default, rename = "allowLines")]
+    allow_lines: Vec<String>,
+    #[serde(default, rename = "adWords")]
+    ad_words: Vec<String>,
+    #[serde(default)]
+    exclude: Vec<String>,
+}
+
+fn add_pack(content: &str, protect: &mut Vec<String>) -> Parsed<()> {
+    let pack: RulesPack = serde_json::from_str(content).map_err(|_| "规则包格式无效。")?;
+    if pack.version.is_some_and(|version| version != PACK_VERSION) {
+        return Err("规则包版本不支持。");
+    }
+    if pack
+        .name
+        .as_deref()
+        .is_some_and(|name| name.chars().count() > 60 || name.contains(['\r', '\n', '\0']))
+    {
+        return Err("规则包名称需为 1–60 个字符的单行文本。");
+    }
+    for rule in &pack.cleanup {
+        protect.push(encode_custom_rule(rule));
+    }
+    for line in &pack.allow_lines {
+        protect.push(encode_custom_allow_line(line));
+    }
+    for word in &pack.ad_words {
+        protect.push(encode_custom_ad_word(word));
+    }
+    for pattern in &pack.exclude {
+        protect.push(encode_exclusion_rule(pattern));
+    }
+    Ok(())
+}
+
 fn add_rules(path: PathBuf, protect: &mut Vec<String>) -> Parsed<()> {
     if fs::metadata(&path).map_err(|_| "规则文件不可读取。")?.len() > 2 * 1024 * 1024 {
         return Err("规则文件过大。");
     }
     let content = fs::read_to_string(path).map_err(|_| "规则文件不可读取。")?;
+    let content = content.trim_start_matches('\u{feff}');
+    if content.trim_start().starts_with('{') {
+        return add_pack(content, protect);
+    }
     for line in content
-        .trim_start_matches('\u{feff}')
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
@@ -262,4 +313,52 @@ pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> P
         protect,
         action,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_file(name: &str, content: &str) -> PathBuf {
+        let path =
+            std::env::temp_dir().join(format!("jingshuge-{name}-{}.json", std::process::id()));
+        fs::write(&path, content).expect("write rule file");
+        path
+    }
+
+    #[test]
+    fn json_pack_appends_all_four_kinds_in_order() {
+        let path = temp_file(
+            "pack",
+            r#"{"version":1,"name":"示例包","cleanup":["某词 => 某替换"],"allowLines":["某允许行"],"adWords":["某站点"],"exclude":["^第\\d+章 他说"]}"#,
+        );
+        let mut protect = Vec::new();
+        assert_eq!(add_rules(path.clone(), &mut protect), Ok(()));
+        fs::remove_file(path).ok();
+        assert_eq!(protect.len(), 4);
+        assert!(protect[0].contains("rule:某词 => 某替换"));
+        assert!(protect[1].contains("allow:某允许行"));
+        assert!(protect[2].contains("ad:某站点"));
+        assert!(protect[3].contains(r"exclude:^第\d+章 他说"));
+    }
+
+    #[test]
+    fn json_pack_rejects_unknown_fields_and_bad_version() {
+        let unknown = temp_file("pack-unknown", r#"{"excludes":["^第1章"]}"#);
+        assert!(add_rules(unknown.clone(), &mut Vec::new()).is_err());
+        fs::remove_file(unknown).ok();
+
+        let version = temp_file("pack-version", r#"{"version":2,"exclude":["^第1章"]}"#);
+        assert!(add_rules(version.clone(), &mut Vec::new()).is_err());
+        fs::remove_file(version).ok();
+    }
+
+    #[test]
+    fn text_rule_file_still_reads_line_by_line() {
+        let path = temp_file("pack-text", "# 注释\n某词 => 某替换\n");
+        let mut protect = Vec::new();
+        assert_eq!(add_rules(path.clone(), &mut protect), Ok(()));
+        fs::remove_file(path).ok();
+        assert_eq!(protect, [encode_custom_rule("某词 => 某替换")]);
+    }
 }

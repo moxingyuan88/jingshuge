@@ -39,10 +39,10 @@
 | 预设 | 结构建议 | 追加 CSS |
 | --- | --- | --- |
 | 通用 | 不改动任何值 | 无 |
-| 微信读书 | 合并软换行、关闭目录页、两端对齐 | `body{margin:0;padding:0}` + `p{margin:0;text-indent:0;text-align:justify}` |
+| 微信读书 | 合并软换行、关闭目录页、两端对齐、内联首行缩进 | `body{margin:0;padding:0}` + `p{margin:0;text-align:justify}`，正文 `<p>` 内联 `text-indent:2em` |
 | 多看阅读 | 合并软换行、关闭目录页、两端对齐 | `body{margin:0;padding:0}` + `p{text-indent:0}` |
 | Readest | 合并软换行、关闭目录页、两端对齐 | `body{margin:0;padding:0}` + `p{text-indent:0}` |
 
 `body{margin:0;padding:0}` 会覆盖字号页边距设置：正文左右边距交给手机阅读器自己的对称留白，避免出现“左窄右宽”。桌面端若要以滑杆控制边距，选“通用”，或在自定义 CSS 中重写 `body{margin:...}`；预设 CSS 在前、自定义 CSS 在后，合计不得超过 64 KiB。
 
-微信读书会把导入的 EPUB 转成自有格式，外部 CSS 多数不生效，因此该预设主要依赖结构（合段、无空段、全角空格缩进、无目录页），`p{margin:0}` 只在部分版本生效。多看阅读忽略 CSS `text-indent`（使用私有属性），因此书内不写缩进。Readest 默认尊重书内样式，清空边距与缩进可避免与阅读器设置叠加。
+微信读书会把导入的 EPUB 转成自有格式，外部 CSS 多数不生效，还会丢掉行首全角空格，因此该预设使用 `indent-css` 排版：每个 `<p>` 的内联样式直接写 `text-indent:2em`，样式表再追加同值规则兜底，不再依赖全角空格；合段、无空段与无目录页仍按结构处理，`p{margin:0}` 只在部分版本生效。多看阅读忽略 CSS `text-indent`（使用私有属性），因此书内不写缩进。Readest 默认尊重书内样式，清空边距与缩进可避免与阅读器设置叠加。
