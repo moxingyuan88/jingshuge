@@ -7,7 +7,7 @@
 | `01-home.png` | 首页（选择文件） |
 | `02-outline.png` | 章节分卷 |
 | `03-cleanup.png` | 清理正文三栏复核 |
-| `04-book-info.png` | 书籍信息与自绘封面（青绿山水 · 黛青） |
+| `04-book-info.png` | 书籍信息与自绘封面（青绿山水 · 天青） |
 | `05-layout.png` | 排版与章节预览 |
 | `06-export.png` | 导出与封面预览 |
 | `07-settings-update.png` | 设置 · 数据与更新（检查更新） |

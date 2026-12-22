@@ -20,5 +20,5 @@
 
 - boko 0.6.0 未修改源码，官方源码归档、许可证与 Rust 依赖许可见仓库 `third_party/boko` 与 `third_party/boko/licenses`；Android 端与桌面端共用同一份引擎代码。
 - 液态玻璃底栏的弹簧与形变参数参考开源实现 `react-native-liquid-tabs` 与 `liquid_glass_easy`，未包含其代码。
-- Android 端不包含桌面端的内置字体、Microsoft Visual C++ 运行库与 Windows runner。
+- Android 端界面使用内置圆体（`assets/fonts/yuanti.ttf`，SIL OFL 1.1 子集修改版），不包含桌面端其余内置字体、Microsoft Visual C++ 运行库与 Windows runner；圆体的版权、来源与 OFL 全文见 `assets/fonts/OFL.txt`。
 - 对应源码：<https://github.com/moxingyuan88/jingshuge>（`apps/android/` 目录；发布标签与合并 Release 对应）。

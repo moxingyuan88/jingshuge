@@ -2,13 +2,13 @@
 
 > 目标：导出的 EPUB / AZW3 / KFX 在主流阅读器导入后，目录、封面、元数据、正文对齐/缩进、字体嵌入、分卷页与缓存刷新表现稳定，避免“本机好看、放进阅读器体验差”。
 >
-> 状态：三套合成 EPUB 已通过 EPUBCheck 5.4.0，阅读器仍待实机验收。验收只用合成书稿/公开合成样张，不记录真实语料。
+> 状态：三套合成 EPUB 已通过 EPUBCheck 5.4.0；阅读器仍待实机验收。验收只用合成书稿/公开合成样张，不记录真实语料。
 
 ## 1. 阅读器验收矩阵
 
 | 阅读器 | 重点验证项 | 已知关注点 | 状态 |
 | --- | --- | --- | --- |
-| 微信读书 | 书名/作者/封面识别（`dc:creator` 角色、`meta name="cover"`、`cover.xhtml`）；两级/分卷目录；两端对齐、首行缩进、段落间距；嵌入字体；改版后缓存刷新 | 外置 CSS 常被覆盖，优先检查内联样式与全角空格缩进；`refresh_identifier` 刷新旧缓存 | 待验收 |
+| 微信读书 | 书名/作者/封面识别（`dc:creator` 角色、`meta name="cover"`、`cover.xhtml`）；两级/分卷目录；两端对齐、首行缩进、段落间距；嵌入字体；改版后缓存刷新 | 外置 CSS 常被覆盖，行首全角空格会被丢弃：2.2.0 起该预设改用书内缩进，在每个 `<p>` 内联 `text-indent:2em`；`refresh_identifier` 刷新旧缓存 | 待验收 |
 | 多看阅读 | 封面页与封面识别；内联 `style`、`white-space:normal`、标题居中；目录/锚点与正文目录页跳转；字体嵌入；旧书残留/重导入缓存 | `pre-wrap` 会破坏两端对齐；旧 `dc:identifier`/文件名可能命中缓存 | 待验收 |
 | Readest | EPUB 3 XHTML 合法性、nav/NCX 两级目录、`epub:type="part"` 分卷页、内联样式、嵌入字体、可点击目录页、深色主题 | 新式阅读器对 EPUB3 结构更严格，需确认 `data-*`、`epub:type` 正常解析 | 待验收 |
 | Kindle（AZW3 / KFX，经 boko 0.6.0） | 转换后的封面、两级目录锚点（`#chapter`）、正文对齐/缩进、嵌入字体、设备与 Kindle App 差异 | KFX 仍属实验性格式；实体设备与长中文书需单独验证 | 待验收 |
@@ -26,8 +26,8 @@
 
 ## 3. 当前可用的兼容相关选项
 
-- 排版：`reader_layout` 可选 `standard`（两端对齐 + 全角空格缩进）、`no-indent`（两端对齐无缩进）、`preserve`（保留换行的旧输出）；桌面默认 `standard`，CLI 可用 `--plan plan.json` 指定。
-- 段落：`merge_lines` 按空行分段合并软换行（适合被硬换行切断的文本）。
+- 排版：`reader_layout` 可选 `standard`（两端对齐 + 全角空格缩进）、`indent-css`（两端对齐 + 每个 `<p>` 内联 `text-indent:2em`）、`no-indent`（两端对齐无缩进）、`preserve`（保留换行的旧输出）；桌面默认 `standard`，微信读书预设使用 `indent-css`，CLI 可用 `--plan plan.json` 指定。
+- 段落：`merge_lines` 合并软换行，空行、上一行以句末标点收尾或下一行带行首缩进时另起段落（适合被硬换行切断的文本）。
 - 缓存：`refresh_identifier` 在 `urn:sha256` 标识中混入导出时间，避免阅读器沿用旧排版/封面缓存。
 - 封面：PNG 直传；桌面选择 JPEG/WebP 时自动转 PNG；输出含 `cover.xhtml`、OPF `meta name="cover"` 与 `cover-image` 清单项。
 - 字体：内置五款 SIL OFL 1.1 子集修改版（宋体/黑体/楷体/仿宋/圆体），仅用户选中时嵌入，并在 EPUB 内附 `fonts/OFL.txt`。

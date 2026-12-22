@@ -81,6 +81,7 @@ features/  ──▶  core/engine/  ──▶  core/platform/
 - `SessionSnapshot` 只存读者可感知的状态：书稿指纹与副本文件名、原文件名、书名、作者、书目、排版、封面模板、已采纳行号与手工修订；封面 PNG 单独存放，避免把十几 MB 的 base64 塞进 JSON。
 - `SessionStore` 先写 `.tmp` 再重命名，保证写入中断时仍是上一份完整记录；解不开的 `session.json` 改名成 `.bad-<时间戳>` 备份并删掉旧封面，启动流程不会因此失败。
 - `SessionController.restore` 依次校验：私有副本存在 → 引擎重新解析 → 指纹与记录一致。任一校验失败即清除记录并给出说明；成功后把书稿、已采纳行、手工修订与封面写回各控制器，书名、作者、书目与排版通过 `RestoredDraft` 由页面回填（`LayoutCard` / `BookMetadataCard` 用 `initial` 参数重建）。
+- 会话只在覆盖安装新版本后首次启动时恢复：快照里的应用版本与当前版本一致即视为正常重开，清除记录并从首页开始；导出成功后同样清空工位与会话。
 - 自动保存由页面在导入完成、控件变化和文字输入时调度，400 ms 合并后串行写入；`restoring` 期间忽略保存，避免用空状态覆盖旧会话。
 
 ## 自定义 CSS 与目标阅读器预设
@@ -92,4 +93,4 @@ features/  ──▶  core/engine/  ──▶  core/platform/
 - 屏幕与层级：排版页已是完整的长表单，再放多行编辑框会挤压字号、行高这些高频控件，滚动负担明显增加。
 - 复用价值有限：目标读者多数只需字号、行高、缩进、段落模式，这些已有滑杆与开关；需要深度定制 CSS 的用户更可能在桌面端完成。
 
-结论：安卓端不提供通用 CSS 编辑框，改为提供“目标阅读器”预设（通用 / 微信读书 / 多看阅读 / Readest，定义在 `packages/reader_profile`）。选中即把推荐值写入 `BookLayoutInput` 的段落模式、目录页、合并换行，并由 `RustEngineGateway` 把该预设的 CSS 传给 `LayoutPlan.customCss`；之后仍可继续手调。预设 CSS 只清空页边距、段间距与首行缩进（`body{margin:0;padding:0}`、微信读书额外 `p{margin:0}`），让手机阅读器用自己左右对称的页边距排版，修正导出后“左窄右宽”的问题。预设标识随会话保存与恢复；自由文本 CSS 仍只在桌面端提供。
+结论：安卓端不提供通用 CSS 编辑框，改为提供“目标阅读器”预设（通用 / 微信读书 / 多看阅读 / Readest，定义在 `packages/reader_profile`）。选中即把推荐值写入 `BookLayoutInput` 的段落模式、目录页、合并换行，并由 `RustEngineGateway` 把该预设的 CSS 传给 `LayoutPlan.customCss`；微信读书的段落模式使用“书内缩进”，把 `text-indent:2em` 写进每个段落的行内样式而不是依赖全角空格。之后仍可继续手调。预设 CSS 只清空页边距、段间距与首行缩进（`body{margin:0;padding:0}`、微信读书额外 `p{margin:0}`），让手机阅读器用自己左右对称的页边距排版，修正导出后“左窄右宽”的问题。预设标识随会话保存与升级恢复；自由文本 CSS 仍只在桌面端提供。

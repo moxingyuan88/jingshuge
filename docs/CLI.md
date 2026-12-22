@@ -116,7 +116,7 @@ python -B tool\batch_export.py books.json --cli .\jingshuge-cli.exe --state batc
 
 `layout.reader_profile` 可选 `generic`（默认，不改动）、`wechat`（微信读书）、`duokan`（多看阅读）或 `readest`。非 `generic` 时，计划中的 `reader_layout`、`merge_lines`、`toc_page` 会被替换为该阅读器的推荐值（两端对齐、合段、无目录页），推荐 CSS 追加在自定义 CSS 之前：`body{margin:0;padding:0}` 把左右边距交还给阅读器，微信读书另加 `p{margin:0}` 压缩段间距，多看与 Readest 加 `p{text-indent:0}` 避免缩进叠加。微信读书会丢弃行首全角空格，因此它的 `reader_layout` 为 `indent-css`：正文每个 `<p>` 的内联样式写 `text-indent:2em`，样式表再追加同值规则兜底。自定义 CSS 仍排在最后，可覆盖预设；合计超过 64 KiB 时引擎拒绝导出。`reader_profile` 也与桌面排版页、安卓排版卡片适用同一套推荐值。
 
-`layout.reader_layout` 可选 `standard`（默认，两端对齐 + 全角空格缩进）、`indent-css`（两端对齐 + 内联 `text-indent:2em`，微信读书等丢弃行首空白的阅读器用）、`no-indent`（两端对齐无缩进）或 `preserve`（保留原始换行的旧输出）；`merge_lines` 按空行分段合并软换行；`refresh_identifier` 在标识中混入导出时间以刷新阅读器缓存。`layout.font_name` 可指定已安装字体族；同时给出 `font_file` 时嵌入该 TTF/OTF（需填写 `font_name`）。`toc_page` 生成可点击正文目录页。`cover` 仅接受 PNG（桌面端可直接选 JPEG/WebP 自动转 PNG）。
+`layout.reader_layout` 可选 `standard`（默认，两端对齐 + 全角空格缩进）、`indent-css`（两端对齐 + 内联 `text-indent:2em`，微信读书等丢弃行首空白的阅读器用）、`no-indent`（两端对齐无缩进）或 `preserve`（保留原始换行的旧输出）；`merge_lines` 合并软换行：空行、上一行以句末标点收尾或下一行带行首缩进时另起段落；`refresh_identifier` 在标识中混入导出时间以刷新阅读器缓存。`layout.font_name` 可指定已安装字体族；同时给出 `font_file` 时嵌入该 TTF/OTF（需填写 `font_name`）。`toc_page` 生成可点击正文目录页。`cover` 仅接受 PNG（桌面端可直接选 JPEG/WebP 自动转 PNG）。
 
 ```powershell
 .\jingshuge-cli.exe export --json --plan plan.json --out "示例书名.epub" "书稿.txt"
