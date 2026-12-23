@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_desktop/main.dart';
 import 'package:jingshuge_desktop/workspace/book_inspection.dart';
+import 'package:jingshuge_desktop/workspace/desk_home.dart';
+import 'package:jingshuge_desktop/workspace/desk_theme.dart';
+import 'package:jingshuge_desktop/workspace/desktop_data.dart';
 
 BookInspection _simpleInspection() => const BookInspection(
   encoding: 'UTF-8',
@@ -164,5 +167,53 @@ void main() {
     expect(find.text('第 1 步 / 共 6 步'), findsOneWidget);
     expect(find.text('检查完成，可以进入章节分卷。'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('simple mode drop target fills the same width as detailed mode', (
+    tester,
+  ) async {
+    for (final size in const [
+      Size(1440, 1000),
+      Size(900, 700),
+      Size(620, 960),
+    ]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: DeskTheme.light,
+          home: const DeskHome(
+            preferences: DesktopPreferences(simpleMode: false),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final detailedDrop = find.widgetWithText(
+        InkWell,
+        '把 TXT、EPUB 或 DOCX 拖到这里',
+      );
+      final detailedSize = tester.getSize(detailedDrop);
+
+      await tester.tap(find.byKey(const ValueKey('mode-simple')));
+      await tester.pumpAndSettle();
+      final simpleDrop = find.widgetWithText(InkWell, '把书稿放进来，剩下的交给净书阁');
+      final simpleSize = tester.getSize(simpleDrop);
+
+      expect(
+        simpleSize.width,
+        closeTo(detailedSize.width, 1),
+        reason: '简单模式拖放区宽度应与详细模式一致（视口 $size）',
+      );
+      expect(
+        simpleSize.height,
+        greaterThanOrEqualTo(detailedSize.height),
+        reason: '简单模式拖放区高度不应小于详细模式（视口 $size）',
+      );
+      expect(tester.takeException(), isNull);
+    }
   });
 }

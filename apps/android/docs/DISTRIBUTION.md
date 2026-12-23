@@ -22,6 +22,7 @@ Android 应用与 Windows 桌面端共享仓库的 Rust 引擎，版本号独立
 | 1.3.2 | 7 | `v2.1.2` | 2026-12-22 | 首页章节结构预览与完整目录按原文标题行显示（含“第N章”），同步共享引擎的原文标题字段 |
 | 1.4.0 | 8 | `v2.2.0` | 2026-12-23 | 修好合并模式下正文挤成一坨、微信读书与 Readest 排版异常；排版新增“书内缩进”；字数千位显示、界面圆体、目标阅读器胶囊单选、卷名自动识别与模式切换淡入；导出成功后清空工位，正常重开不恢复旧会话；六款封面模板重绘 |
 | 1.5.0 | 9 | `v2.3.0` | 2026-12-23 | 导入 EPUB 默认保留原封面、插图原位、原多级目录与富样式、脚注和内部链接，DOCX 保留支持的插图与富结构；排版新增“保留原书 CSS 样式”开关（仅 EPUB） |
+| 1.5.0 | 9 | `v2.3.1` | 2026-12-23 | 随 Windows 2.3.1 合并发布；Android 端无功能改动（仍为 1.5.0+9），已安装 1.5.0 的设备不会收到升级提示 |
 
 > 2026-12-21 当天曾把 1.0.0、1.1.0、1.2.0 作为独立安卓 Release 发布；同日整理为与桌面端合并发布，三个独立 Release 与 `android-v*` 标签已撤下，内容并入 `v2.0.9` 发布页，对应提交保留在 `main` 历史中。
 
@@ -86,20 +87,20 @@ aapt2 dump badging jingshuge-android-1.5.0.apk | Select-String 'native-code'
 
 1. 更新 `apps/android/pubspec.yaml` 的版本号与 `versionCode`、`apps/android/lib/core/update/update_check.dart` 的 `kAndroidAppVersion`、仓库根目录 `android-version.json`（`version` 为安卓版本，`url` 与 `version.json` 相同，指向新的合并 Release）、`CHANGELOG.md`、`README.md` 与合并后的 `RELEASE_NOTES_<桌面版本>.md`；运行 `flutter analyze --no-pub`、`flutter test --no-pub` 和 `python -B tool\check_consistency.py`、`python -B tool\check_doc_facts.py`、`python -B tool\check_repository_hygiene.py`。`check_consistency.py` 会校验 `pubspec.yaml`、`kAndroidAppVersion`、`android-version.json` 与 `CHANGELOG.md` 中的安卓版本一致，并要求 `android-version.json` 与 `version.json` 的发布地址相同。
 2. 提交改动并推送 `main`，从该提交构建 Android release APK 并整理附件（Windows 安装程序、免安装包、安装清单、Android APK、合并的 `SHA256SUMS.txt` 与 `RELEASE_NOTES_<桌面版本>.md`）；用 `python -B tool\verify_apk.py <apk> --expect-version <安卓版本> --expect-code <versionCode> --expect-cert <固定指纹>` 核对 APK。
-3. 打附注标签并推送：`git tag -a v2.3.0 -m "净书阁 2.3.0"`，`git push origin main v2.3.0`（新版本替换为对应的桌面版本号）。标签必须指向与发布附件对应的提交；`verify_release.py` 会读取标签树中的 `version.json` 与 `android-version.json`，并确认该提交位于 `main` 历史中。
+3. 打附注标签并推送：`git tag -a v2.3.1 -m "净书阁 2.3.1"`，`git push origin main v2.3.1`（新版本替换为对应的桌面版本号）。标签必须指向与发布附件对应的提交；`verify_release.py` 会读取标签树中的 `version.json` 与 `android-version.json`，并确认该提交位于 `main` 历史中。
 4. 创建合并 Release 并上传六个附件（`--latest` 保持最新发布为当前合并版本）：
 
 ```powershell
-gh release create v2.3.0 --repo moxingyuan88/jingshuge `
-  --title "净书阁 2.3.0（Windows 桌面版 + Android 1.5.0）" `
-  --notes-file RELEASE_NOTES_2.3.0.md `
-  "jingshuge-2.3.0-windows-x64-setup-with-cli.exe#净书阁 2.3.0 图形与命令行版安装程序" `
-  "jingshuge-2.3.0-windows-x64-portable-with-cli.zip#净书阁 2.3.0 图形与命令行版免安装包" `
-  "jingshuge-2.3.0-windows-x64-setup-with-cli.json#净书阁 2.3.0 图形与命令行版安装清单" `
+gh release create v2.3.1 --repo moxingyuan88/jingshuge `
+  --title "净书阁 2.3.1（Windows 桌面版 + Android 1.5.0）" `
+  --notes-file RELEASE_NOTES_2.3.1.md `
+  "jingshuge-2.3.1-windows-x64-setup-with-cli.exe#净书阁 2.3.1 图形与命令行版安装程序" `
+  "jingshuge-2.3.1-windows-x64-portable-with-cli.zip#净书阁 2.3.1 图形与命令行版免安装包" `
+  "jingshuge-2.3.1-windows-x64-setup-with-cli.json#净书阁 2.3.1 图形与命令行版安装清单" `
   "jingshuge-android-1.5.0.apk#净书阁 Android 1.5.0 安装包" `
-  "SHA256SUMS.txt#净书阁 2.3.0 文件校验和" `
-  "RELEASE_NOTES_2.3.0.md#净书阁 2.3.0 发布说明"
-python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.3.0
+  "SHA256SUMS.txt#净书阁 2.3.1 文件校验和" `
+  "RELEASE_NOTES_2.3.1.md#净书阁 2.3.1 发布说明"
+python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.3.1
 ```
 
 5. `verify_release.py` 返回 `"ok": true`（读取 `android-version.json`、`apps/android/pubspec.yaml` 与 `apps/android/release-signing.json`，核对 Android APK 附件、版本与 versionCode、ABI、权限、备份策略、内置许可、证书指纹、合并校验和、发布说明，以及标签源码树与 `main` 包含关系）；再用 `gh release view` 核对附件，重新下载 APK 校验 SHA-256，并在真机确认安装、启动与版本号。

@@ -448,11 +448,17 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
       builder: (context, box) {
         final tight = box.maxHeight < 430;
         final margin = MediaQuery.sizeOf(context).width < 620 ? 12.0 : 18.0;
+        // AnimatedSwitcher lays out with a loose Stack, so pin the drop card's
+        // width explicitly to match the detailed welcome panel's width.
+        final dropWidth = math.min(1200.0, box.maxWidth - margin * 2);
         return Padding(
           padding: EdgeInsets.fromLTRB(margin, 10, margin, 8),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1200),
+              constraints: BoxConstraints(
+                minWidth: dropWidth,
+                maxWidth: dropWidth,
+              ),
               child: Semantics(
                 button: true,
                 label: '选择书稿文件，支持 TXT、EPUB 和 DOCX',

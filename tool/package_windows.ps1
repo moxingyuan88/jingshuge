@@ -9,7 +9,7 @@ param(
   [string]$BokoDirectory,
   [string]$OutputDirectory,
   [string]$SigningThumbprint,
-[string]$Version = '2.3.0'
+[string]$Version = '2.3.1'
 )
 
 $ErrorActionPreference = 'Stop'

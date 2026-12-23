@@ -1,6 +1,6 @@
 {
-  "version": "2.3.0",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.3.0",
-  "notes": "2.3.0：EPUB 导入默认保留原封面、插图原位、多级目录、富样式、脚注与内部链接，可选保留清洗后的原书 CSS；DOCX 支持带图与富结构转换；命令行对 AI 更友好并补齐编辑能力、支持 EPUB 输入。同一个发布页同时提供 Windows 桌面端 2.3.0 与 Android 1.5.0。",
+  "version": "2.3.1",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.3.1",
+  "notes": "2.3.1：修复桌面端简单模式首页拖放框宽度过窄的问题，现在与详细模式一样铺满可用宽度。同一个发布页同时提供 Windows 桌面端 2.3.1 与 Android 1.5.0。",
   "date": "2026-12-23"
 }
