@@ -87,7 +87,7 @@ extension _FlowExportPage on ReviewFlowState {
       style: TextStyle(
         fontFamily: DeskType.serif,
         fontFamilyFallback: const ['SimSun'],
-        fontSize: 13,
+        fontSize: DeskType.body,
         color: palette.inkSoft,
       ),
     );
@@ -158,7 +158,10 @@ extension _FlowExportPage on ReviewFlowState {
             const SizedBox(height: 6),
             Text(
               '还没有封面',
-              style: TextStyle(fontSize: 12, color: palette.inkFaint),
+              style: TextStyle(
+                fontSize: DeskType.label,
+                color: palette.inkFaint,
+              ),
             ),
             const SizedBox(height: 6),
             TextButton(
@@ -201,32 +204,31 @@ extension _FlowExportPage on ReviewFlowState {
     final subjects = _subjects.text.trim();
     final lowerPath = widget.path.toLowerCase();
     final extracted = !lowerPath.endsWith('.txt');
-    final keepsRich = lowerPath.endsWith('.epub') || lowerPath.endsWith('.docx');
+    final keepsRich =
+        lowerPath.endsWith('.epub') || lowerPath.endsWith('.docx');
     final layoutLine = _formatted
         ? '$_fontLabel · $_fontSize% · 行高 ${(_lineHeight / 100).toStringAsFixed(2)}'
         : 'TXT 纯文本 · 不应用排版';
     final description = switch (_format) {
       'txt' =>
         keepsRich
-            ? '按 UTF-8 编码另存纯文本；插图位置写为 [插图]，表格单元格之间用制表符分隔。'
-            : '按 UTF-8 编码另存纯文本，保留未修改行的原始换行。',
+            ? 'UTF-8 纯文本。图片标为 [插图]，表格单元格用制表符分隔。'
+            : 'UTF-8 纯文本。未修改的行保留原始换行。',
       'epub' =>
         extracted
             ? (lowerPath.endsWith('.epub')
-                  ? '按整理后的正文生成 EPUB 3，保留支持的插图、脚注、内部链接和正文格式，默认沿用原封面与原目录。'
-                  : '按整理后的正文生成 EPUB 3，保留支持的插图、表格、脚注和正文格式，包含卷章导航与书目信息；可用封面页设置封面。')
-            : '按整理后的正文生成 EPUB 3，包含卷章导航、书目信息、封面和排版。',
-      'azw3' || 'kfx' =>
-        keepsRich
-            ? '整理后的正文、支持的插图、目录和书名会一起转换为 Kindle 文件，复杂版式以阅读器显示为准。'
-            : '整理后的正文、目录、书名和封面会一起保存为 Kindle 可打开的文件。',
+                  ? '默认沿用原封面和目录，保留支持的插图、脚注、内部链接和正文格式。'
+                  : '生成目录和书目，保留支持的插图、表格、脚注和正文格式。封面需另设。')
+            : '包含卷章目录、书目、封面和排版。',
+      'azw3' ||
+      'kfx' => keepsRich ? '包含正文、支持的插图、目录和书名。复杂版式以阅读器显示为准。' : '包含正文、目录、书名和封面。',
       _ => '',
     };
     final formatNote = switch (_format) {
       'txt' => 'TXT 不受书目、排版和字体影响。',
-      'epub' => 'EPUB 3 可直接阅读，也可作为本地转换的中间格式。',
+      'epub' => 'EPUB 3 可直接阅读或在本机转为其他格式。',
       'azw3' => '适用于 Kindle 设备和阅读应用。',
-      'kfx' => '适用于较新的 Kindle 设备和阅读应用；不同设备的封面和目录显示可能略有差异。',
+      'kfx' => '实验格式，适用于较新的 Kindle。封面和目录显示因设备而异。',
       _ => '',
     };
     final output = _outputDirectory.text.trim();
@@ -242,7 +244,7 @@ extension _FlowExportPage on ReviewFlowState {
           style: TextStyle(
             fontFamily: DeskType.serif,
             fontFamilyFallback: const ['SimSun'],
-            fontSize: 18,
+            fontSize: DeskType.title,
             fontWeight: FontWeight.w600,
             color: palette.ink,
           ),
@@ -260,7 +262,7 @@ extension _FlowExportPage on ReviewFlowState {
           ].join('  ·  '),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 11.5, color: palette.inkSoft),
+          style: TextStyle(fontSize: DeskType.caption, color: palette.inkSoft),
         ),
         const SizedBox(height: 7),
         _exportInfoLine(context, '文件名', fileName),
@@ -274,7 +276,7 @@ extension _FlowExportPage on ReviewFlowState {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 11.5,
+            fontSize: DeskType.caption,
             height: 1.45,
             color: palette.inkFaint,
           ),
@@ -305,17 +307,21 @@ extension _FlowExportPage on ReviewFlowState {
         const SizedBox(height: 7),
         Text(
           description,
-          style: TextStyle(fontSize: 11.5, height: 1.5, color: palette.inkSoft),
+          style: TextStyle(
+            fontSize: DeskType.caption,
+            height: 1.5,
+            color: palette.inkSoft,
+          ),
         ),
         const SizedBox(height: 5),
         Text(
           formatNote,
-          style: TextStyle(fontSize: 11, color: palette.inkFaint),
+          style: TextStyle(fontSize: DeskType.caption, color: palette.inkFaint),
         ),
         if (_format == 'epub') ...[
           const SizedBox(height: 4),
           Tooltip(
-            message: '把原书本地 CSS 带入导出 EPUB（剔除 @import 与外部 URL），并保留 class；字号、行距与缩进仍以净书阁为准。',
+            message: '保留原书 CSS 和 class，移除 @import 和外部链接。字号、行距和缩进仍按当前设置导出。',
             child: DeskCheck(
               value: _preserveSourceCss,
               label: '保留原书 CSS 样式',
@@ -333,7 +339,10 @@ extension _FlowExportPage on ReviewFlowState {
         TextField(
           key: const ValueKey('export-directory'),
           controller: _outputDirectory,
-          style: const TextStyle(fontSize: 11.5, fontFamily: DeskType.sans),
+          style: const TextStyle(
+            fontSize: DeskType.caption,
+            fontFamily: DeskType.sans,
+          ),
           decoration: const InputDecoration(
             hintText: '选择输出文件夹',
             contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
@@ -368,7 +377,11 @@ extension _FlowExportPage on ReviewFlowState {
           output.isEmpty ? '将导出：$fileName' : '将导出：$fileName（目标已存在时引擎会拒绝覆盖）',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 11, height: 1.5, color: palette.inkFaint),
+          style: TextStyle(
+            fontSize: DeskType.caption,
+            height: 1.5,
+            color: palette.inkFaint,
+          ),
         ),
         if (!widget.embedded) ...[
           const SizedBox(height: 10),
@@ -384,7 +397,10 @@ extension _FlowExportPage on ReviewFlowState {
           const SizedBox(height: 7),
           Text(
             '确认后点击右下角「导出并完成」。',
-            style: TextStyle(fontSize: 11, color: palette.inkFaint),
+            style: TextStyle(
+              fontSize: DeskType.caption,
+              color: palette.inkFaint,
+            ),
           ),
         ],
       ],
@@ -448,7 +464,10 @@ extension _FlowExportPage on ReviewFlowState {
             width: 46,
             child: Text(
               label,
-              style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+              style: TextStyle(
+                fontSize: DeskType.caption,
+                color: palette.inkFaint,
+              ),
             ),
           ),
           Expanded(
@@ -457,7 +476,7 @@ extension _FlowExportPage on ReviewFlowState {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: DeskType.caption,
                 color: palette.inkSoft,
                 height: 1.45,
               ),

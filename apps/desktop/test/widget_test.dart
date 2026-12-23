@@ -2,7 +2,9 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_desktop/main.dart';
+import 'package:jingshuge_desktop/src/rust/api.dart' as api;
 import 'package:jingshuge_desktop/workspace/book_inspection.dart';
+import 'package:jingshuge_desktop/workspace/cover_art.dart';
 import 'package:jingshuge_desktop/workspace/desk_home.dart';
 import 'package:jingshuge_desktop/workspace/desk_theme.dart';
 import 'package:jingshuge_desktop/workspace/desktop_data.dart';
@@ -152,10 +154,14 @@ void main() {
 
     expect(find.text('第 1 步 / 共 6 步'), findsNothing);
     expect(find.byKey(const ValueKey('workflow-step-1')), findsNothing);
-    expect(find.text('把书稿放进来，剩下的交给净书阁'), findsOneWidget);
+    expect(find.text('拖入书稿或点击选择'), findsOneWidget);
 
-    await tester.tap(find.text('把书稿放进来，剩下的交给净书阁'));
+    await tester.tap(find.text('拖入书稿或点击选择'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.byKey(const ValueKey('book-arrival')), findsOneWidget);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('book-arrival')), findsNothing);
     expect(find.text('合成书稿'), findsWidgets);
     expect(find.text('4,321字'), findsOneWidget);
     expect(find.text('导出 EPUB'), findsOneWidget);
@@ -167,6 +173,170 @@ void main() {
     expect(find.text('第 1 步 / 共 6 步'), findsOneWidget);
     expect(find.text('检查完成，可以进入章节分卷。'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'simple export resets the desk and animates a single dismissible notice',
+    (tester) async {
+      tester.view.physicalSize = const Size(1166, 810);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: DeskTheme.light,
+          home: DeskHome(
+            preferences: const DesktopPreferences(
+              simpleMode: true,
+              defaultFormat: 'txt',
+              outputDirectory: 'synthetic',
+            ),
+            bookPicker: () async => XFile('sample.txt'),
+            inspectionService: (_) async => _simpleInspection(),
+            reviewWriter:
+                ({
+                  required path,
+                  required fingerprint,
+                  required output,
+                  required title,
+                  required allowlist,
+                  required edits,
+                  required manualEdits,
+                  required joins,
+                  plan,
+                }) async => const api.ExportReceipt(
+                  outputBytes: 10,
+                  applied: 0,
+                  volumes: 1,
+                  chapters: 2,
+                  sourceHash: 'simple-fingerprint',
+                  outputHash: 'sample-output',
+                ),
+          ),
+        ),
+      );
+      final home = find.text('拖入书稿或点击选择');
+      final notice = find.text('导出完成 · 1 卷 · 2 章');
+      await tester.tap(home);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('导出 TXT'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 70));
+      final entering = tester.getCenter(notice);
+      await tester.pumpAndSettle();
+      expect(home.hitTestable(), findsOneWidget);
+      expect(find.text('回到首页'), findsNothing);
+      expect(find.text('打开位置').hitTestable(), findsOneWidget);
+      final settled = tester.getCenter(notice);
+      expect(settled.dx, greaterThan(1166 / 2));
+      expect(settled.dy, lessThan(160));
+      expect(entering.dy, lessThan(settled.dy));
+      await tester.tap(find.byTooltip('关闭提示'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(notice, findsOneWidget);
+      expect(find.text('打开位置').hitTestable(), findsNothing);
+      await tester.pumpAndSettle();
+      expect(notice, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'simple mode fits the standard window and updates cover and file name',
+    (tester) async {
+      tester.view.physicalSize = const Size(1166, 810);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: DeskTheme.dark,
+          home: DeskHome(
+            preferences: const DesktopPreferences(simpleMode: true),
+            bookPicker: () async => XFile('sample.txt'),
+            inspectionService: (_) async => _simpleInspection(),
+          ),
+        ),
+      );
+      await tester.tap(find.text('拖入书稿或点击选择'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('微信读书'));
+      await tester.pumpAndSettle();
+      final preview = find.byType(CoverPreview);
+      final cover = tester.getRect(preview);
+      expect(cover.width, greaterThan(210));
+      expect(cover.width / cover.height, closeTo(.75, .001));
+      expect(cover.left, greaterThan(tester.getRect(find.text('目标阅读器')).right));
+      for (final label in ['选择文件夹', '导出 EPUB']) {
+        final button = find.text(label);
+        expect(tester.getTopLeft(button).dy, greaterThan(cover.bottom));
+        expect(tester.getTopLeft(button).dx, greaterThan(580));
+        expect(button.hitTestable(), findsOneWidget);
+      }
+      final scroll = Scrollable.of(tester.element(preview));
+      expect(scroll.position.maxScrollExtent, 0);
+      await tester.enterText(find.widgetWithText(TextField, '合成书稿'), '云山小记');
+      await tester.enterText(find.widgetWithText(TextField, '合成作者'), '青禾');
+      await tester.pump();
+      expect(tester.widget<CoverPreview>(preview).title, '云山小记');
+      expect(tester.widget<CoverPreview>(preview).author, '青禾');
+      expect(find.textContaining('云山小记.epub'), findsOneWidget);
+      await tester.tap(find.text('AZW3'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('云山小记.azw3'), findsOneWidget);
+      expect(find.text('导出 AZW3').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('simple mode keeps export reachable when resized and scaled', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    for (final (size, scale) in const [
+      (Size(940, 640), 1.3),
+      (Size(620, 960), 1.0),
+      (Size(1166, 810), .85),
+      (Size(1166, 810), 1.3),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: DeskTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: DeskHome(
+            preferences: const DesktopPreferences(simpleMode: true),
+            bookPicker: () async => XFile('${'绵延的山川' * 12}.txt'),
+            inspectionService: (_) async => _simpleInspection(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('拖入书稿或点击选择'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, '合成书稿'),
+        '云山小记' * 30,
+      );
+      await tester.pumpAndSettle();
+      final export = find.text('导出 EPUB');
+      await tester.ensureVisible(export);
+      await tester.pumpAndSettle();
+      expect(export.hitTestable(), findsOneWidget);
+      expect(
+        find.text('选择文件夹').hitTestable(),
+        findsOneWidget,
+        reason: '$size $scale',
+      );
+    }
   });
 
   testWidgets('simple mode drop target fills the same width as detailed mode', (
@@ -200,7 +370,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('mode-simple')));
       await tester.pumpAndSettle();
-      final simpleDrop = find.widgetWithText(InkWell, '把书稿放进来，剩下的交给净书阁');
+      final simpleDrop = find.widgetWithText(InkWell, '拖入书稿或点击选择');
       final simpleSize = tester.getSize(simpleDrop);
 
       expect(

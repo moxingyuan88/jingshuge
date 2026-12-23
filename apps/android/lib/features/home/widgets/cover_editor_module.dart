@@ -32,7 +32,7 @@ class CoverEditorModule extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '选图片或直接生成模板封面；模板样式和配色可在这里调整。',
+            '生成前可调整模板样式和配色。',
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -123,7 +123,7 @@ class CoverEditorModule extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    '原书封面\n未选择图片或生成模板时，导出将直接沿用原书封面。',
+                    '未替换时，导出沿用原书封面。',
                     style: theme.textTheme.bodySmall,
                   ),
                 ),

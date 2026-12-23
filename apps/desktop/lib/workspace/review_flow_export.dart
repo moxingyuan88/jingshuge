@@ -871,16 +871,14 @@ extension ReviewFlowExport on ReviewFlowState {
         .length;
     final splitCount = pending.length - keepCount;
     final breakdown = keepCount == 0
-        ? '这些章节超过 2 万字，建议先复核切分方案或确认保留。'
+        ? '建议先复核切分方案。'
         : '其中 $keepCount 个建议确认保留'
               '${splitCount > 0 ? '，$splitCount 个建议切分' : ''}。';
     final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('仍有 ${pending.length} 个超大章节未确认'),
-        content: Text(
-          '这些章节超过 2 万字。$breakdown请先到“清理正文 → 超大章”中逐章确认保留或人工切分；也可以现在确认全部保留并继续导出。',
-        ),
+        content: Text('这些章节超过 2 万字。$breakdown\n可在「清理正文 → 超大章」逐章处理，或全部保留并导出。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop('cancel'),

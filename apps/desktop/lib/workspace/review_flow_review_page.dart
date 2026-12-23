@@ -80,7 +80,7 @@ extension _FlowReviewPage on ReviewFlowState {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
       ),
-      child: Text(label, style: const TextStyle(fontSize: 11.5)),
+      child: Text(label, style: const TextStyle(fontSize: DeskType.caption)),
     );
 
     Widget navigation(Widget child) => Shortcuts(
@@ -130,7 +130,7 @@ extension _FlowReviewPage on ReviewFlowState {
               Text(
                 category,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: DeskType.label,
                   fontWeight: FontWeight.w600,
                   color: palette.ink,
                 ),
@@ -138,7 +138,10 @@ extension _FlowReviewPage on ReviewFlowState {
               const SizedBox(width: 10),
               Text(
                 '清除 $cleanCount · 保留 ${categoryRows.length - cleanCount}',
-                style: TextStyle(fontSize: 12, color: palette.inkSoft),
+                style: TextStyle(
+                  fontSize: DeskType.label,
+                  color: palette.inkSoft,
+                ),
               ),
             ],
           ),
@@ -149,7 +152,10 @@ extension _FlowReviewPage on ReviewFlowState {
               children: [
                 Text(
                   '本类全部',
-                  style: TextStyle(fontSize: 11, color: palette.inkFaint),
+                  style: TextStyle(
+                    fontSize: DeskType.caption,
+                    color: palette.inkFaint,
+                  ),
                 ),
                 const SizedBox(width: 6),
                 _ReviewChoice(
@@ -180,7 +186,10 @@ extension _FlowReviewPage on ReviewFlowState {
                       '待核对行每组最多 $ReviewFlowState._groupSize 条，本组为第 ${page.offset + 1}–${page.offset + page.rows.length} 条',
                   child: Text(
                     '第 $groupNumber / $groupCount 组',
-                    style: TextStyle(fontSize: 11.5, color: palette.inkSoft),
+                    style: TextStyle(
+                      fontSize: DeskType.caption,
+                      color: palette.inkSoft,
+                    ),
                   ),
                 ),
                 groupButton('下一组', 1, groupNumber < groupCount),
@@ -189,7 +198,7 @@ extension _FlowReviewPage on ReviewFlowState {
           Text(
             '${position + 1} / ${page.total}',
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: DeskType.caption,
               fontFamily: 'Consolas',
               color: palette.inkSoft,
             ),
@@ -199,7 +208,10 @@ extension _FlowReviewPage on ReviewFlowState {
             children: [
               Text(
                 '跳到第',
-                style: TextStyle(fontSize: 11, color: palette.inkFaint),
+                style: TextStyle(
+                  fontSize: DeskType.caption,
+                  color: palette.inkFaint,
+                ),
               ),
               const SizedBox(width: 4),
               SizedBox(
@@ -211,7 +223,7 @@ extension _FlowReviewPage on ReviewFlowState {
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.go,
                   onSubmitted: (_) => _jumpReviewLine(),
-                  style: const TextStyle(fontSize: 12),
+                  style: const TextStyle(fontSize: DeskType.label),
                   decoration: InputDecoration(
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(
@@ -222,7 +234,7 @@ extension _FlowReviewPage on ReviewFlowState {
                       borderRadius: BorderRadius.circular(5),
                     ),
                     hintText: '行号',
-                    hintStyle: const TextStyle(fontSize: 11),
+                    hintStyle: const TextStyle(fontSize: DeskType.caption),
                   ),
                 ),
               ),
@@ -236,11 +248,17 @@ extension _FlowReviewPage on ReviewFlowState {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   visualDensity: VisualDensity.compact,
                 ),
-                child: const Text('跳转', style: TextStyle(fontSize: 11.5)),
+                child: const Text(
+                  '跳转',
+                  style: TextStyle(fontSize: DeskType.caption),
+                ),
               ),
               Text(
                 '行',
-                style: TextStyle(fontSize: 11, color: palette.inkFaint),
+                style: TextStyle(
+                  fontSize: DeskType.caption,
+                  color: palette.inkFaint,
+                ),
               ),
             ],
           ),
@@ -255,7 +273,7 @@ extension _FlowReviewPage on ReviewFlowState {
             ),
             child: Text(
               _previewingLine ? '读取中…' : '按行号修订',
-              style: const TextStyle(fontSize: 11.5),
+              style: const TextStyle(fontSize: DeskType.caption),
             ),
           ),
         ],
@@ -280,15 +298,21 @@ extension _FlowReviewPage on ReviewFlowState {
             padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
             child: Text(
               '问题分类',
-              style: TextStyle(fontSize: 10.5, color: palette.inkFaint),
+              style: TextStyle(
+                fontSize: DeskType.caption,
+                color: palette.inkFaint,
+              ),
             ),
           ),
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
-                const categoryExtent = 32.0;
+                final labelSize = MediaQuery.textScalerOf(context)
+                    .scale(DeskType.label);
+                final categoryExtent =
+                    12 + math.max(18, (labelSize * 1.5).ceil());
                 const panelExtent = 9.0;
-                const itemExtent = 24.0;
+                const itemExtent = 23.0;
                 const pagerExtent = 18.0;
                 final expanded =
                     _expandedReviewCategory != null &&
@@ -297,13 +321,11 @@ extension _FlowReviewPage on ReviewFlowState {
                     box.maxHeight -
                     categories.length * categoryExtent -
                     (expanded ? panelExtent + pagerExtent : 0);
-                final slots = free <= 0
-                    ? 4
-                    : (free / itemExtent).floor().clamp(
-                        4,
-                        ReviewFlowState._categoryItemPageSize,
-                      );
-                return Column(
+                final slots = (free / itemExtent).floor().clamp(
+                  1,
+                  ReviewFlowState._categoryItemPageSize,
+                );
+                final list = Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final name in categories) ...[
@@ -329,6 +351,9 @@ extension _FlowReviewPage on ReviewFlowState {
                     ],
                   ],
                 );
+                return free < (expanded ? itemExtent : 0)
+                    ? SingleChildScrollView(child: list)
+                    : list;
               },
             ),
           ),
@@ -341,7 +366,7 @@ extension _FlowReviewPage on ReviewFlowState {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10,
+                fontSize: DeskType.caption,
                 height: 1.35,
                 color: palette.inkFaint,
               ),
@@ -380,7 +405,7 @@ extension _FlowReviewPage on ReviewFlowState {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: DeskType.caption,
                     color: palette.inkFaint,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
@@ -405,7 +430,10 @@ extension _FlowReviewPage on ReviewFlowState {
               const SizedBox(height: 8),
               Text(
                 '正在读取原文窗口…',
-                style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+                style: TextStyle(
+                  fontSize: DeskType.caption,
+                  color: palette.inkFaint,
+                ),
               ),
             ],
           ),
@@ -423,7 +451,10 @@ extension _FlowReviewPage on ReviewFlowState {
                   textAlign: TextAlign.center,
                   maxLines: 4,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: palette.inkSoft),
+                  style: TextStyle(
+                    fontSize: DeskType.label,
+                    color: palette.inkSoft,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton(
@@ -452,7 +483,10 @@ extension _FlowReviewPage on ReviewFlowState {
         return Center(
           child: Text(
             '正在生成处理后预览…',
-            style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+            style: TextStyle(
+              fontSize: DeskType.caption,
+              color: palette.inkFaint,
+            ),
           ),
         );
       }
@@ -461,8 +495,11 @@ extension _FlowReviewPage on ReviewFlowState {
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Text(
-              '正文窗口尚未读取，暂时无法预览。',
-              style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+              '请重新读取正文后预览。',
+              style: TextStyle(
+                fontSize: DeskType.caption,
+                color: palette.inkFaint,
+              ),
             ),
           ),
         );
@@ -471,7 +508,10 @@ extension _FlowReviewPage on ReviewFlowState {
         return Center(
           child: Text(
             '这一屏还没有成章的内容。',
-            style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+            style: TextStyle(
+              fontSize: DeskType.caption,
+              color: palette.inkFaint,
+            ),
           ),
         );
       }
@@ -503,7 +543,7 @@ extension _FlowReviewPage on ReviewFlowState {
                             'SimSun',
                             'Microsoft YaHei UI',
                           ],
-                          fontSize: 13,
+                          fontSize: DeskType.body,
                           fontWeight: FontWeight.w600,
                           color: palette.ink,
                         ),
@@ -519,7 +559,7 @@ extension _FlowReviewPage on ReviewFlowState {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: DeskType.caption,
                               color: palette.inkFaint,
                             ),
                           ),
@@ -531,7 +571,10 @@ extension _FlowReviewPage on ReviewFlowState {
               if (chapter.paragraphs.isEmpty)
                 Text(
                   '这一章没有正文',
-                  style: TextStyle(fontSize: 11, color: palette.inkFaint),
+                  style: TextStyle(
+                    fontSize: DeskType.caption,
+                    color: palette.inkFaint,
+                  ),
                 )
               else ...[
                 for (final paragraph in chapter.paragraphs.take(60))
@@ -547,14 +590,14 @@ extension _FlowReviewPage on ReviewFlowState {
                             '〔插图〕',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: DeskType.caption,
                               color: palette.inkFaint,
                             ),
                           )
                         : Text(
                             paragraph,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: DeskType.label,
                               height: 1.7,
                               color: palette.inkSoft,
                             ),
@@ -563,16 +606,19 @@ extension _FlowReviewPage on ReviewFlowState {
                 if (chapter.paragraphs.length > 60)
                   Text(
                     '…这一章还有 ${chapter.paragraphs.length - 60} 段，往下翻或看成品',
-                    style: TextStyle(fontSize: 10.5, color: palette.inkFaint),
+                    style: TextStyle(
+                      fontSize: DeskType.caption,
+                      color: palette.inkFaint,
+                    ),
                   ),
               ],
             ],
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                '预览基于本屏原文与已加载的本组清理建议；未加载分组暂按原文显示。',
+                '仅预览本组已加载的建议，未加载分组暂按原文显示。',
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: DeskType.caption,
                   height: 1.45,
                   color: palette.inkFaint,
                 ),
@@ -594,7 +640,7 @@ extension _FlowReviewPage on ReviewFlowState {
         key: const ValueKey('revision'),
         controller: _edit,
         maxLines: 1,
-        style: const TextStyle(fontSize: 12.5),
+        style: const TextStyle(fontSize: DeskType.label),
         onChanged: (_) => setState(() {
           _draftLine = _edit.text == _chosen(row) ? null : row.line;
         }),
@@ -606,7 +652,7 @@ extension _FlowReviewPage on ReviewFlowState {
             vertical: 8,
           ),
           hintText: row.deleteLine ? '留空表示删除此行' : '输入替换内容',
-          hintStyle: const TextStyle(fontSize: 12),
+          hintStyle: const TextStyle(fontSize: DeskType.label),
         ),
       );
       final keepButton = OutlinedButton(
@@ -622,7 +668,7 @@ extension _FlowReviewPage on ReviewFlowState {
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           visualDensity: VisualDensity.compact,
         ),
-        child: const Text('保留原文', style: TextStyle(fontSize: 12)),
+        child: const Text('保留原文', style: TextStyle(fontSize: DeskType.label)),
       );
       final applyButton = FilledButton(
         key: const ValueKey('review-apply-revision'),
@@ -641,7 +687,7 @@ extension _FlowReviewPage on ReviewFlowState {
         ),
         child: Text(
           editing ? '采纳修订' : '恢复清理',
-          style: const TextStyle(fontSize: 12),
+          style: const TextStyle(fontSize: DeskType.label),
         ),
       );
       return Container(
@@ -667,7 +713,7 @@ extension _FlowReviewPage on ReviewFlowState {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: DeskType.caption,
                       fontWeight: FontWeight.w600,
                       color: palette.ink,
                     ),
@@ -711,7 +757,7 @@ extension _FlowReviewPage on ReviewFlowState {
                             )
                             ? '已加入白名单'
                             : '以后都保留',
-                        style: const TextStyle(fontSize: 11),
+                        style: const TextStyle(fontSize: DeskType.caption),
                       ),
                     ),
                   ),
@@ -719,7 +765,7 @@ extension _FlowReviewPage on ReviewFlowState {
                 Text(
                   status,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: DeskType.caption,
                     fontWeight: FontWeight.w600,
                     color: statusColor,
                   ),
@@ -879,7 +925,7 @@ extension _FlowReviewPage on ReviewFlowState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          '包含关键词的整行会保留。应用后仅在这次复核中生效。',
+          '保留含关键词的整行，仅本次复核生效。',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),

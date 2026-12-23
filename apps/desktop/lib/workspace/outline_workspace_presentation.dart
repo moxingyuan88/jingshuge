@@ -46,7 +46,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
   Widget _chapterHeader(BuildContext context) {
     final palette = context.palette;
     final style = TextStyle(
-      fontSize: 11.5,
+      fontSize: DeskType.caption,
       fontWeight: FontWeight.w600,
       color: palette.inkSoft,
       fontFamily: DeskType.sans,
@@ -77,7 +77,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
     final key = volume.startIndex ?? -1;
     final expanded = _expandedVolumes.contains(key);
     return Material(
-      color: palette.cinnabarWash.withValues(alpha: expanded ? .55 : .22),
+      color: expanded ? palette.cinnabarWash : palette.cinnabarFaint,
       child: InkWell(
         onTap: () => _updateView(() {
           if (!_expandedVolumes.add(key)) _expandedVolumes.remove(key);
@@ -107,7 +107,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: DeskType.serif,
-                      fontSize: 14,
+                      fontSize: DeskType.body,
                       fontWeight: FontWeight.w600,
                       color: palette.ink,
                     ),
@@ -116,7 +116,10 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
               ),
               Text(
                 '${volume.chapters.length} 章',
-                style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+                style: TextStyle(
+                  fontSize: DeskType.caption,
+                  color: palette.inkSoft,
+                ),
               ),
             ],
           ),
@@ -133,7 +136,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
     final palette = context.palette;
     final selected = _selected == flat.index;
     final textStyle = TextStyle(
-      fontSize: 13.5,
+      fontSize: DeskType.body,
       height: 1.25,
       color: palette.ink,
       fontFamily: DeskType.sans,
@@ -175,7 +178,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
                   flat.characters > 0 ? _groupCount(flat.characters) : '—',
                   textAlign: TextAlign.right,
                   style: textStyle.copyWith(
-                    fontSize: 11.5,
+                    fontSize: DeskType.caption,
                     color: palette.inkSoft,
                     fontFamily: DeskType.sans,
                   ),
@@ -221,7 +224,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
             Text(
               '只有一卷。想分卷：在下面搜章节名，点「设为卷首」。',
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: DeskType.caption,
                 height: 1.5,
                 color: palette.inkFaint,
                 fontFamily: DeskType.sans,
@@ -305,7 +308,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
           TextField(
             controller: _volumeSearch,
             onSubmitted: (_) => _search(),
-            style: const TextStyle(fontSize: 12.5),
+            style: const TextStyle(fontSize: DeskType.label),
             decoration: const InputDecoration(
               hintText: '搜章节，加卷首',
               isDense: true,
@@ -356,7 +359,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
                   ? '只显示前 150 条匹配，可输入更精确的标题。'
                   : '找到 ${_matches!.length} 条，点击「设为卷首」拆分新卷。',
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: DeskType.caption,
                 color: palette.inkFaint,
                 fontFamily: DeskType.sans,
                 fontFamilyFallback: DeskType.fallback,
@@ -391,7 +394,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: DeskType.label,
                                   color: palette.ink,
                                   fontFamily: DeskType.sans,
                                   fontFamilyFallback: DeskType.fallback,
@@ -425,7 +428,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
           Text(
             '分卷调整绑定当前书稿；导出时会按手动卷首重新拆分。',
             style: TextStyle(
-              fontSize: 11,
+              fontSize: DeskType.caption,
               height: 1.45,
               color: palette.inkFaint,
               fontFamily: DeskType.sans,
@@ -439,7 +442,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
   }
 
   TextStyle _volumeHeaderStyle(DeskPalette palette) => TextStyle(
-    fontSize: 11,
+    fontSize: DeskType.caption,
     fontWeight: FontWeight.w600,
     color: palette.inkSoft,
     fontFamily: DeskType.sans,
@@ -462,7 +465,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
                 child: Text(
                   '${volume.order}',
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: DeskType.caption,
                     color: palette.inkFaint,
                     fontFamily: DeskType.sans,
                     fontFamilyFallback: DeskType.fallback,
@@ -478,7 +481,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: DeskType.body,
                       height: 1.2,
                       color: palette.ink,
                       fontWeight: volume.isManual
@@ -500,7 +503,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
                   '${volume.chapters.length}',
                   textAlign: TextAlign.right,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: DeskType.caption,
                     color: palette.inkSoft,
                     fontFamily: DeskType.sans,
                     fontFamilyFallback: DeskType.fallback,

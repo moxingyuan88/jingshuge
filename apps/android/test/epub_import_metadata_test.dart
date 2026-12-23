@@ -121,10 +121,11 @@ void main() {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 40)),
       );
-      await _pumpFrames(tester, 300);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('book-arrival')), findsNothing);
 
       expect(find.byKey(const ValueKey('simple-source-cover')), findsOneWidget);
-      expect(find.textContaining('默认沿用原书封面导出'), findsOneWidget);
+      expect(find.textContaining('默认沿用原书封面'), findsOneWidget);
 
       await _tapVisible(
         tester,

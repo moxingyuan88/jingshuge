@@ -44,7 +44,10 @@ class _VolumeNameDialogState extends State<_VolumeNameDialog> {
             const SizedBox(height: 8),
             Text(
               widget.startLabel!,
-              style: TextStyle(fontSize: 12, color: context.palette.inkFaint),
+              style: TextStyle(
+                fontSize: DeskType.label,
+                color: context.palette.inkFaint,
+              ),
             ),
           ],
           const SizedBox(height: 12),

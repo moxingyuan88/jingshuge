@@ -60,7 +60,7 @@ class _PaperPainter extends CustomPainter {
     glow(
       Offset(size.width * .78, size.height * .12),
       math.max(size.width, size.height) * (dark ? .46 : .52),
-      palette.glowTop.withValues(alpha: dark ? .68 : .88),
+      palette.glowTop.withValues(alpha: dark ? .24 : .88),
     );
     glow(
       Offset(size.width * .18, size.height * .92),
@@ -263,21 +263,21 @@ class DeskCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final shape = BorderRadius.circular(radius);
+    final surface = color ?? palette.card;
     final decoration = BoxDecoration(
-      color: gradient == null ? (color ?? palette.card) : null,
+      color: surface,
       gradient:
           gradient ??
-          LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              palette.cardRaised.withValues(alpha: palette.isDark ? .55 : .94),
-              color ?? palette.card,
-            ],
-          ),
+          (palette.isDark
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [palette.cardRaised.withValues(alpha: .94), surface],
+                )),
       borderRadius: shape,
       border: Border.all(color: borderColor ?? palette.line),
-      boxShadow: shadow
+      boxShadow: shadow && !palette.isDark
           ? [
               BoxShadow(
                 color: palette.shadowSoft,
@@ -286,7 +286,7 @@ class DeskCard extends StatelessWidget {
                 spreadRadius: -12,
               ),
               BoxShadow(
-                color: palette.shadowSoft.withValues(alpha: .45),
+                color: palette.shadowSoft,
                 blurRadius: 3,
                 offset: const Offset(0, 1),
               ),
@@ -346,7 +346,7 @@ class DeskSectionTitle extends StatelessWidget {
           style: TextStyle(
             fontFamily: DeskType.serif,
             fontFamilyFallback: const ['SimSun', 'Microsoft YaHei UI'],
-            fontSize: compact ? 15 : 17,
+            fontSize: DeskType.section,
             height: 1.2,
             fontWeight: FontWeight.w600,
             color: palette.ink,
@@ -361,7 +361,7 @@ class DeskSectionTitle extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: DeskType.label,
                 color: palette.inkFaint,
                 height: 1.25,
                 decoration: TextDecoration.none,
@@ -466,7 +466,7 @@ class _DeskSegment extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: compact ? 12 : 13,
+              fontSize: compact ? DeskType.label : DeskType.body,
               height: 1.2,
               color: selected ? palette.cinnabar : palette.inkSoft,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
@@ -496,7 +496,7 @@ class DeskFieldLabel extends StatelessWidget {
         Text(
           text,
           style: TextStyle(
-            fontSize: 12.5,
+            fontSize: DeskType.label,
             color: context.palette.inkSoft,
             fontFamily: DeskType.sans,
             fontFamilyFallback: DeskType.fallback,
@@ -510,7 +510,10 @@ class DeskFieldLabel extends StatelessWidget {
               note!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: context.palette.inkFaint),
+              style: TextStyle(
+                fontSize: DeskType.caption,
+                color: context.palette.inkFaint,
+              ),
             ),
           ),
         ],
@@ -550,7 +553,7 @@ class DeskNotice extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
       decoration: BoxDecoration(
-        color: fill.withValues(alpha: .72),
+        color: fill,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
@@ -572,8 +575,8 @@ class DeskNotice extends StatelessWidget {
             child: Text(
               message,
               style: TextStyle(
-                color: color,
-                fontSize: 12,
+                color: palette.ink,
+                fontSize: DeskType.label,
                 height: 1.55,
                 fontFamily: DeskType.sans,
                 fontFamilyFallback: DeskType.fallback,
@@ -621,7 +624,7 @@ class DeskLabeledSlider extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: DeskType.label,
                 color: palette.inkSoft,
                 fontFamily: DeskType.sans,
                 fontFamilyFallback: DeskType.fallback,
@@ -632,7 +635,7 @@ class DeskLabeledSlider extends StatelessWidget {
             Text(
               valueLabel,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: DeskType.label,
                 color: palette.cinnabar,
                 fontWeight: FontWeight.w600,
                 fontFamily: DeskType.sans,
@@ -715,7 +718,7 @@ class DeskCheck extends StatelessWidget {
               child: Text(
                 label,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: DeskType.label,
                   color: palette.inkSoft,
                   fontFamily: DeskType.sans,
                   fontFamilyFallback: DeskType.fallback,
@@ -726,7 +729,10 @@ class DeskCheck extends StatelessWidget {
             if (note != null)
               Text(
                 note!,
-                style: TextStyle(fontSize: 11, color: palette.inkFaint),
+                style: TextStyle(
+                  fontSize: DeskType.caption,
+                  color: palette.inkFaint,
+                ),
               ),
           ],
         ),

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jingshuge_desktop/workspace/desk_chrome.dart';
 import 'package:jingshuge_desktop/workspace/desk_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -38,12 +39,12 @@ void main() {
     }
   });
 
-  test('theme styles are distinct and the default keeps the old palette', () {
+  test('theme styles are distinct and both apps share the same colors', () {
     expect(DeskThemeStyle.values.map((style) => style.label).toSet(), {
-      '赭石',
-      '松绿',
-      '墨蓝',
-      '灰紫',
+      '丹霞',
+      '竹影',
+      '海上月',
+      '花信',
     });
     expect(
       DeskThemeStyle.ochre.palette(Brightness.light),
@@ -79,6 +80,10 @@ void main() {
     for (final style in DeskThemeStyle.values) {
       for (final brightness in Brightness.values) {
         final palette = style.palette(brightness);
+        final shared = AppThemeStyle.fromKey(style.name).colorsFor(brightness);
+        expect(palette.paper, shared.paper);
+        expect(palette.cinnabar, shared.primary);
+        expect(palette.jade, shared.secondary);
         expect(
           _contrast(palette.ink, palette.card),
           greaterThanOrEqualTo(7),
@@ -95,6 +100,19 @@ void main() {
           reason: '${style.name} $brightness 辅助文字',
         );
         expect(
+          _contrast(
+            palette.cinnabar,
+            Color.alphaBlend(palette.cinnabarWash, palette.card),
+          ),
+          greaterThanOrEqualTo(4.5),
+          reason: '${style.name} $brightness 选中项',
+        );
+        expect(
+          _contrast(palette.inkFaint, palette.cardRaised),
+          greaterThanOrEqualTo(4.5),
+          reason: '${style.name} $brightness 输入框提示',
+        );
+        expect(
           _contrast(palette.onAccent, palette.cinnabar),
           greaterThanOrEqualTo(4.5),
           reason: '${style.name} $brightness 主按钮',
@@ -102,6 +120,53 @@ void main() {
       }
     }
   });
+
+  testWidgets('notices stay readable on light and dark surfaces', (
+    tester,
+  ) async {
+    for (final style in DeskThemeStyle.values) {
+      for (final theme in [
+        DeskTheme.lightFor(style: style),
+        DeskTheme.darkFor(style: style),
+      ]) {
+        final palette = theme.extension<DeskPalette>()!;
+        await tester.pumpWidget(
+          Theme(
+            data: theme,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Column(
+                children: [
+                  for (final kind in DeskNoticeKind.values)
+                    DeskNotice(kind.name, kind: kind),
+                ],
+              ),
+            ),
+          ),
+        );
+        for (final kind in DeskNoticeKind.values) {
+          final message = find.text(kind.name);
+          final text = tester.widget<Text>(message).style!.color!;
+          final box = tester.widget<Container>(
+            find.ancestor(of: message, matching: find.byType(Container)),
+          );
+          final fill = (box.decoration! as BoxDecoration).color!;
+          for (final surface in [
+            palette.paper,
+            palette.card,
+            palette.cardRaised,
+          ]) {
+            expect(
+              _contrast(text, Color.alphaBlend(fill, surface)),
+              greaterThanOrEqualTo(4.5),
+              reason: '${style.name} ${theme.brightness} ${kind.name} 提示',
+            );
+          }
+        }
+      }
+    }
+  });
+
   test('theme keys decode with a safe fallback', () {
     expect(DeskThemeStyle.fromKey('jade'), DeskThemeStyle.jade);
     expect(DeskThemeStyle.fromKey('missing'), DeskThemeStyle.ochre);

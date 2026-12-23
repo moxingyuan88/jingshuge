@@ -85,7 +85,7 @@ class _StatTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: DeskType.caption,
               height: 1.2,
               color: palette.inkFaint,
               fontFamily: DeskType.sans,
@@ -99,7 +99,7 @@ class _StatTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: highlight ? 16.5 : 14,
+              fontSize: highlight ? DeskType.section : DeskType.body,
               height: 1.15,
               color: palette.ink,
               fontWeight: FontWeight.w600,

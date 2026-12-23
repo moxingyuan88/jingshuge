@@ -93,9 +93,9 @@ class WorkflowDockPillPainter extends CustomPainter {
     );
 
     // 柔和投影：三层半透明胶囊叠出衰减，不用模糊滤镜，拖动时不触发首帧卡顿。
-    final shadowAlpha = (light ? .055 : .09) * (.35 + .65 * lift);
+    final shadowAlpha = (light ? .035 : .065) * (.35 + .65 * lift);
     for (var i = 3; i >= 1; i--) {
-      final grow = i * 2.2 + 2 * lift;
+      final grow = i * 1.5 + 1.5 * lift;
       final s = rect.inflate(grow).shift(Offset(0, 2.4 + 2.2 * lift));
       canvas.drawRRect(
         RRect.fromRectAndRadius(s, Radius.circular(s.height / 2)),
@@ -112,13 +112,13 @@ class WorkflowDockPillPainter extends CustomPainter {
           stops: const [0, .5, 1],
           colors: light
               ? [
-                  Colors.white.withValues(alpha: .86),
-                  colors.primary.withValues(alpha: .14 + .10 * lift),
+                  Colors.white.withValues(alpha: .65),
+                  colors.primary.withValues(alpha: .19 + .08 * lift),
                   Colors.white.withValues(alpha: .38),
                 ]
               : [
                   Colors.white.withValues(alpha: .16 + .08 * lift),
-                  colors.primary.withValues(alpha: .34 + .14 * lift),
+                  colors.primary.withValues(alpha: .26 + .10 * lift),
                   Colors.white.withValues(alpha: .06),
                 ],
         ).createShader(rect),
@@ -127,7 +127,7 @@ class WorkflowDockPillPainter extends CustomPainter {
       canvas.drawRRect(
         rrect,
         Paint()
-          ..color = Colors.white.withValues(alpha: (light ? .55 : .28) * flash),
+          ..color = Colors.white.withValues(alpha: (light ? .26 : .15) * flash),
       );
     }
     canvas.save();
@@ -136,11 +136,11 @@ class WorkflowDockPillPainter extends CustomPainter {
       rect,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-.35, -.9),
-          radius: 1.15,
+          center: Alignment(-.48 + .35 * lift, -.96),
+          radius: .92,
           colors: [
             Colors.white.withValues(
-              alpha: (light ? .95 : .4) * (.55 + .45 * lift),
+              alpha: (light ? .78 : .32) * (.48 + .52 * lift),
             ),
             Colors.white.withValues(alpha: 0),
           ],
@@ -189,7 +189,7 @@ class WorkflowDockPillPainter extends CustomPainter {
           end: Alignment.bottomRight,
           colors: [
             Colors.white.withValues(alpha: light ? .95 : .45),
-            colors.primary.withValues(alpha: .22 + .2 * lift),
+            colors.primary.withValues(alpha: .26 + .16 * lift),
             Colors.white.withValues(alpha: light ? .4 : .12),
           ],
         ).createShader(rect),

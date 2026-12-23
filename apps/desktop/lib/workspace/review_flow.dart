@@ -511,9 +511,7 @@ class ReviewFlowState extends State<ReviewFlow> {
           size: 34,
         ),
         title: Text('还有 ${pending.length} 个超大章节未检查'),
-        content: const Text(
-          '建议先在「超大章」中查看正文，选择人工切分或确认保留原文。你也可以继续填写书籍信息，导出前仍需再次确认。',
-        ),
+        content: const Text('可在「超大章」中切分或确认保留原文。若跳过，导出前仍需确认。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

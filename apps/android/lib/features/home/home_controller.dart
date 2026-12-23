@@ -33,6 +33,7 @@ class HomeController extends ChangeNotifier {
   String engineMessage = '正在连接 Rust 引擎…';
   String storageMessage = '正在准备应用数据目录…';
   bool probing = false;
+  int importRequest = 0;
   BookProbeResult? probe;
   String? probeError;
   bool reviewing = false;
@@ -75,7 +76,9 @@ class HomeController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> pickAndProbe() async {
+  Future<void> pickAndProbe({
+    void Function(String name, String path)? onSelected,
+  }) async {
     if (probing) return;
     probing = true;
     probeError = null;
@@ -83,6 +86,9 @@ class HomeController extends ChangeNotifier {
     try {
       final file = await _pickBook();
       if (file == null) return;
+      importRequest++;
+      onSelected?.call(file.name, file.path);
+      _notify();
       final parsed = await _engine.probeBook(name: file.name, path: file.path);
       probe = await _keepPrivateCopy(parsed, file.name);
       reviewRows = const [];

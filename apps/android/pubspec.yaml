@@ -1,7 +1,7 @@
 name: jingshuge_android
 description: "净书阁 Android 基础应用，共享仓库 Rust 引擎与生成绑定。"
 publish_to: 'none'
-version: 1.5.0+9
+version: 1.6.0+10
 
 environment:
   sdk: ^3.14.3
@@ -29,6 +29,9 @@ flutter:
     - assets/licenses/
     - assets/fonts/OFL.txt
   fonts:
+    - family: 净书阁楷体
+      fonts:
+        - asset: assets/fonts/kaiti.ttf
     - family: JingShuGeRound
       fonts:
         - asset: assets/fonts/yuanti.ttf

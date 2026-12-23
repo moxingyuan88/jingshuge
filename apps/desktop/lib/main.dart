@@ -142,7 +142,7 @@ class JingShuGeApp extends StatelessWidget {
               data: media.copyWith(
                 textScaler: _DesktopTextScaler(
                   media.textScaler,
-                  preferences.fontScale * 1.08,
+                  preferences.fontScale,
                 ),
               ),
               child: child!,
@@ -171,8 +171,7 @@ class _DesktopTextScaler extends TextScaler {
   final double factor;
 
   @override
-  double scale(double fontSize) =>
-      system.scale(fontSize) * (fontSize >= 18 ? 1 : factor);
+  double scale(double fontSize) => system.scale(fontSize) * factor;
 
   @override
   double get textScaleFactor => scale(14) / 14;

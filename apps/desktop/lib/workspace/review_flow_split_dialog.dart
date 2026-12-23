@@ -247,13 +247,13 @@ class _SplitDialogState extends State<_SplitDialog> {
     if (_planLoading) {
       return Text(
         '正在生成建议方案（自然边界优先、最少刀数）…',
-        style: TextStyle(fontSize: 12, color: palette.inkSoft),
+        style: TextStyle(fontSize: DeskType.label, color: palette.inkSoft),
       );
     }
     if (plan == null) {
       return Text(
         '${_planError ?? '未能获取切分方案。'}仍可在下方点选正文行并手工填写标题后校验。',
-        style: TextStyle(fontSize: 12, color: palette.warning),
+        style: TextStyle(fontSize: DeskType.label, color: palette.warning),
       );
     }
     final accent = plan.mode == 'suggest' ? palette.jade : palette.warning;
@@ -287,7 +287,7 @@ class _SplitDialogState extends State<_SplitDialog> {
                 child: Text(
                   label,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: DeskType.caption,
                     fontWeight: FontWeight.w600,
                     color: accent,
                     fontFamily: DeskType.sans,
@@ -300,7 +300,7 @@ class _SplitDialogState extends State<_SplitDialog> {
                 child: Text(
                   plan.reason,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: DeskType.label,
                     height: 1.35,
                     color: palette.ink,
                     fontFamily: DeskType.sans,
@@ -313,9 +313,9 @@ class _SplitDialogState extends State<_SplitDialog> {
           if (cuts.isNotEmpty) ...[
             const SizedBox(height: 5),
             Text(
-              '建议方案：共 ${cuts.length} 刀 → ${plan.segments.length} 段；最大约 ${formatWordCount(maxSegment)}；自然切点 ${plan.naturalCuts} 处、段落补齐 ${plan.paragraphCuts} 处。',
+              '建议切分 ${cuts.length} 处，共 ${plan.segments.length} 段，最长约 ${formatWordCount(maxSegment)}。自然切点 ${plan.naturalCuts} 处，段落切点 ${plan.paragraphCuts} 处。',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: DeskType.label,
                 fontWeight: FontWeight.w600,
                 color: palette.ink,
                 fontFamily: DeskType.sans,
@@ -327,7 +327,7 @@ class _SplitDialogState extends State<_SplitDialog> {
               Text(
                 '预计仍有 $residual 段超过 2 万字：可应用后继续切分，或直接确认保留。',
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: DeskType.caption,
                   fontWeight: FontWeight.w600,
                   color: palette.warning,
                   fontFamily: DeskType.sans,
@@ -339,10 +339,10 @@ class _SplitDialogState extends State<_SplitDialog> {
             const SizedBox(height: 5),
             Text(
               plan.mode == 'keep'
-                  ? '此章暂无批量切点（默认保留）。如确需切分，请在下方点选正文行、填写标题并校验。'
-                  : '未找到可直接批量应用的切点，或插入新章会影响后续目录。请确认保留，或在下方手动选行切分。',
+                  ? '本章没有建议切点，默认保留。手动切分时，请选行、填写标题并校验。'
+                  : '未找到可批量应用的切点，或新章会影响后续目录。可保留原文或手动选行切分。',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: DeskType.label,
                 color: palette.inkSoft,
                 fontFamily: DeskType.sans,
                 fontFamilyFallback: DeskType.fallback,
@@ -367,7 +367,7 @@ class _SplitDialogState extends State<_SplitDialog> {
                       backgroundColor: _lineValue == cut.line
                           ? palette.cinnabarWash
                           : null,
-                      textStyle: const TextStyle(fontSize: 11.5),
+                      textStyle: const TextStyle(fontSize: DeskType.caption),
                     ),
                     onPressed: () => _selectCut(cut),
                     child: Text(
@@ -378,9 +378,9 @@ class _SplitDialogState extends State<_SplitDialog> {
             ),
             const SizedBox(height: 4),
             Text(
-              '“自然”优先按卷、部、篇、章、节等标题分组；“段落”仅在长段内部补齐。“仅应用自然切点”可只采用自然边界。',
+              '「自然」按卷、部、篇、章、节等标题切分；「段落」在长段内补充切点。',
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: DeskType.caption,
                 color: palette.inkSoft,
                 fontFamily: DeskType.sans,
                 fontFamilyFallback: DeskType.fallback,
@@ -453,7 +453,7 @@ class _SplitDialogState extends State<_SplitDialog> {
                       '$line',
                       textAlign: TextAlign.right,
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: DeskType.caption,
                         color: selected ? palette.cinnabar : palette.inkFaint,
                         fontFamily: DeskType.sans,
                         fontFamilyFallback: DeskType.fallback,
@@ -467,7 +467,7 @@ class _SplitDialogState extends State<_SplitDialog> {
                       maxLines: 5,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: DeskType.label,
                         color: selectable ? palette.ink : palette.inkFaint,
                         fontFamily: DeskType.sans,
                         fontFamilyFallback: DeskType.fallback,
@@ -480,7 +480,7 @@ class _SplitDialogState extends State<_SplitDialog> {
                       child: Text(
                         planned.natural ? '自然切点' : '段落切点',
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: DeskType.caption,
                           fontWeight: FontWeight.w600,
                           color: planned.natural
                               ? palette.jade
@@ -519,7 +519,7 @@ class _SplitDialogState extends State<_SplitDialog> {
             Text(
               '${widget.chapter.displayTitle} · 约 ${formatWordCount(widget.chapter.units)} · 第 $_start–$_end 行',
               style: TextStyle(
-                fontSize: 13,
+                fontSize: DeskType.body,
                 fontWeight: FontWeight.w600,
                 color: palette.ink,
                 fontFamily: DeskType.sans,
@@ -528,9 +528,9 @@ class _SplitDialogState extends State<_SplitDialog> {
             ),
             const SizedBox(height: 4),
             Text(
-              '切分会在所选行之前插入一个“新章节标题行”，原章与后续章顺序保持不变。可先应用上面的最少刀方案，也可在下方手动选行；应用后仍可继续切分或取消后确认保留。',
+              '应用建议或手动选行，在所选行前插入新章标题，不改变原有章节顺序。应用后可继续切分，也可取消并确认保留。',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: DeskType.label,
                 color: palette.inkSoft,
                 fontFamily: DeskType.sans,
                 fontFamilyFallback: DeskType.fallback,
@@ -540,7 +540,7 @@ class _SplitDialogState extends State<_SplitDialog> {
             Text(
               '建议方案（自然边界优先、最少刀数）',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: DeskType.label,
                 fontWeight: FontWeight.w600,
                 color: palette.ink,
                 fontFamily: DeskType.sans,
@@ -559,7 +559,7 @@ class _SplitDialogState extends State<_SplitDialog> {
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
                       labelText: '切分行（原稿行号）',
-                      helperText: '只接受该章正文内的非空行；新标题行会插入到它前面。',
+                      helperText: '请选择本章正文中的非空行。',
                     ),
                     onChanged: (value) {
                       final line = int.tryParse(value.trim());
@@ -584,7 +584,7 @@ class _SplitDialogState extends State<_SplitDialog> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: DeskType.label,
                   color: palette.inkSoft,
                   fontFamily: DeskType.sans,
                   fontFamilyFallback: DeskType.fallback,
@@ -595,7 +595,7 @@ class _SplitDialogState extends State<_SplitDialog> {
             Text(
               '正文（点选一行作为切分点）',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: DeskType.label,
                 fontWeight: FontWeight.w600,
                 color: palette.ink,
                 fontFamily: DeskType.sans,
@@ -608,14 +608,17 @@ class _SplitDialogState extends State<_SplitDialog> {
               const SizedBox(height: 4),
               Text(
                 _bodyError!,
-                style: TextStyle(fontSize: 12, color: palette.warning),
+                style: TextStyle(
+                  fontSize: DeskType.label,
+                  color: palette.warning,
+                ),
               ),
             ],
             const SizedBox(height: 10),
             Text(
               '新章节标题行',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: DeskType.label,
                 fontWeight: FontWeight.w600,
                 color: palette.ink,
                 fontFamily: DeskType.sans,
@@ -628,7 +631,7 @@ class _SplitDialogState extends State<_SplitDialog> {
               controller: _heading,
               maxLength: 120,
               decoration: const InputDecoration(
-                helperText: '默认按原标题或原章号生成；点选建议切点时自动带入；若无法识别，可改为“第X章 标题”等本书格式。',
+                helperText: '选择建议切点后按原标题或章号自动填写。无法识别时，请按原书格式填写，如「第十章 标题」。',
               ),
               onChanged: (_) {
                 if (_error != null) setState(() => _error = null);
@@ -640,7 +643,7 @@ class _SplitDialogState extends State<_SplitDialog> {
                 _error!,
                 key: const ValueKey('split-error'),
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: DeskType.label,
                   fontWeight: FontWeight.w600,
                   color: palette.cinnabar,
                   fontFamily: DeskType.sans,

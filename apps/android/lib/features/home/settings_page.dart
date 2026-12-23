@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_theme.dart';
+import '../../app/theme_print.dart';
 import '../../core/update/update_check.dart';
 import 'about_page.dart';
 import 'widgets/status_card.dart';
@@ -54,6 +55,7 @@ class AppSettingsPage extends StatefulWidget {
 
 class _AppSettingsPageState extends State<AppSettingsPage> {
   late AppThemeStyle _selectedStyle = widget.themeStyle;
+  late bool _weekly = widget.autoCheckUpdates;
   bool _checkingUpdate = false;
   UpdateCheckResult? _updateResult;
   String _downloadStatus = '';
@@ -62,6 +64,9 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
   @override
   void didUpdateWidget(covariant AppSettingsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.autoCheckUpdates != widget.autoCheckUpdates) {
+      _weekly = widget.autoCheckUpdates;
+    }
     if (oldWidget.themeStyle != widget.themeStyle) {
       _selectedStyle = widget.themeStyle;
     }
@@ -136,240 +141,313 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
     final sessionStatus = widget.sessionRestoring
         ? '恢复中'
         : (widget.sessionError == null ? '自动保存' : '需留意');
+    final warning = !widget.engineReady || widget.sessionError != null;
+    final dark = theme.brightness == Brightness.dark;
+    final heading = theme.textTheme.titleMedium?.copyWith(
+      fontWeight: FontWeight.bold,
+    );
     return Scaffold(
       appBar: AppBar(title: const Text('设置')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-        children: [
-          Text('外观', style: theme.textTheme.titleLarge),
-          const SizedBox(height: 8),
-          Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            child: ListTile(
-              leading: Icon(
-                Icons.brightness_auto_outlined,
-                color: colors.primary,
-              ),
-              title: const Text('系统明暗模式'),
-              subtitle: Text(
-                '跟随系统；当前${theme.brightness == Brightness.dark ? '深色' : '浅色'}',
-              ),
-            ),
-          ),
-          Card(
-            margin: const EdgeInsets.only(bottom: 20),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('界面主题', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 3),
-                  Text(
-                    '主题名称与桌面一致；每套配色均有浅色和深色版本。',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  for (final style in AppThemeStyle.values)
-                    ListTile(
-                      key: ValueKey('theme-style-${style.name}'),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                      selected: style == _selectedStyle,
-                      selectedTileColor: colors.secondaryContainer.withValues(
-                        alpha: .5,
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  children: [
+                    Text('界面主题', style: heading),
+                    Text(
+                      '跟随系统 · ${dark ? '深色' : '浅色'}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      leading: _ThemePalettePreview(style: style),
-                      title: Text(style.label),
-                      subtitle: Text(style.description),
-                      trailing: style == _selectedStyle
-                          ? Icon(Icons.check_rounded, color: colors.primary)
-                          : null,
-                      onTap: () => _selectTheme(style),
                     ),
-                ],
-              ),
-            ),
-          ),
-          Text('版本与更新', style: theme.textTheme.titleLarge),
-          const SizedBox(height: 8),
-          Card(
-            margin: const EdgeInsets.only(bottom: 20),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '当前版本 v$kAndroidAppVersion。点击“检查更新”只查询版本号，不会自动下载或安装。',
-                    key: const ValueKey('update-hint'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  SwitchListTile.adaptive(
-                    key: const ValueKey('auto-check-updates'),
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: const Text('每周自动检查更新'),
-                    subtitle: const Text('启动时最多每七天查询一次版本信息。'),
-                    value: widget.autoCheckUpdates,
-                    onChanged: (value) =>
-                        widget.onAutoCheckUpdatesChanged?.call(value),
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      OutlinedButton.icon(
-                        key: const ValueKey('check-update'),
-                        onPressed: _checkingUpdate ? null : _checkUpdate,
-                        icon: _checkingUpdate
-                            ? const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.system_update_alt_rounded,
-                                size: 16,
-                              ),
-                        label: Text(_checkingUpdate ? '检查中…' : '检查更新'),
-                      ),
-                      if (_updateResult?.state == UpdateCheckState.newer &&
-                          _downloadUrl.isNotEmpty)
-                        TextButton.icon(
-                          key: const ValueKey('update-download'),
-                          onPressed: _openDownload,
-                          icon: const Icon(Icons.download_rounded, size: 16),
-                          label: Text('去下载 v${_updateResult!.latest}'),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final scaled = MediaQuery.textScalerOf(context).scale(14);
+                    final columns = box.maxWidth >= 620 && scaled <= 16
+                        ? 4
+                        : box.maxWidth >= 270 && scaled <= 19
+                        ? 2
+                        : 1;
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        for (final style in AppThemeStyle.values)
+                          SizedBox(
+                            width:
+                                (box.maxWidth - 12 * (columns - 1)) / columns,
+                            child: _ThemeCover(
+                              style: style,
+                              selected: style == _selectedStyle,
+                              onTap: () => _selectTheme(style),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 22),
+                Text('版本与更新', style: heading),
+                const SizedBox(height: 10),
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SwitchListTile.adaptive(
+                          key: const ValueKey('auto-check-updates'),
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('每周自动检查更新'),
+                          subtitle: const Text('仅查询版本，不自动下载或安装'),
+                          value: _weekly,
+                          onChanged: (value) {
+                            setState(() => _weekly = value);
+                            widget.onAutoCheckUpdatesChanged?.call(value);
+                          },
                         ),
+                        const Divider(height: 18),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              '当前版本 v$kAndroidAppVersion',
+                              key: const ValueKey('update-hint'),
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                            OutlinedButton.icon(
+                              key: const ValueKey('check-update'),
+                              onPressed: _checkingUpdate ? null : _checkUpdate,
+                              icon: _checkingUpdate
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.system_update_alt_rounded,
+                                      size: 16,
+                                    ),
+                              label: Text(_checkingUpdate ? '检查中…' : '检查更新'),
+                            ),
+                            if (_updateResult?.state ==
+                                    UpdateCheckState.newer &&
+                                _downloadUrl.isNotEmpty)
+                              TextButton.icon(
+                                key: const ValueKey('update-download'),
+                                onPressed: _openDownload,
+                                icon: const Icon(
+                                  Icons.download_rounded,
+                                  size: 16,
+                                ),
+                                label: Text('去下载 v${_updateResult!.latest}'),
+                              ),
+                          ],
+                        ),
+                        if (_updateStatusText != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _updateStatusText!,
+                            key: const ValueKey('update-status'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color:
+                                  _updateResult?.state == UpdateCheckState.newer
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        if (_updateResult?.state == UpdateCheckState.newer &&
+                            _updateResult!.notes.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          SelectableText(
+                            _updateResult!.notes,
+                            key: const ValueKey('update-notes'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              height: 1.55,
+                            ),
+                          ),
+                        ],
+                        if (_downloadStatus.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            _downloadStatus,
+                            key: const ValueKey('update-download-status'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      ListTile(
+                        key: const ValueKey('open-about'),
+                        leading: Icon(
+                          Icons.info_outline_rounded,
+                          color: colors.primary,
+                        ),
+                        title: const Text('关于与致谢'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: _openAbout,
+                      ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      ExpansionTile(
+                        key: const ValueKey('runtime-details'),
+                        shape: const Border(),
+                        collapsedShape: const Border(),
+                        leading: Icon(
+                          Icons.monitor_heart_outlined,
+                          color: warning ? colors.error : colors.primary,
+                        ),
+                        title: const Text('运行状态'),
+                        subtitle: warning
+                            ? Text(
+                                widget.engineReady ? '会话恢复异常' : '引擎未连接',
+                                style: TextStyle(color: colors.error),
+                              )
+                            : null,
+                        childrenPadding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                        ),
+                        children: [
+                          StatusCard(
+                            icon: Icons.memory_outlined,
+                            title: 'Rust 引擎',
+                            status: widget.engineReady ? '已连接' : '未连接',
+                            statusColor: widget.engineReady
+                                ? colors.primary
+                                : colors.error,
+                            lines: [
+                              widget.engineMessage,
+                              '运行库：${widget.engineLibrary}',
+                            ],
+                          ),
+                          StatusCard(
+                            icon: Icons.folder_shared_outlined,
+                            title: '应用数据目录',
+                            status: widget.platformId,
+                            statusColor: colors.primary,
+                            lines: [
+                              widget.storageMessage,
+                              widget.privateCopyMessage,
+                            ],
+                          ),
+                          StatusCard(
+                            icon: Icons.history,
+                            title: '会话恢复',
+                            status: sessionStatus,
+                            statusColor: widget.sessionError == null
+                                ? colors.primary
+                                : colors.error,
+                            lines: [
+                              widget.sessionNotice ?? '编辑进度会自动保存，重启应用后可继续。',
+                              if (widget.sessionError != null)
+                                widget.sessionError!,
+                            ],
+                          ),
+                        ],
+                      ),
                     ],
                   ),
-                  if (_updateStatusText != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      _updateStatusText!,
-                      key: const ValueKey('update-status'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: _updateResult?.state == UpdateCheckState.newer
-                            ? colors.primary
-                            : colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                  if (_updateResult?.state == UpdateCheckState.newer &&
-                      _updateResult!.notes.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    SelectableText(
-                      _updateResult!.notes,
-                      key: const ValueKey('update-notes'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        height: 1.55,
-                      ),
-                    ),
-                  ],
-                  if (_downloadStatus.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      _downloadStatus,
-                      key: const ValueKey('update-download-status'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-          Text('关于', style: theme.textTheme.titleLarge),
-          const SizedBox(height: 8),
-          Card(
-            margin: const EdgeInsets.only(bottom: 20),
-            child: ListTile(
-              key: const ValueKey('open-about'),
-              leading: Icon(Icons.info_outline_rounded, color: colors.primary),
-              title: const Text('关于与致谢'),
-              subtitle: const Text('版本、开源许可、仓库链接与致谢'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _openAbout,
-            ),
-          ),
-          Text('运行状态', style: theme.textTheme.titleLarge),
-          const SizedBox(height: 8),
-          StatusCard(
-            icon: Icons.memory_outlined,
-            title: 'Rust 引擎',
-            status: widget.engineReady ? '已连接' : '未连接',
-            statusColor: widget.engineReady ? colors.primary : colors.error,
-            lines: [widget.engineMessage, '运行库：${widget.engineLibrary}'],
-          ),
-          StatusCard(
-            icon: Icons.folder_shared_outlined,
-            title: '应用数据目录',
-            status: widget.platformId,
-            statusColor: colors.primary,
-            lines: [widget.storageMessage, widget.privateCopyMessage],
-          ),
-          StatusCard(
-            icon: Icons.history,
-            title: '会话恢复',
-            status: sessionStatus,
-            statusColor: widget.sessionError == null
-                ? colors.primary
-                : colors.error,
-            lines: [
-              widget.sessionNotice ?? '编辑进度会自动保存，重启应用后可继续。',
-              if (widget.sessionError != null) widget.sessionError!,
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _ThemePalettePreview extends StatelessWidget {
-  const _ThemePalettePreview({required this.style});
-
+class _ThemeCover extends StatelessWidget {
+  const _ThemeCover({
+    required this.style,
+    required this.selected,
+    required this.onTap,
+  });
   final AppThemeStyle style;
-
+  final bool selected;
+  final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final ink = dark ? style.primaryDark : style.primaryLight;
+    final paper = dark ? style.paperDark : style.paperLight;
     return Semantics(
-      label: '${style.label}浅深主题配色预览',
-      child: SizedBox(
-        width: 40,
-        height: 28,
-        child: Column(
-          children: [
-            Expanded(
-              child: Row(
-                children: [
-                  Expanded(child: ColoredBox(color: style.primaryLight)),
-                  Expanded(child: ColoredBox(color: style.secondaryLight)),
-                ],
-              ),
+      selected: selected,
+      button: true,
+      child: Material(
+        color: paper,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            width: selected ? 2 : 1,
+            color: selected ? ink : ink.withValues(alpha: .21),
+          ),
+        ),
+        child: InkWell(
+          key: ValueKey('theme-style-${style.name}'),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(13, 10, 13, 9),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        style.label,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (selected)
+                      Icon(Icons.check_circle_rounded, size: 19, color: ink),
+                  ],
+                ),
+                Text(
+                  style.description,
+                  style: theme.textTheme.bodySmall?.copyWith(color: ink),
+                ),
+                const SizedBox(height: 4),
+                Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: ThemePrint(style),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 2),
-            Expanded(
-              child: Row(
-                children: [
-                  Expanded(child: ColoredBox(color: style.primaryDark)),
-                  Expanded(child: ColoredBox(color: style.secondaryDark)),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

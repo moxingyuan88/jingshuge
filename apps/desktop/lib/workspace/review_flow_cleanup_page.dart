@@ -22,7 +22,7 @@ extension _FlowCleanup on ReviewFlowState {
             trailing: Text(
               '自动清理 $_automatic 条',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: DeskType.label,
                 fontWeight: FontWeight.w600,
                 color: palette.cinnabar,
                 fontFamily: DeskType.sans,
@@ -107,9 +107,9 @@ extension _FlowCleanup on ReviewFlowState {
           children: [
             Expanded(
               child: Text(
-                '共 ${_large.length} 个超 2 万字章节，待确认 $pending 个。按“建议切分 / 可切、建议保留 / 建议确认保留”分别处理。',
+                '共 ${_large.length} 章超过 2 万字，待确认 $pending 章。',
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: DeskType.label,
                   color: context.palette.inkSoft,
                   fontFamily: DeskType.sans,
                   fontFamilyFallback: DeskType.fallback,
@@ -128,9 +128,9 @@ extension _FlowCleanup on ReviewFlowState {
         ),
         const SizedBox(height: 6),
         Text(
-          '切分方案按自然标题分组、最少刀数生成，必要时在长段内按段落补齐；方括号、编号列表等小节不会默认逐个切分。建议确认保留的章节，优先“确认保留原文”，如确需拆分再手动选行。',
+          '优先按标题切分，必要时按段落补充切点，不逐项拆分编号列表或方括号小节。可手动选行切分，也可保留原文。',
           style: TextStyle(
-            fontSize: 12,
+            fontSize: DeskType.label,
             color: context.palette.inkSoft,
             fontFamily: DeskType.sans,
             fontFamilyFallback: DeskType.fallback,
@@ -175,7 +175,7 @@ extension _FlowCleanup on ReviewFlowState {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: DeskType.body,
                     fontWeight: FontWeight.w600,
                     color: palette.ink,
                     fontFamily: DeskType.sans,
@@ -193,7 +193,7 @@ extension _FlowCleanup on ReviewFlowState {
                 child: Text(
                   status,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: DeskType.caption,
                     fontWeight: FontWeight.w600,
                     color: statusColor,
                     fontFamily: DeskType.sans,
@@ -207,7 +207,7 @@ extension _FlowCleanup on ReviewFlowState {
           Text(
             '约 ${formatWordCount(chapter.units)} · 第 ${chapter.startLine}–${chapter.endLineInclusive} 行',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: DeskType.label,
               color: palette.inkSoft,
               fontFamily: DeskType.sans,
               fontFamilyFallback: DeskType.fallback,
@@ -235,7 +235,7 @@ extension _FlowCleanup on ReviewFlowState {
                     child: Text(
                       chapter.modeLabel,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: DeskType.caption,
                         fontWeight: FontWeight.w600,
                         color: chapter.mode == 'suggest'
                             ? palette.jade
@@ -251,7 +251,7 @@ extension _FlowCleanup on ReviewFlowState {
                       child: Text(
                         chapter.reason,
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: DeskType.caption,
                           color: palette.inkSoft,
                           fontFamily: DeskType.sans,
                           fontFamilyFallback: DeskType.fallback,
@@ -268,7 +268,7 @@ extension _FlowCleanup on ReviewFlowState {
               child: Text(
                 '体量很大（超过 8 万字）：可能需要多次切分，或直接确认保留。',
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: DeskType.caption,
                   color: palette.warning,
                   fontFamily: DeskType.sans,
                   fontFamilyFallback: DeskType.fallback,
@@ -315,7 +315,7 @@ extension _FlowCleanup on ReviewFlowState {
                 child: SelectableText(
                   _largeBodyPreview[chapter.chapterIndex]!,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: DeskType.body,
                     height: 1.7,
                     color: palette.ink,
                   ),
@@ -333,7 +333,7 @@ extension _FlowCleanup on ReviewFlowState {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: DeskType.label,
                         color: palette.inkSoft,
                         fontFamily: DeskType.sans,
                         fontFamilyFallback: DeskType.fallback,
@@ -400,7 +400,7 @@ extension _FlowCleanup on ReviewFlowState {
                 Text(
                   '可继续切分；导出会按插入的新标题行重排目录。',
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: DeskType.caption,
                     color: palette.inkFaint,
                     fontFamily: DeskType.sans,
                     fontFamilyFallback: DeskType.fallback,

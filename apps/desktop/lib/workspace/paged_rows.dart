@@ -101,7 +101,7 @@ class _Pager extends StatelessWidget {
         minimumSize: const Size.square(30),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.all(4),
-        foregroundColor: DeskColors.ink,
+        foregroundColor: context.palette.ink,
       ),
       onPressed: target < 0 || target >= pages || target == page
           ? null
@@ -124,7 +124,7 @@ class _Pager extends StatelessWidget {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 textStyle: TextStyle(
                   fontFamily: Theme.of(context).textTheme.bodyLarge?.fontFamily,
-                  fontSize: 12,
+                  fontSize: DeskType.label,
                 ),
               ),
               child: FittedBox(
@@ -171,14 +171,7 @@ class _PageDialogState extends State<_PageDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '跳转至${widget.label}页码',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: DeskColors.ink,
-                ),
-              ),
+              Text('跳转至${widget.label}页码', style: context.text.titleMedium),
               const SizedBox(height: 12),
               TextField(
                 autofocus: true,

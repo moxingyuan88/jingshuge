@@ -18,7 +18,7 @@ extension _FlowBookInfo on ReviewFlowState {
       expands: expand,
       textAlignVertical: expand ? TextAlignVertical.top : null,
       onChanged: onChanged,
-      style: const TextStyle(fontSize: 13),
+      style: const TextStyle(fontSize: DeskType.body),
       decoration: InputDecoration(
         hintText: hint,
         isDense: true,
@@ -264,20 +264,30 @@ extension _FlowBookInfo on ReviewFlowState {
       ],
     );
     final description = Text(
-      '点击样式卡片即可预览，也可以选择图片作为封面。',
-      style: TextStyle(fontSize: 11.5, height: 1.45, color: palette.inkFaint),
+      '点击样式预览封面，或选择本地图片。',
+      style: TextStyle(
+        fontSize: DeskType.caption,
+        height: 1.45,
+        color: palette.inkFaint,
+      ),
     );
     final hasSourceCover =
         (widget.inspection?.sourceCoverBytes ?? const <int>[]).isNotEmpty;
     final count = _coverPng.isNotEmpty
         ? Text(
             '当前封面 ${(_coverPng.length / 1024).ceil()} KiB',
-            style: TextStyle(fontSize: 11, color: palette.inkSoft),
+            style: TextStyle(
+              fontSize: DeskType.caption,
+              color: palette.inkSoft,
+            ),
           )
         : hasSourceCover
         ? Text(
             '当前沿用原书封面（自定义或生成后替换）',
-            style: TextStyle(fontSize: 11, color: palette.inkSoft),
+            style: TextStyle(
+              fontSize: DeskType.caption,
+              color: palette.inkSoft,
+            ),
           )
         : null;
     final styleGroup = Column(
@@ -286,7 +296,7 @@ extension _FlowBookInfo on ReviewFlowState {
         Text(
           '封面样式',
           style: TextStyle(
-            fontSize: 12,
+            fontSize: DeskType.label,
             color: palette.inkSoft,
             fontWeight: FontWeight.w600,
           ),
@@ -297,7 +307,7 @@ extension _FlowBookInfo on ReviewFlowState {
         Text(
           '配色',
           style: TextStyle(
-            fontSize: 12,
+            fontSize: DeskType.label,
             color: palette.inkSoft,
             fontWeight: FontWeight.w600,
           ),
@@ -311,7 +321,7 @@ extension _FlowBookInfo on ReviewFlowState {
       ],
     );
     final generateGroup = Tooltip(
-      message: '生成的封面会替换左侧预览，并用于导出。',
+      message: '新封面将替换当前预览并用于导出。',
       child: FilledButton.icon(
         onPressed: _generateCover,
         icon: const Icon(Icons.auto_awesome_rounded, size: 16),
@@ -528,7 +538,7 @@ extension _FlowBookInfo on ReviewFlowState {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: DeskType.caption,
                               color: entry.key == _coverStyle
                                   ? palette.cinnabar
                                   : palette.inkSoft,

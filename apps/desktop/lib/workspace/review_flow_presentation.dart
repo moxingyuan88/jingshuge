@@ -109,7 +109,7 @@ extension _FlowShell on ReviewFlowState {
                       style: TextStyle(
                         fontFamily: DeskType.serif,
                         fontFamilyFallback: const ['SimSun'],
-                        fontSize: 22,
+                        fontSize: DeskType.title,
                         fontWeight: FontWeight.w600,
                         color: context.palette.ink,
                       ),
@@ -289,7 +289,7 @@ extension _FlowShell on ReviewFlowState {
                 maxLines: 8,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: DeskType.body,
                   height: 1.6,
                   color: palette.ink,
                   fontFamily: DeskType.sans,

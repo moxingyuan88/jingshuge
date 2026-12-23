@@ -112,8 +112,8 @@ class _LatestUpdateChecker extends UpdateChecker {
   @override
   Future<UpdateCheckResult> check() async => const UpdateCheckResult(
     state: UpdateCheckState.latest,
-    current: '2.3.1',
-    latest: '2.3.1',
+    current: '2.4.0',
+    latest: '2.4.0',
   );
 }
 
@@ -216,6 +216,40 @@ void _setWindow(WidgetTester tester) {
 
 void main() {
   final output = Platform.environment['JINGSHUGE_VISUAL_OUTPUT'];
+  final gallery = Platform.environment['JINGSHUGE_THEME_OUTPUT'];
+  testWidgets('desktop theme gallery in light and dark mode', (tester) async {
+    _setWindow(tester);
+    await _loadFonts(tester);
+    for (final dark in [false, true]) {
+      final key = GlobalKey();
+      final style = dark ? DeskThemeStyle.indigo : DeskThemeStyle.jade;
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: dark
+                ? DeskTheme.darkFor(style: style)
+                : DeskTheme.lightFor(style: style),
+            home: DeskHome(
+              engineConnected: true,
+              preferences: DesktopPreferences(
+                simpleMode: true,
+                themeStyle: style,
+                themeMode: dark ? DeskThemeMode.dark : DeskThemeMode.light,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('设置'));
+      await tester.pumpAndSettle();
+      expect(find.text(style.label), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _saveScreenshot(tester, key, '$gallery/desktop-${style.name}.png');
+    }
+  }, skip: gallery == null || !Platform.isWindows);
   final diagnosticOutput =
       Platform.environment['JINGSHUGE_DIAGNOSTIC_VISUAL_OUTPUT'];
 
@@ -574,7 +608,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('check-update')));
     await tester.pumpAndSettle();
-    expect(find.text('已是最新版 v2.3.1。'), findsOneWidget);
+    expect(find.text('已是最新版 v2.4.0。'), findsOneWidget);
     await save(lightKey, '07-settings-update.png');
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -590,4 +624,3 @@ void main() {
     expect(tester.takeException(), isNull);
   }, skip: docsDir == null || !Platform.isWindows);
 }
-

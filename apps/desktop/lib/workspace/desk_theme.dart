@@ -1,6 +1,10 @@
+import 'package:jingshuge_cover_art/interface_art.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 宣纸、淡墨、朱砂与青玉。浅色取古画设色，深色取夜砚水光。
+export 'package:jingshuge_cover_art/interface_art.dart'
+    show AppThemeStyle, ThemePrint;
+
+/// 桌面控件在共享纸色和墨色上叠加悬停、选中和阴影。
 @immutable
 class DeskPalette extends ThemeExtension<DeskPalette> {
   const DeskPalette({
@@ -69,138 +73,34 @@ class DeskPalette extends ThemeExtension<DeskPalette> {
 
   bool get isDark => brightness == Brightness.dark;
 
-  static const light = DeskPalette(
-    brightness: Brightness.light,
-    paper: Color(0xFFF2EEE3),
-    paperDeep: Color(0xFFE7E0CF),
-    card: Color(0xFFF9F6ED),
-    cardRaised: Color(0xFFFFFCF4),
-    cardSoft: Color(0xFFF4EFE3),
-    ink: Color(0xFF282923),
-    inkSoft: Color(0xFF4E5048),
-    inkFaint: Color(0xFF706D62),
-    line: Color(0xFFD4CCB9),
-    lineSoft: Color(0x80D7CFBD),
-    cinnabar: Color(0xFF9D392E),
-    cinnabarBright: Color(0xFFB34838),
-    cinnabarWash: Color(0x1FB34838),
-    cinnabarFaint: Color(0x0FB34838),
-    jade: Color(0xFF356756),
-    jadeWash: Color(0x18356756),
-    gold: Color(0xFFB08D4F),
-    goldWash: Color(0x1FB08D4F),
-    warning: Color(0xFF956015),
-    warningWash: Color(0x1A956015),
-    onAccent: Color(0xFFFFF8EE),
-    hover: Color(0xFFFFFFFF),
-    headerTop: Color(0xF2F9F6ED),
-    headerBottom: Color(0x99F2EEE3),
-    glowTop: Color(0xFFFAF6EA),
-    glowBottom: Color(0xFFEDE6D7),
-    fiber: Color(0x062B2620),
-    shadowSoft: Color(0x1F2B2620),
-    shadowStrong: Color(0x522B2620),
+  static final light = _buildThemePalette(
+    AppThemeStyle.ochre,
+    Brightness.light,
   );
-
-  static const dark = DeskPalette(
-    brightness: Brightness.dark,
-    paper: Color(0xFF171A1B),
-    paperDeep: Color(0xFF222829),
-    card: Color(0xFF252B2C),
-    cardRaised: Color(0xFF2C3334),
-    cardSoft: Color(0xFF282F30),
-    ink: Color(0xFFE9E6DC),
-    inkSoft: Color(0xFFC2C4BC),
-    inkFaint: Color(0xFF9DA6A1),
-    line: Color(0xFF424C4C),
-    lineSoft: Color(0x664C5857),
-    cinnabar: Color(0xFFE99A83),
-    cinnabarBright: Color(0xFFFFB39A),
-    cinnabarWash: Color(0x29E99A83),
-    cinnabarFaint: Color(0x1AE99A83),
-    jade: Color(0xFF91C7B3),
-    jadeWash: Color(0x2891C7B3),
-    gold: Color(0xFFC9AE7B),
-    goldWash: Color(0x24C9AE7B),
-    warning: Color(0xFFD9A66E),
-    warningWash: Color(0x24D9A66E),
-    onAccent: Color(0xFF251B17),
-    hover: Color(0xFF343D3E),
-    headerTop: Color(0xF0252B2C),
-    headerBottom: Color(0x99171A1B),
-    glowTop: Color(0xFF303A39),
-    glowBottom: Color(0xFF1E2527),
-    fiber: Color(0x04FFF8E6),
-    shadowSoft: Color(0x80000000),
-    shadowStrong: Color(0xCC000000),
-  );
-
-  /// 其余风格的明暗配对由 [_buildThemePalette] 统一生成。
-  /// 后续逐套精修配色时，可直接把这里替换为手写常量。
+  static final dark = _buildThemePalette(AppThemeStyle.ochre, Brightness.dark);
   static final jadeLight = _buildThemePalette(
-    brightness: Brightness.light,
-    paperHue: 150,
-    paperSaturation: .14,
-    accent: const Color(0xFF356A52),
-    accentBright: const Color(0xFF4B8067),
-    secondary: const Color(0xFFA45F45),
-    gold: const Color(0xFFB08D4F),
-    warning: const Color(0xFF956015),
+    AppThemeStyle.jade,
+    Brightness.light,
   );
-
   static final jadeDark = _buildThemePalette(
-    brightness: Brightness.dark,
-    paperHue: 150,
-    paperSaturation: .10,
-    accent: const Color(0xFF9BCBB0),
-    accentBright: const Color(0xFFB6DEC4),
-    secondary: const Color(0xFFE3A58B),
-    gold: const Color(0xFFC9AE7B),
-    warning: const Color(0xFFD9A66E),
+    AppThemeStyle.jade,
+    Brightness.dark,
   );
-
   static final indigoLight = _buildThemePalette(
-    brightness: Brightness.light,
-    paperHue: 210,
-    paperSaturation: .12,
-    accent: const Color(0xFF3E5E7B),
-    accentBright: const Color(0xFF557493),
-    secondary: const Color(0xFF4B766A),
-    gold: const Color(0xFFA98B55),
-    warning: const Color(0xFF956015),
+    AppThemeStyle.indigo,
+    Brightness.light,
   );
-
   static final indigoDark = _buildThemePalette(
-    brightness: Brightness.dark,
-    paperHue: 210,
-    paperSaturation: .07,
-    accent: const Color(0xFFA9C8E0),
-    accentBright: const Color(0xFFC1D8E8),
-    secondary: const Color(0xFF9BCBB8),
-    gold: const Color(0xFFC2B08A),
-    warning: const Color(0xFFD9A66E),
+    AppThemeStyle.indigo,
+    Brightness.dark,
   );
-
   static final plumLight = _buildThemePalette(
-    brightness: Brightness.light,
-    paperHue: 285,
-    paperSaturation: .10,
-    accent: const Color(0xFF705478),
-    accentBright: const Color(0xFF866A8E),
-    secondary: const Color(0xFF607B66),
-    gold: const Color(0xFFA98B55),
-    warning: const Color(0xFF956015),
+    AppThemeStyle.plum,
+    Brightness.light,
   );
-
   static final plumDark = _buildThemePalette(
-    brightness: Brightness.dark,
-    paperHue: 285,
-    paperSaturation: .06,
-    accent: const Color(0xFFC8ABD0),
-    accentBright: const Color(0xFFDBC1E1),
-    secondary: const Color(0xFFA5C8AD),
-    gold: const Color(0xFFC2B08A),
-    warning: const Color(0xFFD9A66E),
+    AppThemeStyle.plum,
+    Brightness.dark,
   );
 
   @override
@@ -306,45 +206,29 @@ class DeskPalette extends ThemeExtension<DeskPalette> {
   }
 }
 
-/// 为松绿、墨蓝与灰紫生成独立纸面、文字和强调色配对；赭石沿用原有手工配色。
-DeskPalette _buildThemePalette({
-  required Brightness brightness,
-  required double paperHue,
-  required double paperSaturation,
-  required Color accent,
-  required Color accentBright,
-  required Color secondary,
-  required Color gold,
-  required Color warning,
-}) {
+DeskPalette _buildThemePalette(AppThemeStyle style, Brightness brightness) {
+  final base = style.colorsFor(brightness);
+  final paper = base.paper, card = base.card, ink = base.ink, line = base.line;
+  final accent = base.primary, secondary = base.secondary;
   final light = brightness == Brightness.light;
-  Color neutral(double lightness, [double? saturation]) => HSLColor.fromAHSL(
-    1,
-    paperHue,
-    saturation ?? paperSaturation,
-    lightness,
-  ).toColor();
-  final paper = neutral(light ? .92 : .105);
-  final paperDeep = neutral(light ? .86 : .155);
-  final card = neutral(light ? .955 : .175);
-  final cardRaised = neutral(light ? .98 : .205);
-  final cardSoft = neutral(light ? .93 : .19);
-  final line = neutral(light ? .78 : .31, .12);
+  final gold = light ? const Color(0xFF89632D) : const Color(0xFFE0BC83);
+  final warning = light ? const Color(0xFF914D19) : const Color(0xFFFFB681);
+  final raised = base.cardRaised;
   return DeskPalette(
     brightness: brightness,
     paper: paper,
-    paperDeep: paperDeep,
+    paperDeep: base.paperDeep,
     card: card,
-    cardRaised: cardRaised,
-    cardSoft: cardSoft,
-    ink: neutral(light ? .14 : .90, .10),
-    inkSoft: neutral(light ? .28 : .76, .08),
-    inkFaint: neutral(light ? .42 : .63, .07),
+    cardRaised: raised,
+    cardSoft: base.cardSoft,
+    ink: ink,
+    inkSoft: base.inkSoft,
+    inkFaint: Color.lerp(ink, card, light ? .32 : .30)!,
     line: line,
-    lineSoft: line.withValues(alpha: light ? .5 : .4),
+    lineSoft: line.withValues(alpha: .58),
     cinnabar: accent,
-    cinnabarBright: accentBright,
-    cinnabarWash: accent.withValues(alpha: light ? .12 : .16),
+    cinnabarBright: Color.lerp(accent, Colors.white, light ? .08 : .22)!,
+    cinnabarWash: accent.withValues(alpha: light ? .09 : .14),
     cinnabarFaint: accent.withValues(alpha: light ? .06 : .10),
     jade: secondary,
     jadeWash: secondary.withValues(alpha: light ? .095 : .16),
@@ -352,31 +236,33 @@ DeskPalette _buildThemePalette({
     goldWash: gold.withValues(alpha: light ? .12 : .14),
     warning: warning,
     warningWash: warning.withValues(alpha: light ? .10 : .14),
-    onAccent: light ? const Color(0xFFFFF8EE) : neutral(.12, .2),
-    hover: light ? const Color(0xFFFFFFFF) : neutral(.235),
-    headerTop: card.withValues(alpha: light ? .95 : .94),
-    headerBottom: paper.withValues(alpha: .6),
-    glowTop: neutral(light ? .965 : .21),
-    glowBottom: neutral(light ? .89 : .13),
+    onAccent: base.onAccent,
+    hover: Color.lerp(card, accent, light ? .07 : .12)!,
+    headerTop: raised,
+    headerBottom: card,
+    glowTop: Color.lerp(paper, card, .8)!,
+    glowBottom: Color.lerp(paper, line, .12)!,
     fiber: (light ? Colors.black : Colors.white).withValues(
       alpha: light ? .03 : .015,
     ),
-    shadowSoft: Colors.black.withValues(alpha: light ? .12 : .5),
-    shadowStrong: Colors.black.withValues(alpha: light ? .32 : .8),
+    shadowSoft: (light ? ink : Colors.black).withValues(
+      alpha: light ? .10 : .28,
+    ),
+    shadowStrong: Colors.black.withValues(alpha: light ? .24 : .48),
   );
 }
 
 /// 可选的界面主题风格。键名会被写入本机偏好，改名会让旧设置回落到默认风格。
 enum DeskThemeStyle {
-  ochre('赭石', '宣纸暖白，朱砂与青玉，默认风格'),
-  jade('松绿', '灰绿纸面，松针与暖陶'),
-  indigo('墨蓝', '冷灰蓝纸面，砚墨与青玉'),
-  plum('灰紫', '雾紫纸面，暮山与松叶');
+  ochre(AppThemeStyle.ochre),
+  jade(AppThemeStyle.jade),
+  indigo(AppThemeStyle.indigo),
+  plum(AppThemeStyle.plum);
 
-  const DeskThemeStyle(this.label, this.description);
-
-  final String label;
-  final String description;
+  const DeskThemeStyle(this.shared);
+  final AppThemeStyle shared;
+  String get label => shared.label;
+  String get description => shared.description;
 
   static DeskThemeStyle fromKey(
     Object? value, {
@@ -419,6 +305,12 @@ abstract final class DeskColors {
 }
 
 abstract final class DeskType {
+  static const caption = 12.0;
+  static const label = 13.0;
+  static const body = 14.0;
+  static const section = 16.0;
+  static const title = 18.0;
+
   // 圆体试用：界面里的宋/黑/楷/仿宋角色统一落到圆体，便于整体观感评估。
   // 书稿预览与导出字体仍由字体预设决定，不受这里影响。
   static const serif = round;
@@ -445,6 +337,7 @@ abstract final class DeskTheme {
     palette: style.palette(Brightness.light),
     brightness: Brightness.light,
     fontFamily: fontFamily,
+    radius: style.shared.radius / 2,
   );
 
   static ThemeData get dark => darkFor();
@@ -456,12 +349,14 @@ abstract final class DeskTheme {
     palette: style.palette(Brightness.dark),
     brightness: Brightness.dark,
     fontFamily: fontFamily,
+    radius: style.shared.radius / 2,
   );
 
   static ThemeData _theme({
     required DeskPalette palette,
     required Brightness brightness,
     required String fontFamily,
+    required double radius,
   }) {
     final scheme =
         ColorScheme.fromSeed(
@@ -473,7 +368,20 @@ abstract final class DeskTheme {
           secondary: palette.jade,
           onSecondary: palette.onAccent,
           surface: palette.card,
+          surfaceContainerLowest: palette.paper,
+          surfaceContainerLow: palette.cardSoft,
+          surfaceContainer: palette.card,
+          surfaceContainerHigh: palette.cardRaised,
+          surfaceContainerHighest: palette.hover,
           onSurface: palette.ink,
+          onSurfaceVariant: palette.inkSoft,
+          primaryContainer: Color.alphaBlend(
+            palette.cinnabarWash,
+            palette.card,
+          ),
+          onPrimaryContainer: palette.cinnabar,
+          secondaryContainer: Color.alphaBlend(palette.jadeWash, palette.card),
+          onSecondaryContainer: palette.jade,
           outline: palette.line,
           outlineVariant: palette.lineSoft,
         );
@@ -531,7 +439,7 @@ abstract final class DeskTheme {
         titleLarge: TextStyle(
           fontFamily: DeskType.serif,
           fontFamilyFallback: serifFallback,
-          fontSize: 18,
+          fontSize: DeskType.title,
           height: 1.4,
           fontWeight: FontWeight.w600,
           letterSpacing: .2,
@@ -540,30 +448,34 @@ abstract final class DeskTheme {
         titleMedium: TextStyle(
           fontFamily: DeskType.serif,
           fontFamilyFallback: serifFallback,
-          fontSize: 16,
+          fontSize: DeskType.section,
           height: 1.4,
           fontWeight: FontWeight.w600,
           color: palette.ink,
         ),
         titleSmall: body(
-          14,
+          DeskType.body,
           color: palette.ink,
           height: 1.4,
         ).copyWith(fontWeight: FontWeight.w600),
-        bodyLarge: body(16, color: palette.ink, height: 1.72),
-        bodyMedium: body(15, color: palette.inkSoft, height: 1.65),
-        bodySmall: body(13.5, color: palette.inkFaint, height: 1.55),
+        bodyLarge: body(DeskType.body, color: palette.ink, height: 1.5),
+        bodyMedium: body(DeskType.body, color: palette.inkSoft, height: 1.5),
+        bodySmall: body(DeskType.caption, color: palette.inkFaint, height: 1.5),
         labelLarge: body(
-          14.5,
+          DeskType.body,
           color: palette.ink,
           height: 1.2,
         ).copyWith(fontWeight: FontWeight.w600, letterSpacing: .2),
         labelMedium: body(
-          13.5,
+          DeskType.label,
           color: palette.inkSoft,
           height: 1.2,
         ).copyWith(fontWeight: FontWeight.w500),
-        labelSmall: body(11, color: palette.inkFaint, height: 1.2),
+        labelSmall: body(
+          DeskType.caption,
+          color: palette.inkFaint,
+          height: 1.2,
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -574,35 +486,35 @@ abstract final class DeskTheme {
           vertical: 11,
         ),
         hintStyle: body(
-          13,
+          DeskType.body,
           color: palette.inkFaint,
         ).copyWith(fontWeight: FontWeight.w400),
-        labelStyle: body(13, color: palette.inkSoft),
-        floatingLabelStyle: body(12.5, color: palette.cinnabar),
-        helperStyle: body(11.5, color: palette.inkFaint),
-        errorStyle: body(11.5, color: palette.cinnabar),
+        labelStyle: body(DeskType.label, color: palette.inkSoft),
+        floatingLabelStyle: body(DeskType.label, color: palette.cinnabar),
+        helperStyle: body(DeskType.caption, color: palette.inkFaint),
+        errorStyle: body(DeskType.caption, color: palette.cinnabar),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(radius),
           borderSide: BorderSide(color: palette.line),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(radius),
           borderSide: BorderSide(color: palette.line),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(radius),
           borderSide: BorderSide(color: palette.cinnabar, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(radius),
           borderSide: BorderSide(color: palette.cinnabar),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(radius),
           borderSide: BorderSide(color: palette.cinnabar, width: 1.5),
         ),
         disabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(radius),
           borderSide: BorderSide(color: palette.lineSoft),
         ),
       ),
@@ -614,9 +526,11 @@ abstract final class DeskTheme {
           disabledForegroundColor: palette.inkFaint,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
           minimumSize: const Size(0, 40),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(radius),
+          ),
           textStyle: body(
-            13.5,
+            DeskType.body,
             color: palette.onAccent,
             height: 1.2,
           ).copyWith(fontWeight: FontWeight.w600),
@@ -630,9 +544,11 @@ abstract final class DeskTheme {
           side: BorderSide(color: palette.line),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           minimumSize: const Size(0, 40),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(radius),
+          ),
           textStyle: body(
-            13,
+            DeskType.body,
             color: palette.ink,
             height: 1.2,
           ).copyWith(fontWeight: FontWeight.w500),
@@ -643,9 +559,11 @@ abstract final class DeskTheme {
           foregroundColor: palette.ink,
           disabledForegroundColor: palette.inkFaint,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(radius),
+          ),
           textStyle: body(
-            13,
+            DeskType.body,
             color: palette.ink,
             height: 1.2,
           ).copyWith(fontWeight: FontWeight.w500),
@@ -678,15 +596,15 @@ abstract final class DeskTheme {
         titleTextStyle: TextStyle(
           fontFamily: DeskType.serif,
           fontFamilyFallback: serifFallback,
-          fontSize: 19,
+          fontSize: DeskType.title,
           fontWeight: FontWeight.w600,
           color: palette.ink,
         ),
-        contentTextStyle: body(13.5, color: palette.inkSoft),
+        contentTextStyle: body(DeskType.body, color: palette.inkSoft),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: palette.ink,
-        contentTextStyle: body(13, color: palette.paper),
+        contentTextStyle: body(DeskType.label, color: palette.paper),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
@@ -695,12 +613,12 @@ abstract final class DeskTheme {
           color: palette.ink,
           borderRadius: BorderRadius.circular(4),
         ),
-        textStyle: body(12, color: palette.paper, height: 1.3),
+        textStyle: body(DeskType.caption, color: palette.paper, height: 1.3),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: palette.card,
         surfaceTintColor: Colors.transparent,
-        textStyle: body(13, color: palette.ink),
+        textStyle: body(DeskType.label, color: palette.ink),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
           side: BorderSide(color: palette.line),

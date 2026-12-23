@@ -77,7 +77,7 @@ class BookExportCard extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'AZW3 与 KFX 由引擎内置的 boko 0.6.0 生成，均为未加密文件。',
+          'AZW3 和 KFX 均未加密。KFX 为实验格式。',
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),
@@ -101,7 +101,7 @@ class BookExportCard extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          '导出后选择保存位置，再从系统列表中选择可打开 $label 的应用。',
+          '选择保存位置后，再选用支持 $label 的阅读器。',
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),

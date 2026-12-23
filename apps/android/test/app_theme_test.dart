@@ -19,6 +19,16 @@ void main() {
         final light = buildAppTheme(Brightness.light, style: style).colorScheme;
         final dark = buildAppTheme(Brightness.dark, style: style).colorScheme;
         lightPrimaries.add(light.primary);
+        for (final scheme in [light, dark]) {
+          expect(
+            _contrast(scheme.primary, scheme.surface),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrast(scheme.onSecondary, scheme.secondary),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
 
         expect(light.primary, isNot(dark.primary), reason: style.name);
         expect(light.surface, isNot(dark.surface), reason: style.name);
@@ -49,10 +59,10 @@ void main() {
       }
       expect(lightPrimaries.length, AppThemeStyle.values.length);
       expect(AppThemeStyle.values.map((style) => style.label).toSet(), {
-        '赭石',
-        '松绿',
-        '墨蓝',
-        '灰紫',
+        '丹霞',
+        '竹影',
+        '海上月',
+        '花信',
       });
     },
   );

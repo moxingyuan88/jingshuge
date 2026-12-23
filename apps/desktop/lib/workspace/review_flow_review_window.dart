@@ -61,7 +61,7 @@ extension _FlowWindow on ReviewFlowState {
                     textAlign: TextAlign.right,
                     style: TextStyle(
                       fontFamily: 'Consolas',
-                      fontSize: 10.5,
+                      fontSize: DeskType.caption,
                       height: 1.65,
                       color: palette.inkFaint,
                     ),
@@ -72,7 +72,7 @@ extension _FlowWindow on ReviewFlowState {
                   child: Text(
                     display,
                     style: TextStyle(
-                      fontSize: compact ? 12 : 13,
+                      fontSize: compact ? DeskType.label : DeskType.body,
                       height: 1.6,
                       color: textColor,
                       decoration: clean
@@ -121,7 +121,7 @@ extension _FlowWindow on ReviewFlowState {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: DeskType.caption,
                               color: palette.inkFaint,
                             ),
                           ),
@@ -132,7 +132,7 @@ extension _FlowWindow on ReviewFlowState {
                       Text(
                         '已改写',
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: DeskType.caption,
                           fontWeight: FontWeight.w600,
                           color: palette.cinnabar,
                         ),
@@ -144,7 +144,7 @@ extension _FlowWindow on ReviewFlowState {
                           Text(
                             '已修订',
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: DeskType.caption,
                               fontWeight: FontWeight.w600,
                               color: palette.jade,
                             ),
@@ -164,7 +164,7 @@ extension _FlowWindow on ReviewFlowState {
                             ),
                             child: const Text(
                               '撤销修订',
-                              style: TextStyle(fontSize: 10),
+                              style: TextStyle(fontSize: DeskType.caption),
                             ),
                           ),
                         ],
@@ -189,7 +189,7 @@ extension _FlowWindow on ReviewFlowState {
                       ),
                       child: const Text(
                         '已修订 · 撤销修订',
-                        style: TextStyle(fontSize: 10),
+                        style: TextStyle(fontSize: DeskType.caption),
                       ),
                     ),
                   ),
@@ -232,7 +232,7 @@ extension _FlowWindow on ReviewFlowState {
           padding: const EdgeInsets.all(12),
           child: Text(
             '这一屏没有正文。',
-            style: TextStyle(fontSize: 12, color: palette.inkFaint),
+            style: TextStyle(fontSize: DeskType.label, color: palette.inkFaint),
           ),
         ),
       ];
@@ -403,7 +403,7 @@ extension _FlowWindow on ReviewFlowState {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 9.5,
+                        fontSize: DeskType.caption,
                         fontFamily: 'Consolas',
                         color: palette.inkFaint,
                       ),

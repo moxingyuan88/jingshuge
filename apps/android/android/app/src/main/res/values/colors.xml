@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 与赭石浅色主题的宣纸纸面一致，启动图与首帧衔接不闪白。 -->
-    <color name="splash_background">#F2EEE3</color>
+    <color name="splash_background">#FAF4E9</color>
+    <color name="splash_ink">#183E40</color>
+    <color name="splash_left">#30756C</color>
+    <color name="splash_right">#18524F</color>
+    <color name="splash_spine">#102F34</color>
+    <color name="splash_seal">#CA4730</color>
 </resources>

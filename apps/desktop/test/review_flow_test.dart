@@ -904,7 +904,7 @@ void main() {
     expect(fake.saves, 1);
     await tap(tester, '另存一份');
     await tap(tester, 'KFX');
-    expect(find.textContaining('不同设备的封面和目录显示可能略有差异'), findsOneWidget);
+    expect(find.textContaining('封面和目录显示因设备而异'), findsOneWidget);
     await tap(tester, '开始导出');
     expect(fake.destination, _destination('山河', 'kfx'));
     expect(fake.lastPlan!.author, isEmpty);
@@ -1227,7 +1227,7 @@ void main() {
     await fake.open(tester, size: const Size(940, 640));
     expect(find.text('正文暂时无法读取'), findsOneWidget);
     expect(find.text('重新读取'), findsOneWidget);
-    expect(find.text('正文窗口尚未读取，暂时无法预览。'), findsOneWidget);
+    expect(find.text('请重新读取正文后预览。'), findsOneWidget);
     expect(find.text('清理正文'), findsWidgets);
     expect(find.text('原文第10行'), findsNothing);
     fake.failWindow = false;

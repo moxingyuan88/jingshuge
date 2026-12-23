@@ -1,6 +1,6 @@
 {
-  "version": "2.3.1",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.3.1",
-  "notes": "2.3.1：修复桌面端简单模式首页拖放框宽度过窄的问题，现在与详细模式一样铺满可用宽度。同一个发布页同时提供 Windows 桌面端 2.3.1 与 Android 1.5.0。",
+  "version": "2.4.0",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.0",
+  "notes": "2.4.0：新增四套主题和水墨导入动画，重排设置与简单模式，导出后可直接打开文件位置。同页提供 Android 1.6.0。",
   "date": "2026-12-23"
 }

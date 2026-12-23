@@ -14,7 +14,7 @@ class _ModeFadeState extends State<_ModeFade>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 220),
+    duration: const Duration(milliseconds: 310),
     value: 1,
   );
   late final Animation<double> _curve = CurvedAnimation(
@@ -25,7 +25,9 @@ class _ModeFadeState extends State<_ModeFade>
   @override
   void didUpdateWidget(covariant _ModeFade oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.simple != widget.simple) _controller.forward(from: 0);
+    if (oldWidget.simple != widget.simple) {
+      _controller.forward(from: 0);
+    }
   }
 
   @override
@@ -36,14 +38,24 @@ class _ModeFadeState extends State<_ModeFade>
 
   @override
   Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: Tween<double>(begin: .55, end: 1).animate(_curve),
-      child: SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(0, .012),
-          end: Offset.zero,
-        ).animate(_curve),
-        child: widget.child,
+    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
+    final direction = widget.simple ? -1.0 : 1.0;
+    return ClipRect(
+      child: FadeTransition(
+        opacity: Tween<double>(begin: .22, end: 1).animate(_curve),
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: Offset(direction * .055, 0),
+            end: Offset.zero,
+          ).animate(_curve),
+          child: ScaleTransition(
+            alignment: widget.simple
+                ? Alignment.centerLeft
+                : Alignment.centerRight,
+            scale: Tween<double>(begin: .975, end: 1).animate(_curve),
+            child: widget.child,
+          ),
+        ),
       ),
     );
   }
@@ -79,7 +91,9 @@ class _DeskTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final compact = MediaQuery.sizeOf(context).width < 790;
+    final compact =
+        MediaQuery.sizeOf(context).width <
+        790 * MediaQuery.textScalerOf(context).scale(14) / 14;
     final themeIcon = switch (preferences.themeMode) {
       DeskThemeMode.light => Icons.light_mode_outlined,
       DeskThemeMode.dark => Icons.dark_mode_outlined,
@@ -121,7 +135,7 @@ class _DeskTopBar extends StatelessWidget {
                       style: TextStyle(
                         fontFamily: DeskType.serif,
                         fontFamilyFallback: const ['SimSun'],
-                        fontSize: 18,
+                        fontSize: DeskType.title,
                         fontWeight: FontWeight.w700,
                         letterSpacing: .8,
                         color: palette.ink,
@@ -133,7 +147,7 @@ class _DeskTopBar extends StatelessWidget {
                       Text(
                         '去芜存菁，净字成书',
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: DeskType.caption,
                           color: palette.inkFaint,
                           letterSpacing: .6,
                           decoration: TextDecoration.none,
@@ -153,7 +167,7 @@ class _DeskTopBar extends StatelessWidget {
                         child: Text(
                           'v$kAppVersion',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: DeskType.caption,
                             color: palette.inkFaint,
                             fontFamily: DeskType.sans,
                             fontFamilyFallback: DeskType.fallback,
@@ -310,20 +324,21 @@ class _ModeOption extends StatelessWidget {
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? palette.ink : Colors.transparent,
+        color: selected ? palette.cinnabarWash : Colors.transparent,
         borderRadius: BorderRadius.circular(999),
         child: InkWell(
           borderRadius: BorderRadius.circular(999),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13),
+            alignment: Alignment.center,
             child: Text(
               label,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: DeskType.label,
                 height: 1.2,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? palette.paper : palette.inkFaint,
+                color: selected ? palette.cinnabar : palette.inkSoft,
                 fontFamily: DeskType.sans,
                 fontFamilyFallback: DeskType.fallback,
                 decoration: TextDecoration.none,
@@ -355,14 +370,14 @@ class _NavButton extends StatelessWidget {
       style: TextButton.styleFrom(
         minimumSize: const Size(0, 32),
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-        foregroundColor: selected ? palette.paper : palette.inkSoft,
-        backgroundColor: selected ? palette.ink : Colors.transparent,
+        foregroundColor: selected ? palette.cinnabar : palette.inkSoft,
+        backgroundColor: selected ? palette.cinnabarWash : Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         textStyle: const TextStyle(
           fontFamily: DeskType.sans,
           fontFamilyFallback: DeskType.fallback,
-          fontSize: 12.5,
+          fontSize: DeskType.label,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -490,7 +505,7 @@ class _StepNode extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: DeskType.serif,
                     fontFamilyFallback: const ['SimSun'],
-                    fontSize: 10.5,
+                    fontSize: DeskType.caption,
                     height: 1,
                     fontWeight: FontWeight.w600,
                     color: active || done ? palette.onAccent : palette.inkFaint,
@@ -503,7 +518,7 @@ class _StepNode extends StatelessWidget {
                 label,
                 maxLines: 1,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: DeskType.label,
                   height: 1.2,
                   fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                   color: active ? palette.ink : textColor,
@@ -565,7 +580,7 @@ class _DeskFooter extends StatelessWidget {
               child: Text(
                 '第 ${step + 1} 步 / 共 6 步',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: DeskType.label,
                   color: palette.inkFaint,
                   decoration: TextDecoration.none,
                 ),
@@ -624,7 +639,7 @@ class _FormatChip extends StatelessWidget {
             child: Text(
               letter,
               style: TextStyle(
-                fontSize: 10.5,
+                fontSize: DeskType.caption,
                 fontWeight: FontWeight.w700,
                 color: palette.cinnabar,
                 height: 1,
@@ -636,7 +651,7 @@ class _FormatChip extends StatelessWidget {
           Text(
             name,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: DeskType.caption,
               fontWeight: FontWeight.w600,
               color: palette.inkSoft,
               decoration: TextDecoration.none,
@@ -646,7 +661,7 @@ class _FormatChip extends StatelessWidget {
           Text(
             note,
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: DeskType.caption,
               color: palette.inkFaint,
               decoration: TextDecoration.none,
             ),
@@ -777,7 +792,7 @@ class _WelcomePanel extends StatelessWidget {
                                   style: TextStyle(
                                     fontFamily: DeskType.serif,
                                     fontFamilyFallback: const ['SimSun'],
-                                    fontSize: tight ? 21 : 26,
+                                    fontSize: DeskType.title,
                                     height: 1.35,
                                     fontWeight: FontWeight.w600,
                                     color: palette.ink,
@@ -792,7 +807,7 @@ class _WelcomePanel extends StatelessWidget {
                                       ? '文件只在本机处理'
                                       : '点这里选文件 · 只在本机处理',
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    fontSize: DeskType.label,
                                     color: palette.inkFaint,
                                     decoration: TextDecoration.none,
                                   ),
@@ -894,7 +909,7 @@ class _LoadedPanel extends StatelessWidget {
                               style: TextStyle(
                                 fontFamily: DeskType.serif,
                                 fontFamilyFallback: const ['SimSun'],
-                                fontSize: 17,
+                                fontSize: DeskType.section,
                                 fontWeight: FontWeight.w600,
                                 color: palette.ink,
                                 decoration: TextDecoration.none,
@@ -909,7 +924,7 @@ class _LoadedPanel extends StatelessWidget {
                                 ? '检查完成，可以进入章节分卷。'
                                 : '尚不能进入后续步骤。',
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: DeskType.label,
                               color: palette.inkFaint,
                               decoration: TextDecoration.none,
                             ),
@@ -960,7 +975,7 @@ class _LoadedPanel extends StatelessWidget {
                       ? '点击右下角「下一步」核对章节与分卷。'
                       : '书稿解析暂不可用，可重新选择其他文件。',
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: DeskType.caption,
                     height: 1.5,
                     color: palette.inkFaint,
                     decoration: TextDecoration.none,
@@ -1064,7 +1079,7 @@ class _ReplaceDropZone extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: DeskType.label,
                               fontWeight: FontWeight.w600,
                               height: 1.35,
                               color: active ? accent : palette.inkSoft,
@@ -1077,7 +1092,7 @@ class _ReplaceDropZone extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: DeskType.caption,
                               height: 1.4,
                               color: palette.inkFaint,
                               decoration: TextDecoration.none,
@@ -1152,7 +1167,7 @@ class _BookStatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     return Container(
-      height: 55,
+      constraints: const BoxConstraints(minHeight: 55),
       padding: const EdgeInsets.fromLTRB(10, 7, 8, 7),
       decoration: BoxDecoration(
         color: palette.cardSoft.withValues(alpha: palette.isDark ? .5 : .9),
@@ -1166,7 +1181,7 @@ class _BookStatTile extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: DeskType.caption,
               height: 1.2,
               color: palette.inkFaint,
               decoration: TextDecoration.none,
@@ -1180,7 +1195,7 @@ class _BookStatTile extends StatelessWidget {
             style: TextStyle(
               fontFamily: DeskType.serif,
               fontFamilyFallback: const ['SimSun'],
-              fontSize: 15,
+              fontSize: DeskType.section,
               height: 1.2,
               fontWeight: FontWeight.w600,
               color: palette.ink,

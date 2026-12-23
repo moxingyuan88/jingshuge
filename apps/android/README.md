@@ -1,26 +1,31 @@
 # 净书阁 Android
 
-Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Windows 桌面端使用不同界面、依赖和应用版本，共享仓库 Rust 引擎及生成绑定。应用当前版本 `1.5.0`（`pubspec.yaml` 写 `1.5.0+9`，其中 `+9` 是 Android 内部 `versionCode`），包名 `com.jingshuge.app`，最低 API 24。桌面正式版版本号不代表 Android 应用版本。Android 1.5.0 与 Windows 2.3.1 合并在同一个 [GitHub Release v2.3.1](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.3.1) 发布（APK 附件 `jingshuge-android-1.5.0.apk`）。
+Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Windows 桌面端使用不同界面、依赖和应用版本，共享仓库 Rust 引擎及生成绑定。应用当前版本 `1.6.0`（`pubspec.yaml` 写 `1.6.0+10`，其中 `+10` 是 Android 内部 `versionCode`），包名 `com.jingshuge.app`，最低 API 24。桌面正式版版本号不代表 Android 应用版本。Android 1.6.0 与 Windows 2.4.0 合并在同一个 [GitHub Release v2.4.0](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.0) 发布（APK 附件 `jingshuge-android-1.6.0.apk`）。
 
 ## 功能范围
 
-从系统文件选择器导入 TXT、EPUB、DOCX，查看卷章结构（目录按原文标题行显示，含“第N章”）；手机主流程按“文件 / 清理 / 书籍 / 排版 / 导出”五步左右滑动，底部悬浮胶囊 Dock 跟随页面与手指拖动。每步把常用功能直接做成可操作模块：清理建议可就地勾选、手工修订可直接读行改行，书名、作者、书目信息、封面和排版控件都常驻显示，导出摘要也可直接操作；完整目录与全部清理建议保留专门页面。无需先点模块再进入编辑页，页面按内容纵向滚动；未导入书稿时可在任一步直接选择书稿。清理建议逐项复核并采纳；可选择本地图片或生成模板封面，调整字号、行高、页边距、首行缩进、段落模式（含书内缩进）、目录页与合并换行后导出 EPUB、AZW3 或 KFX。排版卡片顶部的“目标阅读器”可一键套用通用 / 微信读书 / 多看阅读 / Readest 推荐值，再按需微调。Android 系统保存面板询问保存位置后，显示可处理对应格式的应用列表供选择。所选文档解析后复制到应用私有目录的 `library/`，书名、书目、排版、封面、已采纳行与手工修订自动保存到会话文件；正常关闭重开后从首页开始，只有覆盖安装新版本时才恢复上次工作流程，导出成功后工位自动清空。
+首次使用默认进入**简单模式**。点选居中的选书卡片导入 TXT、EPUB 或 DOCX，确认书名、封面、目标阅读器和格式后保存。保存按钮通常固定在底部；键盘弹出、字号较大或高度不足时随页面滚动。
 
-导出支持 EPUB、AZW3 与 KFX，TXT 仅为导入格式。EPUB 与 DOCX 导入导出电子书时与桌面端共用同一富内容管线：EPUB 默认保留封面、原目录、插图原位与富样式；DOCX 默认保留包内支持的 PNG/JPG/GIF/WebP 插图原位（去重）、直接粗斜体/居中/引用/`numPr` 列表/表格、脚注尾注与书签内部链接（不继承封面，可在封面卡片自选封面），含插图锚点的行受保护不可手工改删，复杂 Office Math 公式需先在 Word 改写。AZW3/KFX 由编入共享引擎的 boko 0.6.0 直接转换，与桌面端同一套代码，不需要额外的转换程序。模板封面使用系统默认字体（不打包桌面端字体，避免 APK 增大约 12 MB）。字体嵌入与自由编辑的自定义 CSS 尚未实现；已提供目标阅读器预设，手机端不复用桌面的 CSS 文本框，评估见 `docs/ARCHITECTURE.md`。
+简单模式导入时会在宣纸上显示题字。TXT 从文件开头最多 16 KiB 中选取短句，EPUB、DOCX 只使用书目简介；没有合适的片段时只显示题字。读取完成后点击可跳过，开启系统减弱动画时不播放。摘句只在本机显示，不上传、不写入日志。
 
-界面按窗口宽度自适应：功能按书稿、章节结构、清理建议、手工修订、书名与作者、书目信息、封面、排版设置、电子书导出划分为独立模块，统一使用带图标、状态摘要与圆角容器的模块卡片和入口；手机使用五步横向分页（文件 / 清理 / 书籍 / 排版 / 导出），每页按任务排列可直接编辑和执行的模块卡片，页内纵向滚动并限制正文最大宽度；完整目录和完整清理建议另有专门页面；底部固定圆角胶囊 Dock 显示五个步骤，选中项带随页面滑动的玻璃胶囊底板；左右滑页时玻璃块跟着页面移动并抬起形变，滑完沉回；长按抬起玻璃块并放大所在步骤图标，按住拖动时玻璃块跟着手指走（方向与手指一致），沿运动方向拉长、垂直方向压扁成对称胶囊，停下时果冻回弹，松手落到最近的步骤；右上角“设置”页集中管理主题样式、系统明暗说明、版本与更新（手动“检查更新”与每周自动检查）、关于与致谢（版本、许可、仓库链接与开源组件）和运行状态。平板横屏与展开的折叠屏在载入书稿后改为双栏，左栏是书稿，右栏是清理、书籍、排版与导出的模块入口；检测到竖直铰链或折痕时按它分栏，内容不压在铰链上；铰链两侧过窄则退回较宽一侧的单栏。应用以边到边模式绘制到系统栏后面（Android 15 起由系统强制，Android 14 及以下启动时显式开启），状态栏与底部手势条区域透明并关闭系统对比度遮罩，内容自行按系统栏留白，图标颜色跟随系统明暗主题；窗口也延伸到相机挖孔区域，横屏时不再留出黑色边条，内容仍按安全区避开挖孔。
+切到**详细模式**可在“文件 / 清理 / 书籍 / 排版 / 导出”五步间滑动，或用底部悬浮栏点按、拖动切页。可查看原文卷章标题、逐条复核清理建议、手工改行和接句、编辑书目与封面。排版支持通用 / 微信读书 / 多看阅读 / Readest 四种预设，也可调整字号、行高、页边距、首行缩进、段落模式、目录页与合并换行。
+
+解析后，应用将书稿复制到私有目录 `library/`，自动保存本次编辑。正常重开从首页开始，只有覆盖安装新版本才恢复上次工作流程。保存文件后可选择阅读器打开，导出成功后自动清空工作台。
+
+支持导出 EPUB、AZW3 与 KFX，TXT 仅供导入。EPUB 默认保留原封面、目录、插图与富样式；DOCX 默认保留支持的插图、直接格式、列表、表格、脚注尾注与书签内部链接，不继承封面。含插图锚点的行不可手工改删，复杂 Office Math 公式需先在 Word 改写。详见[格式说明](../../docs/EBOOK_FORMATS.md)。AZW3/KFX 由共享引擎中的 boko 0.6.0 转换。安装包内的圆体和楷体用于界面与题字，不嵌入导出的书。手机端不提供自由编辑 CSS 的文本框。
+
+在右上角“设置”中点选丹霞、竹影、海上月或花信，明暗跟随系统。下方可检查更新、查看许可或展开运行状态。详细模式在宽屏上载入书稿后可分栏显示；折叠屏按竖直铰链或折痕分栏，空间不足时退回单栏。页面避开系统栏与相机挖孔。
 
 ## 图标与启动图
 
-- 应用图标与桌面端同源：`apps/desktop/assets/app_icon.png`（朱砂圆角底、浅色描边与“書”字）。
-- 传统图标 `mipmap-*/ic_launcher.png` 由桌面图标直接缩放到各密度；API 26+ 使用自适应图标 `mipmap-anydpi-v26/ic_launcher.xml`（朱砂渐变底 `drawable/ic_launcher_background.xml` + 同比例“書”字前景 `mipmap-*/ic_launcher_foreground.png`）；Android 13+ 的 `mipmap-anydpi-v33/ic_launcher.xml` 额外提供单色主题图标（复用前景字形，由系统着色）。
-- 启动图：浅色为宣纸底 `#F2EEE3`、深色为纸面底 `#171A1B`（与赭石主题纸面一致），居中显示桌面同款图标（`drawable-xxxhdpi/splash_logo.png` 与 `launch_background.xml`）；Android 12+ 由 `values-v31`、`values-night-v31` 的 `windowSplashScreenBackground` 与 `windowSplashScreenAnimatedIcon` 接管。
+- 启动器沿用桌面端的「墨山」图标。Android 8 起使用自适应图标，Android 13 起支持系统单色主题图标。
+- Android 12 起由系统启动画面显示无底板矢量图 `drawable-v31/splash_mark.xml`。启动窗口和普通窗口仅用同一纯色背景，避免叠加第二枚图标。早期版本仍使用 `launch_background.xml`。
 
 ## 版本、分发与隐私
 
-- 版本独立于桌面 v2.x，采用语义化版本；`pubspec.yaml` 写 `versionName+versionCode`（当前 `1.5.0+9`），用户可见版本为 `1.5.0`，`+N` 仅用于系统判断覆盖升级且每次发布递增。Android 不单独发 Release：与 Windows 合并在同一个标签 `v<桌面版本>` 的发布页，标题为“净书阁 <桌面版本>（Windows 桌面版 + Android <安卓版本>）”，更新说明写在同一份 `RELEASE_NOTES_<桌面版本>.md` 中。
+- 版本独立于桌面 v2.x，采用语义化版本；`pubspec.yaml` 写 `versionName+versionCode`（当前 `1.6.0+10`），用户可见版本为 `1.6.0`，`+N` 仅用于系统判断覆盖升级且每次发布递增。Android 不单独发 Release：与 Windows 合并在同一个标签 `v<桌面版本>` 的发布页，标题为“净书阁 <桌面版本>（Windows 桌面版 + Android <安卓版本>）”，更新说明写在同一份 `RELEASE_NOTES_<桌面版本>.md` 中。
 - 检查更新读取仓库根目录的 `android-version.json`（与桌面端的 `version.json` 分开维护）；发布时同步更新该文件、`lib/core/update/update_check.dart` 的 `kAndroidAppVersion` 与 `pubspec.yaml`，`tool/check_consistency.py` 会校验三者一致，并要求 `android-version.json` 与 `version.json` 的 `url` 指向同一个合并 Release。
-- 构建、附件命名、发布步骤与用户安装说明见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)；当前版本的合并发布说明见 [RELEASE_NOTES_2.3.1.md](../../RELEASE_NOTES_2.3.1.md)。
+- 构建、附件命名、发布步骤与用户安装说明见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)；当前版本的合并发布说明见 [RELEASE_NOTES_2.4.0.md](../../RELEASE_NOTES_2.4.0.md)。
 - 项目不做代码签名，`release` 包使用调试签名，仅通过 GitHub Release 分发 APK；安装时需允许“安装未知应用”。发布机必须保留 `~/.android/debug.keystore`，证书 SHA-256 指纹固定在 `apps/android/release-signing.json`，供 `tool/verify_release.py` 核对。
 - 隐私说明见 [docs/PRIVACY.md](docs/PRIVACY.md)：不收集、不上传数据；正式版仅申请网络权限用于检查更新（只读取 `android-version.json`，可关闭每周自动检查），书稿与编辑内容只在本机处理；清单关闭系统自动备份与设备迁移（`allowBackup=false`、`fullBackupContent=false`、`dataExtractionRules` 全部排除）。
 - 许可：APK 在 `assets/licenses/` 内置 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md` 与 `ANDROID_NOTICES.md`，“关于与致谢”可离线查看；`assets/licenses/` 中的前三个文件与仓库根目录保持同步，由 `tool/check_consistency.py` 校验。
@@ -29,7 +34,7 @@ Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Win
 
 - `lib/core/platform/`：平台接口与 Android 实现。
 - `lib/core/engine/`：`EngineGateway`、书稿摘要、导出选项（`ExportOptions` / `ExportRequest`）、排版、封面与手工修订模型、错误映射。模板封面经 `cover_template.dart` 调用共享包 `packages/cover_art`。
-- `packages/cover_art/`：桌面端与安卓端共用的封面绘制（8 种样式 × 5 种配色，900×1200 PNG），不打包字体。
+- [`packages/cover_art/`](../../packages/cover_art/)：桌面端与安卓端共用的界面主题、导入动效和封面绘制（8 种样式 × 5 种配色，900×1200 PNG）。
 - `packages/reader_profile/`：桌面端与安卓端共用的目标阅读器预设（`ReaderProfile`），只存推荐值与该阅读器的追加 CSS。
 - `lib/core/files/`：系统文件选择。
 - `lib/core/library/`：把导入书稿复制到应用私有目录，按引擎指纹命名，供复核、导出与会话恢复复用。
@@ -76,7 +81,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_apk.ps1 -Mode deb
 
 构建脚本默认同步共享文件，并固定 `--target-platform android-arm64`，安装包只含 `arm64-v8a`（自 1.2.0 起不再打包 `x86_64` 模拟器库，1.3.0 起因内置 boko 增至约 25 MB；Gradle 同时排除 32 位与 x86 / x86_64 残留库）。`-SkipSync` 只适用于本地已准备好绑定及原生库的构建。APK 输出为 `build/app/outputs/flutter-apk/app-debug.apk`；`-Mode release` 输出 `app-release.apk`（AOT，调试签名），真机验收手感与流畅度时优先安装 release 包。中文路径下 release 的 AOT 快照器会因路径编码失败，需把 `apps/android`、`packages/cover_art`、`packages/reader_profile` 按原相对位置复制到纯 ASCII 路径后执行 `flutter build apk --release --target-platform android-arm64`（本地已用此方式生成并安装 `app-release.apk`）。
 
-本次复核（2026-12-23）：静态分析通过，93 项 Flutter 测试通过，其中覆盖五步横向切换、Dock 点按与拖动、滑页跟随动效、清理建议就地复核、手工修订就地编辑（含相邻接句重叠本地拒绝）、书名与书目信息就地编辑、封面图片和模板操作（六款重绘模板与五套配色）、完整目录入口、未导入时直接选择书稿、排版控件与书内缩进、导出摘要与 EPUB / AZW3 / KFX 格式选择、导出成功后清空工位、正常重开不恢复会话与升级恢复、主题配色对比度、自适应布局与系统栏样式、检查更新（版本比较、镜像与超时、设置页手动检查与下载提示、启动每周自动检查与设置持久化、失败不记检查时间）、存储覆盖写不残留临时文件、关于与致谢页（仓库链接、Android 端组件、应用内开源许可、内置许可文档离线查看）。当前版本 `1.5.0`（versionCode 9），只包含 arm64-v8a（不再打包 x86_64 模拟器库），APK 约 28 MB（界面圆体使安装包比 1.3.2 大约 3 MB）。release 包使用调试签名；项目不做正式代码签名。
+1.6.0（versionCode 10）仅分发 `arm64-v8a` APK。自动化测试覆盖简单模式导入、模式切换、底栏交互、主题与窄屏布局、清理与导出、会话恢复、更新和许可，详见[回归指南](../../docs/REGRESSION_GUIDE.md)。Android 12 及以上启动过渡、真机覆盖升级和阅读器显示效果需另行验收。
 
 首次在新环境构建时，请先设置下列镜像变量，否则 Flutter 引擎产物会从 `storage.googleapis.com` 拉取并在国内网络下长时间停滞：
 
@@ -105,4 +110,4 @@ adb shell monkey -p com.jingshuge.app 1
 
 ## 发布构建
 
-项目决定不做代码签名，`release` 构建继续使用调试签名，分发 APK 时需提示用户允许安装未知来源；应用商店上架暂不考虑。Android 版本独立于桌面 v2.x.x，但不单独发布：当前 Android 1.5.0 随合并 Release `v2.3.1`（标题“净书阁 2.3.1（Windows 桌面版 + Android 1.5.0）”）发布，同页附件含 Windows 安装程序、免安装包、安装清单、`jingshuge-android-1.5.0.apk`、合并的 `SHA256SUMS.txt` 与 `RELEASE_NOTES_2.3.1.md`；版本递增、ASCII 路径构建、校验与 `gh release create` 合并发布步骤见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)。
+项目决定不做代码签名，`release` 构建继续使用调试签名，分发 APK 时需提示用户允许安装未知来源；应用商店上架暂不考虑。Android 版本独立于桌面 v2.x.x，但不单独发布：当前 Android 1.6.0 随合并 Release `v2.4.0`（标题“净书阁 2.4.0（Windows 桌面版 + Android 1.6.0）”）发布，同页附件含 Windows 安装程序、免安装包、安装清单、`jingshuge-android-1.6.0.apk`、合并的 `SHA256SUMS.txt` 与 `RELEASE_NOTES_2.4.0.md`；版本递增、ASCII 路径构建、校验与 `gh release create` 合并发布步骤见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)。

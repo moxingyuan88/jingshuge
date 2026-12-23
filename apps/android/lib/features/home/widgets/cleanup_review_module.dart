@@ -22,7 +22,7 @@ class CleanupReviewModule extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            controller.reviewing ? '正在分析书稿中的清理建议…' : '建议默认不采纳。载入后可在这里直接处理前几条。',
+            '载入后可预览前 3 条建议。',
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -53,16 +53,10 @@ class CleanupReviewModule extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '共 ${controller.reviewTotal} 条 · 已采纳 ${controller.acceptedLines.length} 条',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
-        ),
         if (rows.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text('没有发现可复核的清理建议。'),
+            child: Text('未发现清理建议。'),
           )
         else ...[
           const SizedBox(height: 6),

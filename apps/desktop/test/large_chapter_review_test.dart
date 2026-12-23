@@ -530,10 +530,7 @@ void main() {
     expect(find.text('建议切分'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('large-split-0')));
     await tester.pumpAndSettle();
-    expect(
-      find.textContaining('建议方案：共 2 刀 → 3 段；最大约 1.8万字'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('建议切分 2 处，共 3 段，最长约 1.8万字'), findsOneWidget);
     expect(find.byKey(const ValueKey('split-suggestion-6')), findsOneWidget);
     expect(find.byKey(const ValueKey('split-suggestion-13')), findsOneWidget);
     await _tap(tester, '应用全部建议（2 处）');
@@ -584,7 +581,7 @@ void main() {
       await _tap(tester, '仍要人工切分');
       expect(find.textContaining('人工切分 · 卷 1 · 第 1 章'), findsOneWidget);
       expect(find.text('建议确认保留'), findsWidgets);
-      expect(find.textContaining('此章暂无批量切点（默认保留）'), findsOneWidget);
+      expect(find.textContaining('本章没有建议切点，默认保留'), findsOneWidget);
       expect(find.byKey(const ValueKey('split-apply-all')), findsNothing);
       expect(find.byKey(const ValueKey('split-apply')), findsOneWidget);
       await _tap(tester, '取消');

@@ -6,13 +6,93 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionTitle(context, '输出'),
-        _hint(context, '更改后自动保存。导出步骤仍可临时更换保存位置。'),
-        DeskFieldLabel('默认输出目录'),
+        _sectionTitle(context, '界面主题'),
+        const SizedBox(height: 4),
+        DeskSegmented<DeskThemeMode>(
+          value: prefs.themeMode,
+          options: const [
+            (DeskThemeMode.light, '浅色'),
+            (DeskThemeMode.dark, '深色'),
+            (DeskThemeMode.system, '跟随系统'),
+          ],
+          onChanged: (value) => _change(prefs.copyWith(themeMode: value)),
+          compact: true,
+          expand: true,
+        ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 10.0;
+            final width = constraints.maxWidth;
+            final twoColumns =
+                width >=
+                2 *
+                        (58 +
+                            MediaQuery.textScalerOf(context)
+                                    .scale(DeskType.body) *
+                                4) +
+                    gap;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final style in DeskThemeStyle.values)
+                  SizedBox(
+                    width: twoColumns ? (width - gap) / 2 : width,
+                    child: _ThemeCover(
+                      style: style,
+                      selected: style == prefs.themeStyle,
+                      onTap: () => _change(prefs.copyWith(themeStyle: style)),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        Divider(height: 30, color: palette.line),
+        _sectionTitle(context, '默认导出'),
+        const SizedBox(height: 4),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final labelSize = MediaQuery.textScalerOf(context)
+                .scale(DeskType.label);
+            final narrow = constraints.maxWidth < 104 + labelSize * 12;
+            final shortLabel =
+                !narrow && constraints.maxWidth < 104 + labelSize * 23;
+            final options = [
+              ('epub', 'EPUB'),
+              ('azw3', 'AZW3'),
+              ('kfx', 'KFX'),
+              ('txt', shortLabel ? 'TXT' : 'UTF-8 TXT'),
+            ];
+            Widget formats(List<(String, String)> items) =>
+                DeskSegmented<String>(
+                  value: prefs.defaultFormat,
+                  options: items,
+                  onChanged: (value) =>
+                      _change(prefs.copyWith(defaultFormat: value)),
+                  compact: true,
+                  expand: true,
+                );
+            if (!narrow) return formats(options);
+            return Column(
+              children: [
+                formats(options.sublist(0, 2)),
+                const SizedBox(height: 6),
+                formats(options.sublist(2)),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        const DeskFieldLabel('默认输出目录'),
         TextField(
           key: const ValueKey('settings-output'),
           controller: _output,
-          style: const TextStyle(fontSize: 12.5, fontFamily: DeskType.sans),
+          style: const TextStyle(
+            fontSize: DeskType.label,
+            fontFamily: DeskType.sans,
+          ),
           decoration: const InputDecoration(hintText: '选择或粘贴文件夹路径'),
           onChanged: (value) =>
               _change(prefs.copyWith(outputDirectory: value.trim())),
@@ -20,13 +100,14 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
               _change(prefs.copyWith(outputDirectory: value.trim())),
         ),
         const SizedBox(height: 7),
-        Row(
+        Wrap(
+          spacing: 7,
+          runSpacing: 4,
           children: [
             OutlinedButton(
               onPressed: _pickDirectory,
               child: const Text('选择文件夹'),
             ),
-            const SizedBox(width: 7),
             TextButton(
               onPressed: () {
                 final fallback = defaultOutputDirectory();
@@ -37,52 +118,9 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
             ),
           ],
         ),
-        const SizedBox(height: 16),
-        DeskFieldLabel('默认格式'),
-        DeskSegmented<String>(
-          value: prefs.defaultFormat,
-          options: const [
-            ('epub', 'EPUB'),
-            ('azw3', 'AZW3'),
-            ('kfx', 'KFX'),
-            ('txt', 'UTF-8 TXT'),
-          ],
-          onChanged: (value) => _change(prefs.copyWith(defaultFormat: value)),
-          compact: true,
-        ),
-        _hint(context, 'AZW3 与 KFX 由内置的 boko 组件生成，不需要另装 Kindle 工具。'),
-        const SizedBox(height: 20),
-        _sectionTitle(context, '外观'),
+        Divider(height: 30, color: palette.line),
+        _sectionTitle(context, '界面字体'),
         const SizedBox(height: 4),
-        DeskFieldLabel('主题'),
-        DeskSegmented<DeskThemeMode>(
-          value: prefs.themeMode,
-          options: const [
-            (DeskThemeMode.light, '浅色'),
-            (DeskThemeMode.dark, '深色'),
-            (DeskThemeMode.system, '自动'),
-          ],
-          onChanged: (value) => _change(prefs.copyWith(themeMode: value)),
-          compact: true,
-        ),
-        _hint(context, '选「自动」会跟随系统深浅色；顶栏按钮可快速切换。'),
-        const SizedBox(height: 13),
-        DeskFieldLabel('界面主题'),
-        DeskSegmented<DeskThemeStyle>(
-          value: prefs.themeStyle,
-          options: [
-            for (final style in DeskThemeStyle.values) (style, style.label),
-          ],
-          onChanged: (value) => _change(prefs.copyWith(themeStyle: value)),
-          compact: true,
-          expand: true,
-        ),
-        _hint(
-          context,
-          '${prefs.themeStyle.label}：${prefs.themeStyle.description}。每套风格都提供明暗两版。',
-        ),
-        const SizedBox(height: 13),
-        DeskFieldLabel('界面字体'),
         DropdownButtonFormField<String>(
           initialValue: _interfaceFonts.containsKey(prefs.fontFamily)
               ? prefs.fontFamily
@@ -94,7 +132,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
                 value: entry.key,
                 child: Text(
                   entry.value,
-                  style: const TextStyle(fontSize: 12.5),
+                  style: const TextStyle(fontSize: DeskType.label),
                 ),
               ),
           ],
@@ -115,24 +153,22 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
           divisions: 9,
           onChanged: (value) => _change(prefs.copyWith(fontScale: value / 100)),
         ),
-        const SizedBox(height: 8),
-        DeskFieldLabel('生成封面的默认版式'),
+        Divider(height: 30, color: palette.line),
+        _sectionTitle(context, '默认封面'),
+        const DeskFieldLabel('版式'),
         _dropdown<String>(
           value: prefs.coverStyle,
           values: deskCoverStyles,
           onChanged: (value) => _change(prefs.copyWith(coverStyle: value)),
         ),
         const SizedBox(height: 11),
-        DeskFieldLabel('默认配色'),
+        const DeskFieldLabel('配色'),
         _dropdown<String>(
           value: prefs.coverPalette,
           values: deskCoverPalettes,
           onChanged: (value) => _change(prefs.copyWith(coverPalette: value)),
         ),
-        _hint(context, '第 4 步生成封面时使用这套，仍然可以临时更换。'),
-        const SizedBox(height: 20),
-        _sectionTitle(context, '书稿'),
-        _hint(context, '每本只在本机处理，不联网，不改写源文件。'),
+        const SizedBox(height: 10),
         Container(
           margin: const EdgeInsets.only(top: 7),
           padding: const EdgeInsets.all(10),
@@ -148,9 +184,9 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '引擎已连接时，自动检查与导入只在本机运行。',
+                  '书稿仅在本机处理，不会改写源文件。',
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: DeskType.caption,
                     color: palette.inkSoft,
                     height: 1.45,
                   ),
@@ -169,7 +205,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _sectionTitle(context, '新书默认值'),
-        _hint(context, '这些默认值用于之后载入的书稿；已打开书稿请在排版步骤里临时调整。'),
+        _hint(context, '仅对新载入的书稿生效。当前书稿可在排版时调整。'),
         DeskFieldLabel('默认字体'),
         _dropdown<String>(
           value: prefs.defaultFont,
@@ -228,13 +264,9 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
           onChanged: (value) => _change(prefs.copyWith(tocPage: value)),
         ),
         const SizedBox(height: 8),
-        DeskNotice(
-          'EPUB、AZW3 与 KFX 会按这里的字号、行高、边距、缩进与字体生成；TXT 不受排版影响。',
-          kind: DeskNoticeKind.info,
-        ),
+        DeskNotice('排版适用于 EPUB、AZW3 和 KFX，不影响 TXT。', kind: DeskNoticeKind.info),
         const SizedBox(height: 16),
         _sectionTitle(context, '目录'),
-        _hint(context, '卷、章两级目录与电子书导航使用同一份书稿结构；不会强行改写原目录。'),
         Container(
           margin: const EdgeInsets.only(top: 7),
           padding: const EdgeInsets.all(11),
@@ -250,9 +282,9 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
               const SizedBox(width: 9),
               Expanded(
                 child: Text(
-                  '分卷与章节请在「章节分卷」步骤中核对；目录页只额外提供一个可读的目录页，不增加或删改章节。',
+                  '目录页只展示卷章结构，不增删章节。要修改结构，请前往「章节分卷」。',
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: DeskType.caption,
                     height: 1.55,
                     color: palette.inkSoft,
                   ),
@@ -271,14 +303,14 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _sectionTitle(context, '保护词'),
-        _hint(context, '每行一条整行原文。命中的原稿整行不会当作广告或水印清理；仍可在清理步骤逐条复核。'),
+        _hint(context, '每行粘贴一条完整原文，防止被当作广告或水印清理。'),
         const SizedBox(height: 8),
         TextField(
           key: const ValueKey('settings-words'),
           controller: _words,
           minLines: 7,
           maxLines: 12,
-          style: const TextStyle(fontSize: 12.5, height: 1.5),
+          style: const TextStyle(fontSize: DeskType.label, height: 1.5),
           decoration: const InputDecoration(
             hintText: '把被误删的那一行整行贴进来\n每行一条，最多 5000 行',
           ),
@@ -300,7 +332,10 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
             Expanded(
               child: Text(
                 '共 ${prefs.protectedWords.length} 条',
-                style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+                style: TextStyle(
+                  fontSize: DeskType.caption,
+                  color: palette.inkFaint,
+                ),
               ),
             ),
           ],
@@ -318,7 +353,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
           controller: _adWords,
           minLines: 3,
           maxLines: 5,
-          style: const TextStyle(fontSize: 12.5, height: 1.5),
+          style: const TextStyle(fontSize: DeskType.label, height: 1.5),
           decoration: const InputDecoration(hintText: '每行一条，最多 500 条'),
         ),
         const SizedBox(height: 8),
@@ -328,7 +363,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
           controller: _allowLines,
           minLines: 3,
           maxLines: 5,
-          style: const TextStyle(fontSize: 12.5, height: 1.5),
+          style: const TextStyle(fontSize: DeskType.label, height: 1.5),
           decoration: const InputDecoration(hintText: '每行一条整行原文，最多 2000 条'),
         ),
         const SizedBox(height: 8),
@@ -338,7 +373,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
           controller: _cleanupRules,
           minLines: 4,
           maxLines: 7,
-          style: const TextStyle(fontSize: 12.5, height: 1.5),
+          style: const TextStyle(fontSize: DeskType.label, height: 1.5),
           decoration: const InputDecoration(
             hintText: '广告 => 推广\n/推广\\d+/ => 内容\$1\n/^本章未完.*\$/ =>',
           ),
@@ -361,7 +396,10 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
             Expanded(
               child: Text(
                 '广告词 ${prefs.customAdWords.length} · 白名单 ${prefs.customAllowLines.length} · 规则 ${prefs.customRules.length}',
-                style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+                style: TextStyle(
+                  fontSize: DeskType.caption,
+                  color: palette.inkFaint,
+                ),
               ),
             ),
           ],
@@ -399,7 +437,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
             path,
             maxLines: 2,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: DeskType.caption,
               height: 1.5,
               color: palette.inkSoft,
               fontFamily: DeskType.sans,
@@ -423,7 +461,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
         ),
         const SizedBox(height: 18),
         _sectionTitle(context, '记录与方案'),
-        _hint(context, '清除只影响本机记录，不动已导出的书，也不动任何源文件。'),
+        _hint(context, '仅清除本机记录，保留源文件和导出的书。'),
         const SizedBox(height: 8),
         Row(
           children: [
@@ -491,7 +529,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
             _updateStatusText!,
             key: const ValueKey('update-status'),
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: DeskType.caption,
               color: _updateResult?.state == UpdateCheckState.newer
                   ? palette.cinnabar
                   : palette.inkFaint,
@@ -505,7 +543,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
             _updateResult!.notes,
             key: const ValueKey('update-notes'),
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: DeskType.caption,
               height: 1.55,
               color: palette.inkSoft,
             ),
@@ -516,7 +554,10 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
           Text(
             _downloadStatus,
             key: const ValueKey('update-download-status'),
-            style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+            style: TextStyle(
+              fontSize: DeskType.caption,
+              color: palette.inkFaint,
+            ),
           ),
         ],
       ],
@@ -539,7 +580,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
               entry.value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12.5),
+              style: const TextStyle(fontSize: DeskType.label),
             ),
           ),
       ],
@@ -570,7 +611,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
           Text(
             text,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: DeskType.body,
               fontWeight: FontWeight.w600,
               color: palette.ink,
               fontFamily: DeskType.sans,
@@ -587,7 +628,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
     child: Text(
       text,
       style: TextStyle(
-        fontSize: 11.5,
+        fontSize: DeskType.caption,
         height: 1.55,
         color: context.palette.inkFaint,
         fontFamily: DeskType.sans,
@@ -619,7 +660,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
             child: Text(
               text,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: DeskType.caption,
                 height: 1.55,
                 color: palette.inkSoft,
               ),

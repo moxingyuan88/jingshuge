@@ -268,7 +268,7 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
   Future<void> _clearHistory() async {
     final store = widget.store;
     if (store == null || _clearing) return;
-    if (!await _confirm('清除处理记录？', '只会删除本机处理记录，不动已导出的书和源文件。', '清除记录')) {
+    if (!await _confirm('清除处理记录？', '仅清除本机记录，保留源文件和导出文件。', '清除记录')) {
       return;
     }
     setState(() => _clearing = true);
@@ -285,7 +285,7 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
   Future<void> _clearPlans() async {
     final store = widget.store;
     if (store == null || _clearing) return;
-    if (!await _confirm('清空全部方案记忆？', '只会删除保存的复核方案，不动处理记录和已导出的书。', '清空方案')) {
+    if (!await _confirm('清空全部方案记忆？', '仅删除复核方案，保留处理记录和导出文件。', '清空方案')) {
       return;
     }
     setState(() => _clearing = true);
@@ -508,7 +508,7 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
                       style: TextStyle(
                         fontFamily: DeskType.serif,
                         fontFamilyFallback: const ['SimSun'],
-                        fontSize: 19,
+                        fontSize: DeskType.title,
                         fontWeight: FontWeight.w600,
                         color: palette.ink,
                       ),
@@ -578,7 +578,7 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
                     style: TextStyle(
                       fontFamily: DeskType.serif,
                       fontFamilyFallback: const ['SimSun'],
-                      fontSize: 12.5,
+                      fontSize: DeskType.label,
                       color: palette.inkSoft,
                     ),
                   ),
@@ -595,7 +595,7 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
                     child: Text(
                       'v$kAppVersion',
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: DeskType.caption,
                         color: palette.inkFaint,
                         fontFamily: DeskType.sans,
                       ),

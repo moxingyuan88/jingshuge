@@ -24,7 +24,7 @@ class ProbeCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '选择 TXT、EPUB 或 DOCX。原稿只读取分析，不会被修改。',
+          '仅在本机处理，不修改原稿。',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),

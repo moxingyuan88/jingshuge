@@ -18,6 +18,54 @@ Future<void> _pumpFor(WidgetTester tester, int milliseconds) async {
 }
 
 void main() {
+  testWidgets(
+    'picker stays centered and dock rises and sinks on mode changes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final engine = FakeEngine();
+      final platform = FakePlatform();
+      var simple = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, update) => HomePage(
+              platform: platform,
+              engine: engine,
+              simpleMode: simple,
+              onSimpleModeChanged: (value) => update(() => simple = value),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final card = find.byKey(const ValueKey('simple-pick-card'));
+      expect(tester.getCenter(card).dy, closeTo(422, 24));
+      final dock = find.byKey(const ValueKey('workflow-floating-bar'));
+      await tester.tap(find.byKey(const ValueKey('android-mode-detailed')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 160));
+      final halfway = tester.getCenter(dock).dy;
+      await tester.pumpAndSettle();
+      final resting = tester.getCenter(dock).dy;
+      expect(halfway, greaterThan(resting + 15));
+      await tester.tap(find.byKey(const ValueKey('android-mode-simple')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 160));
+      expect(tester.getCenter(dock).dy, greaterThan(resting + 15));
+      await tester.pumpAndSettle();
+      expect(dock, findsNothing);
+      tester.view.physicalSize = const Size(640, 320);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('simple-pick-book')),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('simple mode keeps the whole workflow on one screen', (
     tester,
   ) async {
@@ -55,8 +103,12 @@ void main() {
     expect(find.byKey(const ValueKey('android-mode-simple')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('simple-pick-book')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.byKey(const ValueKey('book-arrival')), findsOneWidget);
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const ValueKey('book-arrival')), findsNothing);
     expect(find.byKey(const ValueKey('simple-workspace')), findsOneWidget);
     expect(find.byKey(const ValueKey('simple-title-field')), findsOneWidget);
     expect(find.byKey(const ValueKey('simple-cover-card')), findsOneWidget);
@@ -719,10 +771,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('workflow-dock-4')));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('AZW3 与 KFX 由引擎内置的 boko 0.6.0 生成，均为未加密文件。'),
-      findsOneWidget,
-    );
+    expect(find.text('AZW3 和 KFX 均未加密。KFX 为实验格式。'), findsOneWidget);
     await tester.ensureVisible(find.text('KFX'));
     await tester.tap(find.text('KFX'));
     await tester.pumpAndSettle();
@@ -762,7 +811,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('设置'), findsOneWidget);
     expect(find.text('界面主题'), findsOneWidget);
-    expect(find.text('主题名称与桌面一致；每套配色均有浅色和深色版本。'), findsOneWidget);
+    expect(find.text('跟随系统 · 浅色'), findsOneWidget);
+    expect(find.text('Rust 引擎'), findsNothing);
+    final details = find.byKey(const ValueKey('runtime-details'));
+    await tester.ensureVisible(details);
+    await tester.pumpAndSettle();
+    await tester.tap(details);
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Rust 引擎'),
       180,

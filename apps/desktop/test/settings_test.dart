@@ -69,7 +69,7 @@ void main() {
       Brightness.dark,
     );
 
-    await tester.tap(find.text('松绿'));
+    await tester.tap(find.text('竹影'));
     await tester.pumpAndSettle();
     expect(preferences.value.themeStyle, DeskThemeStyle.jade);
     expect(

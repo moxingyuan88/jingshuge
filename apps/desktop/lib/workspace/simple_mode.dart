@@ -61,8 +61,6 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
   bool _choosingCover = false;
   String _stage = '';
   String? _error;
-  String? _success;
-  String? _output;
   bridge.ExportTask? _task;
   Timer? _timer;
 
@@ -142,8 +140,6 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
     _useTemplateCover = false;
     _coverStyle = normalizeDeskCoverStyle(widget.preferences.coverStyle);
     _coverPalette = normalizeDeskCoverPalette(widget.preferences.coverPalette);
-    _success = null;
-    _output = null;
     _error = null;
   }
 
@@ -244,8 +240,6 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
     setState(() {
       _busy = true;
       _error = null;
-      _success = null;
-      _output = null;
       _stage = '准备导出';
     });
     try {
@@ -378,11 +372,7 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
         // History is a convenience; a failed record must not hide the export.
       }
       if (!mounted) return;
-      setState(() {
-        _success =
-            '已导出 · ${receipt.volumes} 卷 ${receipt.chapters} 章 · 已清理 ${receipt.applied} 行';
-        _output = output;
-      });
+      widget.onHome();
       widget.onExported(
         '导出完成 · ${receipt.volumes} 卷 · ${receipt.chapters} 章',
         output,
@@ -397,21 +387,6 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
       _task?.dispose();
       _task = null;
       if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _revealOutput() async {
-    final output = _output;
-    if (output == null || !Platform.isWindows) return;
-    try {
-      final file = File(output);
-      if (file.existsSync()) {
-        await Process.start('explorer.exe', ['/select,$output']);
-      } else if (file.parent.existsSync()) {
-        await Process.start('explorer.exe', [file.parent.path]);
-      }
-    } on Object {
-      if (mounted) setState(() => _error = '无法打开导出位置，请在文件管理器中查找。');
     }
   }
 
@@ -513,12 +488,12 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
                               ),
                               SizedBox(height: tight ? 4 : 10),
                               Text(
-                                active ? '松开，把书稿交给净书阁' : '把书稿放进来，剩下的交给净书阁',
+                                active ? '松开导入' : '拖入书稿或点击选择',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontFamily: DeskType.serif,
                                   fontFamilyFallback: const ['SimSun'],
-                                  fontSize: tight ? 21 : 26,
+                                  fontSize: DeskType.title,
                                   height: 1.35,
                                   fontWeight: FontWeight.w600,
                                   color: palette.ink,
@@ -526,11 +501,9 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
                               ),
                               SizedBox(height: tight ? 5 : 8),
                               Text(
-                                widget.choosing
-                                    ? '正在打开文件选择器…'
-                                    : '拖到这里，或点击选择文件 · 只在本机处理',
+                                widget.choosing ? '正在打开文件选择器…' : '仅在本机处理',
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: DeskType.label,
                                   color: palette.inkFaint,
                                 ),
                               ),
@@ -559,9 +532,9 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
                               ),
                               SizedBox(height: tight ? 8 : 14),
                               Text(
-                                '自动清理 · 自动分卷 · 默认导出 EPUB',
+                                '自动清理 · 自动分卷',
                                 style: TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: DeskType.caption,
                                   letterSpacing: .4,
                                   color: palette.inkSoft,
                                 ),
@@ -593,7 +566,10 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
             book.name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: context.palette.inkFaint),
+            style: TextStyle(
+              fontSize: DeskType.label,
+              color: context.palette.inkFaint,
+            ),
           ),
         ],
       ),
@@ -640,55 +616,71 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
   }
 
   Widget _readyView(BuildContext context, XFile book, BookInspection result) {
-    if (_success != null) return _successView(context);
     final summary = _summaryCard(context, book, result);
     final info = _infoCard(context);
-    final cover = _coverCard(context);
-    final export = _exportCard(context, result);
+    final settings = _exportSettings(context);
+    final save = _saveCard(context);
     return LayoutBuilder(
       builder: (context, box) {
-        final wide = box.maxWidth >= 940;
+        final wide = box.maxWidth >= 900;
+        final cover = _coverCard(context, wide: wide);
+        const gap = SizedBox(height: 12);
         return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            box.maxWidth < 620 ? 12 : 20,
-            14,
-            box.maxWidth < 620 ? 12 : 20,
-            20,
+          padding: EdgeInsets.symmetric(
+            horizontal: box.maxWidth < 620 ? 12 : 20,
+            vertical: 14,
           ),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1080),
+              constraints: BoxConstraints(
+                maxWidth: 1160,
+                minHeight: (box.maxHeight - 28).clamp(0, 900),
+              ),
               child: wide
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              summary,
-                              const SizedBox(height: 10),
-                              info,
-                              const SizedBox(height: 10),
-                              export,
-                            ],
+                  ? IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            flex: 11,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                summary,
+                                gap,
+                                info,
+                                gap,
+                                Expanded(child: settings),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(flex: 2, child: cover),
-                      ],
+                          const SizedBox(width: 14),
+                          Expanded(
+                            flex: 10,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(child: cover),
+                                gap,
+                                save,
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     )
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         summary,
-                        const SizedBox(height: 10),
+                        gap,
                         info,
-                        const SizedBox(height: 10),
+                        gap,
+                        settings,
+                        gap,
                         cover,
-                        const SizedBox(height: 10),
-                        export,
+                        gap,
+                        save,
                       ],
                     ),
             ),
@@ -721,15 +713,18 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
                       style: TextStyle(
                         fontFamily: DeskType.serif,
                         fontFamilyFallback: const ['SimSun'],
-                        fontSize: 16,
+                        fontSize: DeskType.section,
                         fontWeight: FontWeight.w600,
                         color: palette.ink,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '已载入 · 导出时会按净书阁规则自动清理正文',
-                      style: TextStyle(fontSize: 11, color: palette.inkFaint),
+                      '导出时自动清理正文',
+                      style: TextStyle(
+                        fontSize: DeskType.caption,
+                        color: palette.inkFaint,
+                      ),
                     ),
                   ],
                 ),
@@ -741,37 +736,29 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
             ],
           ),
           const SizedBox(height: 11),
-          LayoutBuilder(
-            builder: (context, box) {
-              final width = (box.maxWidth - 14) / 3 - .01;
-              return Wrap(
-                spacing: 7,
-                runSpacing: 7,
-                children: [
-                  SizedBox(
-                    width: width,
-                    child: _BookStatTile(
-                      label: '卷数',
-                      value: '${outline?.volumeCount ?? 0}',
-                    ),
-                  ),
-                  SizedBox(
-                    width: width,
-                    child: _BookStatTile(
-                      label: '章节数',
-                      value: '${outline?.chapterCount ?? 0}',
-                    ),
-                  ),
-                  SizedBox(
-                    width: width,
-                    child: _BookStatTile(
-                      label: '字数',
-                      value: formatWordCount(result.characterCount),
-                    ),
-                  ),
-                ],
-              );
-            },
+          Row(
+            children: [
+              Expanded(
+                child: _BookStatTile(
+                  label: '卷数',
+                  value: '${outline?.volumeCount ?? 0}',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _BookStatTile(
+                  label: '章节数',
+                  value: '${outline?.chapterCount ?? 0}',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _BookStatTile(
+                  label: '字数',
+                  value: formatWordCount(result.characterCount),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 6),
           Align(
@@ -788,55 +775,16 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
   }
 
   Widget _infoCard(BuildContext context) {
-    final palette = context.palette;
     return DeskCard(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 15),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const DeskSectionTitle('作品信息', note: '书名会作为导出文件名', compact: true),
           const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, box) {
-              final titleField = _simpleField(
-                label: '作品名',
-                controller: _title,
-                hint: '导出的书名',
-              );
-              final authorField = _simpleField(
-                label: '作者',
-                controller: _author,
-                hint: '可留空',
-              );
-              if (box.maxWidth < 520) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    titleField,
-                    const SizedBox(height: 10),
-                    authorField,
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 2, child: titleField),
-                  const SizedBox(width: 10),
-                  Expanded(flex: 1, child: authorField),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 9),
-          Text(
-            '导出格式、保存位置与封面在下方设置；需要逐条复核、调整排版时再切换到详细工作流。',
-            style: TextStyle(
-              fontSize: 11,
-              height: 1.5,
-              color: palette.inkFaint,
-            ),
-          ),
+          _simpleField(label: '作品名', controller: _title, hint: '导出的书名'),
+          const SizedBox(height: 10),
+          _simpleField(label: '作者', controller: _author, hint: '可留空'),
         ],
       ),
     );
@@ -853,7 +801,7 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
         DeskFieldLabel(label),
         TextField(
           controller: controller,
-          style: const TextStyle(fontSize: 13),
+          style: const TextStyle(fontSize: DeskType.body),
           decoration: InputDecoration(
             hintText: hint,
             isDense: true,
@@ -867,147 +815,159 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
     );
   }
 
-  Widget _coverCard(BuildContext context) {
-    final palette = context.palette;
-    final title = _title.text.trim().isEmpty ? '无题' : _title.text.trim();
+  void _useTemplate({String? style, String? palette}) {
+    setState(() {
+      _coverStyle = style ?? _coverStyle;
+      _coverPalette = palette ?? _coverPalette;
+      _coverPng = Uint8List(0);
+      _useTemplateCover = true;
+    });
+  }
+
+  Widget _coverCard(BuildContext context, {required bool wide}) {
     final sourceCover =
         widget.state.inspection?.sourceCoverBytes ?? const <int>[];
     final showSourceCover =
         _coverPng.isEmpty && !_useTemplateCover && sourceCover.isNotEmpty;
-    final preview = _coverPng.isNotEmpty
-        ? Image.memory(_coverPng, fit: BoxFit.cover)
-        : showSourceCover
-        ? Image.memory(
-            Uint8List.fromList(sourceCover),
-            fit: BoxFit.cover,
-            gaplessPlayback: true,
-          )
-        : CoverPreview(
-            title: title,
-            author: _author.text,
-            styleKey: _coverStyle,
-            paletteKey: _coverPalette,
-          );
+    final template = _coverPng.isEmpty && !showSourceCover;
+    final preview = Center(
+      child: AspectRatio(
+        aspectRatio: 3 / 4,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(4),
+            boxShadow: [
+              BoxShadow(
+                color: context.palette.shadowSoft,
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: template
+                ? ListenableBuilder(
+                    listenable: Listenable.merge([_title, _author]),
+                    builder: (context, _) => CoverPreview(
+                      title: _title.text.trim().isEmpty
+                          ? '无题'
+                          : _title.text.trim(),
+                      author: _author.text.trim(),
+                      styleKey: _coverStyle,
+                      paletteKey: _coverPalette,
+                      shadow: false,
+                    ),
+                  )
+                : Image.memory(
+                    showSourceCover
+                        ? Uint8List.fromList(sourceCover)
+                        : _coverPng,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                  ),
+          ),
+        ),
+      ),
+    );
+    final styles = deskCoverStyles.entries.toList();
     return DeskCard(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DeskSectionTitle(
             '封面',
-            note: _coverPng.isNotEmpty
-                ? '已使用自选图片'
-                : showSourceCover
+            note: showSourceCover
                 ? '沿用原书封面'
-                : '选择样板，导出时生成',
+                : template
+                ? '根据书名和作者生成'
+                : '已使用自选图片',
             compact: true,
-          ),
-          const SizedBox(height: 10),
-          Center(
-            child: SizedBox(
-              width: 162,
-              height: 216,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: preview,
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 7,
-            runSpacing: 6,
-            children: [
-              OutlinedButton(
-                onPressed: _choosingCover ? null : _pickCoverImage,
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 8,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_coverPng.isNotEmpty)
+                  TextButton(
+                    onPressed: () => _useTemplate(),
+                    child: const Text('用样板'),
+                  ),
+                if (sourceCover.isNotEmpty && !showSourceCover)
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _coverPng = Uint8List(0);
+                      _useTemplateCover = false;
+                    }),
+                    child: const Text('恢复原书封面'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: _choosingCover ? null : _pickCoverImage,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                  ),
+                  icon: const Icon(Icons.image_outlined, size: 16),
+                  label: Text(
+                    _choosingCover
+                        ? '正在读取…'
+                        : _coverPng.isEmpty
+                        ? '选择图片'
+                        : '更换图片',
                   ),
                 ),
-                child: Text(
-                  _choosingCover
-                      ? '正在读取…'
-                      : _coverPng.isEmpty
-                      ? '选择图片'
-                      : '更换图片',
-                ),
-              ),
-              if (_coverPng.isNotEmpty)
-                TextButton(
-                  onPressed: () => setState(() {
-                    _coverPng = Uint8List(0);
-                    _useTemplateCover = true;
-                  }),
-                  child: const Text('用样板'),
-                ),
-              if (sourceCover.isNotEmpty &&
-                  (_coverPng.isNotEmpty || _useTemplateCover))
-                TextButton(
-                  onPressed: () => setState(() {
-                    _coverPng = Uint8List(0);
-                    _useTemplateCover = false;
-                  }),
-                  child: const Text('恢复原书封面'),
-                ),
-            ],
-          ),
-          const SizedBox(height: 9),
-          Wrap(
-            spacing: 5,
-            runSpacing: 5,
-            children: [
-              for (final entry in deskCoverStyles.entries)
-                _SimpleChoice(
-                  label: entry.value,
-                  selected: entry.key == _coverStyle,
-                  onTap: () => setState(() {
-                    _coverStyle = entry.key;
-                    _coverPng = Uint8List(0);
-                    _useTemplateCover = true;
-                  }),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 5,
-            runSpacing: 5,
-            children: [
-              for (final entry in deskCoverPalettes.entries)
-                _SimpleChoice(
-                  label: entry.value,
-                  selected: entry.key == _coverPalette,
-                  dense: true,
-                  onTap: () => setState(() {
-                    _coverPalette = entry.key;
-                    _coverPng = Uint8List(0);
-                    _useTemplateCover = true;
-                  }),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            showSourceCover
-                ? '默认沿用原书封面；点选样式、配色或「用样板」可改用模板封面。'
-                : '封面会用当前书名与作者绘制；也可以选择自己的图片。',
-            style: TextStyle(
-              fontSize: 10.5,
-              height: 1.5,
-              color: palette.inkFaint,
+              ],
             ),
           ),
+          const SizedBox(height: 10),
+          if (wide)
+            Expanded(child: SizedBox(height: 248, child: preview))
+          else
+            SizedBox(height: 320, child: preview),
+          const SizedBox(height: 16),
+          for (var start = 0; start < styles.length; start += 4) ...[
+            _choiceRow([
+              for (final entry in styles.skip(start).take(4))
+                _SimpleChoice(
+                  label: entry.value,
+                  selected: template && entry.key == _coverStyle,
+                  onTap: () => _useTemplate(style: entry.key),
+                ),
+            ]),
+            const SizedBox(height: 6),
+          ],
+          _choiceRow([
+            for (final entry in deskCoverPalettes.entries)
+              _SimpleChoice(
+                label: entry.value,
+                selected: template && entry.key == _coverPalette,
+                swatch: _coverSwatches[entry.key],
+                onTap: () => _useTemplate(palette: entry.key),
+              ),
+          ]),
         ],
       ),
     );
   }
 
-  Widget _exportCard(BuildContext context, BookInspection result) {
+  static const _coverSwatches = {
+    'xuan': Color(0xFFEFE6D3),
+    'silk': Color(0xFFFFD29E),
+    'dai': Color(0xFFA5D6E0),
+    'zhu': Color(0xFFF4B8C2),
+    'mo': Color(0xFFCABDE7),
+  };
+
+  Widget _choiceRow(List<Widget> choices) => Row(
+    spacing: 6,
+    children: [for (final choice in choices) Expanded(child: choice)],
+  );
+
+  Widget _exportSettings(BuildContext context) {
     final palette = context.palette;
-    final title = _title.text.trim().isEmpty ? '未命名' : _title.text.trim();
-    final fileName = '${safeExportFileBase(title)}.$_format';
     final ext = _format;
     final description = switch (ext) {
       'txt' => '按 UTF-8 编码另存纯文本，保留原始换行。',
@@ -1019,38 +979,37 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
     return DeskCard(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const DeskSectionTitle('导出', note: '默认 EPUB', compact: true),
-          const SizedBox(height: 9),
-          DeskFieldLabel('目标阅读器'),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final profile in ReaderProfile.values)
-                _SimpleChoice(
-                  label: profile.label,
-                  selected: widget.preferences.readerProfile == profile,
-                  onTap: () {
-                    if (_busy) return;
-                    widget.onPreferencesChanged?.call(
-                      widget.preferences.copyWith(readerProfile: profile),
-                    );
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
+          const DeskSectionTitle('导出设置', compact: true),
+          const Flexible(child: SizedBox(height: 18)),
+          const DeskFieldLabel('目标阅读器'),
+          _choiceRow([
+            for (final profile in ReaderProfile.values)
+              _SimpleChoice(
+                label: profile.label,
+                selected: widget.preferences.readerProfile == profile,
+                onTap: () {
+                  if (_busy) return;
+                  widget.onPreferencesChanged?.call(
+                    widget.preferences.copyWith(readerProfile: profile),
+                  );
+                },
+              ),
+          ]),
+          const SizedBox(height: 7),
           Text(
             widget.preferences.readerProfile.hint,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: DeskType.caption,
               height: 1.5,
               color: palette.inkFaint,
             ),
           ),
-          const SizedBox(height: 10),
+          const Flexible(child: SizedBox(height: 20)),
+          const DeskFieldLabel('导出格式'),
           DeskSegmented<String>(
             value: _format,
             options: const [
@@ -1073,59 +1032,64 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
           Text(
             description,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: DeskType.caption,
               height: 1.5,
               color: palette.inkSoft,
             ),
           ),
-          const SizedBox(height: 10),
-          DeskFieldLabel('保存到'),
+        ],
+      ),
+    );
+  }
+
+  Widget _saveCard(BuildContext context) {
+    final palette = context.palette;
+    return DeskCard(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DeskSectionTitle(
+            '保存到',
+            compact: true,
+            trailing: TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => _outputDirectory.text =
+                        widget.preferences.effectiveOutputDirectory,
+              style: TextButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('恢复默认'),
+            ),
+          ),
+          const SizedBox(height: 6),
           TextField(
             controller: _outputDirectory,
-            style: const TextStyle(fontSize: 11.5, fontFamily: DeskType.sans),
+            style: context.text.bodyLarge,
             decoration: const InputDecoration(
               hintText: '选择输出文件夹',
-              isDense: true,
+              prefixIcon: Icon(Icons.folder_open_rounded, size: 18),
               contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
             ),
           ),
           const SizedBox(height: 7),
-          Wrap(
-            spacing: 7,
-            runSpacing: 6,
-            children: [
-              OutlinedButton(
-                onPressed: _busy ? null : _pickOutputDirectory,
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 8,
-                  ),
+          ValueListenableBuilder(
+            valueListenable: _title,
+            builder: (context, value, _) {
+              final title = value.text.trim();
+              final fileName =
+                  '${safeExportFileBase(title.isEmpty ? '未命名' : title)}.$_format';
+              return Tooltip(
+                message: fileName,
+                child: Text(
+                  '将导出：$fileName（同名文件不会被覆盖）',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.text.bodySmall,
                 ),
-                child: const Text('选择文件夹'),
-              ),
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () {
-                        final next =
-                            widget.preferences.effectiveOutputDirectory;
-                        setState(() => _outputDirectory.text = next);
-                      },
-                child: const Text('恢复默认'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '将导出：$fileName（同名文件不会被覆盖）',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11,
-              height: 1.5,
-              color: palette.inkFaint,
-            ),
+              );
+            },
           ),
           if (_error != null) ...[
             const SizedBox(height: 10),
@@ -1141,85 +1105,30 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
             const SizedBox(height: 6),
             Text(
               _stage.isEmpty ? '正在导出…' : _stage,
-              style: TextStyle(fontSize: 11.5, color: palette.inkSoft),
+              style: TextStyle(
+                fontSize: DeskType.caption,
+                color: palette.inkSoft,
+              ),
             ),
           ],
           const SizedBox(height: 12),
-          SizedBox(
-            height: 42,
-            child: FilledButton.icon(
-              onPressed: _busy ? null : _export,
-              icon: const Icon(Icons.ios_share_rounded, size: 18),
-              label: Text(_busy ? '正在导出…' : '导出 ${ext.toUpperCase()}'),
-            ),
+          Row(
+            children: [
+              OutlinedButton(
+                onPressed: _busy ? null : _pickOutputDirectory,
+                child: const Text('选择文件夹'),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _busy ? null : _export,
+                  icon: const Icon(Icons.ios_share_rounded, size: 18),
+                  label: Text(_busy ? '正在导出…' : '导出 ${_format.toUpperCase()}'),
+                ),
+              ),
+            ],
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _successView(BuildContext context) {
-    final palette = context.palette;
-    final output = _output;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: DeskCard(
-            padding: const EdgeInsets.fromLTRB(26, 24, 26, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Icon(Icons.check_circle_rounded, size: 46, color: palette.jade),
-                const SizedBox(height: 10),
-                Text(
-                  _success!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: DeskType.serif,
-                    fontFamilyFallback: const ['SimSun'],
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                    color: palette.ink,
-                  ),
-                ),
-                if (output != null) ...[
-                  const SizedBox(height: 8),
-                  SelectableText(
-                    output,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (Platform.isWindows)
-                      FilledButton.tonal(
-                        onPressed: _revealOutput,
-                        child: const Text('打开位置'),
-                      ),
-                    OutlinedButton(
-                      onPressed: () {
-                        setState(() {
-                          _success = null;
-                          _output = null;
-                        });
-                        widget.onHome();
-                      },
-                      child: const Text('回到首页'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -1230,42 +1139,62 @@ class _SimpleChoice extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.dense = false,
+    this.swatch,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final bool dense;
+  final Color? swatch;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    return Material(
-      color: selected ? palette.cinnabarWash : palette.cardSoft,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: dense ? 8 : 9,
-            vertical: dense ? 4 : 5,
-          ),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: selected ? palette.cinnabar : palette.line,
-              width: selected ? 1.2 : 1,
+    final shape = BorderRadius.circular(6);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? palette.cinnabarWash : palette.cardRaised,
+        borderRadius: shape,
+        child: InkWell(
+          borderRadius: shape,
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+            decoration: BoxDecoration(
+              borderRadius: shape,
+              border: Border.all(
+                color: selected ? palette.cinnabar : palette.line,
+              ),
             ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: dense ? 10.5 : 11,
-              height: 1.2,
-              color: selected ? palette.cinnabar : palette.inkSoft,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (swatch != null) ...[
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: swatch,
+                      border: Border.all(color: palette.line),
+                    ),
+                    child: const SizedBox.square(dimension: 11),
+                  ),
+                  const SizedBox(width: 5),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: DeskType.label,
+                      height: 1.2,
+                      color: selected ? palette.cinnabar : palette.inkSoft,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

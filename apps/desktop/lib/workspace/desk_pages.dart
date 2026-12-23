@@ -86,7 +86,7 @@ class _DeskHistoryViewState extends State<DeskHistoryView> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('清除处理记录？'),
-        content: const Text('只会删除本机处理记录，不动已导出的书和源文件。'),
+        content: const Text('仅清除本机记录，保留源文件和导出文件。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -130,15 +130,18 @@ class _DeskHistoryViewState extends State<DeskHistoryView> {
                     style: TextStyle(
                       fontFamily: DeskType.serif,
                       fontFamilyFallback: const ['SimSun'],
-                      fontSize: 22,
+                      fontSize: DeskType.title,
                       fontWeight: FontWeight.w600,
                       color: palette.ink,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '导出过的书会留在这里。文件搬走了，也能打开原来的文件夹。',
-                    style: TextStyle(fontSize: 12.5, color: palette.inkFaint),
+                    '查看导出记录，打开文件或所在文件夹。',
+                    style: TextStyle(
+                      fontSize: DeskType.label,
+                      color: palette.inkFaint,
+                    ),
                   ),
                 ],
               ),
@@ -197,7 +200,7 @@ class _DeskHistoryViewState extends State<DeskHistoryView> {
           const SizedBox(height: 8),
           Text(
             '还没有转换记录',
-            style: TextStyle(fontSize: 13, color: palette.inkFaint),
+            style: TextStyle(fontSize: DeskType.body, color: palette.inkFaint),
           ),
         ],
       ),
@@ -242,7 +245,7 @@ class _DeskHistoryViewState extends State<DeskHistoryView> {
               style: TextStyle(
                 fontFamily: DeskType.serif,
                 fontFamilyFallback: const ['SimSun'],
-                fontSize: 18,
+                fontSize: DeskType.title,
                 color: palette.cinnabar,
               ),
             ),
@@ -260,7 +263,7 @@ class _DeskHistoryViewState extends State<DeskHistoryView> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: DeskType.body,
                           fontWeight: FontWeight.w600,
                           color: palette.ink,
                         ),
@@ -279,7 +282,10 @@ class _DeskHistoryViewState extends State<DeskHistoryView> {
                   ].join('  ·  '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11.5, color: palette.inkFaint),
+                  style: TextStyle(
+                    fontSize: DeskType.caption,
+                    color: palette.inkFaint,
+                  ),
                 ),
                 if (output.isNotEmpty) ...[
                   const SizedBox(height: 4),
@@ -288,7 +294,7 @@ class _DeskHistoryViewState extends State<DeskHistoryView> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: DeskType.caption,
                       color: exists ? palette.inkFaint : palette.warning,
                       fontFamily: DeskType.sans,
                     ),
@@ -308,7 +314,10 @@ class _DeskHistoryViewState extends State<DeskHistoryView> {
               if (!exists && output.isNotEmpty)
                 Text(
                   '文件已移动',
-                  style: TextStyle(fontSize: 10.5, color: palette.warning),
+                  style: TextStyle(
+                    fontSize: DeskType.caption,
+                    color: palette.warning,
+                  ),
                 ),
             ],
           ),
@@ -328,7 +337,7 @@ class _DeskHistoryViewState extends State<DeskHistoryView> {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 10.5,
+          fontSize: DeskType.caption,
           fontWeight: FontWeight.w600,
           color: accent ? palette.cinnabar : palette.inkSoft,
         ),
@@ -389,7 +398,11 @@ class DeskAboutView extends StatelessWidget {
                 DeskSectionTitle('软件与许可', compact: true),
                 const SizedBox(height: 10),
                 _line(context, '版本', 'v$kAppVersion'),
-                _line(context, '版权', 'Copyright (C) 2026 JingShuGe contributors'),
+                _line(
+                  context,
+                  '版权',
+                  'Copyright (C) 2026 JingShuGe contributors',
+                ),
                 _line(
                   context,
                   '授权',
@@ -398,7 +411,11 @@ class DeskAboutView extends StatelessWidget {
                 _line(context, '引擎', '桌面界面与命令行共用 Rust 引擎'),
                 _link(context, '查看 GPL-3.0 许可', _gpl),
                 _link(context, '项目仓库', _repository),
-                _link(context, '版权与第三方声明（NOTICE）', '$_repository/blob/main/NOTICE'),
+                _link(
+                  context,
+                  '版权与第三方声明（NOTICE）',
+                  '$_repository/blob/main/NOTICE',
+                ),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 7),
                   child: Align(
@@ -497,13 +514,19 @@ class DeskAboutView extends StatelessWidget {
             width: 56,
             child: Text(
               label,
-              style: TextStyle(fontSize: 12.5, color: palette.inkFaint),
+              style: TextStyle(
+                fontSize: DeskType.label,
+                color: palette.inkFaint,
+              ),
             ),
           ),
           Expanded(
             child: SelectableText(
               value,
-              style: TextStyle(fontSize: 12.5, color: palette.inkSoft),
+              style: TextStyle(
+                fontSize: DeskType.label,
+                color: palette.inkSoft,
+              ),
             ),
           ),
         ],
@@ -567,7 +590,8 @@ class DeskAboutView extends StatelessWidget {
       context: context,
       applicationName: '净书阁',
       applicationVersion: 'v$kAppVersion',
-      applicationLegalese: 'Copyright (C) 2026 JingShuGe contributors · GPL-3.0-or-later',
+      applicationLegalese:
+          'Copyright (C) 2026 JingShuGe contributors · GPL-3.0-or-later',
     );
   }
 
@@ -606,7 +630,7 @@ class DeskAboutView extends StatelessWidget {
             child: Text(
               text,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: DeskType.label,
                 height: 1.65,
                 color: palette.inkSoft,
               ),

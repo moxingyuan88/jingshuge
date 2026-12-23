@@ -17,11 +17,11 @@ void main() {
       lightPrimaries.add(light.colorScheme.primary.toARGB32());
     }
     expect(lightPrimaries.length, AppThemeStyle.values.length);
-    expect(AppThemeStyle.values.map((style) => style.label).toSet(), {
-      '赭石',
-      '松绿',
-      '墨蓝',
-      '灰紫',
+    expect(AppThemeStyle.values.map((style) => style.name).toSet(), {
+      'ochre',
+      'jade',
+      'indigo',
+      'plum',
     });
   });
 

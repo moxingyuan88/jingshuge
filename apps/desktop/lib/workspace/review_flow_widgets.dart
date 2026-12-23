@@ -52,7 +52,7 @@ class _CleanSectionButton extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: DeskType.body,
                   fontWeight: selected || warning
                       ? FontWeight.w600
                       : FontWeight.w500,
@@ -77,7 +77,7 @@ class _CleanSectionButton extends StatelessWidget {
                   child: Text(
                     '$badge',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: DeskType.caption,
                       fontWeight: FontWeight.w700,
                       color: color,
                     ),
@@ -127,7 +127,7 @@ class _ReviewChoice extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: DeskType.caption,
               height: 1.2,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               color: selected ? color : palette.inkSoft,
@@ -200,7 +200,7 @@ class _ReviewNavItem extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: DeskType.label,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                     color: selected ? palette.cinnabar : palette.inkSoft,
                   ),
@@ -210,7 +210,7 @@ class _ReviewNavItem extends StatelessWidget {
               Text(
                 '$count',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: DeskType.caption,
                   fontFamily: 'Consolas',
                   fontFeatures: const [FontFeature.tabularFigures()],
                   color: selected ? palette.cinnabar : palette.inkFaint,
@@ -282,7 +282,7 @@ class _ReviewCategoryItem extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10,
+                fontSize: DeskType.caption,
                 height: 1.15,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                 color: selected ? palette.cinnabar : palette.inkSoft,
@@ -372,7 +372,10 @@ class _ReviewFootButton extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: palette.inkSoft),
+              style: TextStyle(
+                fontSize: DeskType.caption,
+                color: palette.inkSoft,
+              ),
             ),
           ),
         ),
@@ -413,7 +416,7 @@ class _ReviewLineToggle extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: DeskType.caption,
               height: 1.2,
               fontWeight: FontWeight.w600,
               color: color,
@@ -464,7 +467,7 @@ class _MiniChoice extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: dense ? 12 : 13,
+              fontSize: dense ? DeskType.label : DeskType.body,
               height: 1.2,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               color: selected ? palette.cinnabar : palette.inkSoft,

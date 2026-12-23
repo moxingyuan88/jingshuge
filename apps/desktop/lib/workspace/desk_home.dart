@@ -6,6 +6,8 @@ import 'dart:ui' as ui;
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
+import 'package:jingshuge_cover_art/book_arrival.dart';
+import 'package:jingshuge_cover_art/ink_excerpt.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api.dart' as bridge;
@@ -83,6 +85,8 @@ class DeskHomeState extends State<DeskHome>
   bool _isDragging = false;
   bool _isChoosingFile = false;
   int _inspectionRequest = 0;
+  int _arrivalRequest = 0;
+  String? _arrivalExcerpt;
   BookInspectionState _inspection = const BookInspectionState.idle();
   Map<int, String> _volumeStarts = <int, String>{};
   int _step = 0;
@@ -261,6 +265,7 @@ class DeskHomeState extends State<DeskHome>
     ++_inspectionRequest;
     setState(() {
       _book = null;
+      _arrivalExcerpt = null;
       _inspection = const BookInspectionState.idle();
       _volumeStarts = <int, String>{};
       _step = 0;
@@ -343,6 +348,8 @@ class DeskHomeState extends State<DeskHome>
     final request = ++_inspectionRequest;
     final service = widget.inspectionService;
     setState(() {
+      _arrivalRequest++;
+      _arrivalExcerpt = null;
       _book = selected;
       _step = 0;
       _view = _DeskView.convert;
@@ -365,15 +372,24 @@ class DeskHomeState extends State<DeskHome>
           : const BookInspectionState.loading();
     });
     if (service == null) return;
+    final animate =
+        _prefs.simpleMode && !MediaQuery.disableAnimationsOf(context);
+    if (animate && selected.name.toLowerCase().endsWith('.txt')) {
+      unawaited(_sampleArrival(request, selected.path));
+    }
     try {
       final result = await service(selected.path);
       if (!mounted || request != _inspectionRequest) return;
+      if (animate && result.sourceFormat != 'txt') {
+        _arrivalExcerpt = inkExcerpt(result.suggestedDescription);
+      }
       setState(() => _inspection = BookInspectionState.ready(result));
       _scheduleSessionSave();
     } on Object catch (error) {
       if (!mounted || request != _inspectionRequest) return;
       debugPrint('Book inspection failed: ${error.runtimeType}');
       setState(() {
+        _arrivalExcerpt = null;
         _inspection = BookInspectionState.failed(
           error is BookInspectionException
               ? error.message
@@ -382,6 +398,18 @@ class DeskHomeState extends State<DeskHome>
       });
       _scheduleSessionSave();
     }
+  }
+
+  Future<void> _sampleArrival(int request, String path) async {
+    final excerpt = await readInkExcerpt(path);
+    if (!mounted ||
+        request != _inspectionRequest ||
+        !_prefs.simpleMode ||
+        _inspection.status == BookInspectionStatus.failed ||
+        excerpt == null) {
+      return;
+    }
+    setState(() => _arrivalExcerpt = excerpt);
   }
 
   bool _isSupported(String name) {
@@ -413,8 +441,15 @@ class DeskHomeState extends State<DeskHome>
       _toastMessage = message;
       _toastOutput = null;
     });
-    _toastTimer = Timer(const Duration(seconds: 6), () {
-      if (mounted) setState(() => _toastMessage = null);
+    _toastTimer = Timer(const Duration(seconds: 6), _dismissNotice);
+  }
+
+  void _dismissNotice() {
+    _toastTimer?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _toastMessage = null;
+      _toastOutput = null;
     });
   }
 
@@ -431,6 +466,7 @@ class DeskHomeState extends State<DeskHome>
     final result = _inspection.inspection;
     final outline = result?.outline;
     final onConvert = _view == _DeskView.convert;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final destination = _review.currentState?.exported == true;
     final saving = _review.currentState?.saving == true;
     final canGoForward =
@@ -488,24 +524,33 @@ class DeskHomeState extends State<DeskHome>
                   sizing: StackFit.expand,
                   children: [
                     _convertBody(book, result),
-                    SimpleModeWorkspace(
-                      key: ValueKey('simple-$_simpleRevision'),
-                      book: book,
-                      state: _inspection,
-                      dragging: _isDragging,
-                      choosing: _isChoosingFile,
-                      preferences: prefs,
-                      store: widget.store,
-                      write: widget.reviewWriter,
-                      initialTitle: _simpleDraftTitle,
-                      initialAuthor: _simpleDraftAuthor,
-                      initialFormat: _simpleDraftFormat,
-                      onChoose: _chooseBook,
-                      onSwitchToDetailed: _toggleMode,
-                      onHome: _returnHome,
-                      onDraftChanged: _updateSimpleDraft,
-                      onPreferencesChanged: _setPreferences,
-                      onExported: _onSimpleExported,
+                    BookArrival(
+                      request: _arrivalRequest,
+                      excerpt: _arrivalExcerpt,
+                      reading:
+                          prefs.simpleMode &&
+                          _inspection.status == BookInspectionStatus.loading,
+                      ready: prefs.simpleMode && result != null,
+                      style: prefs.themeStyle.shared,
+                      child: SimpleModeWorkspace(
+                        key: ValueKey('simple-$_simpleRevision'),
+                        book: book,
+                        state: _inspection,
+                        dragging: _isDragging,
+                        choosing: _isChoosingFile,
+                        preferences: prefs,
+                        store: widget.store,
+                        write: widget.reviewWriter,
+                        initialTitle: _simpleDraftTitle,
+                        initialAuthor: _simpleDraftAuthor,
+                        initialFormat: _simpleDraftFormat,
+                        onChoose: _chooseBook,
+                        onSwitchToDetailed: _toggleMode,
+                        onHome: _returnHome,
+                        onDraftChanged: _updateSimpleDraft,
+                        onPreferencesChanged: _setPreferences,
+                        onExported: _onSimpleExported,
+                      ),
                     ),
                   ],
                 ),
@@ -586,7 +631,7 @@ class DeskHomeState extends State<DeskHome>
                               book == null ? '松开即可载入这本书' : '松开即可更换这本书',
                               style: TextStyle(
                                 color: palette.onAccent,
-                                fontSize: 13,
+                                fontSize: DeskType.body,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -594,93 +639,121 @@ class DeskHomeState extends State<DeskHome>
                         ),
                       ),
                     ),
-                  if (_toastMessage != null)
-                    Positioned(
-                      top: 62,
-                      right: 22,
-                      child: SafeArea(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 240),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          transitionBuilder: (child, animation) =>
-                              FadeTransition(
-                                opacity: animation,
-                                child: SlideTransition(
-                                  position: Tween<Offset>(
-                                    begin: const Offset(.08, -.15),
-                                    end: Offset.zero,
-                                  ).animate(animation),
-                                  child: child,
+                  Positioned(
+                    top: 62,
+                    right: 22,
+                    child: SafeArea(
+                      child: AnimatedSwitcher(
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 280),
+                        reverseDuration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeOutQuad,
+                        layoutBuilder: (current, outgoing) => Stack(
+                          alignment: Alignment.topRight,
+                          clipBehavior: Clip.none,
+                          children: [
+                            for (final old in outgoing)
+                              ExcludeFocus(
+                                child: ExcludeSemantics(
+                                  child: IgnorePointer(child: old),
                                 ),
                               ),
-                          child: Material(
-                            key: ValueKey(_toastMessage),
-                            color: Colors.transparent,
-                            child: Container(
-                              constraints: const BoxConstraints(maxWidth: 420),
-                              padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
-                              decoration: BoxDecoration(
-                                color: palette.cardRaised,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: palette.line),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: palette.shadowStrong.withValues(
-                                      alpha: .22,
-                                    ),
-                                    blurRadius: 18,
-                                    offset: const Offset(0, 6),
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    _toastMessage!.startsWith('导出完成')
-                                        ? Icons.check_circle_rounded
-                                        : Icons.info_rounded,
-                                    color: _toastMessage!.startsWith('导出完成')
-                                        ? palette.jade
-                                        : palette.cinnabar,
-                                    size: 21,
-                                  ),
-                                  const SizedBox(width: 9),
-                                  Flexible(
-                                    child: Text(
-                                      _toastMessage!,
-                                      style: TextStyle(
-                                        color: palette.ink,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                  if (_toastOutput != null &&
-                                      _toastMessage!.startsWith('导出完成'))
-                                    TextButton(
-                                      onPressed: _openToastOutput,
-                                      child: const Text('打开位置'),
-                                    ),
-                                  IconButton(
-                                    tooltip: '关闭提示',
-                                    visualDensity: VisualDensity.compact,
-                                    onPressed: () {
-                                      _toastTimer?.cancel();
-                                      setState(() => _toastMessage = null);
-                                    },
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 16,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            current ?? const SizedBox.shrink(),
+                          ],
+                        ),
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(.07, -.22),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: ScaleTransition(
+                              alignment: Alignment.topRight,
+                              scale: Tween<double>(
+                                begin: .96,
+                                end: 1,
+                              ).animate(animation),
+                              child: child,
                             ),
                           ),
                         ),
+                        child: _toastMessage == null
+                            ? null
+                            : Material(
+                                key: ValueKey(_toastMessage),
+                                color: Colors.transparent,
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 420,
+                                  ),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    14,
+                                    8,
+                                    6,
+                                    8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: palette.cardRaised,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: palette.line),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: palette.shadowStrong.withValues(
+                                          alpha: .22,
+                                        ),
+                                        blurRadius: 18,
+                                        offset: const Offset(0, 6),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        _toastOutput != null
+                                            ? Icons.check_circle_rounded
+                                            : Icons.info_rounded,
+                                        color: _toastOutput != null
+                                            ? palette.jade
+                                            : palette.cinnabar,
+                                        size: 21,
+                                      ),
+                                      const SizedBox(width: 9),
+                                      Flexible(
+                                        child: Text(
+                                          _toastMessage!,
+                                          style: TextStyle(
+                                            color: palette.ink,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      if (_toastOutput != null)
+                                        TextButton(
+                                          onPressed: _openToastOutput,
+                                          child: const Text('打开位置'),
+                                        ),
+                                      IconButton(
+                                        tooltip: '关闭提示',
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: _dismissNotice,
+                                        icon: const Icon(
+                                          Icons.close_rounded,
+                                          size: 16,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                       ),
                     ),
+                  ),
                   if (_settingsMounted) _settingsOverlay(context),
                 ],
               ),

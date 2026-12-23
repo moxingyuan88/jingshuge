@@ -182,11 +182,9 @@ extension _FlowLayout on ReviewFlowState {
           ),
           const SizedBox(height: 7),
           Text(
-            _phonePreview
-                ? '375 逻辑像素预览，实际效果取决于阅读器。'
-                : '使用本书第一章检查字体、行高、页边距和缩进效果。',
+            _phonePreview ? '375 逻辑像素预览，实际效果取决于阅读器。' : '用第一章预览字体、行高、页边距和缩进。',
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: DeskType.caption,
               height: 1.5,
               color: palette.inkFaint,
             ),
@@ -222,7 +220,7 @@ extension _FlowLayout on ReviewFlowState {
   Widget _layoutControls(BuildContext context) {
     final palette = context.palette;
     final labelStyle = TextStyle(
-      fontSize: 12.5,
+      fontSize: DeskType.label,
       color: palette.inkSoft,
       fontWeight: FontWeight.w600,
     );
@@ -238,7 +236,10 @@ extension _FlowLayout on ReviewFlowState {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.right,
-              style: TextStyle(fontSize: 11.5, color: palette.cinnabar),
+              style: TextStyle(
+                fontSize: DeskType.caption,
+                color: palette.cinnabar,
+              ),
             ),
           ),
         ],
@@ -252,15 +253,12 @@ extension _FlowLayout on ReviewFlowState {
       ],
     );
 
-    Widget paired(Widget control, Widget check) => Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Row(
-        children: [
-          Expanded(flex: 5, child: control),
-          const SizedBox(width: 14),
-          Expanded(flex: 3, child: check),
-        ],
-      ),
+    Widget paired(Widget control, Widget check) => Row(
+      children: [
+        Expanded(flex: 5, child: control),
+        const SizedBox(width: 14),
+        Expanded(flex: 3, child: check),
+      ],
     );
 
     return Column(
@@ -282,7 +280,7 @@ extension _FlowLayout on ReviewFlowState {
         Text(
           _readerProfile.hint,
           style: TextStyle(
-            fontSize: 10.5,
+            fontSize: DeskType.caption,
             height: 1.45,
             color: palette.inkFaint,
           ),
@@ -370,7 +368,7 @@ extension _FlowLayout on ReviewFlowState {
             }),
           ),
           Tooltip(
-            message: '在正文开头增加一页可点击的目录，方便阅读器内快速跳转章节。',
+            message: '在正文前添加可跳转到各章的目录页。',
             child: DeskCheck(
               value: _tocPage,
               label: '正文目录页',
@@ -392,7 +390,7 @@ extension _FlowLayout on ReviewFlowState {
             }),
           ),
           Tooltip(
-            message: '把连续的非空原文行合并为一段，遇到空行再分段；适合被硬换行切断的文本。',
+            message: '合并段内断行，保留空行分段。',
             child: DeskCheck(
               value: _mergeLines,
               label: '合并软换行',
@@ -414,7 +412,7 @@ extension _FlowLayout on ReviewFlowState {
             }),
           ),
           Tooltip(
-            message: '重新导出时生成新的书籍标识，避免阅读器继续使用旧缓存中的排版或封面。',
+            message: '生成新标识，避免阅读器沿用缓存的排版或封面。',
             child: DeskCheck(
               value: _refreshIdentifier,
               label: '刷新书籍标识',
@@ -422,38 +420,26 @@ extension _FlowLayout on ReviewFlowState {
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 2),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 5,
-                child: DeskLabeledSlider(
-                  label: '首行缩进',
-                  valueLabel: '${(_indent / 10).toStringAsFixed(1)}em',
-                  value: _indent.toDouble(),
-                  min: 0,
-                  max: 40,
-                  divisions: 8,
-                  onChanged: (value) => setState(() {
-                    _indent = value.round();
-                    _layoutPreset = '自定义';
-                  }),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                flex: 3,
-                child: Text(
-                  '预设会把页边距和首行缩进交给阅读器。',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    height: 1.4,
-                    color: palette.inkFaint,
-                  ),
-                ),
-              ),
-            ],
+        paired(
+          DeskLabeledSlider(
+            label: '首行缩进',
+            valueLabel: '${(_indent / 10).toStringAsFixed(1)}em',
+            value: _indent.toDouble(),
+            min: 0,
+            max: 40,
+            divisions: 8,
+            onChanged: (value) => setState(() {
+              _indent = value.round();
+              _layoutPreset = '自定义';
+            }),
+          ),
+          Text(
+            '预设会把页边距和首行缩进交给阅读器。',
+            style: TextStyle(
+              fontSize: DeskType.caption,
+              height: 1.4,
+              color: palette.inkFaint,
+            ),
           ),
         ),
         const SizedBox(height: 6),
@@ -472,7 +458,7 @@ extension _FlowLayout on ReviewFlowState {
                 Text(
                   '自定义 CSS',
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: DeskType.label,
                     color: palette.inkSoft,
                     fontWeight: FontWeight.w600,
                   ),
@@ -496,7 +482,7 @@ extension _FlowLayout on ReviewFlowState {
             minLines: 3,
             maxLines: 5,
             style: const TextStyle(
-              fontSize: 12,
+              fontSize: DeskType.label,
               fontFamily: DeskType.sans,
               height: 1.45,
             ),
@@ -506,15 +492,18 @@ extension _FlowLayout on ReviewFlowState {
           ),
           const SizedBox(height: 5),
           Text(
-            '预设样式在前，这里的规则最后追加，合计最多 64 KiB。',
-            style: TextStyle(fontSize: 10.5, color: palette.inkFaint),
+            '自定义 CSS 追加在预设样式后，合计最多 64 KiB。',
+            style: TextStyle(
+              fontSize: DeskType.caption,
+              color: palette.inkFaint,
+            ),
           ),
         ],
         const SizedBox(height: 5),
         Text(
           '字体只在选中时嵌入 EPUB，TXT 不受排版影响。',
           style: TextStyle(
-            fontSize: 10.5,
+            fontSize: DeskType.caption,
             height: 1.35,
             color: palette.inkFaint,
           ),
