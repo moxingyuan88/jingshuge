@@ -1,6 +1,6 @@
 {
-  "version": "2.4.0",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.0",
-  "notes": "2.4.0：新增四套主题和水墨导入动画，重排设置与简单模式，导出后可直接打开文件位置。同页提供 Android 1.6.0。",
-  "date": "2026-12-23"
+  "version": "2.4.1",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.1",
+  "notes": "2.4.1：修复大型 EPUB 条目超过两万时无法导入的问题，统一简详选书区，导入时墨迹从点击或拖放处晕开，不再摘取原文。",
+  "date": "2026-12-24"
 }

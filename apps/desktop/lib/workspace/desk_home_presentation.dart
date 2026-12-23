@@ -2,25 +2,25 @@ part of 'desk_home.dart';
 
 extension DeskHomePresentation on DeskHomeState {
   Widget _convertBody(XFile? book, BookInspection? result) {
+    if (book == null) {
+      return _WelcomePanel(
+        simple: false,
+        dragging: _isDragging,
+        choosing: _isChoosingFile,
+        onChoose: _chooseBook,
+        onRecover: widget.store == null || _sessionRestoring
+            ? null
+            : _recoverLastSession,
+      );
+    }
     final outline = result?.outline;
     final children = <Widget>[
-      Column(
-        children: [
-          Expanded(
-            child: _ChooseStep(
-              book: book,
-              state: _inspection,
-              dragging: _isDragging,
-              choosing: _isChoosingFile,
-              onChoose: _chooseBook,
-            ),
-          ),
-          if (book == null && widget.store != null)
-            TextButton(
-              onPressed: _sessionRestoring ? null : _recoverLastSession,
-              child: const Text('恢复上次工作流程'),
-            ),
-        ],
+      _LoadedPanel(
+        book: book,
+        state: _inspection,
+        dragging: _isDragging,
+        choosing: _isChoosingFile,
+        onChoose: _chooseBook,
       ),
       if (outline != null)
         OutlineWorkspace(
@@ -34,7 +34,7 @@ extension DeskHomePresentation on DeskHomeState {
       if (_reviewStarted && result != null)
         ReviewFlow(
           key: _review,
-          path: book!.path,
+          path: book.path,
           fingerprint: result.fingerprint,
           inspection: result,
           initialTitle: _simpleDraftTitle ?? result.suggestedTitle,

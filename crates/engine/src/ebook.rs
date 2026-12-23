@@ -29,7 +29,9 @@ pub(crate) use package::{ExportImageFile, ExportImageToken, RichExtras};
 pub(crate) use rich::LineStyle;
 
 const MAX_ARCHIVE: u64 = 256 * 1024 * 1024;
-const MAX_ENTRIES: usize = 20_000;
+// Leave headroom below the classic ZIP entry-count sentinel (65,535).
+const MAX_ENTRIES: usize = 60_000;
+const MAX_DOCX_ENTRIES: usize = 20_000;
 const MAX_PART: u64 = 64 * 1024 * 1024;
 const MAX_EXPANDED: u64 = 256 * 1024 * 1024;
 const MAX_TEXT: usize = 128 * 1024 * 1024;
@@ -233,6 +235,26 @@ impl SourceInfo {
     }
 }
 
+fn check_entries(zip: &ZipArchive<BufReader<File>>, path: &Path) -> Result<(), EngineError> {
+    if zip.has_duplicate_names() {
+        return Err(EngineError::new(
+            "input.invalid_archive",
+            "电子书压缩包中有重名文件。",
+        ));
+    }
+    let epub = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("epub"));
+    let limit = if epub { MAX_ENTRIES } else { MAX_DOCX_ENTRIES };
+    if zip.len() > limit {
+        return Err(EngineError::new(
+            "input.limit_exceeded",
+            format!("电子书压缩包条目超过 {limit} 个。"),
+        ));
+    }
+    Ok(())
+}
+
 /// 导出时从源 EPUB 或 DOCX 压缩包读取去重后的插图字节，返回（实际格式, 字节）列表。
 pub(crate) fn read_epub_images(
     source: &Path,
@@ -246,9 +268,7 @@ pub(crate) fn read_epub_images(
     }
     let mut zip = ZipArchive::new(BufReader::new(file))
         .map_err(|_| EngineError::new("input.invalid_archive", "无法打开电子书压缩包。"))?;
-    if zip.len() > MAX_ENTRIES || zip.has_duplicate_names() {
-        return Err("电子书压缩包条目异常。".into());
-    }
+    check_entries(&zip, source)?;
     let mut total = 0_u64;
     let mut out = Vec::with_capacity(wanted.len());
     for (path, kind) in wanted {
@@ -315,9 +335,7 @@ pub(crate) fn import_checked(path: &Path) -> Result<(String, u64, SourceInfo), E
             "无法打开电子书压缩包，文件可能已损坏。",
         )
     })?;
-    if zip.len() > MAX_ENTRIES || zip.has_duplicate_names() {
-        return Err("电子书压缩包条目超过 20,000 个或含重名文件。".into());
-    }
+    check_entries(&zip, path)?;
     let mut archive = Archive {
         zip,
         remaining: MAX_EXPANDED,

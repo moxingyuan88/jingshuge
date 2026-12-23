@@ -7,7 +7,7 @@ APK metadata and tag/source consistency.
 Each release combines Windows desktop and Android assets: the Android version,
 version code and signing certificate are read from `android-version.json`,
 `apps/android/pubspec.yaml` and `apps/android/release-signing.json`. Run
-`python -B tool/verify_release.py --repo moxingyuan88/jingshuge --tag v2.4.0`.
+`python -B tool/verify_release.py --repo moxingyuan88/jingshuge --tag v2.4.1`.
 The check is read-only and only prints a version-independent JSON summary.
 """
 from __future__ import annotations

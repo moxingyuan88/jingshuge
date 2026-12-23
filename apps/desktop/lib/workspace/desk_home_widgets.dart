@@ -387,15 +387,11 @@ class _NavButton extends StatelessWidget {
 }
 
 class _DeskStepper extends StatelessWidget {
-  const _DeskStepper({
-    required this.step,
-    required this.ready,
-    required this.onSelect,
-  });
+  const _DeskStepper({required this.step, required this.ready, this.onSelect});
 
   final int step;
   final bool ready;
-  final ValueChanged<int> onSelect;
+  final ValueChanged<int>? onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -403,34 +399,44 @@ class _DeskStepper extends StatelessWidget {
     return Container(
       height: 46,
       padding: const EdgeInsets.symmetric(horizontal: 18),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: palette.lineSoft)),
-      ),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1100),
-          child: Row(
-            children: [
-              for (var i = 0; i < _stepLabels.length; i++) ...[
-                if (i > 0)
-                  Expanded(
-                    child: Container(
-                      height: 1,
-                      margin: const EdgeInsets.symmetric(horizontal: 9),
-                      color: i < step && ready ? palette.jade : palette.line,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: math.max(
+                300 +
+                    20 * MediaQuery.textScalerOf(context).scale(DeskType.label),
+                math.min(1100.0, MediaQuery.sizeOf(context).width - 90),
+              ),
+              child: Row(
+                children: [
+                  for (var i = 0; i < _stepLabels.length; i++) ...[
+                    if (i > 0)
+                      Expanded(
+                        child: Container(
+                          height: 1,
+                          margin: const EdgeInsets.symmetric(horizontal: 9),
+                          color: i <= step && ready
+                              ? palette.jade
+                              : palette.line,
+                        ),
+                      ),
+                    _StepNode(
+                      key: ValueKey('workflow-step-${i + 1}'),
+                      index: i,
+                      label: _stepLabels[i],
+                      active: i == step,
+                      done: ready && i < step,
+                      enabled:
+                          onSelect != null && (i == 0 || ready || i == step),
+                      onTap: () => onSelect?.call(i),
                     ),
-                  ),
-                _StepNode(
-                  key: ValueKey('workflow-step-${i + 1}'),
-                  index: i,
-                  label: _stepLabels[i],
-                  active: i == step,
-                  done: ready && i < step,
-                  enabled: i == 0 || ready || i == step,
-                  onTap: () => onSelect(i),
-                ),
-              ],
-            ],
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -477,8 +483,17 @@ class _StepNode extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
         onTap: enabled ? onTap : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+        child: AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          decoration: BoxDecoration(
+            color: active
+                ? palette.cinnabar.withValues(alpha: .105)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -521,7 +536,7 @@ class _StepNode extends StatelessWidget {
                   fontSize: DeskType.label,
                   height: 1.2,
                   fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                  color: active ? palette.ink : textColor,
+                  color: active ? palette.cinnabar : textColor,
                   fontFamily: DeskType.sans,
                   fontFamilyFallback: DeskType.fallback,
                   decoration: TextDecoration.none,
@@ -555,11 +570,14 @@ class _DeskFooter extends StatelessWidget {
     final palette = context.palette;
     final wideNext = nextLabel.length > 3;
     return Container(
-      height: 58,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
+      constraints: const BoxConstraints(maxWidth: 1200),
+      margin: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+      height: 50,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: palette.paper.withValues(alpha: palette.isDark ? .72 : .72),
-        border: Border(top: BorderSide(color: palette.lineSoft)),
+        color: palette.cardRaised.withValues(alpha: palette.isDark ? .6 : .78),
+        border: Border.all(color: palette.lineSoft),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
@@ -672,182 +690,214 @@ class _FormatChip extends StatelessWidget {
   }
 }
 
-class _ChooseStep extends StatelessWidget {
-  const _ChooseStep({
-    required this.book,
-    required this.state,
-    required this.dragging,
-    required this.choosing,
-    required this.onChoose,
-  });
-
-  final XFile? book;
-  final BookInspectionState state;
-  final bool dragging;
-  final bool choosing;
-  final VoidCallback onChoose;
-
-  @override
-  Widget build(BuildContext context) {
-    final currentBook = book;
-    if (currentBook == null) {
-      return _WelcomePanel(
-        dragging: dragging,
-        choosing: choosing,
-        onChoose: onChoose,
-      );
-    }
-    return _LoadedPanel(
-      book: currentBook,
-      state: state,
-      dragging: dragging,
-      choosing: choosing,
-      onChoose: onChoose,
-    );
-  }
-}
-
+/// Keep the same frame and manuscript centre when the mode slides sideways.
+/// The detailed controls live inside the margins rather than shifting the book.
 class _WelcomePanel extends StatelessWidget {
   const _WelcomePanel({
+    required this.simple,
     required this.dragging,
     required this.choosing,
     required this.onChoose,
+    this.onRecover,
   });
-
-  final bool dragging;
-  final bool choosing;
+  final bool simple, dragging, choosing;
   final VoidCallback onChoose;
+  final VoidCallback? onRecover;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final tight = box.maxHeight < 430;
-        return Semantics(
-          button: true,
-          label: '选择书稿文件，支持 TXT、EPUB 和 DOCX',
-          child: MouseRegion(
-            cursor: choosing
-                ? SystemMouseCursors.progress
-                : SystemMouseCursors.click,
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: choosing ? null : onChoose,
+    final margin = MediaQuery.sizeOf(context).width < 620 ? 12.0 : 18.0;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(margin, 10, margin, 8),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final tight = box.maxHeight < 430;
+              final title = dragging
+                  ? '松开导入'
+                  : simple
+                  ? '拖入书稿或点击选择'
+                  : '把 TXT、EPUB 或 DOCX 拖到这里';
+              final hint = choosing
+                  ? '正在打开文件选择器…'
+                  : simple
+                  ? '仅在本机处理'
+                  : '点击框内任意位置选书 · 仅在本机处理';
+              return Material(
+                color: palette.card.withValues(
+                  alpha: palette.isDark ? .12 : .20,
+                ),
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
                 child: CustomPaint(
                   foregroundPainter: _DashedBorderPainter(
                     color: dragging
                         ? palette.cinnabar
-                        : palette.inkFaint.withValues(alpha: .55),
-                    radius: 12,
+                        : palette.inkFaint.withValues(alpha: .48),
+                    radius: 16,
                     dashed: true,
                   ),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: dragging
-                          ? palette.cinnabar.withValues(alpha: .055)
-                          : palette.card.withValues(
-                              alpha: palette.isDark ? .12 : .20,
-                            ),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: SingleChildScrollView(
-                      physics: tight
-                          ? null
-                          : const NeverScrollableScrollPhysics(),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: tight ? 0 : box.maxHeight,
-                        ),
-                        child: Center(
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: tight ? 16 : 26,
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  choosing ? '载' : '卷',
-                                  style: TextStyle(
-                                    fontFamily: DeskType.kai,
-                                    fontFamilyFallback: const ['KaiTi'],
-                                    fontSize: tight ? 40 : 56,
-                                    height: 1.1,
-                                    fontWeight: FontWeight.w600,
-                                    color: palette.cinnabar,
-                                    decoration: TextDecoration.none,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Semantics(
+                        button: true,
+                        label: '选择书稿文件，支持 TXT、EPUB 和 DOCX',
+                        child: InkWell(
+                          mouseCursor: choosing
+                              ? SystemMouseCursors.progress
+                              : SystemMouseCursors.click,
+                          onTap: choosing ? null : onChoose,
+                          child: ColoredBox(
+                            color: dragging
+                                ? palette.cinnabar.withValues(alpha: .055)
+                                : Colors.transparent,
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                vertical: simple ? 0 : 56,
+                              ),
+                              child: Center(
+                                child: SingleChildScrollView(
+                                  primary: false,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 8,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        dragging ? '放' : '卷',
+                                        style: TextStyle(
+                                          fontFamily: DeskType.kai,
+                                          fontFamilyFallback: const ['KaiTi'],
+                                          fontSize: tight ? 40 : 56,
+                                          height: 1.1,
+                                          fontWeight: FontWeight.w600,
+                                          color: palette.cinnabar,
+                                        ),
+                                      ),
+                                      SizedBox(height: tight ? 4 : 10),
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          title,
+                                          style: TextStyle(
+                                            fontFamily: DeskType.serif,
+                                            fontFamilyFallback: const [
+                                              'SimSun',
+                                            ],
+                                            fontSize: DeskType.title,
+                                            height: 1.35,
+                                            fontWeight: FontWeight.w600,
+                                            color: palette.ink,
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(height: tight ? 5 : 8),
+                                      Text(
+                                        hint,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: DeskType.label,
+                                          color: palette.inkFaint,
+                                        ),
+                                      ),
+                                      SizedBox(height: tight ? 10 : 16),
+                                      const Wrap(
+                                        alignment: WrapAlignment.center,
+                                        spacing: 9,
+                                        runSpacing: 8,
+                                        children: [
+                                          _FormatChip(
+                                            letter: 'T',
+                                            name: 'TXT',
+                                            note: '自动认编码',
+                                          ),
+                                          _FormatChip(
+                                            letter: 'E',
+                                            name: 'EPUB',
+                                            note: '提取文字',
+                                          ),
+                                          _FormatChip(
+                                            letter: 'D',
+                                            name: 'DOCX',
+                                            note: '提取文字',
+                                          ),
+                                        ],
+                                      ),
+                                      SizedBox(height: tight ? 8 : 14),
+                                      Text(
+                                        simple ? '自动清理 · 自动分卷' : '逐条复核 · 自定排版',
+                                        style: TextStyle(
+                                          fontSize: DeskType.caption,
+                                          letterSpacing: .4,
+                                          color: palette.inkSoft,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                SizedBox(height: tight ? 4 : 10),
-                                Text(
-                                  dragging
-                                      ? '松开，把书稿放进净书阁'
-                                      : '把 TXT、EPUB 或 DOCX 拖到这里',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontFamily: DeskType.serif,
-                                    fontFamilyFallback: const ['SimSun'],
-                                    fontSize: DeskType.title,
-                                    height: 1.35,
-                                    fontWeight: FontWeight.w600,
-                                    color: palette.ink,
-                                    decoration: TextDecoration.none,
-                                  ),
-                                ),
-                                SizedBox(height: tight ? 5 : 8),
-                                Text(
-                                  choosing
-                                      ? '正在打开文件选择器…'
-                                      : dragging
-                                      ? '文件只在本机处理'
-                                      : '点这里选文件 · 只在本机处理',
-                                  style: TextStyle(
-                                    fontSize: DeskType.label,
-                                    color: palette.inkFaint,
-                                    decoration: TextDecoration.none,
-                                  ),
-                                ),
-                                SizedBox(height: tight ? 10 : 16),
-                                Wrap(
-                                  alignment: WrapAlignment.center,
-                                  spacing: 9,
-                                  runSpacing: 8,
-                                  children: const [
-                                    _FormatChip(
-                                      letter: 'T',
-                                      name: 'TXT',
-                                      note: '自动认编码',
-                                    ),
-                                    _FormatChip(
-                                      letter: 'E',
-                                      name: 'EPUB',
-                                      note: '提取文字',
-                                    ),
-                                    _FormatChip(
-                                      letter: 'D',
-                                      name: 'DOCX',
-                                      note: '提取文字',
-                                    ),
-                                  ],
-                                ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
+                      if (!simple) ...[
+                        const Positioned(
+                          top: 6,
+                          left: 4,
+                          right: 4,
+                          child: IgnorePointer(
+                            child: _DeskStepper(step: 0, ready: false),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: 8,
+                          left: 16,
+                          right: 16,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: onRecover == null
+                                      ? null
+                                      : TextButton(
+                                          onPressed: onRecover,
+                                          child: const Text(
+                                            '恢复上次工作流程',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                ),
+                              ),
+                              IgnorePointer(
+                                child: Text(
+                                  '第 1 步 / 共 6 步',
+                                  style: TextStyle(
+                                    color: palette.inkFaint,
+                                    fontSize: DeskType.label,
+                                  ),
+                                ),
+                              ),
+                              const Spacer(),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
@@ -874,10 +924,12 @@ class _LoadedPanel extends StatelessWidget {
     final outline = inspection?.outline;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820),
+        constraints: const BoxConstraints(maxWidth: 880),
         child: SingleChildScrollView(
           child: DeskCard(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+            radius: 18,
+            borderColor: palette.cinnabar.withValues(alpha: .18),
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 22),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

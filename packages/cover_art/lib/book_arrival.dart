@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'import_art.dart';
 import 'interface_art.dart';
+import 'xuan_paper.dart';
 
 /// Only an accepted file changes [request]. Restoring a session or returning
 /// to this workspace must not replay an earlier import.
@@ -12,14 +16,14 @@ class BookArrival extends StatefulWidget {
     required this.reading,
     required this.ready,
     required this.style,
-    this.excerpt,
+    this.origin,
     required this.child,
   });
   final int request;
   final bool reading;
   final bool ready;
   final AppThemeStyle style;
-  final String? excerpt;
+  final Offset? origin;
   final Widget child;
 
   @override
@@ -28,10 +32,36 @@ class BookArrival extends StatefulWidget {
 
 class _BookArrivalState extends State<BookArrival>
     with TickerProviderStateMixin {
+  // Hold the last picker frame under the expanding ink, so a fast import
+  // cannot flash the editor before the ink has reached the corners.
+  final _surface = GlobalKey();
+  ui.Image? _previous;
+
+  void _releaseFrame() {
+    _previous?.dispose();
+    _previous = null;
+  }
+
+  void _holdFrame() {
+    _releaseFrame();
+    final box = _surface.currentContext?.findRenderObject();
+    if (box is! RenderRepaintBoundary || !box.hasSize || box.size.isEmpty)
+      return;
+    final ratio = math.min(
+      MediaQuery.devicePixelRatioOf(context),
+      1920 / box.size.longestSide,
+    );
+    try {
+      _previous = box.toImageSync(pixelRatio: ratio);
+    } on StateError {
+      // A detached view can still play the wash without a retained frame.
+    }
+  }
+
   late final _gather =
       AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 560),
+        duration: const Duration(milliseconds: 1600),
       )..addStatusListener((status) {
         if (status == AnimationStatus.completed) _bind();
       });
@@ -42,11 +72,26 @@ class _BookArrivalState extends State<BookArrival>
   late final _finish =
       AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 3040),
+        duration: const Duration(milliseconds: 3000),
       )..addStatusListener((status) {
         if (status == AnimationStatus.completed) setState(_stop);
       });
-  late final _frames = Listenable.merge([_gather, _idle, _finish]);
+  late final _skip =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 260),
+      )..addStatusListener((status) {
+        if (status == AnimationStatus.completed) setState(_stop);
+      });
+  late final _frames = Listenable.merge([_gather, _idle, _finish, _skip]);
+  void _dismiss() {
+    if (_skip.isAnimating) return;
+    _gather.stop();
+    _idle.stop();
+    _finish.stop();
+    _skip.forward();
+  }
+
   bool _playing = false;
   bool _reduce = false;
 
@@ -63,19 +108,23 @@ class _BookArrivalState extends State<BookArrival>
     if (_reduce || (!widget.reading && !widget.ready)) {
       _stop();
     } else if (widget.request != oldWidget.request) {
+      _holdFrame();
       _playing = true;
+      _skip.reset();
       _finish.reset();
       _idle.reset();
       _gather.forward(from: 0);
     } else if (_playing &&
         _gather.isCompleted &&
         widget.ready &&
+        !_skip.isAnimating &&
         !_finish.isAnimating) {
       _bind();
     }
   }
 
   void _bind() {
+    _releaseFrame();
     if (widget.ready) {
       _idle.stop();
       _finish.forward();
@@ -87,6 +136,8 @@ class _BookArrivalState extends State<BookArrival>
   void _stop() {
     if (!_playing) return;
     _playing = false;
+    _releaseFrame();
+    _skip.stop();
     _gather.stop();
     _idle.stop();
     _finish.stop();
@@ -94,6 +145,8 @@ class _BookArrivalState extends State<BookArrival>
 
   @override
   void dispose() {
+    _releaseFrame();
+    _skip.dispose();
     _gather.dispose();
     _idle.dispose();
     _finish.dispose();
@@ -110,69 +163,76 @@ class _BookArrivalState extends State<BookArrival>
           excluding: _playing,
           child: ExcludeSemantics(
             excluding: _playing,
-            child: IgnorePointer(ignoring: _playing, child: widget.child),
+            child: IgnorePointer(
+              ignoring: _playing,
+              child: RepaintBoundary(key: _surface, child: widget.child),
+            ),
           ),
         ),
         if (_playing)
           GestureDetector(
             key: const ValueKey('book-arrival'),
             behavior: HitTestBehavior.opaque,
-            onTap: widget.ready ? () => setState(_stop) : null,
+            onTap: widget.ready ? _dismiss : null,
             child: Semantics(
               liveRegion: true,
               label: widget.ready ? '书稿已载入' : '正在读取书稿',
               child: RepaintBoundary(
                 child: AnimatedBuilder(
                   animation: _frames,
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: XuanPaper(widget.style, theme.brightness),
+                    ),
+                  ),
                   builder: (context, child) {
                     final t = _finish.value;
-                    final reveal = const Interval(
+                    final spread = _gather.value;
+                    final natural = const Interval(.71, 1).transform(t);
+                    final leave = natural + (1 - natural) * _skip.value;
+                    final fade = Curves.easeInOut.transform(leave);
+                    // Exchange the underlying view for paper only after the
+                    // farthest corner is under ink. Never scale the touch point.
+                    final paper = const Interval(
                       .89,
                       1,
                       curve: Curves.easeInOut,
-                    ).transform(t);
-                    final enter = const Interval(
-                      0,
-                      .25,
-                      curve: Curves.easeOut,
-                    ).transform(_gather.value);
-                    return Opacity(
-                      opacity: 1 - reveal,
-                      child: ColoredBox(
-                        color: theme.scaffoldBackgroundColor,
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Transform.scale(
-                                    scale: 1 - .025 * reveal,
-                                    child: CustomPaint(
-                                      size: const Size(650, 520),
-                                      painter: ImportArt(
-                                        style: widget.style,
-                                        brightness: theme.brightness,
-                                        gather: _gather.value,
-                                        idle: _idle.value,
-                                        excerpt: widget.excerpt,
-                                        finish: (t * 1.64).clamp(0.0, 1.0),
-                                      ),
-                                    ),
+                    ).transform(spread);
+                    return ClipRect(
+                      child: Opacity(
+                        opacity: 1 - fade,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (_previous != null)
+                              RawImage(image: _previous, fit: BoxFit.cover),
+                            Opacity(opacity: paper, child: child),
+                            Opacity(
+                              opacity:
+                                  1 -
+                                  const Interval(
+                                    0,
+                                    .82,
+                                    curve: Curves.easeInOut,
+                                  ).transform(leave),
+                              child: FractionalTranslation(
+                                translation: Offset(
+                                  0,
+                                  spread == 1 ? -.034 * fade : 0,
+                                ),
+                                child: CustomPaint(
+                                  painter: ImportArt(
+                                    style: widget.style,
+                                    origin: widget.origin,
+                                    insets: MediaQuery.paddingOf(context),
+                                    gather: spread,
+                                    idle: _idle.value,
+                                    finish: t,
                                   ),
-                                  Opacity(
-                                    opacity: widget.reading ? enter : 0,
-                                    child: Text(
-                                      '正在读取书稿…',
-                                      style: theme.textTheme.titleMedium,
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
                       ),
                     );

@@ -7,7 +7,6 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:jingshuge_cover_art/book_arrival.dart';
-import 'package:jingshuge_cover_art/ink_excerpt.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api.dart' as bridge;
@@ -86,7 +85,8 @@ class DeskHomeState extends State<DeskHome>
   bool _isChoosingFile = false;
   int _inspectionRequest = 0;
   int _arrivalRequest = 0;
-  String? _arrivalExcerpt;
+  Offset? _arrivalOrigin;
+  Offset? _tapOrigin;
   BookInspectionState _inspection = const BookInspectionState.idle();
   Map<int, String> _volumeStarts = <int, String>{};
   int _step = 0;
@@ -265,7 +265,7 @@ class DeskHomeState extends State<DeskHome>
     ++_inspectionRequest;
     setState(() {
       _book = null;
-      _arrivalExcerpt = null;
+      _arrivalOrigin = null;
       _inspection = const BookInspectionState.idle();
       _volumeStarts = <int, String>{};
       _step = 0;
@@ -302,8 +302,16 @@ class DeskHomeState extends State<DeskHome>
     }
   }
 
+  // InkWell and TextButton activate during pointer-up dispatch. Never keep a
+  // last click for a subsequent keyboard or accessibility action.
+  void _rememberTap(PointerUpEvent event) {
+    _tapOrigin = event.localPosition;
+    scheduleMicrotask(() => _tapOrigin = null);
+  }
+
   Future<void> _chooseBook() async {
     if (_isChoosingFile || _review.currentState?.saving == true) return;
+    final origin = _tapOrigin;
     setState(() => _isChoosingFile = true);
     XFile? selected;
     try {
@@ -316,10 +324,10 @@ class DeskHomeState extends State<DeskHome>
     } finally {
       if (mounted) setState(() => _isChoosingFile = false);
     }
-    if (mounted && selected != null) await _acceptBook(selected);
+    if (mounted && selected != null) await _acceptBook(selected, origin);
   }
 
-  Future<void> _acceptBook(XFile selected) async {
+  Future<void> _acceptBook(XFile selected, Offset? origin) async {
     if (_review.currentState?.saving == true) return;
     if (!_isSupported(selected.name)) {
       _showNotice('暂时支持 TXT、EPUB 和 DOCX 文件。');
@@ -349,7 +357,7 @@ class DeskHomeState extends State<DeskHome>
     final service = widget.inspectionService;
     setState(() {
       _arrivalRequest++;
-      _arrivalExcerpt = null;
+      _arrivalOrigin = origin;
       _book = selected;
       _step = 0;
       _view = _DeskView.convert;
@@ -372,24 +380,16 @@ class DeskHomeState extends State<DeskHome>
           : const BookInspectionState.loading();
     });
     if (service == null) return;
-    final animate =
-        _prefs.simpleMode && !MediaQuery.disableAnimationsOf(context);
-    if (animate && selected.name.toLowerCase().endsWith('.txt')) {
-      unawaited(_sampleArrival(request, selected.path));
-    }
     try {
       final result = await service(selected.path);
       if (!mounted || request != _inspectionRequest) return;
-      if (animate && result.sourceFormat != 'txt') {
-        _arrivalExcerpt = inkExcerpt(result.suggestedDescription);
-      }
       setState(() => _inspection = BookInspectionState.ready(result));
       _scheduleSessionSave();
     } on Object catch (error) {
       if (!mounted || request != _inspectionRequest) return;
       debugPrint('Book inspection failed: ${error.runtimeType}');
       setState(() {
-        _arrivalExcerpt = null;
+        _arrivalOrigin = null;
         _inspection = BookInspectionState.failed(
           error is BookInspectionException
               ? error.message
@@ -398,18 +398,6 @@ class DeskHomeState extends State<DeskHome>
       });
       _scheduleSessionSave();
     }
-  }
-
-  Future<void> _sampleArrival(int request, String path) async {
-    final excerpt = await readInkExcerpt(path);
-    if (!mounted ||
-        request != _inspectionRequest ||
-        !_prefs.simpleMode ||
-        _inspection.status == BookInspectionStatus.failed ||
-        excerpt == null) {
-      return;
-    }
-    setState(() => _arrivalExcerpt = excerpt);
   }
 
   bool _isSupported(String name) {
@@ -431,7 +419,7 @@ class DeskHomeState extends State<DeskHome>
     if (details.files.length > 1) {
       _showNotice('桌面工作台一次处理一本书，已选取第一本支持的文件。');
     }
-    unawaited(_acceptBook(files.first));
+    unawaited(_acceptBook(files.first, details.localPosition));
   }
 
   void _showNotice(String message) {
@@ -508,7 +496,7 @@ class DeskHomeState extends State<DeskHome>
           onToggleMode: _toggleMode,
           engineConnected: widget.engineConnected,
         ),
-        if (onConvert && !prefs.simpleMode)
+        if (onConvert && !prefs.simpleMode && book != null)
           _DeskStepper(step: _step, ready: stepperEnabled, onSelect: _goToStep),
         Expanded(
           child: IndexedStack(
@@ -524,33 +512,24 @@ class DeskHomeState extends State<DeskHome>
                   sizing: StackFit.expand,
                   children: [
                     _convertBody(book, result),
-                    BookArrival(
-                      request: _arrivalRequest,
-                      excerpt: _arrivalExcerpt,
-                      reading:
-                          prefs.simpleMode &&
-                          _inspection.status == BookInspectionStatus.loading,
-                      ready: prefs.simpleMode && result != null,
-                      style: prefs.themeStyle.shared,
-                      child: SimpleModeWorkspace(
-                        key: ValueKey('simple-$_simpleRevision'),
-                        book: book,
-                        state: _inspection,
-                        dragging: _isDragging,
-                        choosing: _isChoosingFile,
-                        preferences: prefs,
-                        store: widget.store,
-                        write: widget.reviewWriter,
-                        initialTitle: _simpleDraftTitle,
-                        initialAuthor: _simpleDraftAuthor,
-                        initialFormat: _simpleDraftFormat,
-                        onChoose: _chooseBook,
-                        onSwitchToDetailed: _toggleMode,
-                        onHome: _returnHome,
-                        onDraftChanged: _updateSimpleDraft,
-                        onPreferencesChanged: _setPreferences,
-                        onExported: _onSimpleExported,
-                      ),
+                    SimpleModeWorkspace(
+                      key: ValueKey('simple-$_simpleRevision'),
+                      book: book,
+                      state: _inspection,
+                      dragging: _isDragging,
+                      choosing: _isChoosingFile,
+                      preferences: prefs,
+                      store: widget.store,
+                      write: widget.reviewWriter,
+                      initialTitle: _simpleDraftTitle,
+                      initialAuthor: _simpleDraftAuthor,
+                      initialFormat: _simpleDraftFormat,
+                      onChoose: _chooseBook,
+                      onSwitchToDetailed: _toggleMode,
+                      onHome: _returnHome,
+                      onDraftChanged: _updateSimpleDraft,
+                      onPreferencesChanged: _setPreferences,
+                      onExported: _onSimpleExported,
                     ),
                   ],
                 ),
@@ -561,7 +540,7 @@ class DeskHomeState extends State<DeskHome>
             ],
           ),
         ),
-        if (onConvert && !prefs.simpleMode)
+        if (onConvert && !prefs.simpleMode && book != null)
           _DeskFooter(
             step: _step,
             canGoBack: _step > 0 && !saving,
@@ -571,6 +550,27 @@ class DeskHomeState extends State<DeskHome>
           ),
       ],
     );
+    return BookArrival(
+      request: _arrivalRequest,
+      origin: _arrivalOrigin,
+      reading:
+          prefs.simpleMode &&
+          _inspection.status == BookInspectionStatus.loading,
+      ready: prefs.simpleMode && result != null,
+      style: prefs.themeStyle.shared,
+      child: Listener(
+        onPointerUp: _rememberTap,
+        child: _buildWindow(content, palette, book, reduceMotion),
+      ),
+    );
+  }
+
+  Widget _buildWindow(
+    Widget content,
+    DeskPalette palette,
+    XFile? book,
+    bool reduceMotion,
+  ) {
     return Shortcuts(
       shortcuts: const <ShortcutActivator, Intent>{
         SingleActivator(LogicalKeyboardKey.keyO, control: true):

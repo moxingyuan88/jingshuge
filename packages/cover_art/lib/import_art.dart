@@ -2,165 +2,173 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'interface_art.dart';
-import 'xuan_paper.dart';
 
-/// The sheet unrolls while the file is opening. The seal is reserved for success.
+/// An irregular advancing ink front, centred on the accepted gesture.
 class ImportArt extends CustomPainter {
   const ImportArt({
     required this.style,
-    required this.brightness,
     required this.gather,
     required this.idle,
     required this.finish,
-    this.excerpt,
+    this.origin,
+    this.insets = EdgeInsets.zero,
   });
   final AppThemeStyle style;
-  final Brightness brightness;
   final double gather, idle, finish;
-  final String? excerpt;
+  final Offset? origin;
+  final EdgeInsets insets;
   static const _ink = Color(0xff24211d);
-  static const _red = Color(0xffa32d20);
   static double _phase(double t, double start, double end) =>
       ((t - start) / (end - start)).clamp(0.0, 1.0);
   static Paint _wash(Color c, double a) =>
       Paint()..color = c.withValues(alpha: a.clamp(0.0, 1.0));
 
+  // Closed contours are deterministic so the edge diffuses instead of flickering.
+  static final _rings = List.generate(10, (layer) {
+    final grain = math.Random(271 + layer);
+    final path = Path();
+    for (var j = 0; j < 720; j++) {
+      final a = j * math.pi / 360;
+      final r =
+          1 +
+          .054 * math.sin(5 * a) +
+          .041 * math.cos(9 * a + layer * .25) +
+          .024 * math.sin(19 * a + layer * .58) +
+          .014 * math.cos(47 * a + layer) +
+          .009 * math.sin(101 * a + layer) +
+          (.004 + layer * .002) * grain.nextDouble();
+      final p = Offset.fromDirection(a, r);
+      if (j == 0) {
+        path.moveTo(p.dx, p.dy);
+      } else {
+        path.lineTo(p.dx, p.dy);
+      }
+    }
+    return path..close();
+  });
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final scale = math.min(size.width / 400, size.height / 320);
+    final start = origin ?? size.center(Offset.zero);
+    final point = Offset(
+      start.dx.clamp(0.0, size.width),
+      start.dy.clamp(0.0, size.height),
+    );
+    final far = Offset(
+      math.max(point.dx, size.width - point.dx),
+      math.max(point.dy, size.height - point.dy),
+    ).distance;
+    final flow = const Cubic(.36, .13, .62, .83).transform(gather);
+    final radius =
+        6 +
+        17 * Curves.easeOut.transform(_phase(gather, 0, .24)) +
+        far * flow * 1.32;
+    const pigment = Color(0xff07080a);
+    final fringe = Color.lerp(pigment, style.primaryLight, .12)!;
+    final ebb = Curves.easeInOut.transform(_phase(finish, 0, .47));
     canvas.save();
-    canvas.translate(
-      (size.width - 400 * scale) / 2,
-      (size.height - 320 * scale) / 2,
-    );
-    canvas.scale(scale);
-    paintXuanPaper(
-      canvas,
-      style,
-      brightness,
-      Curves.easeInOutCubic.transform(_phase(gather, 0, .42)),
-    );
-    if (gather > .19) {
-      final lines = (excerpt ?? '')
-          .split('\n')
-          .where((s) => s.isNotEmpty)
-          .take(3)
-          .toList();
-      final spread = _phase(gather, .19, 1);
-      // A bead of ink falls on the first character; the loose ink disperses
-      // before the writing settles. There are no simulated edits to the text.
-      final fall = Curves.easeInQuad.transform(_phase(spread, 0, .65));
-      final soak = _phase(spread, .65, 1);
-      const origin = Offset(307, 82);
-      if (fall < 1) {
-        final y = 10 + 72 * fall;
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(307, y),
-            width: 10 - 3 * fall,
-            height: 10 + 9 * fall,
+    canvas.translate(point.dx, point.dy);
+    if (ebb < 1) {
+      // Clear water runs ahead of the pigment. Keep the soft fringe narrow
+      // on large monitors instead of scaling it up with the entire stain.
+      final wick = math.min(radius * .032, 9.0);
+      for (var i = _rings.length - 1; i >= 0; i--) {
+        canvas.save();
+        canvas.scale(radius * .94 + i * wick);
+        canvas.drawPath(
+          _rings[i],
+          _wash(
+            i == 0 ? pigment : fringe,
+            i == 0
+                ? 1 - ebb
+                : .44 * math.pow(1 - i / 11, 1.6) * (1 - ebb) * (1 - ebb),
           ),
-          _wash(_ink, spread * 8),
         );
-        canvas.drawCircle(Offset(308, y - 16), 1.7, _wash(_ink, fall));
-      } else {
-        final bloom = soak * .45 + .55 * _phase(finish, 0, .22);
-        _bloom(canvas, origin, bloom, 1 + .06 * math.sin(idle * math.pi * 2));
+        canvas.restore();
       }
-      if (soak > 0) {
-        _column(
-          canvas,
-          '去芜存菁',
-          307,
-          82,
-          45,
-          38,
-          soak * .20 + .80 * _phase(finish, 0, .29),
-          _ink,
-        );
-        _column(
-          canvas,
-          '净字成书',
-          250,
-          99,
-          45,
-          38,
-          _phase(finish, .13, .51),
-          _ink,
-        );
-      }
-      if (finish > 0) {
-        final tint = Color.lerp(_ink, style.primaryLight, .23)!;
-        final rule = Curves.easeOutCubic.transform(_phase(finish, .21, .6));
-        canvas.drawLine(
-          const Offset(211, 57),
-          Offset(211, 57 + 199 * rule),
-          _wash(style.secondaryLight, .42)..strokeWidth = .7,
-        );
-        for (var i = 0; i < lines.length; i++) {
-          final start = .28 + .092 * i;
-          _column(
-            canvas,
-            lines[i],
-            174 - 34.0 * i,
-            73 + 9.0 * i,
-            19,
-            16.5,
-            _phase(finish, start, start + .31),
-            tint,
-          );
-        }
-        if (lines.isEmpty) {
-          _column(
-            canvas,
-            '净书阁',
-            175,
-            155,
-            25,
-            20,
-            _phase(finish, .44, .74),
-            tint,
-          );
-        }
-        _stamp(
-          canvas,
-          lines.isEmpty ? 141 : 175 - 34.0 * lines.length,
-          _phase(finish, .75, .9),
+      // Tiny splashes stay put until the main pool absorbs them.
+      for (var i = 0; i < 32 && radius < 168; i++) {
+        final d = 16.0 + (i * 47 % 101);
+        canvas.drawCircle(
+          Offset.fromDirection(i * 2.4, d),
+          (.5 + i % 3) * _phase(radius, d * .33, d * .69),
+          _wash(pigment, .62),
         );
       }
     }
     canvas.restore();
+    if (gather < .8) return;
+    final area = insets.deflateRect(Offset.zero & size);
+    if (area.isEmpty) return;
+    final scale = math.min(area.width / 245, area.height / 320);
+    final breath = math.sin(idle * 2 * math.pi);
+    final ink = Color.lerp(
+      const Color(0xfffff3d7),
+      _ink,
+      Curves.easeInOut.transform(_phase(ebb, .52, .68)),
+    )!;
+    canvas.save();
+    canvas.translate(area.center.dx, area.center.dy);
+    canvas.scale(scale * (1 + .012 * breath));
+    final time = gather + finish;
+    _column(
+      canvas,
+      '去芜存菁',
+      34,
+      -91,
+      54,
+      45,
+      Curves.easeOut.transform(_phase(time, .8, 1.21)),
+      ink,
+    );
+    _column(
+      canvas,
+      '净字成书',
+      -34,
+      -71,
+      54,
+      45,
+      Curves.easeOut.transform(_phase(time, .96, 1.49)),
+      ink,
+    );
+    if (finish > .49) _seal(canvas, _phase(finish, .49, .59));
+    canvas.restore();
   }
 
-  void _bloom(Canvas canvas, Offset center, double t, double breath) {
-    final reach = Curves.easeOutCubic.transform(t);
-    final a = (1 - t);
-    if (a <= 0) return;
+  void _seal(Canvas canvas, double t) {
+    final press = Curves.easeOutCubic.transform(t);
+    final paper = const Color(0xffffeed0).withValues(alpha: press);
     canvas.save();
-    canvas.translate(center.dx, center.dy);
-    for (var i = 0; i < 5; i++) {
-      final path = Path();
-      for (var j = 0; j < 52; j++) {
-        final theta = j * math.pi / 26;
-        final r =
-            (6 + reach * (12 + i * 4)) *
-            breath *
-            (1 +
-                .09 * math.sin(theta * 5 + i) +
-                .06 * math.cos(theta * 13 + 2 * i));
-        final p = Offset.fromDirection(theta, r);
-        if (j == 0) {
-          path.moveTo(p.dx, p.dy);
-        } else {
-          path.lineTo(p.dx, p.dy);
-        }
-      }
-      canvas.drawPath(path..close(), _wash(_ink, a * a * (.5 - i * .1)));
+    canvas.translate(-83, 79 - 7 * (1 - press));
+    canvas.rotate(-.048);
+    canvas.scale(1 + .23 * (1 - press));
+    const face = Rect.fromLTRB(-12, -32, 12, 32);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(face, const Radius.circular(2)),
+      _wash(const Color(0xffaf281c), .96 * press),
+    );
+    canvas.drawRect(
+      face.deflate(1.8),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .78
+        ..color = paper,
+    );
+    const name = '净书阁';
+    for (var i = 0; i < name.length; i++) {
+      canvas.save();
+      canvas.translate(0, (i - 1) * 19.0);
+      _glyph(canvas, name[i], 18, paper);
+      canvas.restore();
     }
-    for (var i = 0; i < 29; i++) {
-      final p = Offset.fromDirection(i * 2.4, reach * (23 + 4 * (i % 9)));
-      canvas.drawCircle(p, (.55 + i % 5 * .42) * a, _wash(_ink, a * .8));
+    final worn = _wash(paper, .52 * press);
+    for (var i = 0; i < 68; i++) {
+      canvas.drawCircle(
+        Offset(11.6 * math.sin(i * 13), 31.6 * math.cos(i * 7)),
+        .25 + .13 * (i % 3),
+        worn,
+      );
     }
     canvas.restore();
   }
@@ -187,7 +195,7 @@ class ImportArt extends CustomPainter {
         canvas.drawCircle(
           dot,
           size * .15 * (1 - p),
-          _wash(_ink, .56 * (1 - p)),
+          _wash(color, .56 * (1 - p)),
         );
         canvas.drawCircle(
           dot,
@@ -213,7 +221,7 @@ class ImportArt extends CustomPainter {
         canvas,
         String.fromCharCode(chars[i]),
         size,
-        color.withValues(alpha: .28 + .72 * coverage),
+        color.withValues(alpha: coverage),
       );
       canvas.restore();
     }
@@ -237,53 +245,11 @@ class ImportArt extends CustomPainter {
     painter.dispose();
   }
 
-  void _stamp(Canvas canvas, double x, double t) {
-    if (t <= 0) return;
-    final drop = 1 - Curves.easeOutCubic.transform(t);
-    canvas.save();
-    canvas.translate(x, 222 - 8 * drop);
-    canvas.rotate(-.048 - .12 * drop);
-    canvas.scale(1 + .48 * drop);
-    final red = _wash(_red, 1 - drop);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-10, -19, 20, 38),
-        const Radius.circular(2),
-      ),
-      red,
-    );
-    canvas.drawRect(
-      const Rect.fromLTWH(-8.6, -17.5, 17.2, 35),
-      _wash(const Color(0xfff9eacf), .9 * (1 - drop))
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = .68,
-    );
-    for (final char in ['净', '书']) {
-      canvas.save();
-      canvas.translate(0, char == '净' ? -8 : 8);
-      _glyph(
-        canvas,
-        char,
-        15,
-        const Color(0xfffff1d8).withValues(alpha: 1 - drop),
-      );
-      canvas.restore();
-    }
-    for (var i = 0; i < 43; i++) {
-      canvas.drawCircle(
-        Offset(9 * math.sin(i * 17), 18 * math.cos(i * 13)),
-        .42,
-        _wash(const Color(0xffffedc5), .52 * (1 - drop)),
-      );
-    }
-    canvas.restore();
-  }
-
   @override
   bool shouldRepaint(ImportArt oldDelegate) =>
       oldDelegate.style != style ||
-      oldDelegate.brightness != brightness ||
-      oldDelegate.excerpt != excerpt ||
+      oldDelegate.insets != insets ||
+      oldDelegate.origin != origin ||
       oldDelegate.gather != gather ||
       oldDelegate.idle != idle ||
       oldDelegate.finish != finish;

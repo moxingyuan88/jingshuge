@@ -88,6 +88,35 @@ fn links(text: &str, tag: &str, attribute: &str) -> Vec<String> {
 }
 
 #[test]
+fn large_epub_reads_past_twenty_thousand_entries() {
+    use std::fmt::Write as _;
+
+    let mut z = ZipWriter::new(Cursor::new(Vec::new()));
+    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let mut manifest = String::from("<package><manifest>");
+    let mut spine = String::from("<spine>");
+    for i in 0..20_001 {
+        write!(
+            manifest,
+            r#"<item id="p{i}" href="{i}.xhtml" media-type="application/xhtml+xml"/>"#
+        )
+        .unwrap();
+        write!(spine, r#"<itemref idref="p{i}"/>"#).unwrap();
+        z.start_file(format!("OEBPS/{i}.xhtml"), opts).unwrap();
+        write!(z, "<html><body><p>第{i}段</p></body></html>").unwrap();
+    }
+    z.start_file("META-INF/container.xml", opts).unwrap();
+    z.write_all(CONTAINER.as_bytes()).unwrap();
+    z.start_file("OEBPS/book.opf", opts).unwrap();
+    write!(z, "{manifest}</manifest>{spine}</spine></package>").unwrap();
+    let bytes = z.finish().unwrap().into_inner();
+    let text = imported("长篇.EPUB", &bytes).unwrap();
+    assert_eq!(text.lines().count(), 20_001);
+    assert!(text.ends_with("第20000段"));
+    assert!(imported("书稿.docx", &bytes).unwrap_err().contains("20000"));
+}
+
+#[test]
 fn epub_uses_spine_instead_of_zip_or_manifest_order() {
     let opf = r#"<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
         <manifest><item id="b" href="../b.xhtml" media-type="application/xhtml+xml"/>

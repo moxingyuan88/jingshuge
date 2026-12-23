@@ -782,7 +782,7 @@ impl<'a> Package<'a> {
             + 2 * usize::from(self.cover.is_some())
             + 2 * usize::from(self.font.is_some());
         if self.pages + extras >= MAX_ENTRIES {
-            return Err("EPUB 文件数超过 20,000 个。".into());
+            return Err(format!("EPUB 文件数超过 {MAX_ENTRIES} 个。"));
         }
         self.pages += 1;
         let id = self.pages;

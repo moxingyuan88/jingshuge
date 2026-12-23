@@ -1,6 +1,6 @@
 {
-  "version": "1.6.0",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.0",
-  "notes": "1.6.0：新增四套主题和水墨导入动画，优化选书、导出、设置与启动画面。同页提供 Windows 2.4.0。",
-  "date": "2026-12-23"
+  "version": "1.6.1",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.1",
+  "notes": "1.6.1：放宽大型 EPUB 导入限制，对齐封面预览和样式选项，简详模式切换时选书框保持同位。导入动画不再摘取原文。",
+  "date": "2026-12-24"
 }

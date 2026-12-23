@@ -1,4 +1,7 @@
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
+import 'package:jingshuge_cover_art/book_arrival.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_desktop/main.dart';
@@ -45,7 +48,8 @@ void main() {
     expect(find.text('净书阁'), findsOneWidget);
     expect(find.text('去芜存菁，净字成书'), findsOneWidget);
     expect(find.text('把 TXT、EPUB 或 DOCX 拖到这里'), findsOneWidget);
-    expect(find.text('点这里选文件 · 只在本机处理'), findsOneWidget);
+    expect(find.text('点击框内任意位置选书 · 仅在本机处理'), findsOneWidget);
+    expect(find.text('选择书稿'), findsNothing);
     expect(find.text('第 1 步 / 共 6 步'), findsOneWidget);
     for (final label in ['选择文件', '章节分卷', '清理正文', '书籍信息', '排版', '导出']) {
       expect(find.text(label), findsOneWidget);
@@ -86,7 +90,10 @@ void main() {
         },
       ),
     );
-    await tester.tap(find.text('把 TXT、EPUB 或 DOCX 拖到这里'));
+    final drop = tester.getRect(
+      find.widgetWithText(InkWell, '把 TXT、EPUB 或 DOCX 拖到这里'),
+    );
+    await tester.tapAt(drop.bottomRight - const Offset(45, 25));
     await tester.pumpAndSettle();
     expect(find.text('打开文件时遇到问题，请稍后重试。'), findsOneWidget);
     expect(
@@ -135,6 +142,63 @@ void main() {
     },
   );
 
+  testWidgets('arrival starts at the current click or drop, not a stale tap', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var cancel = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DeskTheme.light,
+        home: DeskHome(
+          preferences: const DesktopPreferences(simpleMode: true),
+          bookPicker: () async => cancel ? null : XFile('sample.txt'),
+          inspectionService: (_) async => _simpleInspection(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    BookArrival arrival() =>
+        tester.widget<BookArrival>(find.byType(BookArrival));
+    const first = Offset(235, 311);
+    await tester.tapAt(first);
+    await tester.pumpAndSettle();
+    expect(arrival().origin, first);
+
+    final swap = tester.getCenter(find.text('换一本书')) + const Offset(5, 0);
+    await tester.tapAt(swap);
+    await tester.pumpAndSettle();
+    expect(arrival().origin, swap);
+    final previous = arrival().request;
+    cancel = true;
+    await tester.tap(find.text('换一本书'));
+    await tester.pumpAndSettle();
+    expect(arrival().request, previous);
+    cancel = false;
+    Focus.of(tester.element(find.text('换一本书'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(arrival().request, previous + 1);
+    expect(arrival().origin, isNull);
+
+    const drop = Offset(998, 72);
+    tester.widget<DropTarget>(find.byType(DropTarget)).onDragDone!(
+      DropDoneDetails(
+        files: [DropItemFile('dropped.epub')],
+        localPosition: drop,
+        globalPosition: drop,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(arrival().origin, drop);
+  });
+
   testWidgets('simple mode hides the steps and keeps the loaded book', (
     tester,
   ) async {
@@ -160,6 +224,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 180));
     expect(find.byKey(const ValueKey('book-arrival')), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('book-arrival'))),
+      Offset.zero & (tester.view.physicalSize / tester.view.devicePixelRatio),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('book-arrival')), findsNothing);
     expect(find.text('合成书稿'), findsWidgets);
@@ -339,7 +407,7 @@ void main() {
     }
   });
 
-  testWidgets('simple mode drop target fills the same width as detailed mode', (
+  testWidgets('both modes keep the entire drop frame and glyph aligned', (
     tester,
   ) async {
     for (final size in const [
@@ -366,22 +434,17 @@ void main() {
         InkWell,
         '把 TXT、EPUB 或 DOCX 拖到这里',
       );
-      final detailedSize = tester.getSize(detailedDrop);
+      final rect = tester.getRect(detailedDrop);
+      final glyph = tester.getCenter(find.text('卷'));
 
       await tester.tap(find.byKey(const ValueKey('mode-simple')));
       await tester.pumpAndSettle();
       final simpleDrop = find.widgetWithText(InkWell, '拖入书稿或点击选择');
-      final simpleSize = tester.getSize(simpleDrop);
-
+      expect(tester.getRect(simpleDrop), rect, reason: '简详选书框应重合 $size');
       expect(
-        simpleSize.width,
-        closeTo(detailedSize.width, 1),
-        reason: '简单模式拖放区宽度应与详细模式一致（视口 $size）',
-      );
-      expect(
-        simpleSize.height,
-        greaterThanOrEqualTo(detailedSize.height),
-        reason: '简单模式拖放区高度不应小于详细模式（视口 $size）',
+        tester.getCenter(find.text('卷')),
+        glyph,
+        reason: '切换时卷字不应跳动 $size',
       );
       expect(tester.takeException(), isNull);
     }

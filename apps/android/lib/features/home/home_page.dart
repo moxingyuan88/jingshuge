@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/physics.dart';
 import 'package:jingshuge_cover_art/book_arrival.dart';
-import 'package:jingshuge_cover_art/ink_excerpt.dart';
 import 'package:jingshuge_reader_profile/reader_profile.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -96,7 +95,8 @@ class _HomePageState extends State<HomePage>
   String _format = 'epub';
   String? _metadataSource;
   String? _simpleError;
-  String? _arrivalExcerpt;
+  Offset? _pickRelease;
+  Offset? _arrivalOrigin;
   int _draftGeneration = 0;
   int _currentPage = 0;
   final PageController _pageController = PageController();
@@ -209,41 +209,27 @@ class _HomePageState extends State<HomePage>
     template: _cover.template,
   );
 
-  Future<void> _sampleArrival(int request, String path) async {
-    final excerpt = await readInkExcerpt(path);
-    if (!mounted ||
-        request != _controller.importRequest ||
-        !widget.simpleMode ||
-        (!_controller.probing && _controller.probe == null) ||
-        excerpt == null) {
-      return;
-    }
-    setState(() => _arrivalExcerpt = excerpt);
-  }
+  // A button consumes this release in the same pointer dispatch. A scroll or
+  // cancelled gesture must not leave a location for keyboard activation.
+  Widget _pickTarget(Widget button) => Listener(
+    onPointerUp: (event) {
+      _pickRelease = event.position;
+      scheduleMicrotask(() => _pickRelease = null);
+    },
+    child: button,
+  );
 
   Future<void> _pickAndAnalyze() async {
+    if (_controller.probing) return;
+    _arrivalOrigin = widget.simpleMode ? _pickRelease : null;
+    _pickRelease = null;
     final previous = _controller.importRequest;
-    await _controller.pickAndProbe(
-      onSelected: (name, path) {
-        _arrivalExcerpt = null;
-        if (mounted &&
-            widget.simpleMode &&
-            !MediaQuery.disableAnimationsOf(context) &&
-            name.toLowerCase().endsWith('.txt')) {
-          unawaited(_sampleArrival(_controller.importRequest, path));
-        }
-      },
-    );
-    if (!mounted || previous == _controller.importRequest) return;
+    await _controller.pickAndProbe();
+    if (!mounted) return;
     final book = _controller.probe;
-    if (book == null) {
-      _arrivalExcerpt = null;
+    if (previous == _controller.importRequest || book == null) {
+      _arrivalOrigin = null;
       return;
-    }
-    if (widget.simpleMode &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        book.sourceFormat != 'txt') {
-      _arrivalExcerpt = inkExcerpt(book.metadata.description);
     }
     if (_metadataSource != book.path) {
       _metadataSource = book.path;
@@ -361,7 +347,7 @@ class _HomePageState extends State<HomePage>
     _cover.clear();
     _manual.clearAll();
     _controller.clearWorkbench();
-    _arrivalExcerpt = null;
+    _arrivalOrigin = null;
     _metadataSource = null;
     _metadata = const BookMetadataInput();
     _layout = const BookLayoutInput();
@@ -520,6 +506,24 @@ class _HomePageState extends State<HomePage>
 
   @override
   Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      child: _workspace(),
+      builder: (context, child) => BookArrival(
+        request: _controller.importRequest,
+        origin: _arrivalOrigin,
+        reading: widget.simpleMode && _controller.probing,
+        ready:
+            widget.simpleMode &&
+            !_controller.probing &&
+            _controller.probe != null,
+        style: widget.themeStyle,
+        child: child!,
+      ),
+    );
+  }
+
+  Widget _workspace() {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 16,
@@ -684,6 +688,9 @@ class _HomePageState extends State<HomePage>
     int page,
   ) {
     final book = _controller.probe;
+    if (page == 0 && book == null) {
+      return _emptyPicker(context, media);
+    }
     final cards = switch (page) {
       0 => _fileTab(context),
       1 => _cleanupTab(context),
@@ -993,29 +1000,29 @@ class _HomePageState extends State<HomePage>
 
   Widget _simpleBody(BuildContext context, MediaQueryData media) {
     final book = _controller.probe;
-    return BookArrival(
-      request: _controller.importRequest,
-      excerpt: _arrivalExcerpt,
-      reading: _controller.probing,
-      ready: !_controller.probing && book != null,
-      style: widget.themeStyle,
-      child: book == null
-          ? _simpleEmpty(context, media)
-          : _simpleWorkspace(context, media, book),
-    );
+    return book == null
+        ? _emptyPicker(context, media)
+        : _simpleWorkspace(context, media, book);
   }
 
-  Widget _simpleEmpty(BuildContext context, MediaQueryData media) {
+  Widget _emptyPicker(BuildContext context, MediaQueryData media) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final busy = _controller.probing;
+    final simple = widget.simpleMode;
     return CustomScrollView(
-      key: const ValueKey('simple-empty'),
+      key: ValueKey(simple ? 'simple-empty' : 'workflow-scroll-0'),
       slivers: [
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(20, 16, 20, media.padding.bottom + 16),
-          sliver: SliverFillRemaining(
-            hasScrollBody: false,
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Padding(
+            // Both modes leave room for the floating dock, even while it moves.
+            padding: EdgeInsets.fromLTRB(
+              20,
+              72,
+              20,
+              media.padding.bottom + 104,
+            ),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
@@ -1024,7 +1031,9 @@ class _HomePageState extends State<HomePage>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Container(
-                      key: const ValueKey('simple-pick-card'),
+                      key: ValueKey(
+                        simple ? 'simple-pick-card' : 'module-manuscript',
+                      ),
                       padding: const EdgeInsets.fromLTRB(22, 30, 22, 26),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -1048,7 +1057,7 @@ class _HomePageState extends State<HomePage>
                           ThemePrint(widget.themeStyle, width: 180),
                           const SizedBox(height: 14),
                           Text(
-                            '整理书稿',
+                            '选择文件',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.titleLarge?.copyWith(
                               fontWeight: FontWeight.w700,
@@ -1056,29 +1065,36 @@ class _HomePageState extends State<HomePage>
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            '自动分卷、清理正文，确认书名后导出。',
+                            '分卷、清理、排版，另存为电子书。',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
                           ),
                           const SizedBox(height: 18),
-                          FilledButton.icon(
-                            key: const ValueKey('simple-pick-book'),
-                            onPressed: busy ? null : _pickAndAnalyze,
-                            icon: busy
-                                ? const SizedBox.square(
-                                    dimension: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.folder_open_rounded),
-                            label: Text(busy ? '正在读取…' : '选择书稿'),
+                          _pickTarget(
+                            FilledButton.icon(
+                              key: ValueKey(
+                                simple
+                                    ? 'simple-pick-book'
+                                    : 'detail-pick-book',
+                              ),
+                              onPressed: busy ? null : _pickAndAnalyze,
+                              icon: busy
+                                  ? const SizedBox.square(
+                                      dimension: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.folder_open_rounded),
+                              label: Text(busy ? '正在读取…' : '选择书稿'),
+                            ),
                           ),
                           const SizedBox(height: 12),
                           Text(
                             '支持 TXT、EPUB、DOCX · 只在本机处理',
+                            textAlign: TextAlign.center,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
@@ -1096,8 +1112,9 @@ class _HomePageState extends State<HomePage>
                     ),
                     const SizedBox(height: 14),
                     TextButton(
-                      onPressed: () => widget.onSimpleModeChanged?.call(false),
-                      child: const Text('切换到详细模式'),
+                      onPressed: () =>
+                          widget.onSimpleModeChanged?.call(!simple),
+                      child: Text(simple ? '切换到详细模式' : '切换到简单模式'),
                     ),
                   ],
                 ),
@@ -1144,9 +1161,11 @@ class _HomePageState extends State<HomePage>
                     key: const ValueKey('simple-book-card'),
                     icon: Icons.menu_book_rounded,
                     title: '当前书稿',
-                    trailing: TextButton(
-                      onPressed: _controller.probing ? null : _pickAndAnalyze,
-                      child: const Text('换一本'),
+                    trailing: _pickTarget(
+                      TextButton(
+                        onPressed: _controller.probing ? null : _pickAndAnalyze,
+                        child: const Text('换一本'),
+                      ),
                     ),
                     children: [
                       Text(
@@ -1225,157 +1244,168 @@ class _HomePageState extends State<HomePage>
     final sourceCover = _controller.probe?.coverBytes ?? const <int>[];
     final showSourceCover = cover == null && sourceCover.isNotEmpty;
     final busy = _cover.picking || _cover.generating;
+    const previewWidth = 84.0;
+    final preview = ClipRRect(
+      key: const ValueKey('simple-cover-preview'),
+      borderRadius: BorderRadius.circular(8),
+      child: ColoredBox(
+        color: colors.surfaceContainerHighest,
+        child: cover != null || showSourceCover
+            ? Image.memory(
+                cover?.bytes ?? Uint8List.fromList(sourceCover),
+                key: showSourceCover
+                    ? const ValueKey('simple-source-cover')
+                    : null,
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+              )
+            : Icon(Icons.book_outlined, color: colors.onSurfaceVariant),
+      ),
+    );
+    final caption = SizedBox(
+      width: previewWidth,
+      height: 48,
+      child: cover != null
+          ? TextButton(
+              onPressed: busy ? null : _cover.clear,
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              child: const Text('移除'),
+            )
+          : Center(child: Text('默认', style: theme.textTheme.labelMedium)),
+    );
+    Widget selector(
+      String key,
+      String label,
+      String selected,
+      Map<String, String> options,
+      CoverTemplate Function(String) update,
+    ) {
+      return DropdownButtonFormField<String>(
+        key: ValueKey(key),
+        initialValue: selected,
+        isExpanded: true,
+        itemHeight: null,
+        decoration: InputDecoration(labelText: label, isDense: true),
+        items: [
+          for (final entry in options.entries)
+            DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+        ],
+        onChanged: busy
+            ? null
+            : (value) {
+                if (value != null) _cover.selectTemplate(update(value));
+              },
+      );
+    }
+
+    final options = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        selector(
+          'simple-cover-style',
+          '样式',
+          _cover.template.styleKey,
+          coverTemplateStyles,
+          (v) => _cover.template.copyWith(styleKey: v),
+        ),
+        const SizedBox(height: 14),
+        selector(
+          'simple-cover-palette',
+          '配色',
+          _cover.template.paletteKey,
+          coverTemplatePalettes,
+          (v) => _cover.template.copyWith(paletteKey: v),
+        ),
+      ],
+    );
     return _SimpleSection(
       key: const ValueKey('simple-cover-card'),
       icon: Icons.image_outlined,
       title: '封面',
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: cover == null
-                  ? showSourceCover
-                        ? Image.memory(
-                            Uint8List.fromList(sourceCover),
-                            key: const ValueKey('simple-source-cover'),
-                            width: 78,
-                            height: 104,
-                            fit: BoxFit.cover,
-                            gaplessPlayback: true,
-                          )
-                        : Container(
-                            width: 78,
-                            height: 104,
-                            color: colors.surfaceContainerHighest,
-                            alignment: Alignment.center,
-                            child: Icon(
-                              Icons.book_outlined,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          )
-                  : Image.memory(
-                      cover.bytes,
-                      width: 78,
-                      height: 104,
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
+        LayoutBuilder(
+          builder: (context, box) {
+            final font = MediaQuery.textScalerOf(context).scale(16);
+            // Four-character style, input padding and arrow must fit beside the preview.
+            final stacked = box.maxWidth < previewWidth + 12 + 80 + 4 * font;
+            final buttonWidth = box.maxWidth >= 2 * (5 * font + 32) + 10
+                ? (box.maxWidth - 10) / 2
+                : box.maxWidth;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (stacked) ...[
+                  Center(
+                    child: SizedBox(
+                      width: previewWidth,
+                      height: 112,
+                      child: preview,
                     ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          key: const ValueKey('simple-cover-style'),
-                          initialValue: _cover.template.styleKey,
-                          isDense: true,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: '样式',
-                            isDense: true,
-                          ),
-                          items: [
-                            for (final entry in coverTemplateStyles.entries)
-                              DropdownMenuItem(
-                                value: entry.key,
-                                child: Text(
-                                  entry.value,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
-                          onChanged: busy
-                              ? null
-                              : (value) {
-                                  if (value == null) return;
-                                  _cover.selectTemplate(
-                                    _cover.template.copyWith(styleKey: value),
-                                  );
-                                },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          key: const ValueKey('simple-cover-palette'),
-                          initialValue: _cover.template.paletteKey,
-                          isDense: true,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: '配色',
-                            isDense: true,
-                          ),
-                          items: [
-                            for (final entry in coverTemplatePalettes.entries)
-                              DropdownMenuItem(
-                                value: entry.key,
-                                child: Text(
-                                  entry.value,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
-                          onChanged: busy
-                              ? null
-                              : (value) {
-                                  if (value == null) return;
-                                  _cover.selectTemplate(
-                                    _cover.template.copyWith(paletteKey: value),
-                                  );
-                                },
-                        ),
-                      ),
-                    ],
                   ),
+                  Center(child: caption),
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      OutlinedButton(
-                        onPressed: busy ? null : _cover.pick,
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
+                  options,
+                  const SizedBox(height: 12),
+                ] else ...[
+                  // Only the two fields determine the preview frame height.
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          width: previewWidth,
+                          child: Stack(
+                            children: [Positioned.fill(child: preview)],
+                          ),
                         ),
+                        const SizedBox(width: 12),
+                        Expanded(child: options),
+                      ],
+                    ),
+                  ),
+                  Align(alignment: Alignment.centerLeft, child: caption),
+                ],
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    SizedBox(
+                      width: buttonWidth,
+                      child: OutlinedButton(
+                        key: const ValueKey('simple-cover-pick'),
+                        onPressed: busy ? null : _cover.pick,
                         child: Text(_cover.picking ? '正在选择…' : '选择图片'),
                       ),
-                      OutlinedButton(
+                    ),
+                    SizedBox(
+                      width: buttonWidth,
+                      child: FilledButton.tonal(
+                        key: const ValueKey('simple-cover-generate'),
                         onPressed: busy
                             ? null
                             : () => _cover.generateFromTemplate(
                                 title: _titleController.text,
                                 author: _authorController.text,
                               ),
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                        ),
                         child: Text(_cover.generating ? '正在绘制…' : '生成封面'),
                       ),
-                      if (cover != null)
-                        TextButton(
-                          onPressed: busy ? null : _cover.clear,
-                          child: const Text('移除'),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+        if (cover == null) ...[
+          const SizedBox(height: 6),
+          Text(
+            showSourceCover ? '默认沿用原书封面，可选图或生成新封面。' : '未选封面时，导出将按当前模板生成。',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          showSourceCover ? '默认沿用原书封面，可选图或生成新封面。' : '未选封面时，导出将按当前模板生成。',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
           ),
-        ),
+        ],
         if (_cover.error != null) ...[
           const SizedBox(height: 6),
           Text(_cover.error!, style: TextStyle(color: colors.error)),

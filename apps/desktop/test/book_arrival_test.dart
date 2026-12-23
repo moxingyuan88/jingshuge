@@ -55,6 +55,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 220));
       expect(art().finish, inExclusiveRange(0, 1));
       await tester.tap(scene);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(scene, findsOneWidget);
       await tester.pumpAndSettle();
       expect(scene, findsNothing);
       await show(2, loading: true);
@@ -74,7 +76,7 @@ void main() {
   );
 
   final out = Platform.environment['JINGSHUGE_ARRIVAL_FRAMES'];
-  testWidgets('capture ink and excerpt on unfolding paper', (tester) async {
+  testWidgets('capture ink spreading from an off-centre point', (tester) async {
     await (FontLoader(
       '净书阁楷体',
     )..addFont(rootBundle.load('assets/fonts/kaiti.ttf'))).load();
@@ -98,7 +100,7 @@ void main() {
             reading: false,
             ready: true,
             style: style,
-            excerpt: '小舟穿过薄雾\n一灯照见青山\n檐下细雨初歇',
+            origin: const Offset(155, 385),
             child: ColoredBox(color: style.paperLight),
           ),
         ),
@@ -106,7 +108,7 @@ void main() {
     );
     await render(0);
     await render(1);
-    for (var i = 0; i < 90; i++) {
+    for (var i = 0; i < 116; i++) {
       await tester.pump(Duration(milliseconds: i == 0 ? 0 : 40));
       await tester.runAsync(() async {
         final image =

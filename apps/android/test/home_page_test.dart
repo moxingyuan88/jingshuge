@@ -7,6 +7,7 @@ import 'package:jingshuge_android/app/app_theme.dart';
 import 'package:jingshuge_android/core/engine/book_probe.dart';
 import 'package:jingshuge_android/core/update/update_check.dart';
 import 'package:jingshuge_android/features/home/home_page.dart';
+import 'package:jingshuge_cover_art/book_arrival.dart';
 
 import 'support/fakes.dart';
 
@@ -43,6 +44,12 @@ void main() {
       await tester.pumpAndSettle();
       final card = find.byKey(const ValueKey('simple-pick-card'));
       expect(tester.getCenter(card).dy, closeTo(422, 24));
+      final before = tester.getRect(card);
+      final button = tester.getRect(
+        find.byKey(const ValueKey('simple-pick-book')),
+      );
+      final detailedCard = find.byKey(const ValueKey('module-manuscript'));
+      final detailedButton = find.byKey(const ValueKey('detail-pick-book'));
       final dock = find.byKey(const ValueKey('workflow-floating-bar'));
       await tester.tap(find.byKey(const ValueKey('android-mode-detailed')));
       await tester.pump();
@@ -51,13 +58,36 @@ void main() {
       await tester.pumpAndSettle();
       final resting = tester.getCenter(dock).dy;
       expect(halfway, greaterThan(resting + 15));
+      expect(tester.getRect(detailedCard), before);
+      expect(tester.getRect(detailedButton), button);
+      expect(
+        tester.getBottomLeft(detailedCard).dy,
+        lessThan(tester.getTopLeft(dock).dy),
+      );
       await tester.tap(find.byKey(const ValueKey('android-mode-simple')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 160));
       expect(tester.getCenter(dock).dy, greaterThan(resting + 15));
       await tester.pumpAndSettle();
       expect(dock, findsNothing);
+      expect(tester.getRect(card), before);
+      tester.view.physicalSize = const Size(320, 600);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      final narrow = tester.getRect(card);
+      await tester.tap(find.byKey(const ValueKey('android-mode-detailed')));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(detailedCard), narrow);
       tester.view.physicalSize = const Size(640, 320);
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const ValueKey('workflow-scroll-0')),
+        const Offset(0, -500),
+      );
+      await tester.pumpAndSettle();
+      expect(detailedButton.hitTestable(), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('android-mode-simple')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(
         find.byKey(const ValueKey('simple-pick-book')),
@@ -65,6 +95,39 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('cancelled picker leaves no origin for non-pointer activation', (
+    tester,
+  ) async {
+    var picks = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          platform: FakePlatform(),
+          engine: FakeEngine(),
+          simpleMode: true,
+          pickBook: () async => ++picks == 1 ? null : XFile('cache/sample.txt'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final pick = find.byKey(const ValueKey('simple-pick-book'));
+    final arrival = find.byType(BookArrival);
+    await tester.tap(pick);
+    await tester.pumpAndSettle();
+    expect(tester.widget<BookArrival>(arrival).request, 0);
+    expect(tester.widget<BookArrival>(arrival).origin, isNull);
+    // Activate via the button callback without sending any pointer events.
+    tester.widget<FilledButton>(pick).onPressed!();
+    await tester.pumpAndSettle();
+    expect(tester.widget<BookArrival>(arrival).request, 1);
+    expect(tester.widget<BookArrival>(arrival).origin, isNull);
+    final replace = tester.getCenter(find.text('换一本'));
+    await tester.tapAt(replace);
+    await tester.pumpAndSettle();
+    expect(tester.widget<BookArrival>(arrival).request, 2);
+    expect(tester.widget<BookArrival>(arrival).origin, replace);
+  });
 
   testWidgets('simple mode keeps the whole workflow on one screen', (
     tester,
@@ -102,10 +165,24 @@ void main() {
     expect(find.byKey(const ValueKey('workflow-dock-0')), findsNothing);
     expect(find.byKey(const ValueKey('android-mode-simple')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('simple-pick-book')));
+    final start = tester.getCenter(
+      find.byKey(const ValueKey('simple-pick-book')),
+    );
+    final release = start + const Offset(6, 3);
+    final gesture = await tester.startGesture(start);
+    await gesture.moveTo(release);
+    await gesture.up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 180));
+    expect(
+      tester.widget<BookArrival>(find.byType(BookArrival)).origin,
+      release,
+    );
     expect(find.byKey(const ValueKey('book-arrival')), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('book-arrival'))),
+      Offset.zero & (tester.view.physicalSize / tester.view.devicePixelRatio),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('book-arrival')), findsNothing);

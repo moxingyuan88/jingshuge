@@ -6,85 +6,63 @@ import 'interface_art.dart';
 
 const _sheet = Rect.fromLTRB(10, 12, 390, 308);
 
-/// Fixed 400 × 320 design space. Reveal the stationary ink wash from the right;
-/// only the narrow, rolled leading edge moves.
-void paintXuanPaper(
-  Canvas canvas,
-  AppThemeStyle style,
-  Brightness brightness,
-  double open,
-) {
-  if (!open.isFinite || open <= 0) return;
-  final t = open.clamp(0.0, 1.0);
-  final night = brightness == Brightness.dark;
-  // Start almost flat: a short settling motion instead of a travelling roll.
-  final left = _sheet.left + 15 * (1 - t);
-  final visible = Rect.fromLTRB(left, 12, 390, 308);
-  final (day, dusk, pigment) = switch (style) {
-    AppThemeStyle.ochre => (0xfff9ecd1, 0xffc7b191, 0xff81452d),
-    AppThemeStyle.jade => (0xffe7efdf, 0xffb6b9a1, 0xff26594a),
-    AppThemeStyle.indigo => (0xffe8eef3, 0xffaeb8bf, 0xff26486a),
-    AppThemeStyle.plum => (0xfff7e8e4, 0xffc5afa7, 0xff733c50),
-  };
-  final ink = Color(pigment);
-  final paper = Color(night ? dusk : day);
-  final rim = Color.lerp(paper, ink, night ? .17 : .095)!;
-  final edge = RRect.fromRectAndRadius(visible, const Radius.circular(1.6));
-  final paint = Paint();
-  for (final spread in [4.0, 2.0, .7]) {
-    canvas.drawRRect(
-      edge.inflate(spread).shift(const Offset(0, 2)),
-      paint
-        ..color = Colors.black.withValues(
-          alpha: (night ? .12 : .05) * math.min(1.0, t * 18),
-        ),
-    );
-  }
-  canvas.save();
-  canvas.clipRRect(edge);
-  canvas.drawRect(
-    _sheet,
-    paint
-      ..shader = RadialGradient(
-        center: const Alignment(-.08, -.14),
-        radius: .84,
-        colors: [Color.lerp(paper, Colors.white, .09)!, paper, rim],
-        stops: const [0, .62, 1],
-      ).createShader(_sheet),
-  );
-  switch (style) {
-    case AppThemeStyle.ochre:
-      _sunset(canvas, ink, paper);
-    case AppThemeStyle.jade:
-      _bamboo(canvas, ink, paper);
-    case AppThemeStyle.indigo:
-      _moon(canvas, ink, paper);
-    case AppThemeStyle.plum:
-      _blossoms(canvas, ink, paper);
-  }
-  _grain.paint(canvas, ink);
-  canvas.drawRRect(
-    edge.deflate(.42),
-    Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = .84
-      ..color = ink.withValues(alpha: .28),
-  );
-  if (t < 1) {
-    final strip = Rect.fromLTWH(left, 12, 12, 296);
+/// The paper fills the entire window; the lettering has its own safe area.
+class XuanPaper extends CustomPainter {
+  const XuanPaper(this.style, this.brightness);
+  final AppThemeStyle style;
+  final Brightness brightness;
+  @override
+  bool shouldRepaint(XuanPaper oldDelegate) =>
+      oldDelegate.style != style || oldDelegate.brightness != brightness;
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final night = brightness == Brightness.dark;
+    final sx = size.width / _sheet.width, sy = size.height / _sheet.height;
+    canvas.save();
+    canvas.scale(sx, sy);
+    canvas.translate(-_sheet.left, -_sheet.top);
+    final (day, dusk, pigment) = switch (style) {
+      AppThemeStyle.ochre => (0xfff9ecd1, 0xffc7b191, 0xff81452d),
+      AppThemeStyle.jade => (0xffe7efdf, 0xffb6b9a1, 0xff26594a),
+      AppThemeStyle.indigo => (0xffe8eef3, 0xffaeb8bf, 0xff26486a),
+      AppThemeStyle.plum => (0xfff7e8e4, 0xffc5afa7, 0xff733c50),
+    };
+    final ink = Color(pigment);
+    final paper = Color(night ? dusk : day);
+    final rim = Color.lerp(paper, ink, night ? .21 : .14)!;
+    final paint = Paint();
     canvas.drawRect(
-      strip,
-      Paint()
-        ..shader = LinearGradient(
-          colors: [
-            ink.withValues(alpha: .13 * (1 - t)),
-            Colors.white.withValues(alpha: .31 * (1 - t)),
-            Colors.transparent,
-          ],
-        ).createShader(strip),
+      _sheet,
+      paint
+        ..shader = RadialGradient(
+          center: const Alignment(-.08, -.14),
+          radius: .84,
+          colors: [Color.lerp(paper, Colors.white, .09)!, paper, rim],
+          stops: const [0, .51, 1],
+        ).createShader(_sheet),
     );
+    switch (style) {
+      case AppThemeStyle.ochre:
+        _sunset(canvas, ink, paper, sy / sx);
+      case AppThemeStyle.jade:
+        _bamboo(canvas, ink, paper);
+      case AppThemeStyle.indigo:
+        _moon(canvas, ink, paper, sy / sx);
+      case AppThemeStyle.plum:
+        _blossoms(canvas, ink, paper, sy / sx);
+    }
+    _grain.paint(canvas, ink);
+    canvas.restore();
   }
-  canvas.restore();
+}
+
+// Keep round and calligraphic ornaments in proportion on tall and wide screens.
+void _anchor(Canvas canvas, double ratio, double x, double y) {
+  canvas.save();
+  canvas.translate(x, y);
+  canvas.scale(math.min(1.0, ratio), math.min(1.0, 1 / ratio));
+  canvas.translate(-x, -y);
 }
 
 Paint _brush(Color pigment, double alpha, [double width = 0]) => Paint()
@@ -93,8 +71,10 @@ Paint _brush(Color pigment, double alpha, [double width = 0]) => Paint()
   ..strokeCap = StrokeCap.round
   ..strokeWidth = width;
 
-void _sunset(Canvas c, Color ink, Color paper) {
+void _sunset(Canvas c, Color ink, Color paper, double ratio) {
+  _anchor(c, ratio, 52, 190);
   c.drawCircle(const Offset(52, 190), 18, _brush(const Color(0xffce5128), .62));
+  c.restore();
   _paintWash(c, ink, paper);
   for (final (x, y, k) in [
     (39.0, 118.0, .65),
@@ -212,8 +192,9 @@ void _bamboo(Canvas c, Color ink, Color paper) {
   }
 }
 
-void _moon(Canvas c, Color ink, Color paper) {
+void _moon(Canvas c, Color ink, Color paper, double ratio) {
   const moon = Offset(55, 92);
+  _anchor(c, ratio, 55, 92);
   c.drawCircle(
     moon,
     58,
@@ -224,6 +205,7 @@ void _moon(Canvas c, Color ink, Color paper) {
   );
   c.drawCircle(moon, 21, _brush(const Color(0xfffff8dc), .95));
   c.drawCircle(moon, 21, _brush(ink, .16, .65));
+  c.restore();
   c.drawPath(
     Path()
       ..moveTo(10, 254)
@@ -259,11 +241,14 @@ void _moon(Canvas c, Color ink, Color paper) {
       _brush(const Color(0xfffff4d6), .84, 1.3),
     );
   }
+  _anchor(c, ratio, 300, 278);
   _skiff(c, ink);
+  c.restore();
 }
 
-void _blossoms(Canvas c, Color ink, Color paper) {
+void _blossoms(Canvas c, Color ink, Color paper, double ratio) {
   _paintWash(c, ink, paper);
+  _anchor(c, ratio, 10, 12);
   const bark = Color(0xff493031);
   c.drawPath(
     Path()
@@ -337,6 +322,7 @@ void _blossoms(Canvas c, Color ink, Color paper) {
     c.drawOval(const Rect.fromLTWH(-3, -1.6, 6, 3.2), _brush(ink, .42));
     c.restore();
   }
+  c.restore();
 }
 
 void _paintWash(Canvas canvas, Color ink, Color paper) {
@@ -484,7 +470,7 @@ class _PaperGrain {
   _PaperGrain() {
     final rand = math.Random(418);
     final r = rand.nextDouble;
-    for (var i = 0; i < 1150; i++) {
+    for (var i = 0; i < 1750; i++) {
       final x = 10 + r() * 380, y = 12 + r() * 296;
       final a = r() * math.pi;
       final length = .6 + math.pow(r(), 3) * 6;
@@ -521,7 +507,7 @@ class _PaperGrain {
     final fiber = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = .46;
-    canvas.drawPath(straw, fiber..color = ink.withValues(alpha: .088));
+    canvas.drawPath(straw, fiber..color = ink.withValues(alpha: .14));
     canvas.drawPath(silk, fiber..color = Colors.white.withValues(alpha: .23));
     canvas.drawPath(flecks, Paint()..color = const Color(0x96b18133));
     canvas.drawPath(glints, Paint()..color = const Color(0xcaffdf88));
