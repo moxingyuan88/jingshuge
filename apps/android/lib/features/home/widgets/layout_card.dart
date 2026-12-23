@@ -47,6 +47,7 @@ class _LayoutCardState extends State<LayoutCard> {
   bool _tocPage = true;
   bool _mergeLines = false;
   bool _refreshIdentifier = true;
+  bool _preserveSourceCss = false;
 
   @override
   void initState() {
@@ -76,6 +77,7 @@ class _LayoutCardState extends State<LayoutCard> {
     _tocPage = initial.tocPage;
     _mergeLines = initial.mergeLines;
     _refreshIdentifier = initial.refreshIdentifier;
+    _preserveSourceCss = initial.preserveSourceCss;
   }
 
   static double _metricOr(int value, int fallback) =>
@@ -91,6 +93,7 @@ class _LayoutCardState extends State<LayoutCard> {
       _readerLayout = next.readerLayout;
       _tocPage = next.tocPage;
       _mergeLines = next.mergeLines;
+      _preserveSourceCss = next.preserveSourceCss;
     });
   }
 
@@ -106,6 +109,7 @@ class _LayoutCardState extends State<LayoutCard> {
         tocPage: _tocPage,
         mergeLines: _mergeLines,
         refreshIdentifier: _refreshIdentifier,
+        preserveSourceCss: _preserveSourceCss,
       ),
     );
   }
@@ -240,6 +244,16 @@ class _LayoutCardState extends State<LayoutCard> {
           value: _mergeLines,
           onChanged: (value) {
             setState(() => _mergeLines = value);
+            _emit();
+          },
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('保留原书 CSS 样式'),
+          subtitle: const Text('仅对 EPUB 导出生效；字号、行距与缩进仍以净书阁为准'),
+          value: _preserveSourceCss,
+          onChanged: (value) {
+            setState(() => _preserveSourceCss = value);
             _emit();
           },
         ),

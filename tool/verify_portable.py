@@ -29,6 +29,8 @@ MANIFEST = "files.sha256.json"
 CLI = "jingshuge-cli.exe"
 CLI_ALIAS = "txt2epub.cmd"
 GUIDE = "开始阅读.md"
+CLI_DOC = "docs/CLI.md"
+AI_GUIDE = "docs/AI_GUIDE.md"
 RUST = "licenses/rust/"
 SUPPLEMENTS = "licenses/supplements/"
 BOKO = "licenses/boko/"
@@ -51,7 +53,7 @@ REQUIRED = {
     "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll",
     "data/app.so", "data/icudtl.dat", "data/flutter_assets/NOTICES.Z",
     "data/flutter_assets/packages/material_ui/shaders/ink_sparkle.frag",
-    "LICENSE", "NOTICE", GUIDE, THIRD_PARTY_NOTICES, VC_RUNTIME_NOTICE,
+    "LICENSE", "NOTICE", GUIDE, CLI_DOC, AI_GUIDE, THIRD_PARTY_NOTICES, VC_RUNTIME_NOTICE,
     FONT_LICENSE, RUST + "index.json", SUPPLEMENTS + "index.json",
     BOKO + "LICENSE", BOKO + "README.md", BOKO + "UPSTREAM.md",
     BOKO_MANIFEST, BOKO + "source/boko-0.6.0-source.tar.gz",

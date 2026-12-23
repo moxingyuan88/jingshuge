@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'dart:typed_data';
+
 import '../../../core/engine/cover_template.dart';
 import '../cover_controller.dart';
 
@@ -10,11 +12,13 @@ class CoverEditorModule extends StatelessWidget {
     required this.controller,
     required this.title,
     required this.author,
+    this.sourceCoverBytes = const <int>[],
   });
 
   final CoverController controller;
   final String title;
   final String author;
+  final List<int> sourceCoverBytes;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -101,7 +105,31 @@ class CoverEditorModule extends StatelessWidget {
                     );
                   },
           ),
-          if (cover == null) ...[
+          if (cover == null && sourceCoverBytes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.memory(
+                    Uint8List.fromList(sourceCoverBytes),
+                    key: const ValueKey('source-cover-image'),
+                    width: 64,
+                    height: 86,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '原书封面\n未选择图片或生成模板时，导出将直接沿用原书封面。',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+          ] else if (cover == null) ...[
             const SizedBox(height: 10),
             Text(
               '尚未设置封面。',

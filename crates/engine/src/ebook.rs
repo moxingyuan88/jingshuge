@@ -1,4 +1,4 @@
-//! Text-only EPUB and DOCX import, and EPUB 3 creation in memory.
+//! EPUB and DOCX import with supported rich content, and EPUB 3 creation in memory.
 //! The caller owns file selection, output collision checks and atomic writes.
 
 use std::fs::File;
@@ -13,6 +13,11 @@ mod entities;
 mod extract;
 mod layout;
 mod package;
+pub(crate) mod rich;
+#[cfg(test)]
+mod rich_tests;
+#[cfg(test)]
+mod rich_v2_tests;
 #[cfg(test)]
 mod tests;
 
@@ -20,6 +25,8 @@ pub use package::epub;
 #[cfg(test)]
 pub(crate) use package::epub_with_progress;
 pub(crate) use package::epub_with_progress_mode;
+pub(crate) use package::{ExportImageFile, ExportImageToken, RichExtras};
+pub(crate) use rich::LineStyle;
 
 const MAX_ARCHIVE: u64 = 256 * 1024 * 1024;
 const MAX_ENTRIES: usize = 20_000;
@@ -92,13 +99,186 @@ pub fn import(path: &Path) -> Result<String, String> {
         .map_err(|e| e.message)
 }
 
+/// 正文或封面中的行内/独立插图锚点。含 NUL，自动受清理与手动改行保护。
+pub(crate) const IMAGE_TOKEN: &str = "\0\u{FFFC}";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ImageKind {
+    Png,
+    Jpeg,
+    Gif,
+    WebP,
+}
+
+impl ImageKind {
+    pub(crate) fn from_header(head: &[u8]) -> Option<Self> {
+        if head.starts_with(b"\x89PNG\r\n\x1a\n") {
+            Some(Self::Png)
+        } else if head.starts_with(&[0xFF, 0xD8, 0xFF]) {
+            Some(Self::Jpeg)
+        } else if head.starts_with(b"GIF87a") || head.starts_with(b"GIF89a") {
+            Some(Self::Gif)
+        } else if head.len() >= 12 && head.starts_with(b"RIFF") && &head[8..12] == b"WEBP" {
+            Some(Self::WebP)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn extension(self) -> &'static str {
+        match self {
+            Self::Png => "png",
+            Self::Jpeg => "jpg",
+            Self::Gif => "gif",
+            Self::WebP => "webp",
+        }
+    }
+
+    pub(crate) fn mime_type(self) -> &'static str {
+        match self {
+            Self::Png => "image/png",
+            Self::Jpeg => "image/jpeg",
+            Self::Gif => "image/gif",
+            Self::WebP => "image/webp",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ImageAsset {
+    pub path: String,
+    pub alt: String,
+    pub kind: ImageKind,
+}
+
 #[derive(Default)]
 pub(crate) struct SourceInfo {
     pub title: Option<String>,
     pub author: Option<String>,
     pub publisher: Option<String>,
     pub description: Option<String>,
+    pub translator: Option<String>,
+    pub isbn: Option<String>,
+    pub language: Option<String>,
+    pub subjects: Vec<String>,
     pub cover: Vec<u8>,
+    pub cover_kind: Option<ImageKind>,
+    pub images: Vec<ImageAsset>,
+    pub outline: Option<crate::source_outline::SourceOutline>,
+    /// 按导入文本 1-based 行号对应的富样式旁表（纯文本或全默认样式时不产生特殊样式）。
+    pub line_styles: Vec<LineStyle>,
+    /// 清洗后的原书本地 CSS（默认不启用，仅在导出开关打开时带入）。
+    pub source_css: String,
+}
+
+pub(crate) fn clean_meta_value(value: &str, max_bytes: usize) -> Option<String> {
+    let joined = value.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out = String::new();
+    for c in joined.chars() {
+        if !matches!(c, '\t' | '\n' | '\r') && (c < ' ' || matches!(c, '\u{fffe}' | '\u{ffff}')) {
+            continue;
+        }
+        if out.len() + c.len_utf8() > max_bytes {
+            break;
+        }
+        out.push(c);
+    }
+    let trimmed = out.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+impl SourceInfo {
+    pub(crate) fn metadata(&self) -> crate::api::BookMetadata {
+        let mut subjects: Vec<String> = Vec::new();
+        for raw in &self.subjects {
+            if subjects.len() >= package::metadata_limits().2 {
+                break;
+            }
+            if let Some(s) = clean_meta_value(raw, package::metadata_limits().1)
+                && !subjects.contains(&s)
+            {
+                subjects.push(s);
+            }
+        }
+        crate::api::BookMetadata {
+            translator: self
+                .translator
+                .as_deref()
+                .and_then(|v| clean_meta_value(v, package::metadata_limits().0))
+                .unwrap_or_default(),
+            publisher: self
+                .publisher
+                .as_deref()
+                .and_then(|v| clean_meta_value(v, package::metadata_limits().3))
+                .unwrap_or_default(),
+            isbn: self.isbn.clone().unwrap_or_default(),
+            language: self.language.clone().unwrap_or_default(),
+            subjects,
+            description: self.description.as_deref().map_or_else(String::new, |v| {
+                let mut out = String::new();
+                for c in v.chars() {
+                    if !matches!(c, '\t' | '\n' | '\r')
+                        && (c < ' ' || matches!(c, '\u{fffe}' | '\u{ffff}'))
+                    {
+                        continue;
+                    }
+                    if out.len() + c.len_utf8() > 8 * 1024 {
+                        break;
+                    }
+                    out.push(c);
+                }
+                out.trim().to_owned()
+            }),
+        }
+    }
+}
+
+/// 导出时从源 EPUB 或 DOCX 压缩包读取去重后的插图字节，返回（实际格式, 字节）列表。
+pub(crate) fn read_epub_images(
+    source: &Path,
+    wanted: &[(String, ImageKind)],
+) -> Result<Vec<(ImageKind, Vec<u8>)>, EngineError> {
+    let file = File::open(source)
+        .map_err(|_| EngineError::new("input.read_failed", "无法重新读取原电子书以提取插图。"))?;
+    let meta = file.metadata().map_err(|_| "无法读取电子书大小。")?;
+    if !meta.is_file() || meta.len() > MAX_ARCHIVE {
+        return Err(EngineError::new("input.limit_exceeded", "电子书文件过大。"));
+    }
+    let mut zip = ZipArchive::new(BufReader::new(file))
+        .map_err(|_| EngineError::new("input.invalid_archive", "无法打开电子书压缩包。"))?;
+    if zip.len() > MAX_ENTRIES || zip.has_duplicate_names() {
+        return Err("电子书压缩包条目异常。".into());
+    }
+    let mut total = 0_u64;
+    let mut out = Vec::with_capacity(wanted.len());
+    for (path, kind) in wanted {
+        let entry = zip.by_name(path).map_err(|_| {
+            EngineError::new("input.read_failed", "原电子书中的插图已缺失，请重新导入。")
+        })?;
+        if !entry.is_file() || entry.is_symlink() || entry.encrypted() || entry.size() > MAX_PART {
+            return Err(EngineError::new(
+                "input.read_failed",
+                "原电子书中的插图无法读取。",
+            ));
+        }
+        let declared = entry.size();
+        let mut bytes =
+            Vec::with_capacity(usize::try_from(declared.min(16 * 1024 * 1024)).unwrap_or(0));
+        entry
+            .take(MAX_PART + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "插图解压失败。")?;
+        if bytes.len() as u64 != declared {
+            return Err("插图解压大小异常。".into());
+        }
+        total += bytes.len() as u64;
+        if total > MAX_EXPANDED {
+            return Err("插图解压总量超过 256 MiB，超过导出上限。".into());
+        }
+        let detected = ImageKind::from_header(&bytes).unwrap_or(*kind);
+        out.push((detected, bytes));
+    }
+    Ok(out)
 }
 
 pub(crate) fn import_checked(path: &Path) -> Result<(String, u64, SourceInfo), EngineError> {
@@ -148,8 +328,8 @@ pub(crate) fn import_checked(path: &Path) -> Result<(String, u64, SourceInfo), E
     } else {
         extract::docx_text(&mut archive, &mut info)?
     };
-    if text.trim().is_empty() {
-        return Err("电子书中没有可提取的正文，暂不支持纯图片书稿。".into());
+    if text.replace(IMAGE_TOKEN, "").trim().is_empty() {
+        return Err("电子书中没有可提取的文字，纯图片或固定版式电子书暂不支持整理导入。".into());
     }
     crate::structure::check_line_budget(&text)
         .map_err(|_| EngineError::new("input.limit_exceeded", "电子书正文超过 4,194,304 行。"))?;

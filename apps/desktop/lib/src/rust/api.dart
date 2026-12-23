@@ -471,6 +471,10 @@ class LayoutPlan {
   /// cached copies after a re-export.
   final bool refreshIdentifier;
 
+  /// Append sanitized local stylesheets from the source EPUB and keep element
+  /// `class` attributes. Off by default so 净书阁 layout stays primary.
+  final bool preserveSourceCss;
+
   const LayoutPlan({
     required this.fontSizePercent,
     required this.lineHeightPercent,
@@ -484,6 +488,7 @@ class LayoutPlan {
     required this.readerLayout,
     required this.mergeLines,
     required this.refreshIdentifier,
+    required this.preserveSourceCss,
   });
 
   static Future<LayoutPlan> default_() =>
@@ -502,7 +507,8 @@ class LayoutPlan {
       customCss.hashCode ^
       readerLayout.hashCode ^
       mergeLines.hashCode ^
-      refreshIdentifier.hashCode;
+      refreshIdentifier.hashCode ^
+      preserveSourceCss.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -520,7 +526,8 @@ class LayoutPlan {
           customCss == other.customCss &&
           readerLayout == other.readerLayout &&
           mergeLines == other.mergeLines &&
-          refreshIdentifier == other.refreshIdentifier;
+          refreshIdentifier == other.refreshIdentifier &&
+          preserveSourceCss == other.preserveSourceCss;
 }
 
 class ReviewEdit {
@@ -767,6 +774,12 @@ class SplitSuggestion {
 class TxtWorkspace {
   final String? suggestedTitle;
   final String? suggestedAuthor;
+
+  /// EPUB 等来源自带的书目信息（译者、出版社、ISBN、语言、分类、简介）。
+  final BookMetadata metadata;
+
+  /// 原书封面图片字节（PNG 或 JPEG 等），无封面时为空。
+  final Uint8List coverBytes;
   final String fingerprint;
   final String sourceFormat;
   final TxtInspection inspection;
@@ -780,6 +793,8 @@ class TxtWorkspace {
   const TxtWorkspace({
     this.suggestedTitle,
     this.suggestedAuthor,
+    required this.metadata,
+    required this.coverBytes,
     required this.fingerprint,
     required this.sourceFormat,
     required this.inspection,
@@ -795,6 +810,8 @@ class TxtWorkspace {
   int get hashCode =>
       suggestedTitle.hashCode ^
       suggestedAuthor.hashCode ^
+      metadata.hashCode ^
+      coverBytes.hashCode ^
       fingerprint.hashCode ^
       sourceFormat.hashCode ^
       inspection.hashCode ^
@@ -812,6 +829,8 @@ class TxtWorkspace {
           runtimeType == other.runtimeType &&
           suggestedTitle == other.suggestedTitle &&
           suggestedAuthor == other.suggestedAuthor &&
+          metadata == other.metadata &&
+          coverBytes == other.coverBytes &&
           fingerprint == other.fingerprint &&
           sourceFormat == other.sourceFormat &&
           inspection == other.inspection &&

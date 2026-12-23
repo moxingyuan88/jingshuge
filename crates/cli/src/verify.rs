@@ -36,11 +36,27 @@ struct VerifyBatch {
     results: Vec<VerifyReport>,
 }
 
+/// Compact EPUB self-check attached to a successful export report.
+#[derive(Debug, Serialize)]
+pub(crate) struct EpubCheck {
+    pub(crate) valid: bool,
+    pub(crate) errors: Vec<String>,
+}
+
+/// Re-run the level checks that `verify` performs on a freshly exported EPUB.
+pub(crate) fn check_epub(path: &Path) -> EpubCheck {
+    let report = verify_file(path);
+    EpubCheck {
+        valid: report.valid,
+        errors: report.errors,
+    }
+}
+
 pub(crate) fn verify_files(options: &VerifyOptions, stdout: &mut impl Write) -> io::Result<u8> {
     let reports: Vec<_> = options.files.iter().map(|path| verify_file(path)).collect();
     let failed = reports.iter().any(|report| !report.valid);
     if options.json {
-        serde_json::to_writer_pretty(
+        serde_json::to_writer(
             &mut *stdout,
             &VerifyBatch {
                 schema_version: 1,

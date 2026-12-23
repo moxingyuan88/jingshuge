@@ -7,9 +7,46 @@ use jingshuge_engine::cleanup::{
     encode_custom_ad_word, encode_custom_allow_line, encode_custom_rule, encode_exclusion_rule,
 };
 
-use super::{Action, Destination, Export, Mode, Options, Revision};
+use super::{
+    Action, Destination, Export, InsertArg, Mode, Options, Revision, SplitArg, VolumeStartArg,
+};
 
-type Parsed<T> = Result<T, &'static str>;
+type Parsed<T> = Result<T, String>;
+
+const WATERMARK_RULE: &str = r"@inline /(?:\[(?:最新网址[：:]?)?https?:\/\/[A-Za-z0-9._~:?&=%#\/-]+\]|【(?:最新网址[：:]?)?https?:\/\/[A-Za-z0-9._~:?&=%#\/-]+】|首发更新[@＠][A-Za-z0-9.]{2,40})/i =>";
+
+const OPTION_NAMES: &[&str] = &[
+    "--",
+    "--json",
+    "--text",
+    "--protect",
+    "--ad-word",
+    "--allow-line",
+    "--cleanup-rule",
+    "--rules-file",
+    "--watermarks",
+    "--out",
+    "--out-dir",
+    "--format",
+    "--apply-all",
+    "--accept",
+    "--keep",
+    "--replace",
+    "--insert-before",
+    "--rename-heading",
+    "--join",
+    "--split",
+    "--volume-start",
+    "--progress",
+    "--cancel-file",
+    "--fingerprint",
+    "--title",
+    "--plan",
+    "--state-file",
+    "--resume",
+    "--help",
+    "-h",
+];
 
 #[derive(Default)]
 struct ExportArgs {
@@ -22,6 +59,11 @@ struct ExportArgs {
     plan: Option<PathBuf>,
     fingerprint: Option<String>,
     mode: Mode,
+    revisions: Vec<Revision>,
+    keep: Vec<u64>,
+    volume_starts: Vec<VolumeStartArg>,
+    splits: Vec<SplitArg>,
+    inserts: Vec<InsertArg>,
     state_file: Option<PathBuf>,
     resume: bool,
 }
@@ -29,29 +71,56 @@ struct ExportArgs {
 impl ExportArgs {
     fn finish(self, inputs: usize) -> Parsed<Box<Export>> {
         if self.fingerprint.is_some() && inputs != 1 {
-            return Err("--fingerprint 只能用于单个输入文件。");
+            return Err("--fingerprint 只能用于单个输入文件。".into());
         }
         if self.plan.is_some() && inputs != 1 {
-            return Err("--plan 只能用于单个输入文件。");
+            return Err("--plan 只能用于单个输入文件。".into());
         }
-        if self.plan.is_some() && matches!(self.mode, Mode::Lines(_) | Mode::Manual(_)) {
-            return Err("--plan 不能与 --accept、--replace 或 --join 同用。");
+        if !self.keep.is_empty() && inputs != 1 {
+            return Err("--keep 只能用于单个输入文件。".into());
         }
-        if matches!(self.mode, Mode::Lines(_) | Mode::Manual(_)) && self.fingerprint.is_none() {
-            return Err("--accept 或手动编辑需要先用 review 复核，并提供 --fingerprint。");
+        if !self.volume_starts.is_empty() && inputs != 1 {
+            return Err("--volume-start 只能用于单个输入文件。".into());
+        }
+        if self.plan.is_some() && matches!(self.mode, Mode::Lines(_)) {
+            return Err("--plan 不能与 --accept 同用。".into());
+        }
+        if (matches!(self.mode, Mode::Lines(_)) || !self.revisions.is_empty())
+            && self.fingerprint.is_none()
+        {
+            return Err("--accept 或手动编辑需要先用 review 复核，并提供 --fingerprint。".into());
+        }
+        if (!self.splits.is_empty() || !self.inserts.is_empty())
+            && self.fingerprint.is_none()
+            && self.revisions.is_empty()
+            && !matches!(self.mode, Mode::Lines(_))
+        {
+            let flag = if self.splits.is_empty() {
+                "--insert-before"
+            } else {
+                "--split"
+            };
+            return Err(format!(
+                "{flag} 需要先用 review 复核，并提供 --fingerprint。"
+            ));
+        }
+        if !self.keep.is_empty() && self.plan.is_none() && !matches!(self.mode, Mode::All) {
+            return Err("--keep 需要与 --apply-all 或 --plan 同用。".into());
         }
         if (self.resume || self.state_file.is_some()) && (inputs < 2 || self.state_file.is_none()) {
-            return Err("批次状态需要多文件批次，并提供 --state-file。");
+            return Err("批次状态需要多文件批次，并提供 --state-file。".into());
         }
         let destination = match (self.output, self.directory, self.format) {
-            (Some(_), None, None) if inputs != 1 => return Err("--out 只能用于单个输入文件。"),
+            (Some(_), None, None) if inputs != 1 => {
+                return Err("--out 只能用于单个输入文件。".into());
+            }
             (Some(file), None, None) => {
                 if !file.extension().is_some_and(|ext| {
                     ["txt", "epub", "azw3", "kfx"]
                         .iter()
                         .any(|allowed| ext.eq_ignore_ascii_case(allowed))
                 }) {
-                    return Err("--out 需要扩展名为 .txt、.epub、.azw3 或 .kfx 的输出文件。");
+                    return Err("--out 需要扩展名为 .txt、.epub、.azw3 或 .kfx 的输出文件。".into());
                 }
                 Destination::File(file)
             }
@@ -62,7 +131,8 @@ impl ExportArgs {
             }
             _ => {
                 return Err(
-                    "请指定 --out 输出文件，或 --out-dir 已有目录和 --format txt|epub|azw3|kfx。",
+                    "请指定 --out 输出文件，或 --out-dir 已有目录和 --format txt|epub|azw3|kfx。"
+                        .into(),
                 );
             }
         };
@@ -74,13 +144,37 @@ impl ExportArgs {
             plan: self.plan,
             fingerprint: self.fingerprint,
             mode: self.mode,
+            revisions: self.revisions,
+            keep: self.keep,
+            volume_starts: self.volume_starts,
+            splits: self.splits,
+            inserts: self.inserts,
             state_file: self.state_file,
             resume: self.resume,
         }))
     }
 }
 
-fn lines(value: &str) -> Parsed<Vec<usize>> {
+/// A 1-based line number: digits only, greater than zero.
+fn number(value: &str, flag: &str) -> Parsed<usize> {
+    value
+        .parse::<usize>()
+        .ok()
+        .filter(|&number| number > 0 && value.bytes().all(|b| b.is_ascii_digit()))
+        .ok_or_else(|| format!("{flag} 需要从 1 开始的行号或序号（收到：{value}）。"))
+}
+
+/// A 0-based chapter index, matching `chapter_index` in `structure --json`.
+fn index(value: &str, flag: &str) -> Parsed<usize> {
+    if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!("{flag} 需要从 0 开始的章节序号（收到：{value}）。"));
+    }
+    value
+        .parse::<usize>()
+        .map_err(|_| format!("{flag} 的章节序号过大：{value}。"))
+}
+
+fn lines(value: &str, flag: &str) -> Parsed<Vec<usize>> {
     let mut seen = HashSet::new();
     value
         .split(',')
@@ -89,64 +183,64 @@ fn lines(value: &str) -> Parsed<Vec<usize>> {
                 .parse::<usize>()
                 .ok()
                 .filter(|&line| line > 0 && part.bytes().all(|b| b.is_ascii_digit()))
-                .ok_or("--accept 需要以英文逗号分隔的正整数行号。")?;
+                .ok_or_else(|| {
+                    format!("{flag} 需要以英文逗号分隔的正整数行号（收到：{value}）。")
+                })?;
             if !seen.insert(line) {
-                return Err("--accept 行号不能重复。");
+                return Err(format!("{flag} 行号不能重复。"));
             }
             Ok(line)
         })
         .collect()
 }
 
-fn value(args: &mut impl Iterator<Item = OsString>) -> Parsed<OsString> {
-    let value = args.next().ok_or("选项缺少值。")?;
+fn value(args: &mut impl Iterator<Item = OsString>, flag: &str) -> Parsed<OsString> {
+    let value = args.next().ok_or_else(|| format!("{flag} 缺少值。"))?;
     if value.to_string_lossy().trim().is_empty()
-        || matches!(
-            value.to_str(),
-            Some(
-                "--" | "--json"
-                    | "--text"
-                    | "--protect"
-                    | "--ad-word"
-                    | "--allow-line"
-                    | "--cleanup-rule"
-                    | "--rules-file"
-                    | "--watermarks"
-                    | "--out"
-                    | "--out-dir"
-                    | "--format"
-                    | "--apply-all"
-                    | "--accept"
-                    | "--replace"
-                    | "--rename-heading"
-                    | "--join"
-                    | "--progress"
-                    | "--cancel-file"
-                    | "--fingerprint"
-                    | "--title"
-                    | "--plan"
-                    | "--state-file"
-                    | "--resume"
-                    | "--help"
-                    | "-h"
-            )
-        )
+        || value
+            .to_str()
+            .is_some_and(|text| OPTION_NAMES.contains(&text))
     {
-        return Err("请在选项后提供有效值。");
+        return Err(format!("{flag} 后缺少有效值（不能为空或另一个选项）。"));
     }
     Ok(value)
 }
 
-fn string(args: &mut impl Iterator<Item = OsString>) -> Parsed<String> {
-    value(args)?
+fn string(args: &mut impl Iterator<Item = OsString>, flag: &str) -> Parsed<String> {
+    value(args, flag)?
         .into_string()
-        .map_err(|_| "选项值必须是有效文本。")
+        .map_err(|_| format!("{flag} 的值必须是有效文本。"))
 }
 
-/// 规则包版本。只做追加，不覆盖内置规则。
+/// Let shell users insert line breaks without embedding a raw newline in an
+/// argument: `\n` becomes a newline and `\\` a single backslash.
+fn unescape_newlines(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.peek() {
+                Some('n') => {
+                    out.push('\n');
+                    chars.next();
+                }
+                Some('\\') => {
+                    out.push('\\');
+                    chars.next();
+                }
+                _ => out.push('\\'),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Rule pack version. Rules only append and never replace built-in rules.
 const PACK_VERSION: u32 = 1;
 
-/// JSON 规则包：四个数组都是可选，按文件里的顺序追加。
+/// JSON rule pack: all four arrays are optional and appended in file order.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RulesPack {
@@ -165,16 +259,17 @@ struct RulesPack {
 }
 
 fn add_pack(content: &str, protect: &mut Vec<String>) -> Parsed<()> {
-    let pack: RulesPack = serde_json::from_str(content).map_err(|_| "规则包格式无效。")?;
+    let pack: RulesPack =
+        serde_json::from_str(content).map_err(|error| format!("规则包格式无效：{error}"))?;
     if pack.version.is_some_and(|version| version != PACK_VERSION) {
-        return Err("规则包版本不支持。");
+        return Err("规则包版本不支持，只支持 version: 1。".into());
     }
     if pack
         .name
         .as_deref()
         .is_some_and(|name| name.chars().count() > 60 || name.contains(['\r', '\n', '\0']))
     {
-        return Err("规则包名称需为 1–60 个字符的单行文本。");
+        return Err("规则包名称需为 1–60 个字符的单行文本。".into());
     }
     for rule in &pack.cleanup {
         protect.push(encode_custom_rule(rule));
@@ -192,10 +287,14 @@ fn add_pack(content: &str, protect: &mut Vec<String>) -> Parsed<()> {
 }
 
 fn add_rules(path: PathBuf, protect: &mut Vec<String>) -> Parsed<()> {
-    if fs::metadata(&path).map_err(|_| "规则文件不可读取。")?.len() > 2 * 1024 * 1024 {
-        return Err("规则文件过大。");
+    if fs::metadata(&path)
+        .map_err(|_| "规则文件不可读取。".to_string())?
+        .len()
+        > 2 * 1024 * 1024
+    {
+        return Err("规则文件过大（上限 2 MiB）。".into());
     }
-    let content = fs::read_to_string(path).map_err(|_| "规则文件不可读取。")?;
+    let content = fs::read_to_string(path).map_err(|_| "规则文件不可读取。".to_string())?;
     let content = content.trim_start_matches('\u{feff}');
     if content.trim_start().starts_with('{') {
         return add_pack(content, protect);
@@ -213,6 +312,28 @@ fn add_rules(path: PathBuf, protect: &mut Vec<String>) -> Parsed<()> {
     Ok(())
 }
 
+/// Parse one shared cleanup option (`--protect`, `--ad-word`, `--allow-line`,
+/// `--cleanup-rule`, `--rules-file`, `--watermarks`) for any command that
+/// accepts the common cleanup options. Returns `Ok(false)` when `flag` is not
+/// one of them.
+pub(crate) fn parse_cleanup_option(
+    flag: &str,
+    args: &mut impl Iterator<Item = OsString>,
+    protect: &mut Vec<String>,
+) -> Parsed<bool> {
+    match flag {
+        "--protect" => protect.push(string(args, "--protect")?),
+        "--ad-word" => protect.push(encode_custom_ad_word(&string(args, "--ad-word")?)),
+        "--allow-line" => protect.push(encode_custom_allow_line(&string(args, "--allow-line")?)),
+        "--cleanup-rule" => protect.push(encode_custom_rule(&string(args, "--cleanup-rule")?)),
+        "--watermarks" => protect.push(encode_custom_rule(WATERMARK_RULE)),
+        "--rules-file" => add_rules(value(args, "--rules-file")?.into(), protect)?,
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+#[allow(clippy::too_many_lines)]
 pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> Parsed<Options> {
     let mut files = Vec::new();
     let mut json = false;
@@ -222,7 +343,7 @@ pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> P
     let mut paths_only = false;
     while let Some(arg) = args.next() {
         if arg.is_empty() {
-            return Err("文件路径不能为空。");
+            return Err("文件路径不能为空。".into());
         }
         if paths_only || !arg.to_string_lossy().starts_with('-') {
             files.push(PathBuf::from(arg));
@@ -232,75 +353,133 @@ pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> P
             Some("--") => paths_only = true,
             Some("--json") if !json => json = true,
             Some("--text") if !export && !text => text = true,
-            Some("--protect") => protect.push(string(&mut args)?),
-            Some("--ad-word") => protect.push(encode_custom_ad_word(&string(&mut args)?)),
-            Some("--allow-line") => protect.push(encode_custom_allow_line(&string(&mut args)?)),
-            Some("--cleanup-rule") => protect.push(encode_custom_rule(&string(&mut args)?)),
-            Some("--watermarks") => protect.push(encode_custom_rule(r"@inline /(?:\[(?:最新网址[：:]?)?https?:\/\/[A-Za-z0-9._~:?&=%#\/-]+\]|【(?:最新网址[：:]?)?https?:\/\/[A-Za-z0-9._~:?&=%#\/-]+】|首发更新[@＠][A-Za-z0-9.]{2,40})/i =>")),
-            Some("--rules-file") => add_rules(value(&mut args)?.into(), &mut protect)?,
+            Some(
+                flag @ ("--protect" | "--ad-word" | "--allow-line" | "--cleanup-rule"
+                | "--rules-file" | "--watermarks"),
+            ) => {
+                let _ = parse_cleanup_option(flag, &mut args, &mut protect)?;
+            }
             Some("--progress") if export && !config.progress => config.progress = true,
             Some("--cancel-file") if export && config.cancel_file.is_none() => {
-                config.cancel_file = Some(value(&mut args)?.into());
+                config.cancel_file = Some(value(&mut args, "--cancel-file")?.into());
             }
             Some("--state-file") if export && config.state_file.is_none() => {
-                config.state_file = Some(value(&mut args)?.into());
+                config.state_file = Some(value(&mut args, "--state-file")?.into());
             }
             Some("--resume") if export && !config.resume => config.resume = true,
-            Some("--resume") if export && config.resume => return Err("--resume 不能重复指定。"),
-            Some("--replace" | "--join" | "--rename-heading") if export => {
-                let n = string(&mut args)?;
+            Some("--resume") if export => return Err("--resume 不能重复指定。".into()),
+            Some(flag @ ("--replace" | "--join" | "--rename-heading")) if export => {
+                let n = string(&mut args, flag)?;
                 let line = n
                     .parse::<usize>()
                     .ok()
                     .filter(|&v| v > 0 && n.bytes().all(|b| b.is_ascii_digit()))
-                    .ok_or("请输入有效行号。")?;
-                let edit = if arg == "--join" {
+                    .ok_or_else(|| format!("{flag} 需要从 1 开始的行号（收到：{n}）。"))?;
+                let edit = if flag == "--join" {
                     Revision::JoinNext(line)
-                } else if arg == "--rename-heading" {
-                    Revision::RenameHeading(line, string(&mut args)?)
+                } else if flag == "--rename-heading" {
+                    Revision::RenameHeading(line, string(&mut args, "--rename-heading")?)
                 } else {
-                    Revision::Replace(line, string(&mut args)?)
+                    Revision::Replace(line, unescape_newlines(&string(&mut args, "--replace")?))
                 };
-                match &mut config.mode {
-                    Mode::None => config.mode = Mode::Manual(vec![edit]),
-                    Mode::Manual(edits) => edits.push(edit),
-                    _ => return Err("手动编辑不能与自动采纳混用。"),
+                config.revisions.push(edit);
+            }
+            Some("--insert-before") if export => {
+                let n = string(&mut args, "--insert-before")?;
+                let line = number(&n, "--insert-before")?;
+                let text = unescape_newlines(&string(&mut args, "--insert-before")?);
+                if text.trim().is_empty() {
+                    return Err("--insert-before 需要要插入的非空文字。".into());
                 }
+                config.inserts.push(InsertArg { line, text });
+            }
+            Some("--split") if export => {
+                let chapter_index = index(&string(&mut args, "--split")?, "--split 章节序号")?;
+                let line = number(&string(&mut args, "--split")?, "--split 切分行号")?;
+                let heading = string(&mut args, "--split")?;
+                if heading.trim().is_empty() {
+                    return Err("--split 的新章节标题不能为空。".into());
+                }
+                if heading.contains(['\r', '\n', '\0']) {
+                    return Err("--split 的新章节标题必须是单行文本。".into());
+                }
+                config.splits.push(SplitArg {
+                    chapter_index,
+                    line,
+                    heading,
+                });
+            }
+            Some("--volume-start") if export => {
+                let chapter_index = index(
+                    &string(&mut args, "--volume-start")?,
+                    "--volume-start 章节序号",
+                )?;
+                let name = string(&mut args, "--volume-start")?;
+                if name.trim().is_empty() {
+                    return Err("--volume-start 的卷名不能为空。".into());
+                }
+                if name.contains(['\r', '\n', '\0']) {
+                    return Err("--volume-start 的卷名必须是单行文本。".into());
+                }
+                if config
+                    .volume_starts
+                    .iter()
+                    .any(|start| start.chapter_index == chapter_index)
+                {
+                    return Err(format!(
+                        "--volume-start 的章节序号不能重复：{chapter_index}。"
+                    ));
+                }
+                config.volume_starts.push(VolumeStartArg {
+                    chapter_index,
+                    name,
+                });
             }
             Some("--out") if export && config.output.is_none() => {
-                config.output = Some(value(&mut args)?.into());
+                config.output = Some(value(&mut args, "--out")?.into());
             }
             Some("--out-dir") if export && config.directory.is_none() => {
-                config.directory = Some(value(&mut args)?.into());
+                config.directory = Some(value(&mut args, "--out-dir")?.into());
             }
             Some("--format") if export && config.format.is_none() => {
-                config.format = Some(string(&mut args)?.to_ascii_lowercase());
+                config.format = Some(string(&mut args, "--format")?.to_ascii_lowercase());
             }
             Some("--title") if export && config.title.is_none() => {
-                config.title = Some(string(&mut args)?);
+                config.title = Some(string(&mut args, "--title")?);
             }
             Some("--plan") if export && config.plan.is_none() => {
-                config.plan = Some(value(&mut args)?.into());
+                config.plan = Some(value(&mut args, "--plan")?.into());
             }
             Some("--fingerprint") if export && config.fingerprint.is_none() => {
-                let hash = string(&mut args)?;
+                let hash = string(&mut args, "--fingerprint")?;
                 if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-                    return Err("--fingerprint 需要 review 给出的 64 位十六进制指纹。");
+                    return Err("--fingerprint 需要 review 给出的 64 位十六进制指纹。".into());
                 }
                 config.fingerprint = Some(hash.to_ascii_lowercase());
             }
             Some("--apply-all") if export && config.mode == Mode::None => config.mode = Mode::All,
             Some("--accept") if export && config.mode == Mode::None => {
-                config.mode = Mode::Lines(lines(&string(&mut args)?)?);
+                config.mode = Mode::Lines(lines(&string(&mut args, "--accept")?, "--accept")?);
             }
-            _ => return Err("选项无效、重复或冲突。以连字符开头的文件名请放在 -- 后。"),
+            Some("--keep") if export && config.keep.is_empty() => {
+                config.keep = lines(&string(&mut args, "--keep")?, "--keep")?
+                    .into_iter()
+                    .map(|line| u64::try_from(line).unwrap_or(u64::MAX))
+                    .collect();
+            }
+            _ => {
+                return Err(format!(
+                    "选项无效、重复或冲突：{}。以连字符开头的文件名请放在 -- 后。",
+                    arg.to_string_lossy()
+                ));
+            }
         }
     }
     if files.is_empty() {
-        return Err("至少需要一个 TXT、EPUB 或 DOCX 文件。");
+        return Err("至少需要一个 TXT、EPUB 或 DOCX 文件。".into());
     }
     if export && !json && config.state_file.is_some() {
-        return Err("--state-file 需要同时使用 --json，以便显示批次报告。");
+        return Err("--state-file 需要同时使用 --json，以便显示批次报告。".into());
     }
     let action = if export {
         Action::Export(config.finish(files.len())?)
@@ -345,11 +524,13 @@ mod tests {
     #[test]
     fn json_pack_rejects_unknown_fields_and_bad_version() {
         let unknown = temp_file("pack-unknown", r#"{"excludes":["^第1章"]}"#);
-        assert!(add_rules(unknown.clone(), &mut Vec::new()).is_err());
+        let error = add_rules(unknown.clone(), &mut Vec::new()).unwrap_err();
+        assert!(error.contains("excludes"), "{error}");
         fs::remove_file(unknown).ok();
 
         let version = temp_file("pack-version", r#"{"version":2,"exclude":["^第1章"]}"#);
-        assert!(add_rules(version.clone(), &mut Vec::new()).is_err());
+        let error = add_rules(version.clone(), &mut Vec::new()).unwrap_err();
+        assert!(error.contains("version"), "{error}");
         fs::remove_file(version).ok();
     }
 
@@ -360,5 +541,12 @@ mod tests {
         assert_eq!(add_rules(path.clone(), &mut protect), Ok(()));
         fs::remove_file(path).ok();
         assert_eq!(protect, [encode_custom_rule("某词 => 某替换")]);
+    }
+
+    #[test]
+    fn newline_escapes_expand_but_other_backslashes_stay() {
+        assert_eq!(unescape_newlines(r"甲\n乙"), "甲\n乙");
+        assert_eq!(unescape_newlines(r"甲\\n乙"), r"甲\n乙");
+        assert_eq!(unescape_newlines(r"普通\反斜杠"), r"普通\反斜杠");
     }
 }

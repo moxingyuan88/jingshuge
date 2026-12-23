@@ -68,7 +68,7 @@ extension ReviewFlowExport on ReviewFlowState {
           .take(64)
           .toList(growable: false);
       final language = _language.text.trim().isEmpty
-          ? 'zh-CN'
+          ? (widget.inspection?.isEpubSource == true ? '' : 'zh-CN')
           : _language.text.trim();
       final metadata = bridge.BookMetadata(
         translator: _translator.text.trim(),
@@ -95,6 +95,7 @@ extension ReviewFlowExport on ReviewFlowState {
         readerLayout: _readerLayout,
         mergeLines: _mergeLines,
         refreshIdentifier: _refreshIdentifier,
+        preserveSourceCss: _preserveSourceCss,
       );
       final write = widget.write ?? _runTask;
       final receipt = await write(
@@ -280,6 +281,7 @@ extension ReviewFlowExport on ReviewFlowState {
         'readerProfile': _readerProfile.id,
         'readerLayout': _readerLayout,
         'mergeLines': _mergeLines,
+        'preserveSourceCss': _preserveSourceCss,
         'refreshIdentifier': _refreshIdentifier,
       },
       'outputDirectory': _outputDirectory.text,
@@ -562,6 +564,8 @@ extension ReviewFlowExport on ReviewFlowState {
           }
           final savedMerge = layout?['mergeLines'];
           if (savedMerge is bool) _mergeLines = savedMerge;
+          final savedPreserveCss = layout?['preserveSourceCss'];
+          if (savedPreserveCss is bool) _preserveSourceCss = savedPreserveCss;
           final savedRefresh = layout?['refreshIdentifier'];
           if (savedRefresh is bool) _refreshIdentifier = savedRefresh;
           _layoutPreset = _matchingLayoutPreset();
@@ -662,6 +666,7 @@ extension ReviewFlowExport on ReviewFlowState {
             readerLayout: 'standard',
             mergeLines: false,
             refreshIdentifier: false,
+            preserveSourceCss: false,
           ),
     ),
   );

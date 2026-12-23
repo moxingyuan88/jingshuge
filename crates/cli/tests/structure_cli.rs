@@ -128,7 +128,7 @@ fn failures_remain_structured_and_do_not_skip_subsequent_inputs() {
             "--json",
             "缺失.txt",
             "损坏.txt",
-            "不支持.epub",
+            "不支持.mobi",
             "成功.txt",
         ]),
         1,
@@ -200,7 +200,6 @@ fn options_are_command_specific_and_invalid_arguments_do_not_read_files() {
     for args in [
         vec!["structure"],
         vec!["structure", "--titles"],
-        vec!["structure", "--json", "--json", "缺失.txt"],
         vec!["structure", "--titles", "缺失.txt", "--titles"],
         vec!["structure", "--preview", "1", "缺失.txt"],
         vec!["structure", "--", ""],
@@ -211,9 +210,23 @@ fn options_are_command_specific_and_invalid_arguments_do_not_read_files() {
         assert_eq!(output.stdout.as_slice(), b"");
         assert!(String::from_utf8_lossy(&output.stderr).contains("参数错误"));
     }
+    let duplicate = fixture.run(["structure", "--json", "--json", "缺失.txt"]);
+    assert_eq!(duplicate.status.code(), Some(2));
+    assert_eq!(duplicate.stderr.as_slice(), b"");
+    let report: serde_json::Value = serde_json::from_slice(&duplicate.stdout).unwrap();
+    assert_eq!(report["stage"], "arguments");
+    assert_eq!(report["error"]["code"], "invalid_arguments");
+    assert!(
+        report["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("--json")
+    );
     let help = fixture.run(["structure", "--help"]);
     assert_eq!(help.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&help.stdout).contains("structure [--json] [--titles]"));
+    let help_text = String::from_utf8_lossy(&help.stdout);
+    assert!(help_text.contains("structure [--json] [--titles] [--summary]"));
+    assert!(help_text.contains("--summary"));
 }
 
 #[test]

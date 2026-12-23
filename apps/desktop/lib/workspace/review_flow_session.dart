@@ -56,6 +56,7 @@ extension ReviewFlowSession on ReviewFlowState {
         'readerProfile': _readerProfile.id,
         'readerLayout': _readerLayout,
         'mergeLines': _mergeLines,
+        'preserveSourceCss': _preserveSourceCss,
         'refreshIdentifier': _refreshIdentifier,
       },
       'outputDirectory': _outputDirectory.text,
@@ -274,6 +275,10 @@ extension ReviewFlowSession on ReviewFlowState {
             : 'standard';
         _mergeLines = layout is Map && layout['mergeLines'] is bool
             ? layout['mergeLines'] as bool
+            : false;
+        _preserveSourceCss =
+            layout is Map && layout['preserveSourceCss'] is bool
+            ? layout['preserveSourceCss'] as bool
             : false;
         _refreshIdentifier =
             layout is Map && layout['refreshIdentifier'] is bool

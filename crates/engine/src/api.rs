@@ -108,6 +108,10 @@ pub(crate) fn read_error(error: &TxtInspectionError) -> EngineError {
 pub struct TxtWorkspace {
     pub suggested_title: Option<String>,
     pub suggested_author: Option<String>,
+    /// EPUB 等来源自带的书目信息（译者、出版社、ISBN、语言、分类、简介）。
+    pub metadata: BookMetadata,
+    /// 原书封面图片字节（PNG 或 JPEG 等），无封面时为空。
+    pub cover_bytes: Vec<u8>,
     pub fingerprint: String,
     pub source_format: String,
     pub inspection: TxtInspection,
@@ -146,7 +150,10 @@ pub struct ChapterPreview {
 fn character_count(text: &str, span: &SourceSpan) -> usize {
     text.get(span.start_byte..span.end_byte_exclusive)
         .map_or(0, |source| {
-            source.chars().filter(|c| !c.is_whitespace()).count()
+            source
+                .chars()
+                .filter(|c| !c.is_whitespace() && *c != '\0' && *c != '\u{FFFC}')
+                .count()
         })
 }
 
@@ -214,6 +221,8 @@ fn workspace(
     TxtWorkspace {
         suggested_title: None,
         suggested_author: None,
+        metadata: BookMetadata::default(),
+        cover_bytes: Vec::new(),
         fingerprint: String::new(),
         source_format: "txt".into(),
         inspection,
@@ -234,11 +243,15 @@ fn workspace(
 pub fn analyze_txt_book(path: String) -> Result<TxtWorkspace, EngineError> {
     crate::workflow::with_source(Path::new(&path), |text, encoding, bytes, format, info| {
         let inspection = txt_inspection::inspect_decoded(text, encoding, bytes, None);
-        let mut result = workspace(text, inspection, structure::parse_book(text), 512, 10_000);
+        let exclusions = structure::Exclusions::default();
+        let book = crate::workflow::source_book(text, info.outline.as_ref(), &exclusions);
+        let mut result = workspace(text, inspection, book, 512, 10_000);
         result.fingerprint = crate::workflow::fingerprint(text);
         result.source_format = format.into();
-        result.suggested_title = info.title;
-        result.suggested_author = info.author;
+        result.suggested_title.clone_from(&info.title);
+        result.suggested_author.clone_from(&info.author);
+        result.metadata = info.metadata();
+        result.cover_bytes.clone_from(&info.cover);
         for raw in txt_inspection::logical_lines(text).take(40) {
             let line = raw.trim();
             if line.starts_with('第') {
@@ -546,6 +559,7 @@ pub struct BookMetadata {
 /// from it. Zero values and empty strings keep the built-in layout and metadata
 /// behaviour.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // Independent EPUB layout switches bridged to Dart.
 pub struct LayoutPlan {
     /// Body font size in percent; 0 keeps the default. Allowed: 50-300.
     pub font_size_percent: u32,
@@ -576,6 +590,9 @@ pub struct LayoutPlan {
     /// Mix the export time into the EPUB identifier so reading apps refresh
     /// cached copies after a re-export.
     pub refresh_identifier: bool,
+    /// Append sanitized local stylesheets from the source EPUB and keep element
+    /// `class` attributes. Off by default so 净书阁 layout stays primary.
+    pub preserve_source_css: bool,
 }
 
 #[derive(Default, Clone)]

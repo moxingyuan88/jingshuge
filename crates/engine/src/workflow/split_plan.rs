@@ -319,7 +319,10 @@ fn residual_over(weights: &[usize], markers: &[(usize, Kind)]) -> usize {
 }
 
 fn is_prose_line(trimmed: &str) -> bool {
-    !trimmed.is_empty() && !is_separator(trimmed) && !is_heading_ad(trimmed)
+    !trimmed.is_empty()
+        && !trimmed.contains('\0')
+        && !is_separator(trimmed)
+        && !is_heading_ad(trimmed)
 }
 
 /// Split a line range into physical paragraphs: blank lines, separators and
@@ -572,12 +575,14 @@ fn cut_for(
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn validate_cuts(
     text: &str,
     before: &BookStructure,
     allow: &[String],
     chapter_index: usize,
     cuts: &mut [SplitCut],
+    toc_locked: bool,
 ) -> Option<Vec<usize>> {
     if cuts.is_empty() {
         return None;
@@ -586,7 +591,10 @@ fn validate_cuts(
     if cuts.iter().any(|cut| {
         lines.get(cut.line.saturating_sub(1)).is_none_or(|raw| {
             let trimmed = raw.trim();
-            trimmed.is_empty() || is_separator(trimmed) || is_heading_ad(trimmed)
+            trimmed.is_empty()
+                || raw.contains('\0')
+                || is_separator(trimmed)
+                || is_heading_ad(trimmed)
         })
     }) {
         return None;
@@ -601,7 +609,11 @@ fn validate_cuts(
         return None;
     }
     let revised = cleanup::apply_edits(text, &changes, &selected, true);
-    let after = crate::structure::parse_book(&revised);
+    let after = if toc_locked {
+        crate::source_outline::after_edits(&revised, before, &changes, &selected, &selected)
+    } else {
+        crate::structure::parse_book(&revised)
+    };
     let manual_lines = selected.clone();
     let inserted = outline_guard::inserted_line_starts(&changes, &selected, &manual_lines);
     let mapping = outline_guard::map_outline(before, &after, &changes, &selected, &inserted)?;
@@ -645,6 +657,7 @@ fn validate_cuts(
     Some(segments)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn try_plan(
     text: &str,
     book: &BookStructure,
@@ -653,6 +666,7 @@ fn try_plan(
     chapter: &Chapter,
     analysis: &Analysis<'_>,
     use_natural: bool,
+    toc_locked: bool,
 ) -> Option<(Vec<SplitCut>, Vec<usize>)> {
     let atoms = build_atoms(
         &analysis.body,
@@ -662,10 +676,11 @@ fn try_plan(
     );
     let segments = balanced_segments(&atoms)?;
     let mut cuts = cut_for(&analysis.body, &atoms, &segments, chapter, chapter_index);
-    let segments = validate_cuts(text, book, allow, chapter_index, &mut cuts)?;
+    let segments = validate_cuts(text, book, allow, chapter_index, &mut cuts, toc_locked)?;
     Some((cuts, segments))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn effective_plan(
     text: &str,
     book: &BookStructure,
@@ -673,6 +688,7 @@ fn effective_plan(
     chapter_index: usize,
     chapter: &Chapter,
     analysis: &Analysis<'_>,
+    toc_locked: bool,
 ) -> SplitPlan {
     let base = SplitPlan {
         mode: analysis.mode.to_owned(),
@@ -694,13 +710,51 @@ fn effective_plan(
         // following outline we leave the decision to the reader instead of
         // silently switching to arbitrary paragraph cuts.
         if analysis.natural.is_empty() {
-            try_plan(text, book, allow, chapter_index, chapter, analysis, false)
+            try_plan(
+                text,
+                book,
+                allow,
+                chapter_index,
+                chapter,
+                analysis,
+                false,
+                toc_locked,
+            )
         } else {
-            try_plan(text, book, allow, chapter_index, chapter, analysis, true)
+            try_plan(
+                text,
+                book,
+                allow,
+                chapter_index,
+                chapter,
+                analysis,
+                true,
+                toc_locked,
+            )
         }
     } else {
-        try_plan(text, book, allow, chapter_index, chapter, analysis, true)
-            .or_else(|| try_plan(text, book, allow, chapter_index, chapter, analysis, false))
+        try_plan(
+            text,
+            book,
+            allow,
+            chapter_index,
+            chapter,
+            analysis,
+            true,
+            toc_locked,
+        )
+        .or_else(|| {
+            try_plan(
+                text,
+                book,
+                allow,
+                chapter_index,
+                chapter,
+                analysis,
+                false,
+                toc_locked,
+            )
+        })
     };
     let Some((cuts, segments)) = plan else {
         return SplitPlan {
@@ -742,10 +796,15 @@ pub(super) fn plan(
     allow: &[String],
     chapter_index: usize,
 ) -> Result<SplitPlan, EngineError> {
-    with_document(path, |text, _, _, _| {
+    with_document(path, |text, _, _, _, info| {
         checked(text, Some(expected))?;
         cleanup::validate_custom(allow).map_err(EngineError::cleanup)?;
-        let book = crate::structure::parse_book(text);
+        let book = super::source_book(
+            text,
+            info.outline.as_ref(),
+            &crate::structure::Exclusions::default(),
+        );
+        let toc_locked = info.outline.is_some() && book.chapter_count() > 0;
         let chapters: Vec<_> = book
             .volumes
             .iter()
@@ -766,6 +825,7 @@ pub(super) fn plan(
             chapter_index,
             chapter,
             &analysis,
+            toc_locked,
         ))
     })
 }

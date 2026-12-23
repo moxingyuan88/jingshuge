@@ -14,11 +14,31 @@ use crate::txt_inspection::{self, TxtEncoding, logical_lines};
 
 pub(crate) fn with_document<T>(
     path: &Path,
-    consume: impl FnOnce(&str, TxtEncoding, u64, &str) -> Result<T, EngineError>,
+    consume: impl FnOnce(
+        &str,
+        TxtEncoding,
+        u64,
+        &str,
+        &crate::ebook::SourceInfo,
+    ) -> Result<T, EngineError>,
 ) -> Result<T, EngineError> {
-    with_source(path, |text, enc, size, format, _| {
-        consume(text, enc, size, format)
+    with_source(path, |text, enc, size, format, info| {
+        consume(text, enc, size, format, &info)
     })
+}
+
+pub(crate) fn source_book(
+    text: &str,
+    outline: Option<&crate::source_outline::SourceOutline>,
+    exclusions: &structure::Exclusions,
+) -> BookStructure {
+    if let Some(o) = outline {
+        let book = crate::source_outline::from_outline(text, o);
+        if book.chapter_count() > 0 {
+            return book;
+        }
+    }
+    structure::parse_book_with(text, exclusions)
 }
 
 pub(crate) fn with_source<T>(
@@ -53,6 +73,257 @@ pub(crate) fn with_source<T>(
     }
 }
 
+/// Read-only diagnostic failure shared by CLI `inspect`, `structure` and
+/// `headings`. TXT inputs keep the historical structured error codes and detail
+/// fields (plus a human-readable `message`); EPUB/DOCX archive and content
+/// failures report the engine's `code` and `message`.
+#[derive(Debug)]
+pub enum SourceError {
+    Inspection(txt_inspection::TxtInspectionError),
+    Import(EngineError),
+}
+
+impl SourceError {
+    fn from_engine(error: EngineError) -> Self {
+        use txt_inspection::{IoFailureKind, ReadOperation, TxtInspectionError};
+        let mapped = match error.code.as_str() {
+            "input.not_found" => Some(TxtInspectionError::ReadFailed {
+                operation: ReadOperation::Open,
+                kind: IoFailureKind::NotFound,
+            }),
+            "input.permission_denied" => Some(TxtInspectionError::ReadFailed {
+                operation: ReadOperation::Open,
+                kind: IoFailureKind::PermissionDenied,
+            }),
+            "input.not_file" => Some(TxtInspectionError::NotARegularFile),
+            "input.read_failed" => Some(TxtInspectionError::ReadFailed {
+                operation: ReadOperation::Read,
+                kind: IoFailureKind::Other,
+            }),
+            "input.unsupported" => Some(TxtInspectionError::UnsupportedExtension),
+            _ => None,
+        };
+        mapped.map_or(Self::Import(error), Self::Inspection)
+    }
+}
+
+fn diagnostic_encoding_label(encoding: TxtEncoding) -> &'static str {
+    match encoding {
+        TxtEncoding::Utf8 => "UTF-8",
+        TxtEncoding::Utf8Bom => "UTF-8（BOM）",
+        TxtEncoding::Utf16LeBom => "UTF-16 LE（BOM）",
+        TxtEncoding::Utf16BeBom => "UTF-16 BE（BOM）",
+        TxtEncoding::Gb18030 => "GB18030",
+    }
+}
+
+fn diagnostic_message(error: &txt_inspection::TxtInspectionError) -> String {
+    use txt_inspection::{IoFailureKind, ReadOperation, TxtInspectionError};
+    match error {
+        TxtInspectionError::UnsupportedExtension => "仅支持 TXT、EPUB 或 DOCX 书稿。".into(),
+        TxtInspectionError::NotARegularFile => "路径必须指向普通文件。".into(),
+        TxtInspectionError::TooManyLines { limit_lines } => {
+            format!("整本分章的索引上限为 {limit_lines} 行，可使用 inspect 查看行级候选。")
+        }
+        TxtInspectionError::FileTooLarge {
+            limit_bytes,
+            observed_bytes,
+        } => {
+            format!("文件为 {observed_bytes} 字节，超过当前诊断的资源保护限额 {limit_bytes} 字节。")
+        }
+        TxtInspectionError::ReadFailed { operation, kind } => {
+            let operation = match operation {
+                ReadOperation::Open => "打开文件",
+                ReadOperation::Metadata => "读取文件信息",
+                ReadOperation::Read => "读取文件内容",
+            };
+            let kind = match kind {
+                IoFailureKind::NotFound => "文件不存在",
+                IoFailureKind::PermissionDenied => "没有访问权限",
+                IoFailureKind::InvalidInput => "路径或输入无效",
+                IoFailureKind::Interrupted => "读取被中断",
+                IoFailureKind::UnexpectedEof => "文件意外结束",
+                IoFailureKind::OutOfMemory => "内存不足",
+                IoFailureKind::Other => "系统读取错误",
+            };
+            format!("{operation}时发生错误，{kind}。")
+        }
+        TxtInspectionError::DecodeFailed { encoding } => format!(
+            "无法按 {} 完整解码，请检查文件编码。",
+            diagnostic_encoding_label(*encoding)
+        ),
+    }
+}
+
+impl Serialize for SourceError {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        match self {
+            Self::Inspection(error) => {
+                use txt_inspection::TxtInspectionError;
+                let mut map = serializer.serialize_map(None)?;
+                match error {
+                    TxtInspectionError::UnsupportedExtension => {
+                        map.serialize_entry("code", &"unsupported_extension")?;
+                    }
+                    TxtInspectionError::NotARegularFile => {
+                        map.serialize_entry("code", &"not_a_regular_file")?;
+                    }
+                    TxtInspectionError::TooManyLines { limit_lines } => {
+                        map.serialize_entry("code", &"too_many_lines")?;
+                        map.serialize_entry("limit_lines", limit_lines)?;
+                    }
+                    TxtInspectionError::FileTooLarge {
+                        limit_bytes,
+                        observed_bytes,
+                    } => {
+                        map.serialize_entry("code", &"file_too_large")?;
+                        map.serialize_entry("limit_bytes", limit_bytes)?;
+                        map.serialize_entry("observed_bytes", observed_bytes)?;
+                    }
+                    TxtInspectionError::ReadFailed { operation, kind } => {
+                        map.serialize_entry("code", &"read_failed")?;
+                        map.serialize_entry("operation", operation)?;
+                        map.serialize_entry("kind", kind)?;
+                    }
+                    TxtInspectionError::DecodeFailed { encoding } => {
+                        map.serialize_entry("code", &"decode_failed")?;
+                        map.serialize_entry("encoding", encoding)?;
+                    }
+                }
+                map.serialize_entry("message", &diagnostic_message(error))?;
+                map.end()
+            }
+            Self::Import(error) => {
+                let mut map = serializer.serialize_map(Some(2))?;
+                map.serialize_entry("code", &error.code)?;
+                map.serialize_entry("message", &error.message)?;
+                map.end()
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for SourceError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Inspection(error) => formatter.write_str(&diagnostic_message(error)),
+            Self::Import(error) => formatter.write_str(&error.message),
+        }
+    }
+}
+
+fn supported_source_ext(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("txt")
+                || ext.eq_ignore_ascii_case("epub")
+                || ext.eq_ignore_ascii_case("docx")
+        })
+}
+
+/// Candidate-line diagnostic for TXT, EPUB or DOCX. For EPUB/DOCX it inspects
+/// the extracted UTF-8 text (`encoding` is `utf8`, `input_bytes` is the archive
+/// size); line-shape candidates do not replace the EPUB navigation outline.
+///
+/// # Errors
+/// Returns an unsupported-extension, unreadable, archive or limit error.
+pub fn inspect_source(
+    path: &Path,
+    max_preview: Option<usize>,
+) -> Result<txt_inspection::TxtInspection, SourceError> {
+    if !supported_source_ext(path) {
+        return Err(SourceError::Inspection(
+            txt_inspection::TxtInspectionError::UnsupportedExtension,
+        ));
+    }
+    let is_txt = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"));
+    if is_txt {
+        return txt_inspection::inspect_txt(path, max_preview).map_err(SourceError::Inspection);
+    }
+    with_source(path, |text, encoding, bytes, _, _| {
+        Ok(txt_inspection::inspect_decoded(
+            text,
+            encoding,
+            bytes,
+            max_preview,
+        ))
+    })
+    .map_err(SourceError::from_engine)
+}
+
+/// Whole-book structure for TXT, EPUB or DOCX. EPUB books with a usable
+/// navigation outline use that outline's volumes and chapters, so chapter
+/// order and indices match `review` and `export`.
+///
+/// # Errors
+/// Returns an unsupported-extension, unreadable, archive or limit error.
+pub fn structure_source(path: &Path) -> Result<structure::TxtStructure, SourceError> {
+    if !supported_source_ext(path) {
+        return Err(SourceError::Inspection(
+            txt_inspection::TxtInspectionError::UnsupportedExtension,
+        ));
+    }
+    let is_txt = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"));
+    if is_txt {
+        return structure::structure_txt(path).map_err(SourceError::Inspection);
+    }
+    with_source(path, |text, encoding, input_bytes, _, info| {
+        let book = source_book(
+            text,
+            info.outline.as_ref(),
+            &structure::Exclusions::default(),
+        );
+        let oversized = structure::oversized_chapters(&book, structure::OVERSIZED_BODY_UNITS);
+        Ok(structure::TxtStructure {
+            input_bytes,
+            encoding,
+            book,
+            oversized_threshold: structure::OVERSIZED_BODY_UNITS,
+            oversized_chapters: oversized,
+        })
+    })
+    .map_err(SourceError::from_engine)
+}
+
+/// Non-standard heading review for TXT, EPUB or DOCX. EPUB books use the
+/// navigation outline when available so chapter boundaries match `structure`.
+///
+/// # Errors
+/// Returns an unsupported-extension, unreadable, archive or limit error.
+pub fn heading_review_source(
+    path: &Path,
+) -> Result<Vec<crate::heading_review::HeadingSuggestion>, SourceError> {
+    if !supported_source_ext(path) {
+        return Err(SourceError::Inspection(
+            txt_inspection::TxtInspectionError::UnsupportedExtension,
+        ));
+    }
+    let is_txt = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"));
+    if is_txt {
+        return crate::heading_review::review_txt(path).map_err(SourceError::Inspection);
+    }
+    with_source(path, |text, _, _, _, info| {
+        let book = source_book(
+            text,
+            info.outline.as_ref(),
+            &structure::Exclusions::default(),
+        );
+        Ok(crate::heading_review::scan(text, &book))
+    })
+    .map_err(SourceError::from_engine)
+}
+
 pub(crate) fn fingerprint(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
@@ -81,7 +352,7 @@ pub struct Review {
 mod edition;
 pub use edition::{Edition, Heading};
 mod manual;
-mod outline_guard;
+pub(crate) mod outline_guard;
 mod split;
 mod split_plan;
 pub use manual::Revision;
@@ -92,10 +363,10 @@ pub(crate) fn preview_line(
     allow: &[String],
     line: usize,
 ) -> Result<crate::api::BodyLine, EngineError> {
-    with_document(path, |text, _, _, _| {
+    with_document(path, |text, _, _, _, info| {
         checked(text, Some(expected))?;
         let exclusions = crate::cleanup::exclusions(allow).map_err(EngineError::cleanup)?;
-        let book = structure::parse_with_progress(text, &exclusions, &mut |_| Ok::<_, String>(()))?;
+        let book = source_book(text, info.outline.as_ref(), &exclusions);
         manual::preview(text, &book, allow, line).map_err(Into::into)
     })
 }
@@ -193,12 +464,12 @@ fn review_checked(
     offset: usize,
     limit: usize,
 ) -> Result<Review, EngineError> {
-    with_document(path, |text, _, _, _| {
+    with_document(path, |text, _, _, _, info| {
         let fingerprint = checked(text, expected)?;
         crate::cleanup::validate_custom(allow).map_err(EngineError::cleanup)?;
         let exclusions = crate::cleanup::exclusions(allow).map_err(EngineError::cleanup)?;
-        let book = structure::parse_book_with(text, &exclusions);
-        let changes = outline_guard::plan(text, &book, allow);
+        let book = source_book(text, info.outline.as_ref(), &exclusions);
+        let changes = outline_guard::plan_for_source(text, &book, allow, info.outline.is_some());
         let total = changes.len();
         let range = offset.min(total)..offset.saturating_add(limit).min(total);
         Ok(Review {
@@ -394,13 +665,21 @@ fn adjust_volumes(
     Ok(())
 }
 
-fn render_text(text: &str) -> Result<Vec<u8>, String> {
+fn render_text(text: &str, rich_tokens: bool) -> Result<Vec<u8>, String> {
     if text.trim().is_empty() {
         return Err("没有可导出的正文，请检查书稿和已选建议。".into());
+    }
+    if rich_tokens {
+        let plain = text
+            .replace(crate::ebook::IMAGE_TOKEN, "[插图]")
+            .replace(crate::ebook::rich::TABLE_CELL_SEP, "\t")
+            .replace('\u{2028}', "\n");
+        return Ok(plain.into_bytes());
     }
     Ok(text.as_bytes().to_vec())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_book(
     text: &str,
     book: &BookStructure,
@@ -408,20 +687,22 @@ fn render_book(
     format: &str,
     plan: Option<&crate::api::DesktopPlan>,
     edition: &Edition,
+    rich: Option<&crate::ebook::RichExtras>,
+    rich_tokens: bool,
     progress: &mut impl FnMut(&str) -> Result<(), String>,
 ) -> Result<Vec<u8>, String> {
     if format == "txt" {
-        return render_text(text);
+        return render_text(text, rich_tokens);
     }
     if format == "epub" {
         return crate::ebook::epub_with_progress_mode(
-            text, book, title, plan, progress, false, edition,
+            text, book, title, plan, progress, false, edition, rich,
         );
     }
     if format == "azw3" || format == "kfx" {
         // boko's KFX navigation needs element anchors instead of `<body id="start">`.
         let epub = crate::ebook::epub_with_progress_mode(
-            text, book, title, plan, progress, true, edition,
+            text, book, title, plan, progress, true, edition, rich,
         )?;
         return crate::boko::convert(&epub, format, progress);
     }
@@ -488,30 +769,71 @@ pub fn export_edition(
                 Selection::Desktop(_, _, plan) => plan.clone(),
                 _ => crate::api::DesktopPlan::default(),
             };
-            if plan.cover_png.is_empty() {
-                plan.cover_png = info.cover;
-            }
             if plan.author.trim().is_empty() {
-                plan.author = info.author.unwrap_or_default();
+                plan.author = info.author.clone().unwrap_or_default();
+            }
+            let source_meta = info.metadata();
+            if plan.metadata.translator.is_empty() {
+                plan.metadata.translator = source_meta.translator;
             }
             if plan.metadata.publisher.is_empty() {
-                plan.metadata.publisher = info.publisher.unwrap_or_default();
+                plan.metadata.publisher = source_meta.publisher;
+            }
+            if plan.metadata.isbn.is_empty() {
+                plan.metadata.isbn = source_meta.isbn;
+            }
+            if plan.metadata.subjects.is_empty() {
+                plan.metadata.subjects = source_meta.subjects;
             }
             if plan.metadata.description.is_empty() {
-                plan.metadata.description = info.description.unwrap_or_default();
+                plan.metadata.description = source_meta.description;
+            }
+            if plan.metadata.language.trim().is_empty() {
+                plan.metadata.language = source_meta.language;
             }
             inherited = Some(plan);
         }
+        let fallback_title;
+        let title = if options.title.trim().is_empty() {
+            fallback_title = info
+                .title
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+                .or_else(|| {
+                    path.file_stem()
+                        .and_then(|value| value.to_str())
+                        .map(str::to_owned)
+                })
+                .unwrap_or_else(|| "未命名".into());
+            fallback_title.as_str()
+        } else {
+            options.title
+        };
         export_document(
+            path,
             text,
+            format,
+            &info,
             output,
             options,
+            title,
             &ext,
             edition,
             inherited.as_ref(),
             &mut progress,
         )
     })
+}
+
+fn desktop_plan_for_render(
+    inherited: Option<&crate::api::DesktopPlan>,
+    desktop: Option<&crate::api::DesktopPlan>,
+) -> bool {
+    inherited
+        .or(desktop)
+        .is_some_and(|plan| plan.layout.preserve_source_css)
 }
 
 fn validate_output_path(output: &Path, ext: &str) -> Result<(), EngineError> {
@@ -537,6 +859,7 @@ fn plan_revisions(
     text: &str,
     book: &BookStructure,
     options: &ExportOptions<'_>,
+    toc_locked: bool,
 ) -> Result<RevisionPlan, String> {
     let multiline = options.selection.permits_multiline();
     let mut changes = match options.selection {
@@ -545,6 +868,7 @@ fn plan_revisions(
             options.expected.ok_or("手动编辑需要书稿指纹。")?;
             manual::plan(text, book, options.allow, edits, false)?
         }
+        _ if toc_locked => outline_guard::plan_for_source(text, book, options.allow, true),
         _ => outline_guard::plan(text, book, options.allow),
     };
     let mut selected = select(&mut changes, &options.selection)?;
@@ -592,6 +916,7 @@ fn apply_revisions(
     book: &mut BookStructure,
     plan: &RevisionPlan,
     multiline: bool,
+    toc_locked: bool,
     exclusions: &structure::Exclusions,
     progress: &mut impl FnMut(&str) -> Result<(), String>,
 ) -> Result<(String, Option<Vec<usize>>), String> {
@@ -601,9 +926,13 @@ fn apply_revisions(
     }
     let revised = cleanup::apply_edits(text, &plan.changes, &plan.selected, multiline);
     progress("复查卷章")?;
-    let after = structure::parse_with_progress(&revised, exclusions, progress)?;
     let inserted =
         outline_guard::inserted_line_starts(&plan.changes, &plan.selected, &plan.manual_lines);
+    let after = if toc_locked {
+        crate::source_outline::after_edits(&revised, book, &plan.changes, &plan.selected, &inserted)
+    } else {
+        structure::parse_with_progress(&revised, exclusions, progress)?
+    };
     let Some(mapping) =
         outline_guard::map_outline(book, &after, &plan.changes, &plan.selected, &inserted)
     else {
@@ -644,10 +973,15 @@ fn desktop_export_plan<'a>(
     Ok(Some(plan))
 }
 
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn export_document(
+    source_path: &Path,
     text: &str,
+    source_format: &str,
+    info: &crate::ebook::SourceInfo,
     output: &Path,
     options: &ExportOptions<'_>,
+    title: &str,
     ext: &str,
     edition: &Edition,
     inherited: Option<&crate::api::DesktopPlan>,
@@ -657,19 +991,51 @@ fn export_document(
     let source_hash = checked(text, options.expected)?;
     crate::cleanup::validate_custom(options.allow).map_err(EngineError::cleanup)?;
     let exclusions = cleanup::exclusions(options.allow).map_err(EngineError::cleanup)?;
+    let toc_locked =
+        source_format == "epub" && edition.chapters.is_empty() && info.outline.is_some();
     progress("解析卷章")?;
+    let mut export_shifts: Vec<(usize, usize, usize)> = Vec::new();
+    let line_origin_map: Vec<Option<usize>>;
+    let mut effective_toc = false;
+    let mut renamed_source_lines: Vec<usize> = Vec::new();
     let (mut book, content, split_mapping, applied) = if edition.chapters.is_empty() {
-        let mut book = structure::parse_with_progress(text, &exclusions, progress)?;
+        let outline_book = if toc_locked {
+            info.outline
+                .as_ref()
+                .map(|o| crate::source_outline::from_outline(text, o))
+                .filter(|b| b.chapter_count() > 0)
+        } else {
+            None
+        };
+        effective_toc = outline_book.is_some();
+        let mut book = match outline_book {
+            Some(b) => b,
+            None => structure::parse_with_progress(text, &exclusions, progress)?,
+        };
         progress("检查修订")?;
-        let plan = plan_revisions(text, &book, options)?;
+        let plan = plan_revisions(text, &book, options, effective_toc)?;
+        renamed_source_lines = plan
+            .changes
+            .iter()
+            .filter(|c| c.reason == "标题修订" && plan.selected.contains(&c.line))
+            .map(|c| c.line)
+            .collect();
         let (content, mapping) = apply_revisions(
             text,
             &mut book,
             &plan,
             options.selection.permits_multiline(),
+            effective_toc,
             &exclusions,
             progress,
         )?;
+        export_shifts = outline_guard::shifts(&plan.changes, &plan.selected);
+        line_origin_map = crate::ebook::rich::map_original_lines(
+            text,
+            &plan.changes,
+            &plan.selected,
+            options.selection.permits_multiline(),
+        );
         (book, content, mapping, plan.selected.len())
     } else {
         if options.expected.is_none() || !matches!(options.selection, Selection::Desktop([], [], _))
@@ -680,6 +1046,7 @@ fn export_document(
         let mut changes = cleanup::suggest(text, &book, options.allow);
         let selected = select(&mut changes, &options.selection)?;
         let content = cleanup::apply(text, &changes, &selected);
+        line_origin_map = crate::ebook::rich::map_original_lines(text, &changes, &selected, false);
         let removed: Vec<_> = changes
             .iter()
             .filter(|c| c.replacement.is_empty() && selected.contains(&c.line))
@@ -695,13 +1062,103 @@ fn export_document(
     progress("生成文件")?;
     let desktop_plan =
         desktop_export_plan(&mut book, &options.selection, split_mapping.as_deref(), ext)?;
+    let mut rich_storage = None;
+    if matches!(source_format, "epub" | "docx") && ext != "txt" {
+        let has_volume_starts = matches!(
+            options.selection,
+            Selection::Desktop(_, _, plan) if !plan.volume_starts.is_empty()
+        );
+        let toc_nav = info.outline.as_ref().and_then(|o| {
+            if !effective_toc || has_volume_starts {
+                return None;
+            }
+            let mut items =
+                crate::source_outline::resolve_nav(&o.toc, &content, &book, &export_shifts);
+            if !renamed_source_lines.is_empty() {
+                let content_lines: Vec<&str> =
+                    crate::txt_inspection::logical_lines(&content).collect();
+                let mut renamed_labels = HashMap::new();
+                for line in &renamed_source_lines {
+                    let mapped = outline_guard::shifted(&export_shifts, *line);
+                    if let Some(raw) = mapped.checked_sub(1).and_then(|i| content_lines.get(i)) {
+                        let label = raw.trim();
+                        if !label.is_empty() {
+                            renamed_labels.insert(mapped, label.to_owned());
+                        }
+                    }
+                }
+                crate::source_outline::apply_nav_renames(&mut items, &renamed_labels);
+            }
+            Some(items)
+        });
+        let token_total = content.matches(crate::ebook::IMAGE_TOKEN).count();
+        let used: Vec<_> = info.images.iter().take(token_total).collect();
+        let mut unique_paths: Vec<(String, crate::ebook::ImageKind)> = Vec::new();
+        let mut path_to_unique: HashMap<&str, usize> = HashMap::new();
+        for img in &used {
+            if !path_to_unique.contains_key(img.path.as_str()) {
+                let index = unique_paths.len();
+                path_to_unique.insert(img.path.as_str(), index);
+                unique_paths.push((img.path.clone(), img.kind));
+            }
+        }
+        let loaded = crate::ebook::read_epub_images(source_path, &unique_paths)?;
+        let mut files = Vec::with_capacity(loaded.len());
+        let mut hrefs = Vec::with_capacity(loaded.len());
+        for (i, (kind, bytes)) in loaded.into_iter().enumerate() {
+            let name = format!("img{}.{ext}", i + 1, ext = kind.extension());
+            hrefs.push(format!("images/{name}"));
+            files.push(crate::ebook::ExportImageFile { name, bytes, kind });
+        }
+        let tokens = used
+            .iter()
+            .filter_map(|img| {
+                let index = *path_to_unique.get(img.path.as_str())?;
+                Some(crate::ebook::ExportImageToken {
+                    href: hrefs.get(index)?.clone(),
+                    alt: img.alt.clone(),
+                })
+            })
+            .collect();
+        let preserve_css = desktop_plan_for_render(inherited, desktop_plan);
+        let line_styles = if info.line_styles.is_empty() {
+            Vec::new()
+        } else {
+            crate::ebook::rich::map_rich_lines(
+                text,
+                &info.line_styles,
+                &line_origin_map,
+                &content,
+                preserve_css,
+            )
+        };
+        let source_css = if preserve_css {
+            info.source_css.clone()
+        } else {
+            String::new()
+        };
+        rich_storage = Some(crate::ebook::RichExtras {
+            tokens,
+            images: files,
+            cover: info
+                .cover_kind
+                .filter(|_| !info.cover.is_empty())
+                .map(|kind| (info.cover.clone(), kind)),
+            nav: toc_nav,
+            line_styles,
+            source_css,
+            preserve_source_css: preserve_css,
+        });
+    }
     let data = render_book(
         &content,
         &book,
-        options.title,
+        title,
         ext,
         inherited.or(desktop_plan),
         edition,
+        rich_storage.as_ref(),
+        matches!(source_format, "epub" | "docx"),
         progress,
     )?;
     progress("核对输出")?;

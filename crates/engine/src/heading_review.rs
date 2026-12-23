@@ -314,7 +314,7 @@ impl Series<'_> {
     }
 }
 
-fn scan(text: &str, book: &BookStructure) -> Vec<HeadingSuggestion> {
+pub(crate) fn scan(text: &str, book: &BookStructure) -> Vec<HeadingSuggestion> {
     let lines: Vec<_> = logical_lines(text).map(str::trim).collect();
     let mut boundaries = vec![Boundary::None; lines.len()];
     for v in &book.volumes {

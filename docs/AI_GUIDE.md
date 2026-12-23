@@ -1,0 +1,98 @@
+# 净书阁命令行 · AI 助手快速上手
+
+本页给使用净书阁命令行的 AI 助手（或想用脚本调用的用户）一份最短的可靠路径。完整字段与细节见[命令行说明](CLI.md)；程序自带 `jingshuge-cli capabilities --json` 可随时输出机器可读的工具名片与字段清单。
+
+## 什么时候用
+
+- 把 TXT、EPUB、DOCX 书稿整理并导出为 EPUB 3、AZW3、KFX 或 UTF-8 TXT；**EPUB 输入导出电子书默认保留原封面、插图原位、多级目录、粗斜体/居中/引用/列表/表格、脚注与内部链接**；**DOCX 输入导出电子书默认保留包内支持的 PNG/JPG/GIF/WebP 插图原位（去重打包）、直接粗斜体/居中/引用/`numPr` 列表/表格（表头 `tblHeader`）、软换行 `<br/>`、脚注尾注 `<aside>` 与 `noteref`、书签内部链接**（不继承原封面，复杂公式需先在 Word 改写）。
+- 需要复核清理建议（广告、分隔线、水印）、修改章名卷名、设置卷首、切分超大章、插入或替换正文。
+- 需要与桌面端一致的导出计划（书名、作者、封面、版式、阅读器预设、原书 CSS 开关）。
+
+命令名是 `jingshuge-cli`，别名 `txt2epub`；安装版里的 `jingshuge.exe` 是图形界面，不要用它跑命令行。所有命令非交互，`--json` 可放在命令前或命令后；有疑问先看 `jingshuge-cli <命令> --help`。
+
+## 五步流程
+
+以下五步对 `书稿.txt` 和 `书稿.epub`（以及 `书稿.docx`）完全相同，直接替换文件名即可（第 5 步 `verify` 只验导出的 `.epub`）：
+
+1. 看结构：`jingshuge-cli structure --json --summary --titles 书稿.txt`
+   得到 `volumes[].chapters[]` 的 `chapter_index`（**全书** 0 起序号，供 `--split`/`--volume-start`/`split-plan` 使用；`chapter_index_in_volume` 才是卷内序号）、`heading_line`、行范围与 `oversized_chapters`。EPUB 优先沿用原书 nav/NCX 目录。
+2. 复核：`jingshuge-cli review --json --text 书稿.txt`
+   得到 64 位 `fingerprint`（提取后正文的 SHA-256）、`rows[]` 的 `line/reason/delete_line`。带 `--text` 时另有 `original/replacement` 文本字段；不带 `--text` 时**直接省略这两个键**（隐藏正文，按字段不存在判断，不要断言为 `""`）。
+3. 看正文：`jingshuge-cli lines --json --fingerprint <指纹> --start 100 --count 30 书稿.txt`
+   只读，最多 200 行；任何修订前先用它确认原文与行号（EPUB 与 DOCX 的插图锚点在 `lines` 中都显示为 `[插图]`，含插图锚点的行——包括行内图所在行——受保护不能改）。
+4. 导出：`jingshuge-cli export --json --fingerprint <指纹> --apply-all --out 成品.epub 书稿.txt`
+   不带清理选项时保留每一行；EPUB 输入默认不合并段落并保留插图/封面/目录/富样式/脚注；DOCX 输入默认保留插图/富样式/脚注与书签链接（不继承封面，默认 `merge_lines=false`，导出 TXT 时插图写 `[插图]`、表格格间写 Tab）；导出成功的结果里有 `warnings`（如超大章）与 `epub_check`（成品自检）。
+5. 验收：`jingshuge-cli verify --json 成品.epub`
+   看 `results[0].valid`、`errors`、`warnings`；`checks` 是 14 项明细（章号缺口/重复只进 warnings，不影响 `valid`）。
+
+退出码：`0` 全部成功、`1` 文件或输出失败（仍输出 JSON 报告，逐本看 `error`）、`2` 参数错误、`130` 取消。
+
+## 常见任务配方
+
+| 任务 | 写法 |
+| --- | --- |
+| 只看不改 | `inspect`、`structure`、`headings`、`lines`、`review`、`split-plan`、`verify` 都是只读 |
+| 采纳全部清理建议 | `export --json --fingerprint <指纹> --apply-all --out 成品.epub 书稿.txt` |
+| 只采纳指定行 | `export --json --accept 3,5 --fingerprint <指纹> --out 成品.txt 书稿.txt`（保护选项需与复核时一致） |
+| 自动采纳但保留某几行 | `export --json --apply-all --keep 2,4 --fingerprint <指纹> --out 成品.txt 书稿.txt` |
+| 改一行 | `--replace 12 "新的整行。"`（文字里可直接换行或用 `\n` 转义，最多 64 行） |
+| 插入新内容 | `--insert-before 120 "新的一行。\n再一行。"`（插在第 120 行前，目标行须是可编辑正文行） |
+| 接句 | `--join 20` |
+| 改章节名 | `--rename-heading 8 "新章名"`（自动保留原“第8章 ”前缀；卷名要写完整卷标） |
+| 改卷名 / 定卷首 | `--volume-start 12 下卷`（从全书第 13 章起拆出新卷；`--volume-start 0 第一卷` 给第一卷命名） |
+| 切分超大章 | 先 `split-plan --json --fingerprint <指纹> --chapter 3 书稿.txt` 看 `cuts[]`，再 `export --json --fingerprint <指纹> --split 3 120 "第4章 新章" --out 成品.epub 书稿.txt` |
+| 完整排版导出 | 写 `plan.json`（字段见 `capabilities --json` 的 `plan_schema`），`export --json --plan plan.json --out 成品.epub 书稿.txt`，默认采纳未保留的建议，可与修订和 `--volume-start` 同用 |
+| 微信读书 / 多看 / Readest | `plan.json` 里写 `"layout": {"reader_profile": "wechat"}`（或 `duokan`、`readest`） |
+| 批量导出 | `export --json --out-dir out --format epub a.txt b.txt`（文件名加 `-整理`，不覆盖） |
+| 批量断点续跑 | 加 `--state-file 状态.json`，重启时原样加 `--resume`；参数、目录或输入变了会拒绝并说明原因 |
+| 自定义清理 | `--protect 关键词`、`--ad-word 词组`、`--allow-line 整行`、`--cleanup-rule "查找 => 替换"`、`--rules-file 规则.json` |
+| 取消长任务 | `--cancel-file 停止.flag`，出现该文件后退出码 130、不留半成品 |
+| EPUB 转干净 EPUB（保留原书封面/插图/目录/富样式） | 原样保留：`export --json --out 整理后.epub 原书.epub`；同时清理广告/分隔线：先 `review --json` 再 `export --json --apply-all --fingerprint <指纹> --out 整理后.epub 原书.epub` |
+| EPUB 里挑选部分清理行或改正文 | 行号与指纹取自该 `.epub` 的 `review`/`lines`，其余参数与 TXT 完全相同（`--accept`、`--replace`、`--insert-before`、`--rename-heading` 等） |
+| EPUB 导出纯文本 TXT | `export --json --out 纯文本.txt 原书.epub`（插图写 `[插图]`、表格格间写 Tab，不清理） |
+| 保留原书样式 CSS | 在 `plan.json` 写 `{"schema_version":1,"layout":{"preserve_source_css":true}}`，导出加 `--plan plan.json`（默认 `false`；引擎自动剔除 `@import`、外部 `url()` 与 `!important`） |
+| EPUB 指定章拆新卷 | 从 `structure --json --titles 原书.epub` 取该章**全书** `chapter_index`，执行 `export --json --fingerprint <指纹> --volume-start <chapter_index> 新卷名 --out 新.epub 原书.epub`（目录同步按新卷生成） |
+| EPUB 超大章切分 | 先 `split-plan --json --fingerprint <指纹> --chapter <全书 chapter_index> 原书.epub` 再 `--split`；切分章在正文独立成章，原多级 nav 分组保持不变。若要让目录也按新章列表生成，改用 `--plan` 的 `chapters` 清单（与 `--split` 不能同用） |
+| DOCX 带图转 EPUB（默认保留插图与富结构） | `export --json --out 整理后.epub 书稿.docx`（保留包内 PNG/JPG/GIF/WebP 插图原位并去重、粗斜体/居中/引用/`numPr` 列表/表格/`<br/>`、脚注尾注 `<aside>` 与 `noteref`、书签内部链接；不继承封面；随后 `verify --json 整理后.epub`） |
+| DOCX 清理并修订后导出带图 EPUB | 先 `review --json --text 书稿.docx` 拿指纹与建议，需要改行先 `lines --json --fingerprint <指纹> --start N --count M 书稿.docx`，再 `export --json --apply-all --fingerprint <指纹> --replace 行号 "新文本" --out 成品.epub 书稿.docx`（图片行会拒绝改删） |
+| DOCX 指定封面与阅读器预设导出 | 在 `plan.json` 写 `{"schema_version":1,"cover":"封面.png","layout":{"reader_profile":"wechat"}}`（`cover` 必须是 PNG，路径相对 `plan.json`；`merge_lines` 开启时图片/软换行/富样式行仍不合并），执行 `export --json --plan plan.json --out 成品.epub 书稿.docx` 后跑 `verify --json 成品.epub` |
+| DOCX 导出纯文本 TXT | `export --json --out 纯文本.txt 书稿.docx`（插图原位写 `[插图]`，表格格间写 Tab，软换行转换行） |
+
+所有修订（`--replace`、`--insert-before`、`--join`、`--rename-heading`、`--split`）以及 `--accept` 都需要先用 `review --json` 取指纹并传入 `--fingerprint`；书稿内容变化会被拒绝，重新 `review` 即可。修订不能作用于受保护的标题、空行、分隔线或保护词命中行（`--rename-heading` 与 `--split` 是标题的专用入口）。
+
+## 错误 → 对策
+
+| 看到什么 | 含义与做法 |
+| --- | --- |
+| 退出码 2；`error.code` 为 `invalid_arguments`（带 `--json` 时） | 参数写错。`error.message` 会点名出错的选项或字段，例如“未知选项：--bogus”“导出计划无效：unknown field `authors`, expected one of …”。按提示改参数或读 `--help` / `capabilities --json` |
+| `results[].error.code` 为 `read_failed` | 文件不存在或无权限；`operation` 与 `kind` 给出细因（`not_found` 等），`message` 为中文原因。TXT 编码错误 `code` 为 `decode_failed` |
+| `unsupported_extension` | 扩展名不在 TXT/EPUB/DOCX 之内（`verify`/`audit` 只收 `.epub`）。改用正确扩展名 |
+| `input.invalid_archive` / `input.limit_exceeded` / `input.unsupported`（在 `inspect`/`structure`/`headings`/`lines` 中） | EPUB/DOCX 包损坏、超过资源限额或不受支持；`message` 有中文说明，不要对同一坏包盲目重试 |
+| message 含“纯图片或固定版式”或“没有可提取的文字” | 这本 EPUB 提取不出正文文字（如纯漫画/扫描图），引擎拒绝导出也不会写出空书；向用户说明不支持纯图 EPUB |
+| `export_failed` 或读取报错且 message 提示“公式”或“改写为普通文本” | DOCX 含分式/上下标/矩阵等复杂 Office Math 公式（或含 `altChunk`）：先在 Word 中把公式改写为普通文本（线性公式如 `x+y=1` 可保留）、把外部嵌入内容合并进正文，再重新导入与 `review` 取新指纹；失败不会创建输出文件 |
+| message 含“无法编辑标题、空行、分隔线、受保护” | 手工修订落在了插图行（`[插图]`）或受保护行上：先用 `lines` 换到正常正文行再改 |
+| `review_failed` / `export_failed` 且 message 含“导出计划无效：unknown field …” | 计划文件字段拼错或类型不对，按点名的字段修正；`schema_version` 必须为 `1` |
+| message 含“书稿内容已变化”或“不在本次建议中” | 指纹过期或行号已失效：重新 `review --json` 并更新行号 |
+| message 含“目标文件已存在” | 不覆盖已有文件：换输出名或目录 |
+| message 含“第 N 行已有明确选择” | 同一行既有采纳/保留又有手工修订：去掉其中一个 |
+| message 含“--split 第 N 章第 M 行：…” | 切分点不满足条件（该章不足 2 万字、行不在正文内、新标题不可识别或切分后为空章），按提示换行或换标题 |
+| message 含“保留行与本次清理不匹配” | `--keep` 的行号不是清理建议行：用 `review` 返回的 `rows[].line` |
+| resume 时 message 含“不匹配” | 状态文件与本次调用的工作目录、参数或输入不一致：恢复原调用参数与文件 |
+| 退出码 130 或 `cancelled` | 出现取消标记；已完成项保留，换新的标记路径重新运行或用 `--resume` |
+| 导出结果 `warnings` 提到超大章 | 先 `structure --json --summary` 找到 `oversized_chapters`，再用 `split-plan` / `--split` 处理或接受现状 |
+| `epub_check.valid` 为 `false` | 成品自检未通过：看 `epub_check.errors`，并单独运行 `verify --json 成品.epub` 查看 14 项明细 |
+
+## 输出约定速查
+
+- 成功：`{"schema_version":1,"stage":"…","results":[{"path":"…","result":{…}}]}`；失败项改为 `"error":{"code","message"}`，两者互斥；`structure` 的 `schema_version` 为 2。
+- 带 `--json` 的参数错误：`{"schema_version":1,"stage":"arguments","error":{"code":"invalid_arguments","message":"…"}}`，退出码 2，标准错误为空。
+- 全部 `--json` 输出都是单行紧凑 JSON。需要摘要时：`structure --json --summary`，或只取需要的字段。
+- 只读命令都接受多个文件；`lines`、`split-plan`、`--plan` 与修订选项只接受一个文件。
+- `inspect`、`structure`、`headings`、`lines`、`review`、`split-plan`、`export` 都接受 `.txt`、`.epub`、`.docx`（不区分大小写）；只有 `verify`/`audit` 只收 `.epub`。`inspect`/`structure`/`headings` 的 `error` 同样含 `message`。
+- EPUB 输入默认保留封面/插图/原目录/富样式/脚注且不合并段落；DOCX 输入默认保留支持的插图/直接富样式/表格/脚注与书签内部链接（不继承封面，目录按导入文本章标题生成）。两者行号与指纹都针对提取后的文本，段内软换行（`<br/>`）不占新行号。`capabilities --json` 的 `input_notes`（`epub_preservation` 与 `docx_preservation`/`docx_defaults`/`docx_limits`）和 `plan_schema` 已写明这些规则与边界。
+
+## 注意
+
+- 只用合成样书或你有权处理的文本测试；报告会包含你传入的路径。
+- 默认不清理、不覆盖已有文件；清理建议可能误判，导出前先复核，导出后用 `verify` 检查。
+- 手工切分、改卷首、改章名与桌面端“章节分卷 / 清理正文 → 超大章”的校验一致；只有新插入的章节标题行和标题修订是被允许的目录变化。

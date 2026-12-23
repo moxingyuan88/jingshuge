@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_android/core/engine/book_layout.dart';
 import 'package:jingshuge_android/core/engine/book_metadata.dart';
@@ -9,6 +10,7 @@ import 'package:jingshuge_android/core/engine/cover_template.dart';
 import 'package:jingshuge_android/core/engine/manual_revision.dart';
 import 'package:jingshuge_android/core/session/session_snapshot.dart';
 import 'package:jingshuge_android/core/session/session_store.dart';
+import 'package:jingshuge_android/features/home/widgets/layout_card.dart';
 import 'package:jingshuge_reader_profile/reader_profile.dart';
 
 void main() {
@@ -48,6 +50,7 @@ void main() {
       tocPage: false,
       mergeLines: true,
       refreshIdentifier: false,
+      preserveSourceCss: true,
     ),
     template: const CoverTemplate(styleKey: 'horizon', paletteKey: 'xuan'),
     cover: cover,
@@ -84,6 +87,7 @@ void main() {
     expect(restored.layout.readerProfile, ReaderProfile.wechat);
     expect(restored.layout.tocPage, isFalse);
     expect(restored.layout.mergeLines, isTrue);
+    expect(restored.layout.preserveSourceCss, isTrue);
     expect(restored.accepted, {3, 9});
     expect(restored.revisions.first.replacement, '改后整行');
     expect(restored.revisions.last.kind, ManualRevisionKind.join);
@@ -116,6 +120,38 @@ void main() {
     expect(restored.layout.fontSizePercent, 0);
     expect(restored.layout.lineHeightPercent, 0);
     expect(restored.layout.readerProfile, ReaderProfile.duokan);
+    expect(restored.layout.preserveSourceCss, isFalse);
+  });
+
+  testWidgets('LayoutCard source CSS switch defaults off and emits on toggle', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    BookLayoutInput? emitted;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: LayoutCard(
+              initial: const BookLayoutInput(),
+              onChanged: (value) => emitted = value,
+            ),
+          ),
+        ),
+      ),
+    );
+    final switchFinder = find.widgetWithText(SwitchListTile, '保留原书 CSS 样式');
+    expect(switchFinder, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
+    await tester.ensureVisible(switchFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(switchFinder);
+    await tester.pumpAndSettle();
+    expect(emitted, isNotNull);
+    expect(emitted!.preserveSourceCss, isTrue);
   });
 
   test('drops the cover file when the next write has no cover', () async {
@@ -166,40 +202,46 @@ void main() {
     expect(await sessionFile().exists(), isFalse);
   });
 
-  test('overwrites an existing snapshot in place without leaving temp files', () async {
-    final store = SessionStore(data);
-    final base = snapshot();
-    await store.write(
-      SessionSnapshot(
-        fingerprint: base.fingerprint,
-        fileName: base.fileName,
-        sourceName: base.sourceName,
-        title: '第一次书名',
-        author: base.author,
-        metadata: base.metadata,
-        layout: base.layout,
-        template: base.template,
-        accepted: base.accepted,
-        revisions: base.revisions,
-      ),
-    );
-    await store.write(
-      SessionSnapshot(
-        fingerprint: base.fingerprint,
-        fileName: base.fileName,
-        sourceName: base.sourceName,
-        title: '第二次书名',
-        author: base.author,
-        metadata: base.metadata,
-        layout: base.layout,
-        template: base.template,
-        accepted: base.accepted,
-        revisions: base.revisions,
-      ),
-    );
+  test(
+    'overwrites an existing snapshot in place without leaving temp files',
+    () async {
+      final store = SessionStore(data);
+      final base = snapshot();
+      await store.write(
+        SessionSnapshot(
+          fingerprint: base.fingerprint,
+          fileName: base.fileName,
+          sourceName: base.sourceName,
+          title: '第一次书名',
+          author: base.author,
+          metadata: base.metadata,
+          layout: base.layout,
+          template: base.template,
+          accepted: base.accepted,
+          revisions: base.revisions,
+        ),
+      );
+      await store.write(
+        SessionSnapshot(
+          fingerprint: base.fingerprint,
+          fileName: base.fileName,
+          sourceName: base.sourceName,
+          title: '第二次书名',
+          author: base.author,
+          metadata: base.metadata,
+          layout: base.layout,
+          template: base.template,
+          accepted: base.accepted,
+          revisions: base.revisions,
+        ),
+      );
 
-    expect((await store.read())?.title, '第二次书名');
-    final names = sessionFile().parent.listSync().map((entity) => entity.path).toList();
-    expect(names.where((path) => path.endsWith('.tmp')), isEmpty);
-  });
+      expect((await store.read())?.title, '第二次书名');
+      final names = sessionFile().parent
+          .listSync()
+          .map((entity) => entity.path)
+          .toList();
+      expect(names.where((path) => path.endsWith('.tmp')), isEmpty);
+    },
+  );
 }

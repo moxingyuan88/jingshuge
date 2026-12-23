@@ -19,11 +19,29 @@ class BookInspection {
     this.outline,
     this.suggestedTitle,
     this.suggestedAuthor,
+    this.sourceFormat = 'txt',
+    this.suggestedTranslator = '',
+    this.suggestedPublisher = '',
+    this.suggestedIsbn = '',
+    this.suggestedLanguage = '',
+    this.suggestedSubjects = const <String>[],
+    this.suggestedDescription = '',
+    this.sourceCoverBytes = const <int>[],
   });
 
   final String fingerprint;
   final String? suggestedTitle;
   final String? suggestedAuthor;
+  final String sourceFormat;
+  final String suggestedTranslator;
+  final String suggestedPublisher;
+  final String suggestedIsbn;
+  final String suggestedLanguage;
+  final List<String> suggestedSubjects;
+  final String suggestedDescription;
+  final List<int> sourceCoverBytes;
+
+  bool get isEpubSource => sourceFormat.toLowerCase() == 'epub';
   final String encoding;
   final int inputBytes;
   final int characterCount;

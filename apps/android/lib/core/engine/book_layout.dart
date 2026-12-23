@@ -15,6 +15,7 @@ class BookLayoutInput {
     this.tocPage = true,
     this.mergeLines = false,
     this.refreshIdentifier = true,
+    this.preserveSourceCss = false,
   });
 
   static const String standard = 'standard';
@@ -68,6 +69,9 @@ class BookLayoutInput {
 
   /// Merge consecutive source lines into paragraphs.
   final bool mergeLines;
+
+  /// 是否把清洗后的原书本地 CSS 与 class 带入导出 EPUB（默认关闭，排版仍以净书阁为主）。
+  final bool preserveSourceCss;
 
   /// Mix the export time into the EPUB identifier.
   final bool refreshIdentifier;

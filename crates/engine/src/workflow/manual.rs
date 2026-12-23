@@ -154,10 +154,11 @@ pub(super) fn plan(
 
 fn rename(raw: &str, value: &str, book: &BookStructure, line: usize) -> Result<String, String> {
     use crate::chapter_candidate::{RecognitionMode, recognize};
-    let volume = book
-        .volumes
-        .iter()
-        .any(|v| v.start_line == line && !v.name.is_empty());
+    let volume = book.volumes.iter().any(|v| {
+        v.start_line == line
+            && !v.name.is_empty()
+            && !v.chapters.iter().any(|c| c.source.start_line == line)
+    });
     let candidate = if volume {
         if crate::volume::volume_heading(value, RecognitionMode::Strict).is_none() {
             return Err("修订卷名时请提供完整卷标题。".into());

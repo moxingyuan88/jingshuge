@@ -75,7 +75,7 @@ class BookMetadataModule extends StatelessWidget {
         textInputAction: TextInputAction.next,
         decoration: const InputDecoration(
           labelText: '语言',
-          helperText: '留空时使用 zh-CN',
+          helperText: 'EPUB 留空时优先沿用原书语言',
         ),
         onChanged: (value) => _emit(language: value),
       ),

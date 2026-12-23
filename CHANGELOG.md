@@ -1,5 +1,32 @@
 # 更新日志
 
+## [2.3.0] - 2026-12-23（与 Android 1.5.0 合并为同一个发布）
+
+### 引擎与电子书导入导出
+
+- **EPUB 富内容保留（默认开启）**：导入外部 EPUB 默认保留原封面原字节（未自选封面时不套模板封面，封面预览同步显示原封面）、正文插图原位（支持 PNG/JPG/GIF/WebP，块级图独立成行、行内图保留行内锚点，按源包路径去重打包；外链与不支持格式回退 `alt` 或 `〔插图〕`，纯图片/固定版式书明确提示不支持）、原 nav/NCX 多级目录树与标签（经独立 `jsg-toc-{序号}` 锚点落到目标行实际页，NCX 无共享 `src` 异 `playOrder` 问题）、完整书目（书名、作者、译者、出版社、ISBN、语言、主题、简介，未改写字段导出继承）与原书语言。EPUB 导入默认 `merge_lines=false`。
+- **富样式、脚注与内部链接**：粗斜体、居中、引用、嵌套列表（`ul`/`ol`）与表格（`th`/`td`）以行级 `LineStyle` 旁表保存，不混入正文文本；`<br/>` 以 U+2028 保留并在 EPUB 还原。`noteref` 与脚注/尾注导出 `<aside epub:type="footnote">` 与回跳锚点；跨文件/跨 spine 内部链接在导出时按最终页码重写为 `p{页}.xhtml#jsg-link-{行}`（零死链，外链不输出 `href`）。修订、删行与清理后由行映射重算样式偏移与链接目标，重导入后富样式与链接完整恢复。含图片锚点的行（含行内图所在行）受保护：不进清理建议、不可手工改删、不合并、不参与切分。
+- **可选保留原书 CSS**：`LayoutPlan.preserve_source_css`（界面「保留原书 CSS 样式」，默认关闭）开启后合并原书本地 CSS，剔除 `@import`（含转义混淆）、外部 `url(...)` 与 `!important`，上限 256 KiB 按规则边界截断，写入 `style.css`（位于基础样式之后、自定义 CSS 之前）并保留安全 `class`。桌面导出方案/会话与 Android 会话快照均持久化该开关。
+- **DOCX 带图与富结构转换**：DOCX 导出 EPUB/AZW3/KFX 默认原位保留包内未加密 PNG/JPG/GIF/WebP 插图并去重（支持 `w:drawing` 与 VML `w:pict`，处理子目录、`../` 与 `%20` 目标，替代文字按 `descr`/`title`/`name` 回退），保留直接粗斜体（含关闭值与段落默认叠加）、居中、引用样式、段落 `numPr` 列表（读 `numbering.xml` 区分有序/无序与层级）、表格（`tblHeader` 输出 `<th>`）与 `<w:br/>` 软换行；脚注/尾注输出 `<aside epub:type="footnote">` 与 `noteref`（注正文带 `〔注id〕` 前缀），`bookmarkStart`/`w:hyperlink w:anchor` 内部链接重写到新页锚点（外链与失效书签只留文字）。继承 `core.xml` 书目与语言但**不继承原封面**（可在界面或 `--plan` `cover` 指定 PNG）。无富内容的纯文本 DOCX 仍走逐行字节级回读路径；导出 TXT 时插图写 `[插图]`、表格格间写 Tab。复杂 Office Math 分式/上下标与 `altChunk` 明确报错提示先在 Word 处理。
+
+### 命令行
+
+- **AI 友好契约**：`capabilities --json` 补全 11 条命令、示例、退出码、`json_envelope`、`plan_schema`、`rules_pack_schema`、五步 `workflow` 与在线文档链接（`docs` 指向对应版本标签下的 `CLI.md`/`AI_GUIDE.md`）；支持 `--help <命令>`、`<命令> --help`、`help <命令>`；`--json` 可放在命令前后，所有 `--json` 输出统一为单行紧凑 JSON。带 `--json` 的参数错误在 stdout 输出 `{schema_version:1,stage:"arguments",error:{code:"invalid_arguments",message}}`（退出码 2、stderr 为空）；未知/重复/冲突选项、未知命令、计划与 JSON 规则包字段错误均点名具体项。`structure --json --summary` 精简视图去掉 `book` 镜像。
+- **编辑能力与 GUI 对齐**：新增只读命令 `lines`（按指纹读正文片段）与 `split-plan`（超大章切分建议）；`export` 新增 `--insert-before`、`--split`、`--volume-start`、`--keep`，`--replace` 支持多行（`\n` 转义，最多 64 行），并可与 `--plan`、`--apply-all`、`--accept` 组合；导出结果附超大章 `warnings` 与 `epub_check` 自检；`--state-file` 恢复不匹配时报具体不一致项。
+- **EPUB 输入**：`inspect`、`structure`、`headings`、`review`、`lines`、`split-plan`、`export` 全部支持 `.epub`（`.docx` 同样可用）。EPUB 导出默认保留封面、插图、原多级目录、富样式、脚注、内部链接与原书语言；`--plan` 支持 `layout.preserve_source_css`，`metadata.language` 省略时继承原书语言，`title` 未指定时优先取原书 `dc:title`。修正 `structure --json` 的 `chapter_index` 为全书 0 起连续序号（原卷内序号另以 `chapter_index_in_volume` 输出），与 `--split`、`--volume-start` 口径一致。`review` 不带 `--text` 时省略 `original`/`replacement` 键。
+- 新增 `docs/AI_GUIDE.md`（AI 助手五步流程、任务配方与错误对策），`docs/CLI.md` 重写补齐；打包脚本把两份文档复制到安装包/便携包 `docs/` 目录，`verify_portable.py` 列为必需校验文件。
+
+### Windows 桌面端
+
+- 导入 EPUB 预填并预览原封面、完整书目与原目录；简单模式导入 EPUB 默认 `mergeLines=false` 且不用模板封面顶掉原封面。
+- 导出步骤选 EPUB 时新增「保留原书 CSS 样式」勾选；导出页提示文案按 TXT / EPUB / DOCX / AZW3·KFX 如实说明各自保留内容（修正此前 EPUB/DOCX 仍提示“不保留原书插图”的旧文案）。
+
+### Android 1.5.0
+
+- 同步共享引擎的 EPUB 与 DOCX 富内容保留能力；EPUB 导入预填原封面与完整书目，默认 `mergeLines=false`，原封面在封面卡片预览显示、自选或模板封面优先。
+- 排版卡片新增「保留原书 CSS 样式」开关（仅对 EPUB 导出生效），并写入会话快照持久化。
+- 版本升至 1.5.0（versionCode 9），书稿副本、会话与设置可直接覆盖升级保留。
+
 ## [2.2.0] - 2026-12-23（与 Android 1.4.0 合并为同一个发布）
 
 ### 引擎

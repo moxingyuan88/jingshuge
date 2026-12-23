@@ -55,6 +55,7 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
   late String _coverStyle;
   late String _coverPalette;
   Uint8List _coverPng = Uint8List(0);
+  bool _useTemplateCover = false;
   String? _initializedPath;
   bool _busy = false;
   bool _choosingCover = false;
@@ -138,6 +139,7 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
     );
     _outputDirectory.text = widget.preferences.effectiveOutputDirectory;
     _coverPng = Uint8List(0);
+    _useTemplateCover = false;
     _coverStyle = normalizeDeskCoverStyle(widget.preferences.coverStyle);
     _coverPalette = normalizeDeskCoverPalette(widget.preferences.coverPalette);
     _success = null;
@@ -264,8 +266,12 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
         fontName = preset.family ?? '';
         fontExtension = preset.extension ?? '';
       }
+      final inheritSourceCover =
+          _coverPng.isEmpty &&
+          !_useTemplateCover &&
+          result.sourceCoverBytes.isNotEmpty;
       var cover = _coverPng;
-      if (cover.isEmpty) {
+      if (cover.isEmpty && !inheritSourceCover && ext != 'txt') {
         cover = await renderCoverPng(
           title: title,
           author: _author.text.trim(),
@@ -285,19 +291,25 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
         tocPage: profile.tocPage ?? prefs.tocPage,
         customCss: profile.composeCss(prefs.customCss),
         readerLayout: profile.readerLayout ?? 'standard',
-        mergeLines: profile.mergeLines ?? false,
+        mergeLines: result.isEpubSource ? false : (profile.mergeLines ?? false),
         refreshIdentifier: false,
+        preserveSourceCss: false,
       );
+      final isNonTxtSource = result.sourceFormat.toLowerCase() != 'txt';
       final plan = DesktopExportPlan(
         author: _author.text.trim(),
         coverPng: cover,
         volumeStarts: volumeStarts,
-        metadata: const bridge.BookMetadata(
+        metadata: bridge.BookMetadata(
           translator: '',
           publisher: '',
           isbn: '',
-          language: 'zh-CN',
-          subjects: <String>[],
+          language: isNonTxtSource
+              ? (result.suggestedLanguage.isNotEmpty
+                    ? result.suggestedLanguage
+                    : '')
+              : 'zh-CN',
+          subjects: const <String>[],
           description: '',
         ),
         layout: layout,
@@ -852,14 +864,24 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
   Widget _coverCard(BuildContext context) {
     final palette = context.palette;
     final title = _title.text.trim().isEmpty ? '无题' : _title.text.trim();
-    final preview = _coverPng.isEmpty
-        ? CoverPreview(
+    final sourceCover =
+        widget.state.inspection?.sourceCoverBytes ?? const <int>[];
+    final showSourceCover =
+        _coverPng.isEmpty && !_useTemplateCover && sourceCover.isNotEmpty;
+    final preview = _coverPng.isNotEmpty
+        ? Image.memory(_coverPng, fit: BoxFit.cover)
+        : showSourceCover
+        ? Image.memory(
+            Uint8List.fromList(sourceCover),
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+          )
+        : CoverPreview(
             title: title,
             author: _author.text,
             styleKey: _coverStyle,
             paletteKey: _coverPalette,
-          )
-        : Image.memory(_coverPng, fit: BoxFit.cover);
+          );
     return DeskCard(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
       child: Column(
@@ -867,7 +889,11 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
         children: [
           DeskSectionTitle(
             '封面',
-            note: _coverPng.isEmpty ? '选择样板，导出时生成' : '已使用自选图片',
+            note: _coverPng.isNotEmpty
+                ? '已使用自选图片'
+                : showSourceCover
+                ? '沿用原书封面'
+                : '选择样板，导出时生成',
             compact: true,
           ),
           const SizedBox(height: 10),
@@ -904,8 +930,20 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
               ),
               if (_coverPng.isNotEmpty)
                 TextButton(
-                  onPressed: () => setState(() => _coverPng = Uint8List(0)),
+                  onPressed: () => setState(() {
+                    _coverPng = Uint8List(0);
+                    _useTemplateCover = true;
+                  }),
                   child: const Text('用样板'),
+                ),
+              if (sourceCover.isNotEmpty &&
+                  (_coverPng.isNotEmpty || _useTemplateCover))
+                TextButton(
+                  onPressed: () => setState(() {
+                    _coverPng = Uint8List(0);
+                    _useTemplateCover = false;
+                  }),
+                  child: const Text('恢复原书封面'),
                 ),
             ],
           ),
@@ -921,6 +959,7 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
                   onTap: () => setState(() {
                     _coverStyle = entry.key;
                     _coverPng = Uint8List(0);
+                    _useTemplateCover = true;
                   }),
                 ),
             ],
@@ -938,13 +977,16 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
                   onTap: () => setState(() {
                     _coverPalette = entry.key;
                     _coverPng = Uint8List(0);
+                    _useTemplateCover = true;
                   }),
                 ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            '封面会用当前书名与作者绘制；也可以选择自己的图片。',
+            showSourceCover
+                ? '默认沿用原书封面；点选样式、配色或「用样板」可改用模板封面。'
+                : '封面会用当前书名与作者绘制；也可以选择自己的图片。',
             style: TextStyle(
               fontSize: 10.5,
               height: 1.5,

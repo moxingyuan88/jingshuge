@@ -24,7 +24,7 @@
 | `output.exists`、`operation.cancelled` | 目标冲突或取消导出，保留当前修订 |
 | `engine.failed` | 仍只提供安全提示的内部校验错误 |
 
-CLI 沿用原有 JSON 契约。修改桥接签名后运行 `tool/generate_bridge.ps1`，生成器版本为 2.13.0。同一次构建交付 Dart 端和 DLL，旧版 DLL 与新版桥接不可混用。
+CLI 的 JSON 契约以 [命令行说明](CLI.md) 与 `jingshuge-cli capabilities --json` 为准：`--json` 输出单行紧凑 JSON，`results[]` 每项为 `path` + `result|error` 互斥，带 `--json` 的参数错误在标准输出给出 `stage: "arguments"` 的错误对象（退出码 2、标准错误为空）。修改桥接签名后运行 `tool/generate_bridge.ps1`，生成器版本为 2.13.0。同一次构建交付 Dart 端和 DLL，旧版 DLL 与新版桥接不可混用。
 
 ## 本地检查
 

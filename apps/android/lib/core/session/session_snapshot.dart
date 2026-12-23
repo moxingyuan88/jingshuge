@@ -70,6 +70,7 @@ class SessionSnapshot {
         'readerProfile': layout.readerProfile.id,
         'tocPage': layout.tocPage,
         'mergeLines': layout.mergeLines,
+        'preserveSourceCss': layout.preserveSourceCss,
         'refreshIdentifier': layout.refreshIdentifier,
       },
       'template': {
@@ -190,6 +191,7 @@ class SessionSnapshot {
       readerProfile: ReaderProfile.fromId(json['readerProfile']),
       tocPage: _flag(json['tocPage'], fallback: true),
       mergeLines: _flag(json['mergeLines'], fallback: false),
+      preserveSourceCss: _flag(json['preserveSourceCss'], fallback: false),
       refreshIdentifier: _flag(json['refreshIdentifier'], fallback: true),
     );
   }

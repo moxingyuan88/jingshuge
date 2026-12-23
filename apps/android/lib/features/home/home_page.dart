@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'dart:typed_data';
+
 import 'package:flutter/physics.dart';
 import 'package:jingshuge_reader_profile/reader_profile.dart';
 import 'package:material_ui/material_ui.dart';
@@ -213,6 +215,23 @@ class _HomePageState extends State<HomePage>
           ? book.suggestedTitle!.trim()
           : book.name.replaceFirst(RegExp(r'\.[^.]+$'), '');
       _authorController.text = book.suggestedAuthor ?? '';
+      _metadata = book.metadata;
+      final isEpub = book.sourceFormat.toLowerCase() == 'epub';
+      if (isEpub && _layout.mergeLines) {
+        _layout = BookLayoutInput(
+          fontSizePercent: _layout.fontSizePercent,
+          lineHeightPercent: _layout.lineHeightPercent,
+          pageMarginTenths: _layout.pageMarginTenths,
+          firstLineIndentTenths: _layout.firstLineIndentTenths,
+          readerLayout: _layout.readerLayout,
+          readerProfile: _layout.readerProfile,
+          tocPage: _layout.tocPage,
+          mergeLines: false,
+          refreshIdentifier: _layout.refreshIdentifier,
+          preserveSourceCss: _layout.preserveSourceCss,
+        );
+      }
+      _draftGeneration++;
       _manual.clearAll();
       _cover.clear();
     }
@@ -255,6 +274,7 @@ class _HomePageState extends State<HomePage>
         tocPage: profile.tocPage ?? _layout.tocPage,
         mergeLines: profile.mergeLines ?? _layout.mergeLines,
         refreshIdentifier: _layout.refreshIdentifier,
+        preserveSourceCss: _layout.preserveSourceCss,
       );
     });
     _scheduleSave();
@@ -268,7 +288,8 @@ class _HomePageState extends State<HomePage>
       return;
     }
     setState(() => _simpleError = null);
-    if (_cover.cover == null) {
+    final hasSourceCover = _controller.probe?.hasSourceCover ?? false;
+    if (_cover.cover == null && !hasSourceCover) {
       await _cover.generateFromTemplate(
         title: title,
         author: _authorController.text,
@@ -772,6 +793,7 @@ class _HomePageState extends State<HomePage>
         _metadata.subjects.isNotEmpty ||
         _metadata.description.trim().isNotEmpty;
     final hasCover = _cover.cover != null;
+    final hasSourceCover = _controller.probe?.hasSourceCover ?? false;
     return [
       WorkflowModule(
         key: const ValueKey('module-title-author'),
@@ -823,14 +845,25 @@ class _HomePageState extends State<HomePage>
         key: const ValueKey('module-book-cover'),
         icon: Icons.image_outlined,
         title: '封面',
-        summary: hasCover ? '封面已设置，可直接更换或生成' : '图片选择和模板生成都在本模块',
-        status: hasCover ? '已设置' : '未设置',
-        statusColor: hasCover ? colors.primary : colors.onSurfaceVariant,
+        summary: hasCover
+            ? '封面已设置，可直接更换或生成'
+            : hasSourceCover
+            ? '默认沿用原书封面，也可更换或生成'
+            : '图片选择和模板生成都在本模块',
+        status: hasCover
+            ? '已设置'
+            : hasSourceCover
+            ? '原书封面'
+            : '未设置',
+        statusColor: (hasCover || hasSourceCover)
+            ? colors.primary
+            : colors.onSurfaceVariant,
         children: [
           CoverEditorModule(
             controller: _cover,
             title: _titleController.text,
             author: _authorController.text,
+            sourceCoverBytes: _controller.probe?.coverBytes ?? const <int>[],
           ),
         ],
       ),
@@ -1070,6 +1103,8 @@ class _HomePageState extends State<HomePage>
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final cover = _cover.cover;
+    final sourceCover = _controller.probe?.coverBytes ?? const <int>[];
+    final showSourceCover = cover == null && sourceCover.isNotEmpty;
     final busy = _cover.picking || _cover.generating;
     return _SimpleSection(
       key: const ValueKey('simple-cover-card'),
@@ -1082,16 +1117,25 @@ class _HomePageState extends State<HomePage>
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: cover == null
-                  ? Container(
-                      width: 78,
-                      height: 104,
-                      color: colors.surfaceContainerHighest,
-                      alignment: Alignment.center,
-                      child: Icon(
-                        Icons.book_outlined,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    )
+                  ? showSourceCover
+                        ? Image.memory(
+                            Uint8List.fromList(sourceCover),
+                            key: const ValueKey('simple-source-cover'),
+                            width: 78,
+                            height: 104,
+                            fit: BoxFit.cover,
+                            gaplessPlayback: true,
+                          )
+                        : Container(
+                            width: 78,
+                            height: 104,
+                            color: colors.surfaceContainerHighest,
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.book_outlined,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          )
                   : Image.memory(
                       cover.bytes,
                       width: 78,
@@ -1206,7 +1250,9 @@ class _HomePageState extends State<HomePage>
         ),
         const SizedBox(height: 6),
         Text(
-          '未设置封面时，导出会按当前样板自动生成。',
+          showSourceCover
+              ? '默认沿用原书封面导出；点「生成样板」或「选择图片」可替换。'
+              : '未设置封面时，导出会按当前样板自动生成。',
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),

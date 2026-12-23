@@ -12,51 +12,201 @@ use jingshuge_engine::{ENGINE_API_VERSION, engine_version};
 
 mod ai_setup;
 mod commands;
+mod edit;
 mod reports;
 mod verify;
 
+/// Canonical command name printed in help and the machine-readable tool card.
+/// The installed GUI also ships as `jingshuge.exe`, so examples never use the
+/// bare `jingshuge` name.
+pub(crate) const PROGRAM: &str = "jingshuge-cli";
+
 const USAGE: &str = "净书阁命令行工具
+
 用法
-  jingshuge --help
-  jingshuge --version
-  jingshuge capabilities [--json]
-  jingshuge ai-setup [--remove]
-  jingshuge inspect [--json] [--preview N] [--] <file>...
-  jingshuge structure [--json] [--titles] [--] <file>...
-  jingshuge headings [--json] [--] <file>...
-  jingshuge verify [--json] [--] <file>...
-  jingshuge audit [--json] [--] <file>...
-  jingshuge review [--json] [--text] [--protect 关键词]... [--ad-word 词组]... [--allow-line 整行]... [--cleanup-rule 规则]... [--rules-file 文件] [--watermarks] [--] <file>...
-  jingshuge export [--json] [--apply-all | --accept 1,3] [--protect 关键词]... [--ad-word 词组]... [--allow-line 整行]... [--cleanup-rule 规则]... [--rules-file 文件] [--watermarks]
-[--fingerprint 哈希] [--title 书名] [--plan 计划.json] (--out 输出文件 | --out-dir 已有目录 --format txt|epub|azw3|kfx) [--] <file>...
-inspect 检查 TXT 编码与行级章节候选，宽松候选包含严格候选。
-capabilities 输出能力清单，供 AI 助手快速了解命令、格式、示例与退出码。
-ai-setup 仅用于 Windows：把命令行程序所在目录加入当前用户 PATH 并注册 App Paths；--remove 撤回这些设置。
-structure 按整本上下文对 TXT 分章和分卷。
-headings 只读列出两类非标准章首复核候选；不改变默认分章和分卷。
-verify 检查 EPUB 的 ZIP、mimetype、OPF、导航、正文 XHTML、封面、目录章号连续性和常见残留提示；章号缺口与重复只作提示，不影响通过与否。
-audit 是 verify 的同义命令。
-review 复核 TXT、EPUB 或 DOCX 清理建议，默认隐藏正文，--text 显示建议涉及的原文和替换内容。
-export 将上述书稿另存为 TXT、EPUB、AZW3 或 KFX，默认不清理，不覆盖已有文件。--title 指定电子书书名。
---protect 可重复，保护含指定关键词的整行。--apply-all 接受全部建议，--accept 按原稿行号接受建议。
---ad-word 可重复，添加 2–30 字的自定义广告词（整行或行首水印形态）；--allow-line 可重复，整行白名单（去首尾空白精确匹配）；--cleanup-rule 可重复，逐行自定义规则，格式“查找 => 替换”或“/正则/标志 => 替换”，正则支持 g/i/m/s/u/x，替换可留空，整行清空则删除该行；--rules-file 从 UTF-8 文件读取规则：逐行文本按 --cleanup-rule 解析，空行和 # 注释会跳过；以 { 开头则按 JSON 规则包解析，可选字段 cleanup、allowLines、adWords、exclude（exclude 为行级排除正则，命中整行不作章首、卷首），version 须为 1，全部只追加不覆盖内置规则。
---accept 须搭配 review 返回的 --fingerprint。--accept、--fingerprint 和 --out 仅适用于单文件。
-export 可用 --replace 行号 文字、--join 行号 或 --rename-heading 行号 新标题，需 --fingerprint；标题修订只作用于已识别的卷章标题。
-export 可用 --progress 显示阶段，--cancel-file 路径 在标记出现时停止，取消退出码 130。
-多文件 export 可用 --state-file 路径保存批次状态，重启时加 --resume。
---out-dir 按原文件名加 -整理 后缀导出，须同时指定 --format。
---plan 计划.json 的 layout.reader_profile 可选 generic|wechat|duokan|readest：套用该阅读器的段落、合段与目录页建议，并把推荐 CSS 追加在自定义 CSS 之前。
-AZW3/KFX 由引擎内置的 boko 0.6.0 转换，输出未加密文件，无需外部程序。
---json 输出结构化 JSON。
-安装包内含 txt2epub.cmd 别名，参数与命令行程序相同。
---preview N 仅用于 inspect，显示至多 N 个候选标题，默认 0，上限 2000。
---titles 仅用于 structure，显示默认隐藏的卷名和章节标题。
--- 后的参数均作为文件路径，可用于以连字符开头的文件名。
-退出码 0 表示全部成功，1 表示文件或输出失败，2 表示参数错误。";
+  jingshuge-cli --help [命令]    查看总用法或某个命令的用法
+  jingshuge-cli --version
+  jingshuge-cli capabilities [--json]
+  jingshuge-cli ai-setup [--remove]
+  jingshuge-cli inspect [--json] [--preview N] [--] <file>...
+  jingshuge-cli structure [--json] [--titles] [--summary] [--] <file>...
+  jingshuge-cli headings [--json] [--] <file>...
+  jingshuge-cli lines [--json] --fingerprint 哈希 --start N [--count M] [--] <file>
+  jingshuge-cli verify [--json] [--] <file>...
+  jingshuge-cli audit [--json] [--] <file>...
+  jingshuge-cli review [--json] [--text] [清理选项] [--] <file>...
+  jingshuge-cli split-plan [--json] --fingerprint 哈希 --chapter 章节序号 [清理选项] [--] <file>
+  jingshuge-cli export [--json] [清理与采纳] [修订] [--plan 计划.json] (--out 输出文件 | --out-dir 目录 --format txt|epub|azw3|kfx) [--] <file>...
+  jingshuge-cli help [命令]
+
+命令（inspect、structure、headings、lines、review、split-plan、export 均接受 TXT、EPUB、DOCX 输入）
+  inspect     检查 TXT 编码与行数、行级章节候选；EPUB/DOCX 检查提取文本的行级候选（只读）。
+  structure   按整本上下文分章分卷，EPUB 优先沿用原书目录（只读）；--titles 显示标题，--summary 只输出精简 JSON。
+  headings    只读列出非标准章首复核候选；不改变默认分章和分卷。
+  lines       按行号读取正文片段（只读，供人工切分和修订前查看）。
+  review      复核 TXT、EPUB、DOCX 的清理建议与文本指纹；默认隐藏正文，--text 显示原文和替换内容。
+  split-plan  为超过 2 万字的超大章给出切分建议（只读）。
+  verify      检查 EPUB 的 ZIP、mimetype、OPF、导航、正文、封面、目录章号与残留；audit 同义（仅 EPUB）。
+  export      另存为 TXT、EPUB、AZW3 或 KFX；默认不清理、不覆盖已有文件。
+
+清理选项（review、split-plan、export 通用）
+  --protect 关键词        保护含关键词的整行，可重复。
+  --ad-word 词组          自定义广告词（2–30 字），可重复。
+  --allow-line 整行       整行白名单，可重复。
+  --cleanup-rule 规则     逐行规则“查找 => 替换”或“/正则/标志 => 替换”，可重复。
+  --rules-file 文件       逐行规则文本，或以 { 开头的 JSON 规则包。
+  --watermarks            清理括号网址与站点尾缀水印。
+
+export 的采纳与修订（详见 jingshuge-cli export --help）
+  --apply-all 采纳全部建议；--accept 1,3 只采纳指定行；--keep 2,4 保留指定行不被自动采纳。
+  --accept、--replace、--join、--insert-before、--rename-heading、--split 需要 review 给出的 --fingerprint。
+  --replace 行号 文字 整行替换；--insert-before 行号 文字 在行前插入一行或多行（文字中的 \\n 表示换行）。
+  --join 行号 与下一行接句；--rename-heading 行号 新标题 改写已识别的章名或卷名。
+  --split 章节序号 行号 新标题 在超大章内插入新章标题行，切出新的章节。
+  --volume-start 章节序号 卷名 从该章拆出新卷并命名（全书章节序号从 0 起，见 structure --json 的 chapter_index）。
+  --plan 计划.json 使用与桌面端相同的导出计划（书目、封面、版式、卷首、章节清单），默认采纳未保留的建议。
+  --out 按扩展名决定格式；--out-dir 已有目录加 --format 批量导出，文件名加 -整理。
+
+EPUB 输入（.epub）
+  指纹是提取后正文的 SHA-256；structure 的 chapter_index 按原书目录给出全书序号，可直接用于 --split/--volume-start/split-plan。
+  导出 EPUB/AZW3/KFX 时默认继承原封面、原多级目录、插图、粗斜体/居中/引用/列表/表格/脚注与内部链接、未改动的书目字段，且默认不合并段落（merge_lines=false）；
+  导出 TXT 时插图位置写为 [插图]。--plan 的 layout.preserve_source_css=true 可额外保留清洗后的原书 CSS（默认 false）。
+  纯图片/固定版式 EPUB 无正文可提取时会明确报错，不会生成空书。
+
+DOCX 输入（.docx）
+  导出 EPUB/AZW3/KFX 时保留包内未加密的 PNG/JPG/GIF/WebP 插图原位（去重打包，独占段落成独立图段、行内图留在原处）、直接粗斜体/居中/引用/numPr 列表/表格（表头 tblHeader）、
+  <w:br/> 软换行、脚注尾注 aside 与 noteref 回跳、书签内部链接（外链与失效书签只留文字）以及未在 --plan 中改动的书目字段；Heading 1–3/outlineLvl 0–2 分章并沿用导入文本的合成章序号。
+  不继承原封面（--plan 的 cover 可指定 PNG）；默认 merge_lines=false（图片/软换行/富样式行始终不合并）。导出 TXT 时插图写为 [插图]、表格格间写为制表符。
+  含图片锚点的行受保护不能手工改删；EMF/WMF/SVG/外链图片回退替代文字或〔插图〕；分式/上下标等复杂公式请先改写为普通文本。
+  --progress 向标准错误打印阶段；--cancel-file 标记文件出现时停止（退出码 130）。
+  多文件可用 --state-file 状态.json 保存批次状态，重启时加 --resume。
+
+通用
+  --json 输出结构化 JSON，可放在命令前或命令后。带 --json 的参数错误在标准输出给出
+  {\"schema_version\":1,\"stage\":\"arguments\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"…\"}}。
+  退出码：0 全部成功；1 文件或输出失败；2 参数错误；130 用户取消。
+  -- 之后的参数都作为文件路径。AZW3/KFX 由内置 boko 0.6.0 转换，无需外部程序。
+  安装版里的 jingshuge.exe 是图形界面；命令行请用 jingshuge-cli，或别名 txt2epub。";
+
+const HELP_CAPABILITIES: &str = "jingshuge-cli capabilities [--json]
+输出工具名片：命令、格式、退出码、计划与规则包字段、JSON 约定。--json 为机器可读版本，供 AI 助手直接读取。";
+
+const HELP_AI_SETUP: &str = "jingshuge-cli ai-setup [--remove]
+仅 Windows：把命令行程序所在目录加入当前用户 PATH，并注册 App Paths。只改当前用户自己的设置，不改其他工具的配置文件；安装版每次安装自动执行，卸载时自动撤回。--remove 撤回这些设置。";
+
+const HELP_INSPECT: &str = "jingshuge-cli inspect [--json] [--preview N] [--] <file>...
+检查 TXT、EPUB、DOCX 的行数与行级章节候选。只读，不改动原文件。
+  --preview N   显示至多 N 个候选标题，默认 0，上限 2000。
+对 TXT 检查文件编码；对 EPUB/DOCX 检查提取后的 UTF-8 文本（encoding 为 utf8，input_bytes 为压缩包字节数），只看行形候选，章节目录请以 structure 为准。
+宽松候选包含严格候选；候选数不能代替人工准确率评估。查看整本分章分卷请用 structure。";
+
+const HELP_STRUCTURE: &str =
+    "jingshuge-cli structure [--json] [--titles] [--summary] [--] <file>...
+按整本上下文对 TXT、EPUB、DOCX 分章分卷，只读；EPUB 有可用导航目录时优先沿用原书卷章与标题，与 review/export 一致。
+  --titles   显示默认隐藏的卷名和章节标题。
+  --summary  只输出精简 JSON：volumes、diagnostics、oversized_chapters，不含重复的 book 明细。
+--json 的 schema_version 为 2；volumes[].chapters[].chapter_index 是全书章节序号（从 0 起，可直接用于 --split、--volume-start、split-plan --chapter），
+chapter_index_in_volume 是卷内序号；oversized_chapters 为超过 2 万字的章节提示。";
+
+const HELP_HEADINGS: &str = "jingshuge-cli headings [--json] [--] <file>...
+对 TXT、EPUB 或 DOCX 只读列出两类非标准章首复核候选（固定前后缀中的中文序号、固定题干后的括号分节号）和缺号区间候选；不改变默认分章和分卷。";
+
+const HELP_LINES: &str =
+    "jingshuge-cli lines [--json] --fingerprint 哈希 --start N [--count M] [--] <file>
+按行号读取正文片段（只读），用于人工切分和修订前查看原文。
+  --fingerprint 哈希   review 返回的 64 位十六进制文本指纹。
+  --start N           起始行号（从 1 开始）。
+  --count M           读取行数，默认 50，范围 1–200。
+返回 start_line 与 lines；单行超过 16 KiB 或范围超出书稿时报错。";
+
+const HELP_VERIFY: &str = "jingshuge-cli verify [--json] [--] <file>...
+只读检查 EPUB 的 ZIP、mimetype、OPF、资源清单、导航、NCX、书目、阅读顺序、正文、封面、目录章号连续性和常见残留。
+返回 valid、checks、chapters、volumes、leftovers、numbering_missing、numbering_duplicates、warnings、errors。章号缺口与重复只作提示，不影响 valid。audit 与其同义。";
+
+const HELP_REVIEW: &str = "jingshuge-cli review [--json] [--text] [清理选项] [--] <file>...
+对 TXT、EPUB 或 DOCX 生成正文清理建议和文本指纹（只读）。
+  --text          显示建议涉及的原文和替换内容；不带时隐藏正文。
+  --protect/--ad-word/--allow-line/--cleanup-rule/--rules-file/--watermarks 见总帮助。
+--json 返回 fingerprint、volumes、chapters、total、rows[line, reason, delete_line, original, replacement]。
+出错时 error.code 为 review_failed。";
+
+const HELP_SPLIT_PLAN: &str = "jingshuge-cli split-plan [--json] --fingerprint 哈希 --chapter 章节序号 [清理选项] [--] <file>
+为超过 2 万字的超大章给出平衡切分建议（只读）。
+  --fingerprint 哈希   review 返回的 64 位十六进制文本指纹。
+  --chapter 章节序号   全书章节序号（从 0 起，见 structure --json 的 chapter_index；与 --split 的第一个参数相同）。
+返回 mode、reason、cuts[line, heading, preview, natural, units]、segments 与 batch_valid。
+采纳切分时把每个 cut 作为 export 的 --split 章节序号 行号 新标题 参数；导出会重新校验。";
+
+const HELP_EXPORT: &str = "jingshuge-cli export [--json] [清理与采纳] [修订] [--title 书名] [--plan 计划.json] (--out 输出文件 | --out-dir 已有目录 --format txt|epub|azw3|kfx) [--] <file>...
+清理并另存为 UTF-8 TXT、EPUB 3、AZW3 或 KFX；默认保留每一行，不覆盖已有文件。输入支持 TXT、EPUB、DOCX。
+
+清理与采纳
+  默认不清理。--apply-all 采纳全部建议；--accept 1,3 只采纳指定行号；--keep 2,4 在自动采纳或计划模式下保留指定行号。
+  --protect/--ad-word/--allow-line/--cleanup-rule/--rules-file/--watermarks 见总帮助。
+  --fingerprint 哈希  review 给出的指纹（提取后正文的 SHA-256）；--accept 与所有修订都需要它，书稿内容变化会被拒绝。
+
+修订（行号指解码或提取后的原稿行号，从 1 开始）
+  --replace 行号 文字        整行替换。文字可含 \\n 换行，从而把一行拆成多行或插入新内容。
+  --insert-before 行号 文字  在指定行（须为可编辑正文行）前插入一行或多行；文字中的 \\n 表示换行。
+  --join 行号                与下一行接句。
+  --rename-heading 行号 新标题  改写已识别的章名或卷名；卷名需带完整卷标。
+  --split 章节序号 行号 新标题  在超大章（超过 2 万字）的指定行前插入新章标题行，切分出新的章节（章节序号从 0 起，为全书序号）。
+  --volume-start 章节序号 卷名  从该章拆出新卷并命名（章节序号从 0 起，为全书序号）。
+
+EPUB 输入
+  导出 EPUB/AZW3/KFX 默认保留原封面（未自选封面时按原格式字节写回）、原多级目录、插图原位、粗斜体/居中/引用/列表/表格与表格单元格（TXT 导出转为制表符）、
+  脚注 aside 与内部链接（重写到新页锚点，坏链退化为纯文本）以及未在 --plan 中改动的书目字段；默认 merge_lines=false，不合并段落。
+  导出 TXT 时插图写为 [插图]、表格格间写为制表符。含图片锚点的行受保护，不能手工改删；纯图片 EPUB 报明确错误。
+
+DOCX 输入
+  导出 EPUB/AZW3/KFX 默认保留包内 PNG/JPG/GIF/WebP 插图原位（去重打包）、直接粗斜体/居中/引用/numPr 列表/表格（表头 tblHeader）、
+  软换行 <br/>、脚注尾注 aside 与 noteref、书签内部链接（外链与失效书签只留文字）以及未改动的书目字段；不继承原封面（--plan 的 cover 可指定 PNG）。
+  导出 TXT 同样把插图写为 [插图]、表格格间写为制表符；含图片锚点的行不能手工改删；复杂公式需先在 Word 改写为普通文本。
+  --plan 的 cover 对 DOCX 用于指定 PNG 封面；layout.preserve_source_css 的原书 CSS 仅 EPUB 有，不影响 DOCX 直接格式保留。
+
+导出计划（--plan 计划.json）
+  与桌面端相同的 JSON：schema_version 为 1；字段 schema_version、title、author、keep_lines、cover(PNG)、volume_starts、chapters、metadata、layout。
+  计划默认采纳未保留的建议；可与修订及 --volume-start 同用。layout.preserve_source_css=true 额外保留清洗后的原书 CSS（默认 false，仅 EPUB 输入生效）。
+  完整的字段与取值见 jingshuge-cli capabilities --json 或 docs/CLI.md。
+
+输出与批次
+  --out 输出文件 仅接受一个输入，格式由扩展名决定；--title 指定书名（EPUB/DOCX 输入省略时优先用原书书名）。
+  --out-dir 已有目录 --format txt|epub|azw3|kfx 批量导出，文件名加 -整理。
+  --progress 向标准错误打印批次序号和阶段；--cancel-file 停止标记出现时退出码 130。
+  --state-file 状态.json 保存批次状态（须同时用 --json），重启时加 --resume。
+
+示例
+  jingshuge-cli review --json --text 书稿.txt
+  jingshuge-cli export --json --accept 3,5 --fingerprint <指纹> --out 选定修改.txt 书稿.txt
+  jingshuge-cli export --json --fingerprint <指纹> --rename-heading 8 \"第8章 新章名\" --volume-start 12 下卷 --out 新书.epub 书稿.txt
+  jingshuge-cli export --json --fingerprint <指纹> --split 3 120 \"第4章 新章\" --out 新书.epub 书稿.txt
+  jingshuge-cli export --json --plan 计划.json --out 成品.epub 书稿.txt
+  jingshuge-cli export --json --out 整理后.epub 原书.epub";
+
+const HELP_TOPICS: &[(&str, &str)] = &[
+    ("capabilities", HELP_CAPABILITIES),
+    ("ai-setup", HELP_AI_SETUP),
+    ("inspect", HELP_INSPECT),
+    ("structure", HELP_STRUCTURE),
+    ("headings", HELP_HEADINGS),
+    ("lines", HELP_LINES),
+    ("verify", HELP_VERIFY),
+    ("audit", HELP_VERIFY),
+    ("review", HELP_REVIEW),
+    ("split-plan", HELP_SPLIT_PLAN),
+    ("export", HELP_EXPORT),
+];
+
+fn topic_help(topic: &str) -> Option<&'static str> {
+    HELP_TOPICS
+        .iter()
+        .find(|(name, _)| *name == topic)
+        .map(|(_, text)| *text)
+}
 
 #[derive(Debug, Eq, PartialEq)]
 enum Command {
-    Help,
+    Help { topic: Option<String> },
     Version,
     Capabilities { json: bool },
     AiSetup { remove: bool },
@@ -64,6 +214,8 @@ enum Command {
     Structure(StructureOptions),
     Headings(HeadingOptions),
     Verify(VerifyOptions),
+    Lines(edit::LinesOptions),
+    SplitPlan(edit::SplitPlanOptions),
     Workflow(Box<commands::Options>),
 }
 
@@ -78,6 +230,7 @@ struct InspectOptions {
 struct StructureOptions {
     json: bool,
     titles: bool,
+    summary: bool,
     files: Vec<PathBuf>,
 }
 
@@ -103,128 +256,223 @@ fn main() -> ExitCode {
     ))
 }
 
-fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Command, &'static str> {
-    let mut arguments = arguments.into_iter();
-    let Some(command) = arguments.next() else {
-        return Ok(Command::Help);
-    };
-    if command == "--help" || command == "-h" {
-        return if arguments.next().is_none() {
-            Ok(Command::Help)
+/// True when `--json` appears before a `--` separator, so argument errors can
+/// still be reported as one JSON object on standard output.
+fn wants_json(arguments: &[OsString]) -> bool {
+    arguments
+        .iter()
+        .take_while(|argument| *argument != "--")
+        .any(|argument| argument == "--json")
+}
+
+#[allow(clippy::too_many_lines)]
+fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Command, String> {
+    let mut arguments: Vec<OsString> = arguments.into_iter().collect();
+    let mut leading_json = false;
+    while arguments
+        .first()
+        .is_some_and(|argument| argument == "--json")
+    {
+        leading_json = true;
+        arguments.remove(0);
+    }
+    let Some(command) = arguments.first().cloned() else {
+        return if leading_json {
+            Err("--json 后缺少命令。".into())
         } else {
-            Err("帮助参数必须单独使用。")
+            Ok(Command::Help { topic: None })
+        };
+    };
+    let mut rest: Vec<OsString> = arguments[1..].to_vec();
+    if leading_json {
+        if matches!(
+            command.to_str(),
+            Some("help" | "--help" | "-h" | "--version" | "-V" | "ai-setup")
+        ) {
+            return Err("--json 只能用于支持 JSON 输出的命令。".into());
+        }
+        rest.insert(0, OsString::from("--json"));
+    }
+    if command == "--help" || command == "-h" {
+        return match rest.as_slice() {
+            [] => Ok(Command::Help { topic: None }),
+            [topic] => {
+                let topic = topic.to_string_lossy();
+                if topic_help(&topic).is_some() {
+                    Ok(Command::Help {
+                        topic: Some(topic.into_owned()),
+                    })
+                } else {
+                    Err(format!("未知帮助主题：{topic}。"))
+                }
+            }
+            _ => Err("--help 只能单独使用，或后跟一个命令名。".into()),
         };
     }
     if command == "--version" || command == "-V" {
-        return if arguments.next().is_none() {
+        return if rest.is_empty() {
             Ok(Command::Version)
         } else {
-            Err("版本参数必须单独使用。")
+            Err("版本参数必须单独使用。".into())
         };
+    }
+    if command == "help" {
+        return match rest.as_slice() {
+            [] => Ok(Command::Help { topic: None }),
+            [topic] => {
+                let topic = topic.to_string_lossy();
+                if topic_help(&topic).is_some() {
+                    Ok(Command::Help {
+                        topic: Some(topic.into_owned()),
+                    })
+                } else {
+                    Err(format!("未知帮助主题：{topic}。"))
+                }
+            }
+            _ => Err("help 只能后跟一个命令名。".into()),
+        };
+    }
+    if let Some(name) = command.to_str() {
+        let asks_help = matches!(rest.as_slice(), [flag] if flag == "--help" || flag == "-h")
+            || matches!(
+                rest.as_slice(),
+                [json, flag] if json == "--json" && (flag == "--help" || flag == "-h")
+            );
+        if asks_help {
+            if topic_help(name).is_some() {
+                return Ok(Command::Help {
+                    topic: Some(name.to_owned()),
+                });
+            }
+            return Err(format!("未知帮助主题：{name}。"));
+        }
     }
     if command == "capabilities" || command == "--capabilities" {
         let mut json = false;
-        for argument in arguments {
+        for argument in rest {
             if argument == "--json" && !json {
                 json = true;
             } else {
-                return Err("capabilities 仅支持可选的 --json。");
+                return Err(format!(
+                    "capabilities 仅支持可选的 --json，收到：{}。",
+                    argument.to_string_lossy()
+                ));
             }
         }
         return Ok(Command::Capabilities { json });
     }
     if command == "ai-setup" {
         let mut remove = false;
-        for argument in arguments {
+        for argument in rest {
             if argument == "--remove" && !remove {
                 remove = true;
             } else {
-                return Err("ai-setup 仅支持可选的 --remove。");
+                return Err(format!(
+                    "ai-setup 仅支持可选的 --remove，收到：{}。",
+                    argument.to_string_lossy()
+                ));
             }
         }
         return Ok(Command::AiSetup { remove });
     }
+    let Some(name) = command.to_str() else {
+        return Err("未知命令。使用 jingshuge-cli --help 查看全部命令。".into());
+    };
     if !matches!(
-        command.to_str(),
-        Some("inspect" | "structure" | "headings" | "verify" | "audit" | "review" | "export")
+        name,
+        "inspect"
+            | "structure"
+            | "headings"
+            | "verify"
+            | "audit"
+            | "review"
+            | "export"
+            | "lines"
+            | "split-plan"
     ) {
-        return Err("未知命令，请查看用法。");
+        return Err(format!(
+            "未知命令：{}。使用 jingshuge-cli --help 查看全部命令。",
+            command.to_string_lossy()
+        ));
     }
-    let arguments: Vec<OsString> = arguments.collect();
-    if arguments.len() == 1 && matches!(arguments[0].to_str(), Some("--help" | "-h")) {
-        return Ok(Command::Help);
-    }
-    if command == "review" || command == "export" {
-        commands::parse(command == "export", arguments.into_iter())
-            .map(|options| Command::Workflow(Box::new(options)))
-    } else {
-        parse_files(&command, arguments.into_iter())
+    match name {
+        "review" | "export" => commands::parse(name == "export", rest.into_iter())
+            .map(|options| Command::Workflow(Box::new(options))),
+        "lines" => edit::parse_lines(rest.into_iter()).map(Command::Lines),
+        "split-plan" => edit::parse_split_plan(rest.into_iter()).map(Command::SplitPlan),
+        _ => parse_files(name, rest.into_iter()),
     }
 }
 
 fn parse_files(
-    command: &OsStr,
+    command: &str,
     mut arguments: impl Iterator<Item = OsString>,
-) -> Result<Command, &'static str> {
+) -> Result<Command, String> {
     let mut files = Vec::new();
     let mut json = false;
     let mut titles = false;
-    let mut preview = None;
+    let mut summary = false;
+    let mut preview: Option<usize> = None;
     let mut paths_only = false;
     while let Some(argument) = arguments.next() {
         if argument == OsStr::new("") {
-            return Err("文件路径不能为空。");
+            return Err("文件路径不能为空。".into());
         } else if paths_only {
             files.push(PathBuf::from(argument));
         } else if argument == "--" {
             paths_only = true;
         } else if argument == "--json" {
             if json {
-                return Err("--json 不能重复指定。");
+                return Err("--json 不能重复指定。".into());
             }
             json = true;
         } else if command == "structure" && argument == "--titles" {
             if titles {
-                return Err("--titles 不能重复指定。");
+                return Err("--titles 不能重复指定。".into());
             }
             titles = true;
+        } else if command == "structure" && argument == "--summary" {
+            if summary {
+                return Err("--summary 不能重复指定。".into());
+            }
+            summary = true;
         } else if command == "inspect" && argument == "--preview" {
             if preview.is_some() {
-                return Err("--preview 不能重复指定。");
+                return Err("--preview 不能重复指定。".into());
             }
             let value = arguments.next().ok_or("--preview 后需要预览数量。")?;
             let value = value.to_str().ok_or("预览数量必须是 0 到 2000 的整数。")?;
             if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
-                return Err("预览数量必须是 0 到 2000 的整数。");
+                return Err("预览数量必须是 0 到 2000 的整数。".into());
             }
             let limit = value
                 .parse()
-                .map_err(|_| "预览数量必须是 0 到 2000 的整数。")?;
+                .map_err(|_| "预览数量必须是 0 到 2000 的整数。".to_string())?;
             if limit > MAX_PREVIEW {
-                return Err("预览数量不能超过 2000。");
+                return Err("预览数量不能超过 2000。".into());
             }
             preview = Some(limit);
         } else if argument.to_string_lossy().starts_with('-') {
-            return Err("未知选项，以连字符开头的文件名请放在 -- 后。");
+            return Err(format!(
+                "未知选项：{}。以连字符开头的文件名请放在 -- 后。",
+                argument.to_string_lossy()
+            ));
         } else {
             files.push(PathBuf::from(argument));
         }
     }
     if files.is_empty() {
-        return Err(if command == "structure" {
-            "structure 至少需要一个 TXT 文件。"
-        } else if command == "headings" {
-            "headings 至少需要一个 TXT 文件。"
-        } else if command == "verify" || command == "audit" {
-            "verify/audit 至少需要一个 EPUB 文件。"
+        return Err(if command == "verify" || command == "audit" {
+            "verify/audit 至少需要一个 EPUB 文件。".into()
         } else {
-            "inspect 至少需要一个 TXT 文件。"
+            format!("{command} 至少需要一个 TXT、EPUB 或 DOCX 文件。")
         });
     }
     if command == "structure" {
         Ok(Command::Structure(StructureOptions {
             json,
             titles,
+            summary,
             files,
         }))
     } else if command == "headings" {
@@ -240,31 +488,25 @@ fn parse_files(
     }
 }
 
-fn usage() -> std::borrow::Cow<'static, str> {
-    if std::env::current_exe()
-        .ok()
-        .as_deref()
-        .and_then(std::path::Path::file_stem)
-        == Some(std::ffi::OsStr::new("jingshuge-cli"))
-    {
-        USAGE.replace("  jingshuge ", "  jingshuge-cli ").into()
-    } else {
-        USAGE.into()
-    }
-}
-
 /// Machine-readable tool card. AI assistants that found the binary consume
 /// this instead of guessing flags from the long help text.
+#[allow(clippy::too_many_lines)]
 fn capabilities_json() -> String {
+    let docs_base = format!(
+        "https://github.com/moxingyuan88/jingshuge/blob/v{}/docs",
+        env!("CARGO_PKG_VERSION")
+    );
     serde_json::json!({
         "tool": "净书阁",
         "binary": "jingshuge-cli.exe",
         "aliases": ["jingshuge-cli", "txt2epub"],
+        "gui_note": "安装版同目录的 jingshuge.exe 是图形界面，命令行请用 jingshuge-cli 或 txt2epub。",
         "version": env!("CARGO_PKG_VERSION"),
         "summary": "本机书稿整理与格式转换：TXT、EPUB、DOCX 转为 EPUB 3、AZW3、KFX 或 UTF-8 TXT。",
         "input_formats": ["txt", "epub", "docx"],
         "output_formats": ["epub", "azw3", "kfx", "txt"],
         "json_flag": "--json",
+        "json_flag_position": "可放在命令前或命令后。",
         "exit_codes": {
             "0": "全部成功",
             "1": "文件或输出失败",
@@ -272,39 +514,141 @@ fn capabilities_json() -> String {
             "130": "用户取消"
         },
         "reader_profiles": ["generic", "wechat", "duokan", "readest"],
+        "workflow": [
+            "jingshuge-cli structure --json --titles 书稿.txt",
+            "jingshuge-cli review --json --text 书稿.txt",
+            "jingshuge-cli lines --json --fingerprint <指纹> --start 1 --count 50 书稿.txt",
+            "jingshuge-cli export --json --fingerprint <指纹> --apply-all --out 成品.epub 书稿.txt",
+            "jingshuge-cli verify --json 成品.epub"
+        ],
         "commands": [
             {
+                "name": "capabilities",
+                "usage": "jingshuge-cli capabilities --json",
+                "purpose": "输出本能力清单"
+            },
+            {
                 "name": "inspect",
-                "usage": "jingshuge inspect --json \"书稿.txt\"",
-                "purpose": "检查编码、行数与章节候选"
+                "usage": "jingshuge-cli inspect --json 书稿.txt",
+                "input_formats": ["txt", "epub", "docx"],
+                "purpose": "检查行级章节候选与行数（TXT 另报文件编码；EPUB/DOCX 报提取文本的行级候选，整本目录请看 structure）"
+            },
+            {
+                "name": "structure",
+                "usage": "jingshuge-cli structure --json --titles 书稿.txt",
+                "input_formats": ["txt", "epub", "docx"],
+                "purpose": "分章分卷（EPUB 优先沿用原书目录，只读）；--summary 输出精简 JSON；volumes[].chapters[].chapter_index 为全书序号（从 0 起），可直接供 --split、--volume-start、split-plan 使用"
+            },
+            {
+                "name": "headings",
+                "usage": "jingshuge-cli headings --json 书稿.txt",
+                "input_formats": ["txt", "epub", "docx"],
+                "purpose": "列出非标准章首复核候选（TXT/EPUB/DOCX，只读）"
+            },
+            {
+                "name": "lines",
+                "usage": "jingshuge-cli lines --json --fingerprint <指纹> --start 1 --count 50 书稿.txt",
+                "input_formats": ["txt", "epub", "docx"],
+                "purpose": "按行号读取正文片段（只读，最多 200 行）"
             },
             {
                 "name": "review",
-                "usage": "jingshuge review --json --text \"书稿.txt\"",
-                "purpose": "生成正文清理建议与文本指纹"
+                "usage": "jingshuge-cli review --json --text 书稿.txt",
+                "input_formats": ["txt", "epub", "docx"],
+                "purpose": "生成清理建议与文本指纹；默认隐藏正文，--text 显示原文与替换"
             },
             {
-                "name": "export",
-                "usage": "jingshuge export --json --apply-all --out-dir out --format epub \"书稿.txt\"",
-                "purpose": "清理并转换为 EPUB、AZW3、KFX 或 TXT"
-            },
-            {
-                "name": "export_plan",
-                "usage": "jingshuge export --json --plan plan.json --out \"成品.epub\" \"书稿.txt\"",
-                "purpose": "按计划设置书目、封面、字体与排版；layout.reader_profile 可选 generic|wechat|duokan|readest"
+                "name": "split-plan",
+                "usage": "jingshuge-cli split-plan --json --fingerprint <指纹> --chapter 0 书稿.txt",
+                "input_formats": ["txt", "epub", "docx"],
+                "purpose": "为超过 2 万字的超大章给出切分建议；cuts[].line 与 heading 可直接用于 export --split"
             },
             {
                 "name": "verify",
-                "usage": "jingshuge verify --json \"成品.epub\"",
-                "purpose": "检查 EPUB 结构、导航与封面"
+                "usage": "jingshuge-cli verify --json 成品.epub",
+                "input_formats": ["epub"],
+                "purpose": "检查 EPUB 结构、导航、封面、章号与残留（audit 同义）"
+            },
+            {
+                "name": "export",
+                "usage": "jingshuge-cli export --json --apply-all --out-dir out --format epub 书稿.txt",
+                "input_formats": ["txt", "epub", "docx"],
+                "purpose": "清理并转换为 EPUB、AZW3、KFX 或 TXT；--plan 使用与桌面端相同的导出计划；EPUB/DOCX 输入默认保留插图/富样式/脚注与内部链接（EPUB 另继承封面与原目录）"
+            },
+            {
+                "name": "export_edit",
+                "usage": "jingshuge-cli export --json --fingerprint <指纹> --rename-heading 8 \"第8章 新名\" --volume-start 12 下卷 --out 新书.epub 书稿.txt",
+                "input_formats": ["txt", "epub", "docx"],
+                "purpose": "修订后导出：--replace、--insert-before、--join、--rename-heading、--split、--volume-start 可与 --plan、--apply-all、--accept、--keep 组合"
+            },
+            {
+                "name": "ai-setup",
+                "usage": "jingshuge-cli ai-setup",
+                "purpose": "Windows：把命令行加入用户 PATH 与 App Paths；--remove 撤回"
             }
         ],
+        "json_envelope": {
+            "success": "{schema_version, stage, results:[{path, result}]} 或 {path, error}，两者互斥",
+            "argument_error": "{schema_version:1, stage:\"arguments\", error:{code:\"invalid_arguments\", message}}（退出码 2，仅带 --json 时）",
+            "item_error": "{code, message}，常见 code：review_failed、export_failed、cancelled、read_failed",
+            "stages": ["line_candidates_only", "book_structure", "heading_candidates", "body_lines", "split_plan", "book_verify", "cleanup_review", "book_export", "arguments"]
+        },
+        "export_revision_options": {
+            "--replace": "行号 文字：整行替换；文字可含 \\n 换行，最多 64 行",
+            "--insert-before": "行号 文字：在可编辑正文行前插入一行或多行",
+            "--join": "行号：与下一行接句",
+            "--rename-heading": "行号 新标题：改写已识别的章名或卷名（卷名需带完整卷标）",
+            "--split": "章节序号 行号 新标题：在超大章指定行前插入新章标题行（章节序号从 0 起）",
+            "--volume-start": "章节序号 卷名：从该章拆出新卷并命名（章节序号从 0 起，与 structure 的 chapter_index 一致）",
+            "fingerprint": "以上修订与 --accept 都需要 review 返回的 --fingerprint；书稿变化会被拒绝"
+        },
+        "input_notes": {
+            "fingerprint": "review 返回的 fingerprint 是提取后正文的 SHA-256；lines、--accept 与全部修订共用这份行号（1 起），EPUB 改包内文件而不改正文可能不改变指纹，但指纹只承诺正文一致。",
+            "chapter_index": "structure --json 的 volumes[].chapters[].chapter_index 是全书 0 起章节序号（chapter_index_in_volume 才是卷内序号），与 --split、--volume-start、split-plan --chapter、volume_starts.chapter_index 完全一致；EPUB 优先沿用原书 nav/NCX 目录。",
+            "epub_preservation": "EPUB 输入导出 EPUB/AZW3/KFX 时：原多级目录、插图原位（去重打包）、原封面（plan.cover 提供 PNG 时优先）、粗斜体/居中/引用/嵌套列表/表格、脚注 aside 与 noteref、跨文件/锚点内部链接重写、未改动的作者/译者/出版社/ISBN/主题/简介/语言均默认保留。目录约定：未用 --plan chapters 锁清单时沿用原书多级 nav（--rename-heading 会同步更新对应章的目录标签；手工 --split 的新章在正文成章，原多级 nav 分组保持不变；显式使用 --volume-start 或 --plan volume_starts 时按调整后的卷章重建目录）。",
+            "epub_defaults": "EPUB 输入默认 merge_lines=false（--plan 的 layout.merge_lines 或 reader_profile 可显式开启）；书名未指定时优先取原书 dc:title 再回退文件主名。导出 TXT 时插图写为 [插图]、表格格间转为制表符。",
+            "epub_limits": "纯图片/固定版式且无正文文字的 EPUB 报错不支持；含图片锚点的行受保护不能手工改删；含脚注/图片/富样式的页不带 data-jsg-lines，重导入按普通 HTML 恢复富样式；外链与坏锚点不输出死链。",
+            "docx_preservation": "DOCX 输入导出 EPUB/AZW3/KFX 时：包内未加密 PNG/JPG/GIF/WebP 插图原位保留并去重打包（独占段落成独立图段、行内图留在原处，替代文字优先 descr/title）；直接 run 粗体/斜体（含 val=0 关闭与段落 rPr 默认）、居中 jc=center、引用 pStyle（Quote/引用等）、段落 numPr 列表（读 numbering.xml 区分有序/无序，ilvl 决定层级）、表格（tblHeader 行作表头 th，其余 td，单元格内粗斜体保留）、<w:br/> 软换行（<br/>）、脚注/尾注 <aside epub:type=\"footnote\"> 与 noteref 回跳（注正文行内显示为 〔注id〕 前缀，正文引用显示为 〔注id〕）、bookmarkStart 书签内部链接均保留并重写到新页锚点；外链与失效书签只留文字不产生死链。Heading 1–3/标题1–3/outlineLvl 0–2 识别为章标题（与导入文本一致，未自带章号时加合成“第N章 ”前缀），分章按导入文本走普通分章（不沿用 Word 导航窗格目录树）。",
+            "docx_defaults": "书名未指定时优先取 docProps/core.xml 的 dc:title 再回退文件主名；导出 EPUB/AZW3/KFX 时未在 --plan 指定的作者/译者/出版社/ISBN/主题/简介/语言继承 core.xml（dc:language 有值则继承，否则默认 zh）；不自动继承封面（--plan 的 cover 可指定 PNG 封面，未指定按普通排版规则无封面）。默认 merge_lines=false（--plan 的 layout.merge_lines 或 reader_profile 可开启）；图片行、行内图所在行、软换行与富样式行始终不被合并。导出 TXT 时插图写为 [插图]、表格格间转为 Tab、软换行转为换行。",
+            "docx_limits": "插图仅支持包内未加密的 PNG/JPG/GIF/WebP；EMF/WMF/SVG/外链（TargetMode=External 或 r:link 外链）/缺失或非 image 关系图片回退为替代文字或 〔插图〕 且不打包。含图片锚点的行受清理与手工改删保护（lines 中图片 token 显示为 [插图]）。列表只认段落直接 numPr（不展开 styles.xml 继承链自动编号）；样式只认直接 run/段落格式（不完整解析 styles.xml 继承链，表格内不设块级列表/引用/居中）。分式/上下标/矩阵等复杂 Office Math 报错需先在 Word 改写为普通文本（线性公式保留）；不读取 altChunk 外部嵌入文档；layout.preserve_source_css 的原书 CSS 仅 EPUB 输入有，DOCX 直接格式不受该开关影响。",
+            "inspect_on_epub": "inspect 对 EPUB/DOCX 只统计提取后文本的行形候选，encoding 为 utf8、input_bytes 为电子书文件字节数；分章与目录请以 structure 或 review 为准。"
+        },
+        "plan_schema": {
+            "schema_version": 1,
+            "fields": {
+                "schema_version": "整数，必须为 1",
+                "title": "书名；省略时 TXT 取输入文件主名，EPUB/DOCX 优先取原书书名（无则取文件主名），--title 可覆盖",
+                "author": "作者；省略或为空且输入为 EPUB/DOCX 时继承原作者",
+                "keep_lines": "整数数组：在默认采纳建议时保留的行号",
+                "cover": "PNG 封面路径（相对计划文件；不超过 16 MiB）；省略时 EPUB 输入继承原封面（含 JPG），DOCX/TXT 输入无原封面可继承（指定后生成封面页）",
+                "volume_starts": "数组 [{chapter_index: 从 0 起的全书章节序号, name: 卷名}]",
+                "chapters": "数组 [{line: 原稿行号, title: 与原行去掉两端空白后相同}]，锁定章节清单；使用后导出必须带 --fingerprint，且 EPUB 原目录树不再锁定",
+                "metadata": "{translator, publisher, isbn, language, subjects[], description, date(YYYY-MM-DD), identifier, series, series_index}；导出 EPUB/AZW3/KFX 时 EPUB/DOCX 输入下省略的译者/出版社/ISBN/主题/简介/语言继承原书（language 省略时继承原书语言，TXT 或原书无语言时默认 zh）",
+                "layout": "{font_size_percent(0或50-300), line_height_percent(0或100-300), page_margin_tenths(0-200), first_line_indent_tenths(0-100), font_name, font_file(TTF/OTF，须配 font_name), toc_page, custom_css(≤64KiB), reader_profile(generic|wechat|duokan|readest), reader_layout(standard|indent-css|no-indent|preserve), merge_lines, refresh_identifier, chapter_links, group_size, preserve_source_css}"
+            },
+            "rules": "未知字段和类型错误会被拒绝，报错会指出具体字段；reader_profile 非 generic 时覆盖 reader_layout、merge_lines、toc_page 并追加推荐 CSS。layout.preserve_source_css 默认 false，开启时把清洗后的原书 CSS（剔除 @import、外部 url、!important，上限 256 KiB）放在基础样式之后、custom_css 之前，仅对 EPUB 输入导出电子书生效；DOCX 直接粗斜体/表格/图片等富内容始终保留，不依赖该开关。"
+        },
+        "rules_pack_schema": {
+            "version": "出现时必须为 1",
+            "name": "1–60 字，仅供识别",
+            "cleanup": "字符串数组：逐行规则",
+            "allowLines": "字符串数组：整行白名单",
+            "adWords": "字符串数组：自定义广告词",
+            "exclude": "字符串数组：行级排除正则（命中的行不作章首、卷首）",
+            "rules": "全部可选，只追加不覆盖内置规则；未知字段会被拒绝并指出字段名。"
+        },
         "notes": [
             "导出默认不覆盖已有文件。",
             "路径可包含中文，PowerShell 中请加引号。",
-            "完整文字说明见 docs/CLI.md。"
+            "结构、正文与清理建议可能误判，导出前请用 review 与 verify 复核合成样书之外的内容。",
+            "完整文字说明见随包文档 docs/CLI.md、docs/AI_GUIDE.md 或在线文档。"
         ],
-        "help": "jingshuge --help"
+        "docs": {
+            "cli": format!("{docs_base}/CLI.md"),
+            "agent_guide": format!("{docs_base}/AI_GUIDE.md"),
+            "shipped": ["docs/CLI.md", "docs/AI_GUIDE.md"]
+        },
+        "help": "jingshuge-cli --help"
     })
     .to_string()
 }
@@ -315,15 +659,45 @@ fn capabilities_text() -> String {
          输入：TXT、EPUB、DOCX\n\
          输出：EPUB 3、AZW3、KFX、UTF-8 TXT\n\
          常用命令\n\
-         \x20 jingshuge export --json --apply-all --out-dir out --format epub \"书稿.txt\"\n\
-         \x20 jingshuge export --json --plan plan.json --out \"成品.epub\" \"书稿.txt\"\n\
-         \x20 jingshuge review --json --text \"书稿.txt\"\n\
+         \x20 jingshuge-cli structure --json --titles \"书稿.txt\"\n\
+         \x20 jingshuge-cli review --json --text \"书稿.txt\"\n\
+         \x20 jingshuge-cli export --json --apply-all --out-dir out --format epub \"书稿.txt\"\n\
+         \x20 jingshuge-cli export --json --plan plan.json --out \"成品.epub\" \"书稿.txt\"\n\
+         \x20 jingshuge-cli verify --json \"成品.epub\"\n\
+         修订：--replace、--insert-before、--join、--rename-heading、--split、--volume-start（均需 --fingerprint）\n\
+         输入保留：EPUB 继承封面/目录/插图/富样式；DOCX 保留插图/富样式/脚注链接但不继承封面（--plan cover 可指定 PNG）\n\
          阅读器预设：generic、wechat、duokan、readest（计划中的 layout.reader_profile）\n\
          退出码：0 成功，1 文件或输出失败，2 参数错误，130 取消\n\
-         完整用法：jingshuge --help\n\
-         机器可读：jingshuge capabilities --json",
+         完整用法：jingshuge-cli --help；分命令用法：jingshuge-cli <命令> --help\n\
+         机器可读：jingshuge-cli capabilities --json",
         env!("CARGO_PKG_VERSION")
     )
+}
+
+fn report_argument_error(
+    message: &str,
+    json: bool,
+    stdout: &mut impl Write,
+    stderr: &mut impl Write,
+) -> u8 {
+    let written = if json {
+        let body = serde_json::json!({
+            "schema_version": 1,
+            "stage": "arguments",
+            "error": {
+                "code": "invalid_arguments",
+                "message": message
+            }
+        });
+        writeln!(stdout, "{body}").and_then(|()| stdout.flush())
+    } else {
+        writeln!(
+            stderr,
+            "参数错误。{message}\n使用 {PROGRAM} --help 查看用法，{PROGRAM} <命令> --help 查看分命令用法。"
+        )
+        .and_then(|()| stderr.flush())
+    };
+    if written.is_ok() { 2 } else { 1 }
 }
 
 fn run(
@@ -331,18 +705,11 @@ fn run(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> u8 {
+    let arguments: Vec<OsString> = arguments.into_iter().collect();
+    let json = wants_json(&arguments);
     let command = match parse_arguments(arguments) {
         Ok(command) => command,
-        Err(message) => {
-            return if writeln!(stderr, "参数错误。{message}\n{}", usage())
-                .and_then(|()| stderr.flush())
-                .is_ok()
-            {
-                2
-            } else {
-                1
-            };
-        }
+        Err(message) => return report_argument_error(&message, json, stdout, stderr),
     };
     let result = execute(&command, stdout).and_then(|exit_code| stdout.flush().map(|()| exit_code));
     match result {
@@ -364,8 +731,14 @@ fn run(
 
 fn execute(command: &Command, stdout: &mut impl Write) -> io::Result<u8> {
     match command {
-        Command::Help => {
-            writeln!(stdout, "{}", usage())?;
+        Command::Help { topic } => {
+            if let Some(topic) = topic
+                && let Some(text) = topic_help(topic)
+            {
+                writeln!(stdout, "{text}")?;
+            } else {
+                writeln!(stdout, "{USAGE}")?;
+            }
             Ok(0)
         }
         Command::Version => {
@@ -390,6 +763,8 @@ fn execute(command: &Command, stdout: &mut impl Write) -> io::Result<u8> {
         Command::Structure(options) => reports::structure_files(options, stdout),
         Command::Headings(options) => reports::heading_files(options, stdout),
         Command::Verify(options) => verify::verify_files(options, stdout),
+        Command::Lines(options) => edit::run_lines(options, stdout),
+        Command::SplitPlan(options) => edit::run_split_plan(options, stdout),
         Command::Workflow(options) => commands::execute(options, stdout),
     }
 }
@@ -398,7 +773,7 @@ fn execute(command: &Command, stdout: &mut impl Write) -> io::Result<u8> {
 mod tests {
     use super::*;
 
-    fn parse(arguments: &[&str]) -> Result<Command, &'static str> {
+    fn parse(arguments: &[&str]) -> Result<Command, String> {
         parse_arguments(arguments.iter().map(OsString::from))
     }
 
@@ -417,6 +792,7 @@ mod tests {
         for arguments in [
             &["capabilities", "--json"][..],
             &["--capabilities", "--json"][..],
+            &["--json", "capabilities"][..],
         ] {
             assert_eq!(
                 parse(arguments).unwrap(),
@@ -426,7 +802,6 @@ mod tests {
         for arguments in [
             &["capabilities", "book.txt"][..],
             &["capabilities", "--json", "--json"][..],
-            &["capabilities", "--help"][..],
         ] {
             assert!(parse(arguments).is_err());
         }
@@ -444,13 +819,14 @@ mod tests {
             &["ai-setup", "--json"][..],
             &["ai-setup", "--remove", "--remove"][..],
             &["--ai-setup"][..],
+            &["--json", "ai-setup"][..],
         ] {
             assert!(parse(arguments).is_err());
         }
     }
 
     #[test]
-    fn capabilities_json_lists_formats_and_reader_profiles() {
+    fn capabilities_json_lists_every_command_formats_and_schemas() {
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
         let code = run(
@@ -474,25 +850,232 @@ mod tests {
             value["reader_profiles"],
             serde_json::json!(["generic", "wechat", "duokan", "readest"])
         );
+        let names: Vec<_> = value["commands"]
+            .as_array()
+            .expect("command list")
+            .iter()
+            .filter_map(|row| row["name"].as_str())
+            .collect();
+        for expected in [
+            "capabilities",
+            "inspect",
+            "structure",
+            "headings",
+            "lines",
+            "review",
+            "split-plan",
+            "verify",
+            "export",
+            "export_edit",
+            "ai-setup",
+        ] {
+            assert!(names.contains(&expected), "missing {expected}");
+        }
+        for row in value["commands"].as_array().unwrap() {
+            let usage = row["usage"].as_str().unwrap();
+            assert!(
+                usage.starts_with("jingshuge-cli "),
+                "usage must name the CLI: {usage}"
+            );
+        }
+        assert_eq!(value["help"], "jingshuge-cli --help");
         assert!(
-            value["commands"]
-                .as_array()
-                .is_some_and(|rows| rows.len() >= 4)
+            value["plan_schema"]["fields"]
+                .get("volume_starts")
+                .is_some()
+        );
+        assert!(value["rules_pack_schema"].get("allowLines").is_some());
+        assert!(
+            value["docs"]["cli"]
+                .as_str()
+                .unwrap()
+                .starts_with("https://")
+        );
+        assert!(
+            value["export_revision_options"]
+                .get("--volume-start")
+                .is_some()
+        );
+        assert!(
+            value["plan_schema"]["fields"]["layout"]
+                .as_str()
+                .unwrap()
+                .contains("preserve_source_css")
+        );
+        assert!(value["input_notes"].is_object());
+        for key in ["docx_preservation", "docx_defaults", "docx_limits"] {
+            assert!(
+                value["input_notes"][key].is_string(),
+                "缺少 input_notes.{key}"
+            );
+        }
+        assert!(
+            value["plan_schema"]["fields"]["cover"]
+                .as_str()
+                .unwrap()
+                .contains("DOCX")
         );
     }
 
     #[test]
-    fn empty_help_and_version_commands_are_supported() {
-        assert_eq!(parse(&[]), Ok(Command::Help));
+    fn capabilities_text_names_the_cli_binary() {
+        let text = capabilities_text();
+        assert!(text.contains("jingshuge-cli review"));
+        assert!(!text.contains(" jingshuge "));
+    }
+
+    #[test]
+    fn empty_help_version_and_per_command_help_are_supported() {
+        assert_eq!(parse(&[]), Ok(Command::Help { topic: None }));
         for argument in ["--help", "-h"] {
-            assert_eq!(parse(&[argument]), Ok(Command::Help));
-            for name in ["inspect", "structure", "review", "export"] {
-                assert_eq!(parse(&[name, argument]), Ok(Command::Help));
+            assert_eq!(parse(&[argument]), Ok(Command::Help { topic: None }));
+            for name in [
+                "inspect",
+                "structure",
+                "headings",
+                "lines",
+                "verify",
+                "review",
+                "split-plan",
+                "export",
+                "capabilities",
+                "ai-setup",
+            ] {
+                assert_eq!(
+                    parse(&[name, argument]),
+                    Ok(Command::Help {
+                        topic: Some(name.to_owned())
+                    })
+                );
             }
         }
         for argument in ["--version", "-V"] {
             assert_eq!(parse(&[argument]), Ok(Command::Version));
         }
+        assert_eq!(
+            parse(&["help", "export"]),
+            Ok(Command::Help {
+                topic: Some("export".to_owned())
+            })
+        );
+        assert_eq!(
+            parse(&["--help", "structure"]),
+            Ok(Command::Help {
+                topic: Some("structure".to_owned())
+            })
+        );
+        assert!(parse(&["help", "unknown"]).is_err());
+        assert!(parse(&["--help", "unknown", "extra"]).is_err());
+    }
+
+    #[test]
+    fn per_command_help_is_shorter_than_the_overview() {
+        let mut overview = Vec::new();
+        let mut stderr = Vec::new();
+        assert_eq!(
+            run([OsString::from("--help")], &mut overview, &mut stderr),
+            0
+        );
+        let overview = String::from_utf8(overview).unwrap();
+        for topic in [
+            "inspect",
+            "structure",
+            "lines",
+            "review",
+            "split-plan",
+            "verify",
+        ] {
+            let mut stdout = Vec::new();
+            assert_eq!(
+                run(
+                    [OsString::from(topic), OsString::from("--help")],
+                    &mut stdout,
+                    &mut stderr
+                ),
+                0
+            );
+            let text = String::from_utf8(stdout).unwrap();
+            assert!(
+                text.starts_with(&format!("jingshuge-cli {topic}")),
+                "{text}"
+            );
+            assert!(text.len() < overview.len(), "{topic} help is not shorter");
+        }
+    }
+
+    #[test]
+    fn json_flag_may_precede_or_follow_the_command() {
+        for arguments in [
+            &["--json", "inspect", "书稿.txt"][..],
+            &["inspect", "--json", "书稿.txt"][..],
+        ] {
+            let Command::Inspect(options) = parse(arguments).unwrap() else {
+                panic!("expected inspect");
+            };
+            assert!(options.json);
+            assert_eq!(options.files, [PathBuf::from("书稿.txt")]);
+        }
+        let review = parse(&["--json", "review", "书稿.txt"]).unwrap();
+        assert!(matches!(review, Command::Workflow(_)));
+        assert!(format!("{review:?}").contains("json: true"), "{review:?}");
+        let exported = parse(&["export", "--out", "x.txt", "--json", "书稿.txt"]).unwrap();
+        assert!(matches!(exported, Command::Workflow(_)));
+        assert!(
+            format!("{exported:?}").contains("json: true"),
+            "{exported:?}"
+        );
+        assert!(parse(&["--json"]).is_err());
+        assert!(parse(&["--json", "--version"]).is_err());
+        assert!(parse(&["--json", "help"]).is_err());
+    }
+
+    #[test]
+    fn argument_errors_with_json_print_one_json_object_on_stdout() {
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let code = run(
+            [
+                OsString::from("inspect"),
+                OsString::from("--json"),
+                OsString::from("--unknown"),
+                OsString::from("missing.txt"),
+            ],
+            &mut stdout,
+            &mut stderr,
+        );
+        assert_eq!(code, 2);
+        assert_eq!(stderr, Vec::<u8>::new());
+        let value: serde_json::Value = serde_json::from_slice(&stdout).unwrap();
+        assert_eq!(value["schema_version"], 1);
+        assert_eq!(value["stage"], "arguments");
+        assert_eq!(value["error"]["code"], "invalid_arguments");
+        let message = value["error"]["message"].as_str().unwrap();
+        assert!(message.contains("--unknown"), "{message}");
+    }
+
+    #[test]
+    fn argument_errors_without_json_name_the_offending_option() {
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        assert_eq!(
+            run(
+                [
+                    OsString::from("export"),
+                    OsString::from("--bogus"),
+                    OsString::from("--out"),
+                    OsString::from("x.txt"),
+                    OsString::from("a.txt")
+                ],
+                &mut stdout,
+                &mut stderr
+            ),
+            2
+        );
+        assert_eq!(stdout.as_slice(), b"");
+        let text = String::from_utf8(stderr).unwrap();
+        assert!(text.contains("参数错误"));
+        assert!(text.contains("--bogus"), "{text}");
+        assert!(!text.contains("用法\n  jingshuge-cli --help"), "{text}");
     }
 
     #[test]
@@ -544,14 +1127,29 @@ mod tests {
                 "structure",
                 "一本.txt",
                 "--json",
-                "--",
                 "--titles",
+                "--",
+                "--summary",
                 "-二.txt"
             ]),
             Ok(Command::Structure(StructureOptions {
                 json: true,
+                titles: true,
+                summary: false,
+                files: vec!["一本.txt".into(), "--summary".into(), "-二.txt".into()],
+            }))
+        );
+    }
+
+    #[test]
+    fn structure_accepts_summary_flag() {
+        assert_eq!(
+            parse(&["structure", "--json", "--summary", "一本.txt"]),
+            Ok(Command::Structure(StructureOptions {
+                json: true,
                 titles: false,
-                files: vec!["一本.txt".into(), "--titles".into(), "-二.txt".into()],
+                summary: true,
+                files: vec!["一本.txt".into()],
             }))
         );
     }
@@ -618,7 +1216,7 @@ mod tests {
         }
 
         fn flush(&mut self) -> io::Result<()> {
-            Err(io::Error::new(io::ErrorKind::BrokenPipe, "test writer"))
+            Err(io::Error::new(io::ErrorKind::BrokenPipe, "test flush"))
         }
     }
 
@@ -649,6 +1247,19 @@ mod tests {
                 [OsString::from("unknown")],
                 &mut Vec::new(),
                 &mut FailingWriter
+            ),
+            1
+        );
+        assert_eq!(
+            run(
+                [
+                    OsString::from("inspect"),
+                    OsString::from("--json"),
+                    OsString::from("--unknown"),
+                    OsString::from("missing.txt")
+                ],
+                &mut FailingWriter,
+                &mut Vec::new()
             ),
             1
         );

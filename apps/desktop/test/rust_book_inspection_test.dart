@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+
+import 'dart:typed_data';
+
 import 'package:jingshuge_desktop/src/rust/api.dart' as api;
 import 'package:jingshuge_desktop/src/rust/txt_inspection.dart' as rust;
 import 'package:jingshuge_desktop/workspace/rust_book_inspection.dart';
@@ -46,6 +49,17 @@ void main() {
         inspection: _inspection(),
         sourceFormat: 'epub',
         fingerprint: 'snapshot',
+        metadata: const api.BookMetadata(
+          translator: '合成译者',
+          publisher: '合成出版社',
+          isbn: '9787115428028',
+          language: 'zh-CN',
+          subjects: <String>['合成主题'],
+          description: '合成简介',
+        ),
+        coverBytes: Uint8List.fromList(<int>[0xFF, 0xD8, 0xFF, 0xD9]),
+        suggestedTitle: '合成书名',
+        suggestedAuthor: '合成作者',
         volumeCount: 2,
         chapterCount: 40,
         loose: true,
@@ -87,6 +101,15 @@ void main() {
     expect(mapped.strictCandidateCount, 300);
     expect(mapped.encoding, 'EPUB 文本提取');
     expect(mapped.fingerprint, 'snapshot');
+    expect(mapped.sourceFormat, 'epub');
+    expect(mapped.isEpubSource, isTrue);
+    expect(mapped.suggestedTranslator, '合成译者');
+    expect(mapped.suggestedPublisher, '合成出版社');
+    expect(mapped.suggestedIsbn, '9787115428028');
+    expect(mapped.suggestedLanguage, 'zh-CN');
+    expect(mapped.suggestedSubjects, <String>['合成主题']);
+    expect(mapped.suggestedDescription, '合成简介');
+    expect(mapped.sourceCoverBytes, <int>[0xFF, 0xD8, 0xFF, 0xD9]);
     expect(outline.chapterCount, 40);
     expect(outline.volumeCount, 2);
     expect(outline.loose, isTrue);

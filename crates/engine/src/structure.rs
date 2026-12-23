@@ -203,7 +203,7 @@ impl BookStructure {
         self.volumes.iter().map(|v| v.chapters.len()).sum()
     }
 
-    fn set_spans(&mut self, text: &str) {
+    pub(crate) fn set_spans(&mut self, text: &str) {
         // A single cursor covers every source byte, including CRLF, NULs,
         // invisible characters, trailing line endings and header-only files.
         let mut lines = logical_lines(text);

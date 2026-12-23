@@ -9,7 +9,7 @@ param(
   [string]$BokoDirectory,
   [string]$OutputDirectory,
   [string]$SigningThumbprint,
-[string]$Version = '2.2.0'
+[string]$Version = '2.3.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -176,7 +176,11 @@ $aliasPath = Join-Path $packageFolder 'txt2epub.cmd'
 @echo off
 "%~dp0jingshuge-cli.exe" %*
 '@ | Set-Content -LiteralPath $aliasPath -Encoding ascii
-$cliNote = '本包还含独立命令行工具 jingshuge-cli.exe（同目录的 txt2epub.cmd 是它的别名，命令前写 txt2epub 效果相同）。请从 PowerShell 或命令提示符运行，不要双击它；双击后控制台会在命令结束时关闭，看起来像窗口闪退。先运行 .\jingshuge-cli.exe --help 查看说明。可先用 .\jingshuge-cli.exe review --text "书稿.txt" 复核建议，再用 .\jingshuge-cli.exe export --out "新书.epub" "书稿.txt" 原样转换；--out 和 --format 支持 txt、epub、azw3、kfx。--accept 或 --apply-all 会应用所选建议，--plan 默认应用未明确保留的建议。多本另存请用 --out-dir 和 --format。安装版会把命令行目录加入用户 PATH 并注册 App Paths，安装完可直接运行 jingshuge-cli 或 txt2epub；免安装版可选运行 .\jingshuge-cli.exe ai-setup 完成同样设置。图形界面请双击 jingshuge.exe。'
+$docsFolder = Join-Path $packageFolder 'docs'
+New-Item -ItemType Directory -Path $docsFolder | Out-Null
+Copy-Item -LiteralPath (Join-Path $repositoryRoot 'docs\CLI.md') -Destination (Join-Path $docsFolder 'CLI.md')
+Copy-Item -LiteralPath (Join-Path $repositoryRoot 'docs\AI_GUIDE.md') -Destination (Join-Path $docsFolder 'AI_GUIDE.md')
+$cliNote = '本包还含独立命令行工具 jingshuge-cli.exe（同目录的 txt2epub.cmd 是它的别名，命令前写 txt2epub 效果相同）。请从 PowerShell 或命令提示符运行，不要双击它；双击后控制台会在命令结束时关闭，看起来像窗口闪退。先运行 .\jingshuge-cli.exe --help 查看说明，或运行 .\jingshuge-cli.exe capabilities --json 查看机器可读的命令、退出码与字段清单；完整说明在本包 docs\CLI.md，给 AI 助手的精简流程与错误对策在 docs\AI_GUIDE.md。可先用 .\jingshuge-cli.exe review --text "书稿.txt" 复核建议，再用 .\jingshuge-cli.exe export --out "新书.epub" "书稿.txt" 原样转换；--out 和 --format 支持 txt、epub、azw3、kfx。--accept 或 --apply-all 会应用所选建议，--plan 默认应用未明确保留的建议；修改章节名、卷名、定卷首、插入内容或切分超大章可用 --rename-heading、--volume-start、--insert-before、--replace、--split，配合 --fingerprint 使用。多本另存请用 --out-dir 和 --format。安装版会把命令行目录加入用户 PATH 并注册 App Paths，安装完可直接运行 jingshuge-cli 或 txt2epub；免安装版可选运行 .\jingshuge-cli.exe ai-setup 完成同样设置。图形界面请双击 jingshuge.exe。'
 $signatureText = '未经代码签名'
 if ($SigningThumbprint) {
   foreach ($name in @('jingshuge.exe','jingshuge_engine.dll','jingshuge-cli.exe')) {
@@ -204,7 +208,7 @@ if ($SigningThumbprint) {
 
 顶部“转换/历史记录/关于”和设置抽屉用于全局操作；设置会记住输出目录、默认格式、主题、默认字体与排版、封面默认版式和默认保护词。浅色为宣纸朱砂，深色为墨砚纸墨，也可跟随系统。AZW3 为未加密 KF8；KFX 的显示与目录支持仍取决于目标阅读设备，建议先在设备上核对。
 
-电子书只提取正文文字，未保留原排版、封面、插图或独立脚注。标题和清理建议都可能误判，分隔线可能是作者有意保留的内容。请保留原件，先用副本试读。输入限 256 MiB 和 4,194,304 行，电子书另有解压和文本限额。
+EPUB 导入默认保留原封面、插图原位、多级目录、常用富样式、脚注与内部链接（可在导出页勾选“保留原书 CSS 样式”）；DOCX 默认保留包内支持的插图原位与直接富格式、列表、表格、脚注和书签链接（不自动继承封面）；纯文本类书稿主要按行与分章规则整理，原排版不照搬。标题和清理建议都可能误判，分隔线可能是作者有意保留的内容。请保留原件，先用副本试读。输入限 256 MiB 和 4,194,304 行，电子书另有解压和文本限额。
 
 $cliNote
 

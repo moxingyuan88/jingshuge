@@ -981,6 +981,7 @@ impl SseDecode for crate::api::LayoutPlan {
         let mut var_readerLayout = <String>::sse_decode(deserializer);
         let mut var_mergeLines = <bool>::sse_decode(deserializer);
         let mut var_refreshIdentifier = <bool>::sse_decode(deserializer);
+        let mut var_preserveSourceCss = <bool>::sse_decode(deserializer);
         return crate::api::LayoutPlan {
             font_size_percent: var_fontSizePercent,
             line_height_percent: var_lineHeightPercent,
@@ -994,6 +995,7 @@ impl SseDecode for crate::api::LayoutPlan {
             reader_layout: var_readerLayout,
             merge_lines: var_mergeLines,
             refresh_identifier: var_refreshIdentifier,
+            preserve_source_css: var_preserveSourceCss,
         };
     }
 }
@@ -1412,6 +1414,8 @@ impl SseDecode for crate::api::TxtWorkspace {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_suggestedTitle = <Option<String>>::sse_decode(deserializer);
         let mut var_suggestedAuthor = <Option<String>>::sse_decode(deserializer);
+        let mut var_metadata = <crate::api::BookMetadata>::sse_decode(deserializer);
+        let mut var_coverBytes = <Vec<u8>>::sse_decode(deserializer);
         let mut var_fingerprint = <String>::sse_decode(deserializer);
         let mut var_sourceFormat = <String>::sse_decode(deserializer);
         let mut var_inspection = <crate::txt_inspection::TxtInspection>::sse_decode(deserializer);
@@ -1424,6 +1428,8 @@ impl SseDecode for crate::api::TxtWorkspace {
         return crate::api::TxtWorkspace {
             suggested_title: var_suggestedTitle,
             suggested_author: var_suggestedAuthor,
+            metadata: var_metadata,
+            cover_bytes: var_coverBytes,
             fingerprint: var_fingerprint,
             source_format: var_sourceFormat,
             inspection: var_inspection,
@@ -1750,6 +1756,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::LayoutPlan {
             self.reader_layout.into_into_dart().into_dart(),
             self.merge_lines.into_into_dart().into_dart(),
             self.refresh_identifier.into_into_dart().into_dart(),
+            self.preserve_source_css.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2039,6 +2046,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::TxtWorkspace {
         [
             self.suggested_title.into_into_dart().into_dart(),
             self.suggested_author.into_into_dart().into_dart(),
+            self.metadata.into_into_dart().into_dart(),
+            self.cover_bytes.into_into_dart().into_dart(),
             self.fingerprint.into_into_dart().into_dart(),
             self.source_format.into_into_dart().into_dart(),
             self.inspection.into_into_dart().into_dart(),
@@ -2249,6 +2258,7 @@ impl SseEncode for crate::api::LayoutPlan {
         <String>::sse_encode(self.reader_layout, serializer);
         <bool>::sse_encode(self.merge_lines, serializer);
         <bool>::sse_encode(self.refresh_identifier, serializer);
+        <bool>::sse_encode(self.preserve_source_css, serializer);
     }
 }
 
@@ -2589,6 +2599,8 @@ impl SseEncode for crate::api::TxtWorkspace {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<String>>::sse_encode(self.suggested_title, serializer);
         <Option<String>>::sse_encode(self.suggested_author, serializer);
+        <crate::api::BookMetadata>::sse_encode(self.metadata, serializer);
+        <Vec<u8>>::sse_encode(self.cover_bytes, serializer);
         <String>::sse_encode(self.fingerprint, serializer);
         <String>::sse_encode(self.source_format, serializer);
         <crate::txt_inspection::TxtInspection>::sse_encode(self.inspection, serializer);

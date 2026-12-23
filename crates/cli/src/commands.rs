@@ -1,19 +1,21 @@
 //! Multi-book review and opt-in export. Keep at most one book's report in memory.
 use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use jingshuge_engine::api::ExportReceipt;
+use jingshuge_engine::api::{DesktopPlan, ExportReceipt, ReviewEdit, VolumeStart};
 use jingshuge_engine::workflow::{self, ExportOptions, Review, Revision, Selection};
 use serde::Serialize;
 
 use crate::reports::{FileOutcome, FileReport};
+use crate::verify::EpubCheck;
 
 mod args;
 mod plan;
 mod reader;
-pub(crate) use args::parse;
+pub(crate) use args::{parse, parse_cleanup_option};
 
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct Options {
@@ -29,6 +31,25 @@ enum Action {
     Export(Box<Export>),
 }
 
+#[derive(Debug, Clone, Eq, PartialEq)]
+struct VolumeStartArg {
+    chapter_index: usize,
+    name: String,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq)]
+struct SplitArg {
+    chapter_index: usize,
+    line: usize,
+    heading: String,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq)]
+struct InsertArg {
+    line: usize,
+    text: String,
+}
+
 #[derive(Debug, Eq, PartialEq)]
 struct Export {
     progress: bool,
@@ -38,6 +59,11 @@ struct Export {
     plan: Option<PathBuf>,
     fingerprint: Option<String>,
     mode: Mode,
+    revisions: Vec<Revision>,
+    keep: Vec<u64>,
+    volume_starts: Vec<VolumeStartArg>,
+    splits: Vec<SplitArg>,
+    inserts: Vec<InsertArg>,
     state_file: Option<PathBuf>,
     resume: bool,
 }
@@ -48,7 +74,6 @@ enum Mode {
     None,
     All,
     Lines(Vec<usize>),
-    Manual(Vec<Revision>),
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -65,6 +90,10 @@ enum Report {
         output: String,
         #[serde(flatten)]
         receipt: ExportReceipt,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        warnings: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        epub_check: Option<EpubCheck>,
     },
 }
 
@@ -74,7 +103,86 @@ struct Error {
     message: String,
 }
 
+fn preflight_warnings(path: &Path) -> Vec<String> {
+    let Ok(structure) = jingshuge_engine::workflow::structure_source(path) else {
+        return Vec::new();
+    };
+    if structure.oversized_chapters.is_empty() {
+        return Vec::new();
+    }
+    vec![format!(
+        "存在 {} 个超过 {} 个 UTF-16 单元的章节；可用 structure --json 查看，或 split-plan --fingerprint <指纹> --chapter <章节序号> 获取切分建议。",
+        structure.oversized_chapters.len(),
+        structure.oversized_threshold
+    )]
+}
+
 impl Export {
+    fn resolved_revisions(&self, path: &Path, protect: &[String]) -> Result<Vec<Revision>, String> {
+        let mut revisions: Vec<Revision> = Vec::new();
+        for edit in &self.revisions {
+            revisions.push(match edit {
+                Revision::Replace(line, text) => Revision::Replace(*line, text.clone()),
+                Revision::JoinNext(line) => Revision::JoinNext(*line),
+                Revision::RenameHeading(line, text) => Revision::RenameHeading(*line, text.clone()),
+            });
+        }
+        for insert in &self.inserts {
+            let hash = self
+                .fingerprint
+                .as_deref()
+                .ok_or("--insert-before 需要先用 review 复核，并提供 --fingerprint。")?;
+            let body = jingshuge_engine::api::preview_body_line(
+                path.to_string_lossy().into_owned(),
+                hash.to_owned(),
+                protect.to_vec(),
+                insert.line,
+            )
+            .map_err(|error| format!("--insert-before 第 {} 行：{}", insert.line, error.message))?;
+            revisions.push(Revision::Replace(
+                insert.line,
+                format!("{}\n{}", insert.text, body.original),
+            ));
+        }
+        for split in &self.splits {
+            let hash = self
+                .fingerprint
+                .as_deref()
+                .ok_or("--split 需要先用 review 复核，并提供 --fingerprint。")?;
+            let preview = jingshuge_engine::api::preview_chapter_split(
+                path.to_string_lossy().into_owned(),
+                hash.to_owned(),
+                protect.to_vec(),
+                split.chapter_index,
+                split.line,
+                split.heading.clone(),
+            )
+            .map_err(|error| {
+                format!(
+                    "--split 第 {} 章第 {} 行：{}",
+                    split.chapter_index, split.line, error.message
+                )
+            })?;
+            revisions.push(Revision::Replace(preview.line, preview.replacement));
+        }
+        Ok(revisions)
+    }
+
+    /// Suggestion line numbers of the current manuscript, in the same order the
+    /// engine's default plan presents them.
+    fn suggestion_lines(&self, path: &Path, protect: &[String]) -> Result<Vec<u64>, String> {
+        let review = workflow::review(
+            path,
+            self.fingerprint.as_deref(),
+            protect,
+            false,
+            0,
+            usize::MAX,
+        )?;
+        Ok(review.rows.iter().map(|row| row.line as u64).collect())
+    }
+
+    #[allow(clippy::too_many_lines)]
     fn run(&self, path: &Path, protect: &[String]) -> Result<Report, String> {
         let stem = path.file_stem().ok_or("输入文件名无效。")?;
         let output = match &self.destination {
@@ -87,16 +195,130 @@ impl Export {
             }
         };
         let loaded_plan = self.plan.as_deref().map(plan::load).transpose()?;
-        let selection = if let Some(loaded) = &loaded_plan {
-            // A plan carries desktop presentation fields; like the desktop
-            // default it applies cleanup suggestions unless keep_lines holds them.
-            Selection::Desktop(&[], &[], &loaded.plan)
+        let revisions = self.resolved_revisions(path, protect)?;
+        if let Some(loaded) = &loaded_plan
+            && !loaded.edition.chapters.is_empty()
+            && !revisions.is_empty()
+        {
+            return Err(
+                "计划含 chapters 章节清单时不能与 --replace、--insert-before、--join、--rename-heading 或 --split 同用。"
+                    .into(),
+            );
+        }
+        let mut plan_value: Option<DesktopPlan> =
+            loaded_plan.as_ref().map(|loaded| loaded.plan.clone());
+        let is_ebook_source = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("epub") || ext.eq_ignore_ascii_case("docx")
+            });
+        if is_ebook_source
+            && loaded_plan
+                .as_ref()
+                .is_some_and(|loaded| loaded.inherit_source_language)
+            && let Some(plan) = plan_value.as_mut()
+        {
+            plan.metadata.language.clear();
+        }
+        // `--volume-start` overrides a plan entry with the same chapter index.
+        if !self.volume_starts.is_empty() {
+            let plan = plan_value.get_or_insert_with(DesktopPlan::default);
+            for start in &self.volume_starts {
+                plan.volume_starts
+                    .retain(|existing| existing.chapter_index != start.chapter_index);
+                plan.volume_starts.push(VolumeStart {
+                    chapter_index: start.chapter_index,
+                    name: start.name.clone(),
+                });
+            }
+            plan.volume_starts.sort_by_key(|start| start.chapter_index);
+        }
+        if !self.keep.is_empty() {
+            let plan = plan_value.get_or_insert_with(DesktopPlan::default);
+            plan.keep_lines.extend(self.keep.iter().copied());
+        }
+        let needs_desktop = plan_value.is_some();
+        if needs_desktop {
+            let plan = plan_value.as_mut().expect("plan");
+            if loaded_plan.is_none() {
+                // A desktop plan accepts every suggestion unless the line is listed in
+                // keep_lines. Without --plan the CLI default must stay "preserve every
+                // line", so translate the cleanup choice into keep_lines.
+                match &self.mode {
+                    Mode::All => {}
+                    Mode::Lines(lines) => {
+                        let suggestions = self.suggestion_lines(path, protect)?;
+                        let accepted: std::collections::HashSet<u64> =
+                            lines.iter().map(|&line| line as u64).collect();
+                        if accepted.iter().any(|line| !suggestions.contains(line)) {
+                            return Err("所选行已受保护或不在本次建议中，请重新复核。".into());
+                        }
+                        plan.keep_lines.extend(
+                            suggestions
+                                .iter()
+                                .filter(|line| !accepted.contains(line))
+                                .copied(),
+                        );
+                    }
+                    Mode::None => {
+                        let suggestions = self.suggestion_lines(path, protect)?;
+                        plan.keep_lines.extend(suggestions);
+                    }
+                }
+            }
+            plan.keep_lines.sort_unstable();
+            plan.keep_lines.dedup();
+        }
+        // Without a desktop plan, accepted suggestions plus manual revisions are
+        // expressed as explicit `ReviewEdit`s so both kinds apply together.
+        let mut edits: Vec<ReviewEdit> = Vec::new();
+        if !needs_desktop
+            && !revisions.is_empty()
+            && matches!(self.mode, Mode::All | Mode::Lines(_))
+        {
+            let review = workflow::review(
+                path,
+                self.fingerprint.as_deref(),
+                protect,
+                true,
+                0,
+                usize::MAX,
+            )?;
+            match &self.mode {
+                Mode::All => {
+                    edits.extend(review.rows.iter().map(|row| ReviewEdit {
+                        line: row.line,
+                        replacement: row.replacement.clone(),
+                    }));
+                }
+                Mode::Lines(lines) => {
+                    let rows: std::collections::HashMap<usize, &str> = review
+                        .rows
+                        .iter()
+                        .map(|row| (row.line, row.replacement.as_str()))
+                        .collect();
+                    for &line in lines {
+                        let replacement = rows
+                            .get(&line)
+                            .ok_or("所选行已受保护或不在本次建议中，请重新复核。")?;
+                        edits.push(ReviewEdit {
+                            line,
+                            replacement: (*replacement).to_owned(),
+                        });
+                    }
+                }
+                Mode::None => {}
+            }
+        }
+        let selection = if let Some(plan) = &plan_value {
+            Selection::Desktop(&[], &revisions, plan)
         } else {
             match &self.mode {
-                Mode::None => Selection::None,
-                Mode::All => Selection::All,
-                Mode::Lines(lines) => Selection::Lines(lines),
-                Mode::Manual(edits) => Selection::Manual(edits),
+                Mode::None if revisions.is_empty() => Selection::None,
+                Mode::All if revisions.is_empty() => Selection::All,
+                Mode::Lines(lines) if revisions.is_empty() => Selection::Lines(lines),
+                Mode::None | Mode::All | Mode::Lines(_) => Selection::Combined(&edits, &revisions),
             }
         };
         let default_title = stem.to_string_lossy();
@@ -108,13 +330,18 @@ impl Export {
             .title
             .as_deref()
             .or(plan_title)
-            .unwrap_or(&default_title);
+            .unwrap_or(if is_ebook_source {
+                ""
+            } else {
+                default_title.as_ref()
+            });
         let options = ExportOptions {
             expected: self.fingerprint.as_deref(),
             allow: protect,
             selection,
             title,
         };
+        let warnings = preflight_warnings(path);
         let mut previous = String::new();
         let default_edition = workflow::Edition::default();
         let edition = loaded_plan
@@ -133,9 +360,19 @@ impl Export {
             Ok(())
         })
         .map_err(|e| e.message)?;
+        let epub_check = if output
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("epub"))
+        {
+            Some(crate::verify::check_epub(&output))
+        } else {
+            None
+        };
         Ok(Report::Export {
             output: output.to_string_lossy().into_owned(),
             receipt,
+            warnings,
+            epub_check,
         })
     }
 }
@@ -285,7 +522,13 @@ fn human(report: &FileReport<Report, Error>, out: &mut impl Write) -> io::Result
             Ok(())
         }
         FileOutcome::Success {
-            result: Report::Export { output, receipt },
+            result:
+                Report::Export {
+                    output,
+                    receipt,
+                    warnings,
+                    epub_check,
+                },
         } => {
             writeln!(out, "已另存　{output}（{} 字节）", receipt.output_bytes)?;
             writeln!(
@@ -293,7 +536,22 @@ fn human(report: &FileReport<Report, Error>, out: &mut impl Write) -> io::Result
                 "结果　{} 卷，{} 章，已应用 {} 条清理建议",
                 receipt.volumes, receipt.chapters, receipt.applied
             )?;
-            writeln!(out, "输出 SHA-256　{}", receipt.output_hash)
+            writeln!(out, "输出 SHA-256　{}", receipt.output_hash)?;
+            for warning in warnings {
+                writeln!(out, "提示　{warning}")?;
+            }
+            if let Some(check) = epub_check {
+                if check.valid {
+                    writeln!(out, "自检　EPUB 结构校验通过")?;
+                } else {
+                    writeln!(
+                        out,
+                        "自检　EPUB 结构校验未通过　{}",
+                        check.errors.join("；")
+                    )?;
+                }
+            }
+            Ok(())
         }
     }
 }
@@ -310,14 +568,32 @@ pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<
             .map_err(|_| io::Error::other("无法读取当前工作目录，批次状态未建立。"))?;
         let cwd_text = cwd.to_string_lossy().into_owned();
         let parameters = match &options.action {
-            Action::Export(e) => serde_json::to_string(&(
-                &options.protect,
-                format!("{:?}", e.destination),
-                &e.title,
-                &e.fingerprint,
-                format!("{:?}", e.mode),
-            ))
-            .map_err(io::Error::other)?,
+            Action::Export(e) => {
+                let mut text = serde_json::to_string(&(
+                    &options.protect,
+                    format!("{:?}", e.destination),
+                    &e.title,
+                    &e.fingerprint,
+                    format!("{:?}", e.mode),
+                ))
+                .map_err(io::Error::other)?;
+                // Keep the historical five-field form when the newer options are
+                // unused so older state files stay resumable.
+                if e.plan.is_some()
+                    || !e.revisions.is_empty()
+                    || !e.keep.is_empty()
+                    || !e.volume_starts.is_empty()
+                    || !e.splits.is_empty()
+                    || !e.inserts.is_empty()
+                {
+                    let _ = write!(
+                        text,
+                        "|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+                        e.plan, e.revisions, e.keep, e.volume_starts, e.splits, e.inserts
+                    );
+                }
+                text
+            }
             Action::Review { .. } => String::new(),
         };
         let inputs = options
@@ -330,17 +606,23 @@ pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<
                 let loaded: BatchState =
                     serde_json::from_slice(&fs::read(path).map_err(io::Error::other)?)
                         .map_err(io::Error::other)?;
-                if loaded.schema_version != 2
-                    || loaded.stage != "book_export"
-                    || loaded.cwd != cwd_text
-                    || loaded.parameters != parameters
-                    || loaded.inputs != inputs
-                    || loaded.results.len() > inputs.len()
-                {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidData,
-                        "批次状态、参数、工作目录或输入指纹不匹配。",
-                    ));
+                let mismatch = if loaded.schema_version != 2 || loaded.stage != "book_export" {
+                    Some("批次状态版本或阶段不受支持，无法恢复。")
+                } else if loaded.cwd != cwd_text {
+                    Some("批次状态与本次调用的工作目录不匹配，无法恢复。")
+                } else if loaded.parameters != parameters {
+                    Some(
+                        "批次状态与本次调用的导出参数不匹配（选项、顺序或计划文件有变化），无法恢复。",
+                    )
+                } else if loaded.inputs != inputs {
+                    Some("批次状态与本次调用的输入文件清单或内容哈希不匹配，无法恢复。")
+                } else if loaded.results.len() > inputs.len() {
+                    Some("批次状态记录的结果数量与输入文件数不匹配，无法恢复。")
+                } else {
+                    None
+                };
+                if let Some(message) = mismatch {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, message));
                 }
                 verify_recorded_outputs(&cwd, &loaded.results)
                     .map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;

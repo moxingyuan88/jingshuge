@@ -98,7 +98,7 @@ fn file_failures_do_not_skip_later_files_and_have_exclusive_error_results() {
     let mut fixture = Fixture::new();
     let missing = fixture.directory.join("缺失.txt");
     let valid = fixture.file("成功.txt", "第一章 有效候选\n合成正文\n");
-    let unsupported = fixture.file("不支持.epub", "synthetic");
+    let unsupported = fixture.file("不支持.mobi", "synthetic");
     let invalid = fixture.file("无法解码.txt", [0xff, 0xfe, 0x00]);
     let report = json(
         &inspect_json(&fixture, &[&missing, &valid, &unsupported, &invalid]),
@@ -120,20 +120,51 @@ fn file_failures_do_not_skip_later_files_and_have_exclusive_error_results() {
 }
 
 #[test]
-fn parameter_failures_exit_two_and_leave_stdout_empty() {
+fn parameter_failures_exit_two_and_report_json_when_requested() {
     let fixture = Fixture::new();
     for arguments in [
         vec!["inspect"],
-        vec!["inspect", "--json", "--preview", "2001", "missing.txt"],
         vec!["inspect", "--preview"],
-        vec!["inspect", "--json", "--unknown", "missing.txt"],
         vec!["inspect", "--", ""],
     ] {
         let output = fixture.run(arguments);
         assert_eq!(output.status.code(), Some(2));
         assert_eq!(output.stdout.as_slice(), b"");
-        assert!(String::from_utf8_lossy(&output.stderr).contains("参数错误"));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("参数错误"), "{stderr}");
+        assert!(stderr.contains("--help"), "{stderr}");
     }
+    for arguments in [
+        vec![
+            "inspect",
+            "--json",
+            "--preview",
+            "2001",
+            "--unknown",
+            "missing.txt",
+        ],
+        vec!["inspect", "--json", "--preview", "2001", "missing.txt"],
+        vec!["inspect", "--json", "--unknown", "missing.txt"],
+        vec!["--json", "inspect", "--preview", "abc", "missing.txt"],
+    ] {
+        let output = fixture.run(arguments);
+        assert_eq!(output.status.code(), Some(2));
+        assert_eq!(output.stderr.as_slice(), b"");
+        let report: serde_json::Value =
+            serde_json::from_slice(&output.stdout).expect("one JSON argument error");
+        assert_eq!(report["schema_version"], 1);
+        assert_eq!(report["stage"], "arguments");
+        assert_eq!(report["error"]["code"], "invalid_arguments");
+        assert!(report["error"]["message"].is_string());
+    }
+    let named = fixture.run(["inspect", "--json", "--unknown", "missing.txt"]);
+    let report: serde_json::Value = serde_json::from_slice(&named.stdout).unwrap();
+    assert!(
+        report["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("--unknown")
+    );
 }
 
 #[test]

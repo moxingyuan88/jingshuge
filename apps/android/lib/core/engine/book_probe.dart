@@ -1,5 +1,6 @@
 import '../../src/rust/api.dart' as rust_api;
 import '../../src/rust/txt_inspection.dart' as rust_inspection;
+import 'book_metadata.dart';
 import 'engine_failure.dart';
 
 /// Summary returned after the shared Rust engine parses a selected draft.
@@ -19,6 +20,8 @@ class BookProbeResult {
     this.characterCount = 0,
     this.suggestedTitle,
     this.suggestedAuthor,
+    this.metadata = const BookMetadataInput(),
+    this.coverBytes = const <int>[],
   });
 
   final String name;
@@ -35,6 +38,10 @@ class BookProbeResult {
   final List<BookVolume> volumes;
   final String? suggestedTitle;
   final String? suggestedAuthor;
+  final BookMetadataInput metadata;
+  final List<int> coverBytes;
+
+  bool get hasSourceCover => coverBytes.isNotEmpty;
 
   /// Points the same parsed book at another file with identical bytes.
   BookProbeResult withPath(String path) => BookProbeResult(
@@ -52,6 +59,8 @@ class BookProbeResult {
     volumes: volumes,
     suggestedTitle: suggestedTitle,
     suggestedAuthor: suggestedAuthor,
+    metadata: metadata,
+    coverBytes: coverBytes,
   );
 }
 
@@ -173,6 +182,17 @@ Future<BookProbeResult> probeBookFile({
       ],
       suggestedTitle: workspace.suggestedTitle,
       suggestedAuthor: workspace.suggestedAuthor,
+      metadata: BookMetadataInput(
+        translator: workspace.metadata.translator,
+        publisher: workspace.metadata.publisher,
+        isbn: workspace.metadata.isbn,
+        language: workspace.metadata.language.isNotEmpty
+            ? workspace.metadata.language
+            : 'zh-CN',
+        subjects: workspace.metadata.subjects,
+        description: workspace.metadata.description,
+      ),
+      coverBytes: workspace.coverBytes,
     );
   } on Object catch (error) {
     final failure = mapEngineFailure(error, fallback: '书稿解析暂时未能完成，请重试。');

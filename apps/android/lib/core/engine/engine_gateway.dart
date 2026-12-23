@@ -160,7 +160,9 @@ class RustEngineGateway implements EngineGateway {
         translator: metadata.translator.trim(),
         publisher: metadata.publisher.trim(),
         isbn: metadata.isbn.trim(),
-        language: _languageOrFallback(metadata.language),
+        language: request.book.sourceFormat.toLowerCase() == 'epub'
+            ? metadata.language.trim()
+            : _languageOrFallback(metadata.language),
         subjects: metadata.subjects,
         description: metadata.description.trim(),
       ),
@@ -177,6 +179,7 @@ class RustEngineGateway implements EngineGateway {
         readerLayout: layout.readerLayout,
         mergeLines: layout.mergeLines,
         refreshIdentifier: layout.refreshIdentifier,
+        preserveSourceCss: layout.preserveSourceCss,
       ),
     );
     late rust_api.ExportReceipt receipt;

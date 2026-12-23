@@ -8,12 +8,11 @@ use sha2::{Digest, Sha256};
 
 use crate::api::{BookMetadata, DesktopPlan};
 
-const TRANSLATOR_LIMIT: usize = 1024;
-const PUBLISHER_LIMIT: usize = 1024;
-const DESCRIPTION_LIMIT: usize = 8 * 1024;
-const SUBJECT_LIMIT: usize = 256;
-const MAX_SUBJECTS: usize = 64;
-const LANGUAGE_LIMIT: usize = 35;
+pub(crate) const TRANSLATOR_LIMIT: usize = 1024;
+pub(crate) const PUBLISHER_LIMIT: usize = 1024;
+pub(crate) const DESCRIPTION_LIMIT: usize = 8 * 1024;
+pub(crate) const SUBJECT_LIMIT: usize = 256;
+pub(crate) const MAX_SUBJECTS: usize = 64;
 
 fn invalid_xml_char(text: &str) -> Option<char> {
     text.chars().find(|&c| {
@@ -74,7 +73,8 @@ fn metadata_text(name: &str, value: &str, limit: usize) -> Result<Option<String>
     Ok(Some(escaped))
 }
 
-pub(super) fn metadata_language(value: &str) -> Result<String, String> {
+pub(crate) fn metadata_language(value: &str) -> Result<String, String> {
+    const LANGUAGE_LIMIT: usize = 35;
     const BAD: &str = "语言代码需为 BCP 47 格式（例如 zh 或 zh-CN），且不超过 35 个字节。";
     let value = value.trim();
     if value.is_empty() {
@@ -99,7 +99,7 @@ pub(super) fn metadata_language(value: &str) -> Result<String, String> {
 
 /// Validate an ISBN-10 or ISBN-13, allowing spaces and hyphens, and return it
 /// without separators. The URN prefix is added when it is written to the OPF.
-fn metadata_isbn(value: &str) -> Result<Option<String>, String> {
+pub(crate) fn metadata_isbn(value: &str) -> Result<Option<String>, String> {
     let value = value.trim();
     if value.is_empty() {
         return Ok(None);

@@ -199,19 +199,26 @@ extension _FlowExportPage on ReviewFlowState {
     final author = _author.text.trim();
     final translator = _translator.text.trim();
     final subjects = _subjects.text.trim();
-    final extracted = !widget.path.toLowerCase().endsWith('.txt');
+    final lowerPath = widget.path.toLowerCase();
+    final extracted = !lowerPath.endsWith('.txt');
+    final keepsRich = lowerPath.endsWith('.epub') || lowerPath.endsWith('.docx');
     final layoutLine = _formatted
         ? '$_fontLabel · $_fontSize% · 行高 ${(_lineHeight / 100).toStringAsFixed(2)}'
         : 'TXT 纯文本 · 不应用排版';
     final description = switch (_format) {
-      'txt' => '按 UTF-8 编码另存纯文本，保留未修改行的原始换行。',
+      'txt' =>
+        keepsRich
+            ? '按 UTF-8 编码另存纯文本；插图位置写为 [插图]，表格单元格之间用制表符分隔。'
+            : '按 UTF-8 编码另存纯文本，保留未修改行的原始换行。',
       'epub' =>
         extracted
-            ? '按提取后的正文生成 EPUB，不保留原书插图、样式和附件。'
+            ? (lowerPath.endsWith('.epub')
+                  ? '按整理后的正文生成 EPUB 3，保留支持的插图、脚注、内部链接和正文格式，默认沿用原封面与原目录。'
+                  : '按整理后的正文生成 EPUB 3，保留支持的插图、表格、脚注和正文格式，包含卷章导航与书目信息；可用封面页设置封面。')
             : '按整理后的正文生成 EPUB 3，包含卷章导航、书目信息、封面和排版。',
       'azw3' || 'kfx' =>
-        extracted
-            ? '整理后的书稿会转成 Kindle 可打开的文件。原书里的图片和旧版式不会带入。'
+        keepsRich
+            ? '整理后的正文、支持的插图、目录和书名会一起转换为 Kindle 文件，复杂版式以阅读器显示为准。'
             : '整理后的正文、目录、书名和封面会一起保存为 Kindle 可打开的文件。',
       _ => '',
     };
@@ -305,6 +312,17 @@ extension _FlowExportPage on ReviewFlowState {
           formatNote,
           style: TextStyle(fontSize: 11, color: palette.inkFaint),
         ),
+        if (_format == 'epub') ...[
+          const SizedBox(height: 4),
+          Tooltip(
+            message: '把原书本地 CSS 带入导出 EPUB（剔除 @import 与外部 URL），并保留 class；字号、行距与缩进仍以净书阁为准。',
+            child: DeskCheck(
+              value: _preserveSourceCss,
+              label: '保留原书 CSS 样式',
+              onChanged: (value) => setState(() => _preserveSourceCss = value),
+            ),
+          ),
+        ],
       ],
     );
     final destinationSection = Column(

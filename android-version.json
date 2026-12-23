@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.2.0",
-  "notes": "1.4.0：修好合并模式下正文挤成一坨的问题，新增书内缩进，字数千位显示与圆体界面；导出成功后清空工位，正常重开不再恢复旧会话；六款封面模板重绘。与 Windows 2.2.0 在同一个发布页下载。",
+  "version": "1.5.0",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.3.0",
+  "notes": "1.5.0：导入的 EPUB 默认保留原封面、插图原位、原目录与富样式，DOCX 保留插图与富结构；新增「保留原书 CSS 样式」开关。与 Windows 2.3.0 在同一个发布页下载。",
   "date": "2026-12-23"
 }

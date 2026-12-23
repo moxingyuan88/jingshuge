@@ -178,6 +178,7 @@ void main() {
             readerLayout: '',
             mergeLines: false,
             refreshIdentifier: false,
+            preserveSourceCss: false,
           ),
         ),
       );

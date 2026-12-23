@@ -3,9 +3,7 @@
 use std::fmt::Write as _;
 
 use super::super::layout::Style;
-use super::metadata::{
-    escape_into, metadata_after_language, metadata_before_language, metadata_language,
-};
+use super::metadata::{metadata_after_language, metadata_before_language, metadata_language};
 use crate::api::{DesktopPlan, LayoutPlan};
 
 const CSS: &str = r"body{line-height:1.75;margin:5%;font-family:serif}
@@ -126,28 +124,6 @@ pub(super) fn paragraph_open(
 
 pub(super) fn trim_modern(line: &str) -> &str {
     line.trim_matches([' ', '\t', '\u{3000}'])
-}
-
-pub(super) fn append_merged_paragraph(
-    html: &mut String,
-    paragraph: &mut String,
-    style: Style,
-    modern: bool,
-    indent: usize,
-    inline_indent: bool,
-) {
-    if paragraph.is_empty() {
-        return;
-    }
-    html.push_str(&paragraph_open(modern, false, style, "n", inline_indent));
-    if modern && style == Style::Plain && indent > 0 {
-        for _ in 0..indent {
-            html.push('\u{3000}');
-        }
-    }
-    escape_into(html, paragraph);
-    html.push_str("</p>");
-    paragraph.clear();
 }
 
 const COVER_LIMIT: usize = 16 * 1024 * 1024;
@@ -380,6 +356,179 @@ fn external_css_url(target: &str) -> bool {
 
 /// The generated EPUB is offline and self-contained: custom CSS may not import
 /// or link external resources.
+pub(crate) const SOURCE_CSS_LIMIT: usize = 256 * 1024;
+
+fn skip_quoted(bytes: &[u8], mut i: usize) -> usize {
+    let quote = bytes[i];
+    i += 1;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            i = (i + 2).min(bytes.len());
+            continue;
+        }
+        i += 1;
+        if bytes[i - 1] == quote {
+            break;
+        }
+    }
+    i
+}
+
+/// 去掉 @import ...;（先解码 CSS 转义并去注释后再调用，避免混淆绕过）。
+fn strip_css_imports(css: &str) -> String {
+    let bytes = css.as_bytes();
+    let mut out = String::with_capacity(css.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if matches!(bytes[i], b'\'' | b'"') {
+            let next = skip_quoted(bytes, i);
+            out.push_str(&css[i..next]);
+            i = next;
+            continue;
+        }
+        if bytes[i] == b'@'
+            && css[i..]
+                .get(..7)
+                .is_some_and(|s| s.eq_ignore_ascii_case("@import"))
+        {
+            let after = i + 7;
+            let next_ok = bytes
+                .get(after)
+                .is_none_or(|b| b.is_ascii_whitespace() || matches!(b, b'(' | b'\'' | b'"'));
+            if next_ok {
+                let mut j = after;
+                while j < bytes.len() {
+                    if matches!(bytes[j], b'\'' | b'"') {
+                        j = skip_quoted(bytes, j);
+                        continue;
+                    }
+                    if bytes[j] == b';' {
+                        j += 1;
+                        break;
+                    }
+                    if matches!(bytes[j], b'{' | b'}') {
+                        break;
+                    }
+                    j += 1;
+                }
+                i = j;
+                continue;
+            }
+        }
+        let ch = css[i..].chars().next().unwrap_or('\u{fffd}');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// 将非 data:/# 的 url(...) 替换为 none，保证导出的 EPUB 不发出任何外部或缺失本地资源请求。
+fn neutralize_css_urls(css: &str) -> String {
+    let bytes = css.as_bytes();
+    let mut out = String::with_capacity(css.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if matches!(bytes[i], b'\'' | b'"') {
+            let next = skip_quoted(bytes, i);
+            out.push_str(&css[i..next]);
+            i = next;
+            continue;
+        }
+        if css[i..]
+            .get(..3)
+            .is_some_and(|s| s.eq_ignore_ascii_case("url"))
+        {
+            let mut k = i + 3;
+            while k < bytes.len() && bytes[k].is_ascii_whitespace() {
+                k += 1;
+            }
+            if bytes.get(k) == Some(&b'(') {
+                let mut p = k + 1;
+                while p < bytes.len() && bytes[p] != b')' {
+                    if matches!(bytes[p], b'\'' | b'"') {
+                        p = skip_quoted(bytes, p);
+                    } else {
+                        p += 1;
+                    }
+                }
+                if p < bytes.len() {
+                    let inner = css[k + 1..p].trim();
+                    let lower = inner.to_ascii_lowercase();
+                    let keep = lower.starts_with("data:") || inner.starts_with('#');
+                    if keep {
+                        out.push_str(&css[i..=p]);
+                    } else {
+                        out.push_str("none");
+                    }
+                    i = p + 1;
+                    continue;
+                }
+            }
+        }
+        let ch = css[i..].chars().next().unwrap_or('\u{fffd}');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn strip_important(css: &str) -> String {
+    let bytes = css.as_bytes();
+    let mut out = String::with_capacity(css.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'!' {
+            let mut j = i + 1;
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if css[j..]
+                .get(..9)
+                .is_some_and(|s| s.eq_ignore_ascii_case("important"))
+                && bytes
+                    .get(j + 9)
+                    .is_none_or(|b| !b.is_ascii_alphanumeric() && !matches!(b, b'-' | b'_'))
+            {
+                i = j + 9;
+                continue;
+            }
+        }
+        let ch = css[i..].chars().next().unwrap_or('\u{fffd}');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// 清洗原书 CSS：去注释与转义混淆后剔除 @import、非 data:/# 的 url(...) 与 !important，
+/// 并截断到最后一个完整规则边界，确保总大小不超过上限。
+pub(crate) fn sanitize_source_css(css: &str) -> String {
+    let normalized = strip_css_comments(&decode_css_escapes(css));
+    let mut clean = String::with_capacity(normalized.len());
+    for ch in normalized.chars() {
+        if (ch < ' ' && !matches!(ch, '\t' | '\n' | '\r')) || matches!(ch, '\u{fffe}' | '\u{ffff}')
+        {
+            continue;
+        }
+        clean.push(ch);
+    }
+    let clean = strip_css_imports(&clean);
+    let clean = neutralize_css_urls(&clean);
+    let clean = strip_important(&clean);
+    if clean.len() <= SOURCE_CSS_LIMIT {
+        return clean;
+    }
+    let mut cut = SOURCE_CSS_LIMIT;
+    while cut > 0 && !clean.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    let prefix = &clean[..cut];
+    match prefix.rfind('}') {
+        Some(end) => prefix[..=end].to_owned(),
+        None => String::new(),
+    }
+}
+
 fn validate_custom_css(css: &str) -> Result<(), String> {
     if css.len() > CUSTOM_CSS_LIMIT {
         return Err("自定义 CSS 超过 64 KiB。".into());
@@ -541,6 +690,7 @@ fn build_css(
     font: Option<&FontAsset>,
     family: Option<&str>,
     reader: ReaderLayout,
+    source_css: &str,
 ) -> String {
     let mut body: Vec<String> = Vec::new();
     if layout.font_size_percent != 0 {
@@ -581,6 +731,11 @@ fn build_css(
     if reader.inline_indent() {
         css.push_str("\np{text-indent:2em}");
     }
+    if !source_css.trim().is_empty() {
+        css.push('\n');
+        css.push_str(source_css.trim());
+        css.push('\n');
+    }
     if !custom.is_empty() {
         css.push('\n');
         css.push_str(custom);
@@ -606,7 +761,7 @@ pub(super) struct Presentation {
 }
 
 impl Presentation {
-    pub(super) fn from_plan(plan: Option<&DesktopPlan>) -> Result<Self, String> {
+    pub(super) fn from_plan(plan: Option<&DesktopPlan>, source_css: &str) -> Result<Self, String> {
         let fallback = DesktopPlan::default();
         let plan = plan.unwrap_or(&fallback);
         let author = plan.author.trim();
@@ -615,11 +770,17 @@ impl Presentation {
         validate_layout(&plan.layout)?;
         let reader_layout = ReaderLayout::parse(&plan.layout.reader_layout)?;
         let (family, font) = layout_font(&plan.layout)?;
+        let clean_source_css = if plan.layout.preserve_source_css && !source_css.is_empty() {
+            sanitize_source_css(source_css)
+        } else {
+            String::new()
+        };
         let css = build_css(
             &plan.layout,
             font.as_ref(),
             family.as_deref(),
             reader_layout,
+            &clean_source_css,
         );
         let cover_png = if plan.cover_png.is_empty() {
             Vec::new()

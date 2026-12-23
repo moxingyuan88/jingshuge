@@ -3,13 +3,13 @@
 use std::io::{self, Write};
 use std::path::Path;
 
-use jingshuge_engine::heading_review::{HeadingKind, HeadingSuggestion, review_txt};
-use jingshuge_engine::structure::{TxtStructure, structure_txt};
+use jingshuge_engine::heading_review::{HeadingKind, HeadingSuggestion};
+use jingshuge_engine::structure::{OversizedChapter, TxtStructure};
 use jingshuge_engine::txt_inspection::{
-    InspectionStage, IoFailureKind, PreviewMode, ReadOperation, TXT_INSPECTION_SCHEMA_VERSION,
-    TxtEncoding, TxtInspection, TxtInspectionError, inspect_txt,
+    InspectionStage, PreviewMode, TXT_INSPECTION_SCHEMA_VERSION, TxtEncoding, TxtInspection,
 };
 use jingshuge_engine::volume_number;
+use jingshuge_engine::workflow::{self, SourceError};
 use serde::Serialize;
 
 use super::{HeadingOptions, InspectOptions, StructureOptions};
@@ -23,6 +23,23 @@ struct StructureResult {
     /// explicit for callers consuming `structure --json`.
     volumes: Vec<StructureVolume>,
     diagnostics: StructureDiagnostics,
+}
+
+/// Compact view for `structure --json --summary`: the same outline, chapter
+/// diagnostics and oversized warnings without the verbose `book` mirror.
+#[derive(Debug, Serialize)]
+struct StructureSummary {
+    volumes: Vec<StructureVolume>,
+    oversized_threshold: usize,
+    oversized_chapters: Vec<OversizedChapter>,
+    diagnostics: StructureDiagnostics,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum StructureReport {
+    Full(StructureResult),
+    Summary(StructureSummary),
 }
 
 #[derive(Debug, Serialize, Default)]
@@ -41,6 +58,7 @@ struct StructureDiagnostics {
 struct ChapterReference {
     volume_index: usize,
     chapter_index: usize,
+    chapter_index_in_volume: usize,
     heading_line: usize,
 }
 
@@ -50,6 +68,7 @@ struct NumberingJump {
     current: u32,
     volume_index: usize,
     chapter_index: usize,
+    chapter_index_in_volume: usize,
     heading_line: usize,
 }
 
@@ -65,6 +84,7 @@ struct StructureVolume {
 struct StructureChapter {
     volume_index: usize,
     chapter_index: usize,
+    chapter_index_in_volume: usize,
     title: String,
     number: Option<u32>,
     heading_line: usize,
@@ -76,11 +96,11 @@ struct StructureChapter {
 struct InspectionBatch {
     schema_version: u32,
     stage: InspectionStage,
-    results: Vec<FileReport<TxtInspection>>,
+    results: Vec<FileReport<TxtInspection, SourceError>>,
 }
 
 #[derive(Serialize)]
-pub(crate) struct FileReport<T, E = TxtInspectionError> {
+pub(crate) struct FileReport<T, E = SourceError> {
     pub(crate) path: String,
     #[serde(flatten)]
     pub(crate) outcome: FileOutcome<T, E>,
@@ -90,12 +110,12 @@ pub(crate) struct FileReport<T, E = TxtInspectionError> {
 struct HeadingBatch {
     schema_version: u8,
     stage: &'static str,
-    results: Vec<FileReport<Vec<HeadingSuggestion>>>,
+    results: Vec<FileReport<Vec<HeadingSuggestion>, SourceError>>,
 }
 
 #[derive(Serialize)]
 #[serde(untagged)]
-pub(crate) enum FileOutcome<T, E = TxtInspectionError> {
+pub(crate) enum FileOutcome<T, E = SourceError> {
     Success { result: T },
     Failure { error: E },
 }
@@ -106,7 +126,7 @@ pub(crate) fn inspect_files(options: &InspectOptions, stdout: &mut impl Write) -
         .files
         .iter()
         .map(|path| {
-            let outcome = match inspect_txt(path, Some(options.max_preview)) {
+            let outcome = match workflow::inspect_source(path, Some(options.max_preview)) {
                 Ok(result) => FileOutcome::Success { result },
                 Err(error) => {
                     failed = true;
@@ -125,7 +145,7 @@ pub(crate) fn inspect_files(options: &InspectOptions, stdout: &mut impl Write) -
         results,
     };
     if options.json {
-        serde_json::to_writer_pretty(&mut *stdout, &batch)?;
+        serde_json::to_writer(&mut *stdout, &batch)?;
         writeln!(stdout)?;
     } else {
         write_human_report(&batch, options.max_preview, stdout)?;
@@ -143,6 +163,10 @@ fn write_human_report(
         "TXT 只读候选诊断。候选数量仅供参考，另存书稿请使用 export 命令。"
     )?;
     writeln!(stdout, "查看整本分章和分卷，请使用 structure 命令。")?;
+    writeln!(
+        stdout,
+        "EPUB/DOCX 也可输入：此时针对提取文本统计行级候选，原书目录请以 structure 为准。"
+    )?;
     writeln!(stdout, "宽松候选包含严格候选，原文件保持不变。")?;
     if max_preview == 0 {
         writeln!(stdout, "候选标题预览已关闭，可使用 --preview N 开启。")?;
@@ -196,6 +220,7 @@ fn diagnose(result: &TxtStructure) -> StructureDiagnostics {
     let mut diagnostics = StructureDiagnostics::default();
     let mut seen = std::collections::HashMap::<(Option<u32>, String), ChapterReference>::new();
     let mut previous_volume: Option<u32> = None;
+    let mut global_chapter = 0usize;
     for (volume_index, volume) in result.book.volumes.iter().enumerate() {
         if let Some(current) = volume_number(&volume.name) {
             let heading_line = volume
@@ -207,7 +232,8 @@ fn diagnose(result: &TxtStructure) -> StructureDiagnostics {
                     previous,
                     current,
                     volume_index,
-                    chapter_index: 0,
+                    chapter_index: global_chapter,
+                    chapter_index_in_volume: 0,
                     heading_line,
                 };
                 if current > previous.saturating_add(1) {
@@ -222,7 +248,9 @@ fn diagnose(result: &TxtStructure) -> StructureDiagnostics {
         }
         seen.clear();
         let mut previous_number: Option<u32> = None;
-        for (chapter_index, chapter) in volume.chapters.iter().enumerate() {
+        for (local_index, chapter) in volume.chapters.iter().enumerate() {
+            let chapter_index = global_chapter;
+            global_chapter += 1;
             let key = (
                 chapter.number,
                 chapter
@@ -235,11 +263,13 @@ fn diagnose(result: &TxtStructure) -> StructureDiagnostics {
                 diagnostics.duplicate_chapters.push(ChapterReference {
                     volume_index: first.volume_index,
                     chapter_index: first.chapter_index,
+                    chapter_index_in_volume: first.chapter_index_in_volume,
                     heading_line: first.heading_line,
                 });
                 diagnostics.duplicate_chapters.push(ChapterReference {
                     volume_index,
                     chapter_index,
+                    chapter_index_in_volume: local_index,
                     heading_line: chapter.source.start_line,
                 });
             } else {
@@ -248,6 +278,7 @@ fn diagnose(result: &TxtStructure) -> StructureDiagnostics {
                     ChapterReference {
                         volume_index,
                         chapter_index,
+                        chapter_index_in_volume: local_index,
                         heading_line: chapter.source.start_line,
                     },
                 );
@@ -260,6 +291,7 @@ fn diagnose(result: &TxtStructure) -> StructureDiagnostics {
                     current,
                     volume_index,
                     chapter_index,
+                    chapter_index_in_volume: local_index,
                     heading_line: chapter.source.start_line,
                 };
                 diagnostics.numbering_jumps.push(issue.clone());
@@ -277,9 +309,14 @@ fn diagnose(result: &TxtStructure) -> StructureDiagnostics {
     diagnostics
 }
 
-fn structure_file(path: &Path, titles: bool) -> FileReport<StructureResult> {
-    let outcome = match structure_txt(path) {
+fn structure_file(
+    path: &Path,
+    titles: bool,
+    summary: bool,
+) -> FileReport<StructureReport, SourceError> {
+    let outcome = match workflow::structure_source(path) {
         Ok(mut result) => {
+            let mut global_chapter = 0usize;
             let volumes = result
                 .book
                 .volumes
@@ -297,23 +334,41 @@ fn structure_file(path: &Path, titles: bool) -> FileReport<StructureResult> {
                         .chapters
                         .iter()
                         .enumerate()
-                        .map(|(chapter_index, chapter)| StructureChapter {
-                            volume_index,
-                            chapter_index,
-                            title: if titles {
-                                chapter.title.clone()
-                            } else {
-                                String::new()
-                            },
-                            number: chapter.number,
-                            heading_line: chapter.source.start_line,
-                            start_line: chapter.source.start_line,
-                            end_line_exclusive: chapter.source.end_line_exclusive,
+                        .map(|(local_index, chapter)| {
+                            let chapter_index = global_chapter;
+                            global_chapter += 1;
+                            StructureChapter {
+                                volume_index,
+                                chapter_index,
+                                chapter_index_in_volume: local_index,
+                                title: if titles {
+                                    chapter.title.clone()
+                                } else {
+                                    String::new()
+                                },
+                                number: chapter.number,
+                                heading_line: chapter.source.start_line,
+                                start_line: chapter.source.start_line,
+                                end_line_exclusive: chapter.source.end_line_exclusive,
+                            }
                         })
                         .collect(),
                 })
                 .collect();
             let diagnostics = diagnose(&result);
+            if summary {
+                return FileReport {
+                    path: path.to_string_lossy().into_owned(),
+                    outcome: FileOutcome::Success {
+                        result: StructureReport::Summary(StructureSummary {
+                            volumes,
+                            oversized_threshold: result.oversized_threshold,
+                            oversized_chapters: result.oversized_chapters,
+                            diagnostics,
+                        }),
+                    },
+                };
+            }
             // Redact titles after diagnostics have been computed so the
             // default JSON remains safe to share without losing indices.
             if !titles {
@@ -325,11 +380,11 @@ fn structure_file(path: &Path, titles: bool) -> FileReport<StructureResult> {
                 }
             }
             FileOutcome::Success {
-                result: StructureResult {
+                result: StructureReport::Full(StructureResult {
                     structure: result,
                     volumes,
                     diagnostics,
-                },
+                }),
             }
         }
         Err(error) => FileOutcome::Failure { error },
@@ -350,14 +405,20 @@ pub(crate) fn structure_files(
     if options.json {
         out.write_all(br#"{"schema_version":2,"stage":"book_structure","results":["#)?;
     } else {
-        writeln!(out, "TXT 只读分章和分卷，原文件保持不变。")?;
+        writeln!(
+            out,
+            "只读分章和分卷（TXT/EPUB/DOCX；EPUB 优先沿用原书目录），原文件保持不变。"
+        )?;
         if !options.titles {
             writeln!(out, "卷名和章节标题已隐藏，可使用 --titles 显示。")?;
+        }
+        if options.summary {
+            writeln!(out, "提示　--summary 只影响 --json 输出，文字报告不变。")?;
         }
     }
     let mut failed = false;
     for (index, path) in options.files.iter().enumerate() {
-        let report = structure_file(path, options.titles);
+        let report = structure_file(path, options.titles, options.summary && options.json);
         failed |= matches!(report.outcome, FileOutcome::Failure { .. });
         if options.json {
             if index > 0 {
@@ -368,9 +429,14 @@ pub(crate) fn structure_files(
             writeln!(out, "\n文件　{}", report.path)?;
             match &report.outcome {
                 FileOutcome::Failure { error } => write_human_error(error, &mut out)?,
-                FileOutcome::Success { result } => {
-                    write_structure(&result.structure, options.titles, &mut out)?;
+                FileOutcome::Success {
+                    result: StructureReport::Full(full),
+                } => {
+                    write_structure(&full.structure, options.titles, &mut out)?;
                 }
+                FileOutcome::Success {
+                    result: StructureReport::Summary(_),
+                } => {}
             }
         }
     }
@@ -385,7 +451,7 @@ pub(crate) fn heading_files(options: &HeadingOptions, stdout: &mut impl Write) -
     let mut results = Vec::with_capacity(options.files.len());
     let mut failed = false;
     for path in &options.files {
-        let outcome = match review_txt(path) {
+        let outcome = match workflow::heading_review_source(path) {
             Ok(suggestions) => FileOutcome::Success {
                 result: suggestions,
             },
@@ -405,7 +471,7 @@ pub(crate) fn heading_files(options: &HeadingOptions, stdout: &mut impl Write) -
         results,
     };
     if options.json {
-        serde_json::to_writer_pretty(&mut *stdout, &batch)?;
+        serde_json::to_writer(&mut *stdout, &batch)?;
         writeln!(stdout)?;
     } else {
         writeln!(stdout, "非标准章首只读复核候选；不改变默认分章和分卷。")?;
@@ -509,42 +575,6 @@ fn encoding_label(encoding: TxtEncoding) -> &'static str {
     }
 }
 
-fn write_human_error(error: &TxtInspectionError, stdout: &mut impl Write) -> io::Result<()> {
-    match error {
-        TxtInspectionError::UnsupportedExtension => writeln!(stdout, "失败　仅支持 .txt 文件。"),
-        TxtInspectionError::NotARegularFile => writeln!(stdout, "失败　路径必须指向普通文件。"),
-        TxtInspectionError::TooManyLines { limit_lines } => writeln!(
-            stdout,
-            "失败　整本分章的索引上限为 {limit_lines} 行，可使用 inspect 查看行级候选。"
-        ),
-        TxtInspectionError::FileTooLarge {
-            limit_bytes,
-            observed_bytes,
-        } => writeln!(
-            stdout,
-            "失败　文件为 {observed_bytes} 字节，超过当前诊断的资源保护限额 {limit_bytes} 字节。"
-        ),
-        TxtInspectionError::ReadFailed { operation, kind } => {
-            let operation = match operation {
-                ReadOperation::Open => "打开文件",
-                ReadOperation::Metadata => "读取文件信息",
-                ReadOperation::Read => "读取文件内容",
-            };
-            let kind = match kind {
-                IoFailureKind::NotFound => "文件不存在",
-                IoFailureKind::PermissionDenied => "没有访问权限",
-                IoFailureKind::InvalidInput => "路径或输入无效",
-                IoFailureKind::Interrupted => "读取被中断",
-                IoFailureKind::UnexpectedEof => "文件意外结束",
-                IoFailureKind::OutOfMemory => "内存不足",
-                IoFailureKind::Other => "系统读取错误",
-            };
-            writeln!(stdout, "失败　{operation}时发生错误，{kind}。")
-        }
-        TxtInspectionError::DecodeFailed { encoding } => writeln!(
-            stdout,
-            "失败　无法按 {} 完整解码，请检查文件编码。",
-            encoding_label(*encoding)
-        ),
-    }
+fn write_human_error(error: &SourceError, stdout: &mut impl Write) -> io::Result<()> {
+    writeln!(stdout, "失败　{error}")
 }

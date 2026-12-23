@@ -335,6 +335,7 @@ class ReviewFlowState extends State<ReviewFlow> {
   String _readerLayout = 'standard';
   late ReaderProfile _readerProfile = widget.preferences.readerProfile;
   bool _mergeLines = false;
+  bool _preserveSourceCss = false;
   bool _refreshIdentifier = false;
   String _layoutPreset = '自定义';
   late String _coverStyle = normalizeDeskCoverStyle(
@@ -423,6 +424,7 @@ class ReviewFlowState extends State<ReviewFlow> {
     if (restored != null) {
       unawaited(_restoreSession(restored, showTab));
     } else {
+      _applySourceMetadataFromInspection();
       _load(0, showTab: showTab);
       if (showTab == _Tab.layout) unawaited(_loadChapterPreview());
     }
@@ -432,6 +434,19 @@ class ReviewFlowState extends State<ReviewFlow> {
   void setState(VoidCallback fn) {
     super.setState(fn);
     widget.onStateChanged?.call();
+  }
+
+  void _applySourceMetadataFromInspection() {
+    final info = widget.inspection;
+    if (info == null) return;
+    _translator.text = info.suggestedTranslator;
+    _publisher.text = info.suggestedPublisher;
+    _isbn.text = info.suggestedIsbn;
+    _language.text = info.suggestedLanguage.isNotEmpty
+        ? info.suggestedLanguage
+        : 'zh-CN';
+    _subjects.text = info.suggestedSubjects.join('、');
+    _description.text = info.suggestedDescription;
   }
 
   /// Keeps the detailed workflow in sync when the target reader is changed in
@@ -454,6 +469,9 @@ class ReviewFlowState extends State<ReviewFlow> {
     if (previousDefault != nextDefault &&
         _outputDirectory.text.trim() == previousDefault) {
       _outputDirectory.text = nextDefault;
+    }
+    if (widget.path != oldWidget.path && widget.initialSession == null) {
+      _applySourceMetadataFromInspection();
     }
     if (!identical(oldWidget.inspection, widget.inspection)) {
       final inspectedLines = widget.inspection?.lineCount ?? 0;

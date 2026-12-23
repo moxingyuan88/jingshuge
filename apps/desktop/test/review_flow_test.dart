@@ -871,6 +871,25 @@ void main() {
     expect(layout.customCss, contains('p{margin:0;text-align:justify}'));
   });
 
+  testWidgets('preserve source CSS switch defaults off', (tester) async {
+    final fakeOff = _Fake();
+    await fakeOff.open(tester, size: const Size(1180, 900));
+    await tap(tester, '导出');
+    await tap(tester, '开始导出');
+    expect(fakeOff.lastPlan!.layout!.preserveSourceCss, isFalse);
+  });
+
+  testWidgets('preserve source CSS switch passes through to export plan', (
+    tester,
+  ) async {
+    final fakeOn = _Fake();
+    await fakeOn.open(tester, size: const Size(1180, 900));
+    await tap(tester, '导出');
+    await tap(tester, '保留原书 CSS 样式');
+    await tap(tester, '开始导出');
+    expect(fakeOn.lastPlan!.layout!.preserveSourceCss, isTrue);
+  });
+
   testWidgets('AZW3 and KFX formats reach the writer', (tester) async {
     final fake = _Fake();
     await fake.open(tester, size: const Size(1180, 900));

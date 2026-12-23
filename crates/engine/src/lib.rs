@@ -19,6 +19,7 @@ pub mod chapter_candidate;
 pub mod cleanup;
 pub mod ebook;
 pub mod heading_review;
+pub(crate) mod source_outline;
 pub mod structure;
 pub mod txt_inspection;
 mod volume;
@@ -38,6 +39,6 @@ mod tests {
     #[test]
     fn exposes_a_versioned_engine_contract() {
         assert_eq!(ENGINE_API_VERSION, 8);
-        assert_eq!(engine_version(), "2.2.0");
+        assert_eq!(engine_version(), "2.3.0");
     }
 }

@@ -44,7 +44,10 @@ pub(super) fn preserved(
         })
 }
 
-fn shifts(changes: &[Suggestion], selected: &HashSet<usize>) -> Vec<(usize, usize, usize)> {
+pub(crate) fn shifts(
+    changes: &[Suggestion],
+    selected: &HashSet<usize>,
+) -> Vec<(usize, usize, usize)> {
     let mut shifts = Vec::new();
     let (mut removed, mut added) = (0, 0);
     for edit in changes.iter().filter(|e| selected.contains(&e.line)) {
@@ -58,7 +61,7 @@ fn shifts(changes: &[Suggestion], selected: &HashSet<usize>) -> Vec<(usize, usiz
     shifts
 }
 
-fn shifted(shifts: &[(usize, usize, usize)], line: usize) -> usize {
+pub(crate) fn shifted(shifts: &[(usize, usize, usize)], line: usize) -> usize {
     let n = shifts.partition_point(|s| s.0 < line);
     shifts[..n].last().map_or(line, |s| line - s.1 + s.2)
 }
@@ -157,9 +160,19 @@ pub(super) fn map_outline(
     Some(mapping)
 }
 
-fn keeps_outline(text: &str, book: &BookStructure, changes: &[Suggestion]) -> bool {
+fn keeps_outline(
+    text: &str,
+    book: &BookStructure,
+    changes: &[Suggestion],
+    toc_locked: bool,
+) -> bool {
     let all = changes.iter().map(|c| c.line).collect();
     let revised = cleanup::apply(text, changes, &all);
+    if toc_locked {
+        let after =
+            crate::source_outline::after_edits(&revised, book, changes, &all, &HashSet::new());
+        return preserved(book, &after, changes, &all);
+    }
     preserved(book, &parse_book(&revised), changes, &all)
 }
 
@@ -198,15 +211,28 @@ fn anchor_separators(text: &str, book: &BookStructure) -> HashSet<usize> {
 /// A second whole-book check handles rules that depend on more distant context.
 /// Every final selection, including custom edits, is checked again at export.
 pub(super) fn plan(text: &str, book: &BookStructure, allow: &[String]) -> Vec<Suggestion> {
+    plan_for_source(text, book, allow, false)
+}
+
+pub(crate) fn plan_for_source(
+    text: &str,
+    book: &BookStructure,
+    allow: &[String],
+    toc_locked: bool,
+) -> Vec<Suggestion> {
     let mut changes = cleanup::suggest(text, book, allow);
-    if changes.iter().any(Suggestion::is_separator) && !keeps_outline(text, book, &changes) {
+    if changes.iter().any(Suggestion::is_separator)
+        && !keeps_outline(text, book, &changes, toc_locked)
+    {
         let protected = anchor_separators(text, book);
         changes.retain(|edit| !protected.contains(&edit.line));
-        if changes.iter().any(Suggestion::is_separator) && !keeps_outline(text, book, &changes) {
+        if changes.iter().any(Suggestion::is_separator)
+            && !keeps_outline(text, book, &changes, toc_locked)
+        {
             changes.retain(|edit| !edit.is_separator());
         }
     }
-    if !keeps_outline(text, book, &changes) {
+    if !keeps_outline(text, book, &changes, toc_locked) {
         // Non-separator edits (for example removing an ad line that exposed a
         // loose heading) can also change the outline. Try to isolate a single
         // culprit first; if several edits interact, fall back to withholding
@@ -223,7 +249,7 @@ pub(super) fn plan(text: &str, book: &BookStructure, allow: &[String]) -> Vec<Su
                 .filter(|edit| edit.line != line)
                 .cloned()
                 .collect();
-            if keeps_outline(text, book, &candidate) {
+            if keeps_outline(text, book, &candidate, toc_locked) {
                 changes = candidate;
                 fixed = true;
                 break;
@@ -231,7 +257,7 @@ pub(super) fn plan(text: &str, book: &BookStructure, allow: &[String]) -> Vec<Su
         }
         if !fixed {
             changes.retain(Suggestion::is_separator);
-            if !keeps_outline(text, book, &changes) {
+            if !keeps_outline(text, book, &changes, toc_locked) {
                 changes.clear();
             }
         }

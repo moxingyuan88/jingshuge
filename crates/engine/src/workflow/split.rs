@@ -27,7 +27,7 @@ pub(super) fn preview_large_lines(
     if !(1..=200).contains(&count) {
         return Err("每次最多读取 200 行正文。".into());
     }
-    with_document(path, |text, _, _, _| {
+    with_document(path, |text, _, _, _, _| {
         checked(text, Some(expected))?;
         let mut lines = Vec::new();
         let mut bytes = 0usize;
@@ -42,7 +42,7 @@ pub(super) fn preview_large_lines(
             if bytes > 2 * 1024 * 1024 {
                 return Err("所选行范围过大，请缩小范围。".into());
             }
-            lines.push(raw.to_owned());
+            lines.push(raw.replace(crate::ebook::IMAGE_TOKEN, "[插图]"));
         }
         if lines.is_empty() {
             return Err("行号超出书稿范围。".into());
@@ -67,10 +67,15 @@ pub(super) fn preview_chapter_split(
     if heading.contains(['\r', '\n', '\0']) || utf16_len(heading) > 120 {
         return Err("新章节标题行必须为单行，且不超过 120 个字符。".into());
     }
-    with_document(path, |text, _, _, _| {
+    with_document(path, |text, _, _, _, info| {
         checked(text, Some(expected))?;
         crate::cleanup::validate_custom(allow).map_err(EngineError::cleanup)?;
-        let book = crate::structure::parse_book(text);
+        let book = super::source_book(
+            text,
+            info.outline.as_ref(),
+            &crate::structure::Exclusions::default(),
+        );
+        let toc_locked = info.outline.is_some() && book.chapter_count() > 0;
         let chapters: Vec<_> = book
             .volumes
             .iter()
@@ -88,13 +93,21 @@ pub(super) fn preview_chapter_split(
         let raw = logical_lines(text)
             .nth(line - 1)
             .ok_or("切分行号超出书稿范围。")?;
+        if raw.contains('\0') {
+            return Err("不能从插图行切分，请选择相邻的正文段落行。".into());
+        }
         let replacement = format!("{heading}\n{raw}");
         let revisions = [Revision::Replace(line, replacement.clone())];
         let changes = manual::plan(text, &book, allow, &revisions, true)
             .map_err(|error| format!("切分点不可用：{error}"))?;
         let selected: HashSet<usize> = HashSet::from([line]);
         let revised = cleanup::apply_edits(text, &changes, &selected, true);
-        let after = crate::structure::parse_book(&revised);
+        let after = if toc_locked {
+            let manual_lines: HashSet<usize> = HashSet::from([line]);
+            crate::source_outline::after_edits(&revised, &book, &changes, &selected, &manual_lines)
+        } else {
+            crate::structure::parse_book(&revised)
+        };
         let manual_lines: HashSet<usize> = HashSet::from([line]);
         let inserted = outline_guard::inserted_line_starts(&changes, &selected, &manual_lines);
         let mapping = outline_guard::map_outline(&book, &after, &changes, &selected, &inserted)
@@ -149,9 +162,13 @@ pub(super) fn large_chapter_suggestions(
     expected: &str,
     chapter_index: usize,
 ) -> Result<Vec<SplitSuggestion>, EngineError> {
-    with_document(path, |text, _, _, _| {
+    with_document(path, |text, _, _, _, info| {
         checked(text, Some(expected))?;
-        let book = crate::structure::parse_book(text);
+        let book = super::source_book(
+            text,
+            info.outline.as_ref(),
+            &crate::structure::Exclusions::default(),
+        );
         let chapters: Vec<_> = book
             .volumes
             .iter()
@@ -178,7 +195,10 @@ pub(super) fn large_chapter_suggestions(
             let raw = lines[line - 1];
             let trimmed = raw.trim();
             let boundary = line == start + 1 || lines[line - 2].trim().is_empty();
-            if !trimmed.is_empty() && !crate::book_context::is_separator(trimmed) {
+            if !trimmed.is_empty()
+                && !raw.contains('\0')
+                && !crate::book_context::is_separator(trimmed)
+            {
                 candidates.push((line, cumulative, boundary));
             }
             cumulative += utf16_len(raw);

@@ -58,7 +58,7 @@ features/  ──▶  core/engine/  ──▶  core/platform/
 - 首页界面由 `home_page.dart` 组织。`widgets/workflow_dock.dart` 负责组合交互区域；`WorkflowDockMotion`（`widgets/workflow_dock_motion.dart`）集中处理点按、长按拖动、PageView 滑动同步、落位与弹簧状态，并在固定 4 ms 步长中推进动画，静止后停止 Ticker。`widgets/workflow_dock_presentation.dart` 负责底板、玻璃块绘制和入口展示。Dock 的页面切换、长按拖动、滑页跟随与中途接管回归由 `test/home_page_test.dart` 验证。
 - 工作流模块把常用操作留在五步主页内：书名与作者、完整书目信息、封面图片或模板、清理建议快速复核、手工修订和排版均可直接操作；完整卷章目录和全量清理建议作为长内容页面单独打开。没有折叠卡片，也不需要先进入功能页才能编辑常见字段。
 - 手工修订的行号从 1 开始，重叠规则（同一行只能一条、接句不能与上下行改动冲突）在 `ManualRevisionStore` 内校验，最终仍由引擎复核。
-- 导出支持 EPUB、AZW3 与 KFX，TXT 仅为输入格式。AZW3/KFX 由编入共享引擎的 boko 0.6.0 直接转换，与桌面端走同一条调用路径，不额外分发转换程序。字体嵌入、自由编辑的自定义 CSS 与 TXT 导出尚未接入；目标阅读器预设见下节。
+- 导出支持 EPUB、AZW3 与 KFX，TXT 仅为输入格式。富内容保留完全由共享 Rust 引擎决定，界面不自行过滤图片或样式：EPUB 输入默认保留封面、原目录、插图与富样式，DOCX 输入默认保留支持的插图原位、直接富样式、表格、脚注与书签链接（不继承封面，封面由 `CoverController` 选择），含插图锚点行在手工修订与导出修订中同样受引擎保护。AZW3/KFX 由编入共享引擎的 boko 0.6.0 直接转换，与桌面端走同一条调用路径，不额外分发转换程序。字体嵌入、自由编辑的自定义 CSS 与 TXT 导出尚未接入；目标阅读器预设见下节。
 - 隐私与许可：清单关闭系统自动备份与设备迁移（`allowBackup=false`、`fullBackupContent=false`、`dataExtractionRules` 排除全部私有数据）；APK 在 `assets/licenses/` 内置 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md` 与 `ANDROID_NOTICES.md`，关于页通过 `DefaultAssetBundle` 离线读取并展示。
 - 本地存储（会话、书稿副本、设置）的覆盖写直接 `rename` 替换目标文件，不再先删除旧文件。
 - APK 自 1.2.0 起只打包 `arm64-v8a`：构建脚本固定 `--target-platform android-arm64`，并用 `packaging.jniLibs.excludes` 去掉依赖 AAR 残留的 32 位与 `x86` / `x86_64` 库（共享引擎仍构建并校验两种 ABI，便于以后单独出模拟器包）；APK 体积由约 45 MB 降到约 21 MB。

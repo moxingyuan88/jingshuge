@@ -210,7 +210,6 @@ fn manual_edits_fail_closed() {
         vec!["--join", "6"],
         vec!["--replace", "2", "改", "--protect", "正文"],
         vec!["--join", "5", "--replace", "6", "改"],
-        vec!["--replace", "2", "跨\n行"],
     ] {
         let mut args = vec![
             "export",
@@ -225,6 +224,21 @@ fn manual_edits_fail_closed() {
         json(&f.run(args), 1);
         assert!(!out.exists());
     }
+    // A protected heading still cannot be replaced, even with multi-line text.
+    let heading = [
+        "export",
+        "--json",
+        "--out",
+        "b.txt",
+        "a.txt",
+        "--fingerprint",
+        hash.as_str(),
+        "--replace",
+        "1",
+        "改\n名",
+    ];
+    json(&f.run(heading), 1);
+    assert!(!out.exists());
 }
 
 #[test]
@@ -818,7 +832,6 @@ fn invalid_combinations_exit_two_and_do_not_create_outputs() {
     for args in [
         vec!["review"],
         vec!["review", "--text", "--text", "书.txt"],
-        vec!["review", "--protect", "--json", "书.txt"],
         vec!["review", "--out", "x.txt", "书.txt"],
         vec!["export", "书.txt"],
         vec!["export", "--out", "x.txt", "--text", "书.txt"],
@@ -859,6 +872,18 @@ fn invalid_combinations_exit_two_and_do_not_create_outputs() {
         assert_eq!(output.stdout.as_slice(), b"");
         assert!(String::from_utf8_lossy(&output.stderr).contains("参数错误"));
     }
+    // `--json` is consumed as the missing value of `--protect`, yet the token is
+    // present, so the argument error is reported as one JSON object on stdout.
+    let misplaced = fixture.run(["review", "--protect", "--json", "书.txt"]);
+    assert_eq!(misplaced.status.code(), Some(2));
+    let report: serde_json::Value = serde_json::from_slice(&misplaced.stdout).unwrap();
+    assert_eq!(report["error"]["code"], "invalid_arguments");
+    assert!(
+        report["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("--protect")
+    );
     for lines in ["0", "+1", "1,,3", "3,03", "1,", "A", "1 2", "2，3"] {
         let output = fixture.run([
             "export",

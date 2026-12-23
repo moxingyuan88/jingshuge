@@ -267,9 +267,16 @@ extension _FlowBookInfo on ReviewFlowState {
       '点击样式卡片即可预览，也可以选择图片作为封面。',
       style: TextStyle(fontSize: 11.5, height: 1.45, color: palette.inkFaint),
     );
+    final hasSourceCover =
+        (widget.inspection?.sourceCoverBytes ?? const <int>[]).isNotEmpty;
     final count = _coverPng.isNotEmpty
         ? Text(
             '当前封面 ${(_coverPng.length / 1024).ceil()} KiB',
+            style: TextStyle(fontSize: 11, color: palette.inkSoft),
+          )
+        : hasSourceCover
+        ? Text(
+            '当前沿用原书封面（自定义或生成后替换）',
             style: TextStyle(fontSize: 11, color: palette.inkSoft),
           )
         : null;
@@ -417,20 +424,28 @@ extension _FlowBookInfo on ReviewFlowState {
   }) {
     final palette = context.palette;
     if (_coverPng.isEmpty) {
+      final sourceCover = widget.inspection?.sourceCoverBytes ?? const <int>[];
       return Container(
         width: width,
         height: height,
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(5)),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(5),
-          child: CoverPreview(
-            title: _title.text,
-            author: _author.text,
-            styleKey: _coverStyle,
-            paletteKey: _coverPalette,
-            width: width,
-            height: height,
-          ),
+          child: sourceCover.isNotEmpty
+              ? Image.memory(
+                  Uint8List.fromList(sourceCover),
+                  key: const ValueKey('source-cover-preview'),
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                )
+              : CoverPreview(
+                  title: _title.text,
+                  author: _author.text,
+                  styleKey: _coverStyle,
+                  paletteKey: _coverPalette,
+                  width: width,
+                  height: height,
+                ),
         ),
       );
     }

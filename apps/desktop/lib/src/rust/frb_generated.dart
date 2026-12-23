@@ -1030,8 +1030,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LayoutPlan dco_decode_layout_plan(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return LayoutPlan(
       fontSizePercent: dco_decode_u_32(arr[0]),
       lineHeightPercent: dco_decode_u_32(arr[1]),
@@ -1045,6 +1045,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       readerLayout: dco_decode_String(arr[9]),
       mergeLines: dco_decode_bool(arr[10]),
       refreshIdentifier: dco_decode_bool(arr[11]),
+      preserveSourceCss: dco_decode_bool(arr[12]),
     );
   }
 
@@ -1295,20 +1296,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TxtWorkspace dco_decode_txt_workspace(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return TxtWorkspace(
       suggestedTitle: dco_decode_opt_String(arr[0]),
       suggestedAuthor: dco_decode_opt_String(arr[1]),
-      fingerprint: dco_decode_String(arr[2]),
-      sourceFormat: dco_decode_String(arr[3]),
-      inspection: dco_decode_txt_inspection(arr[4]),
-      volumeCount: dco_decode_CastedPrimitive_usize(arr[5]),
-      chapterCount: dco_decode_CastedPrimitive_usize(arr[6]),
-      loose: dco_decode_bool(arr[7]),
-      repeatedHeaders: dco_decode_CastedPrimitive_usize(arr[8]),
-      recoveredNumbers: dco_decode_CastedPrimitive_usize(arr[9]),
-      volumes: dco_decode_list_volume_preview(arr[10]),
+      metadata: dco_decode_book_metadata(arr[2]),
+      coverBytes: dco_decode_list_prim_u_8_strict(arr[3]),
+      fingerprint: dco_decode_String(arr[4]),
+      sourceFormat: dco_decode_String(arr[5]),
+      inspection: dco_decode_txt_inspection(arr[6]),
+      volumeCount: dco_decode_CastedPrimitive_usize(arr[7]),
+      chapterCount: dco_decode_CastedPrimitive_usize(arr[8]),
+      loose: dco_decode_bool(arr[9]),
+      repeatedHeaders: dco_decode_CastedPrimitive_usize(arr[10]),
+      recoveredNumbers: dco_decode_CastedPrimitive_usize(arr[11]),
+      volumes: dco_decode_list_volume_preview(arr[12]),
     );
   }
 
@@ -1598,6 +1601,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_readerLayout = sse_decode_String(deserializer);
     var var_mergeLines = sse_decode_bool(deserializer);
     var var_refreshIdentifier = sse_decode_bool(deserializer);
+    var var_preserveSourceCss = sse_decode_bool(deserializer);
     return LayoutPlan(
       fontSizePercent: var_fontSizePercent,
       lineHeightPercent: var_lineHeightPercent,
@@ -1611,6 +1615,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       readerLayout: var_readerLayout,
       mergeLines: var_mergeLines,
       refreshIdentifier: var_refreshIdentifier,
+      preserveSourceCss: var_preserveSourceCss,
     );
   }
 
@@ -1980,6 +1985,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_suggestedTitle = sse_decode_opt_String(deserializer);
     var var_suggestedAuthor = sse_decode_opt_String(deserializer);
+    var var_metadata = sse_decode_book_metadata(deserializer);
+    var var_coverBytes = sse_decode_list_prim_u_8_strict(deserializer);
     var var_fingerprint = sse_decode_String(deserializer);
     var var_sourceFormat = sse_decode_String(deserializer);
     var var_inspection = sse_decode_txt_inspection(deserializer);
@@ -1992,6 +1999,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return TxtWorkspace(
       suggestedTitle: var_suggestedTitle,
       suggestedAuthor: var_suggestedAuthor,
+      metadata: var_metadata,
+      coverBytes: var_coverBytes,
       fingerprint: var_fingerprint,
       sourceFormat: var_sourceFormat,
       inspection: var_inspection,
@@ -2249,6 +2258,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.readerLayout, serializer);
     sse_encode_bool(self.mergeLines, serializer);
     sse_encode_bool(self.refreshIdentifier, serializer);
+    sse_encode_bool(self.preserveSourceCss, serializer);
   }
 
   @protected
@@ -2548,6 +2558,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_String(self.suggestedTitle, serializer);
     sse_encode_opt_String(self.suggestedAuthor, serializer);
+    sse_encode_book_metadata(self.metadata, serializer);
+    sse_encode_list_prim_u_8_strict(self.coverBytes, serializer);
     sse_encode_String(self.fingerprint, serializer);
     sse_encode_String(self.sourceFormat, serializer);
     sse_encode_txt_inspection(self.inspection, serializer);
