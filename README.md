@@ -1,12 +1,18 @@
 # 净书阁
 
-**去芜存菁，净字成书**
+**去芜存菁，净字成书。**
 
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](#许可证与版权)
 [![Version](https://img.shields.io/badge/version-2.4.0-6b7a58.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64%20%7C%20Android%207.0%2B%20arm64-4a6fa5.svg)](#已知限制)
 
-净书阁是一款本地书稿整理工具。导入 TXT、EPUB 或 DOCX，清理正文、整理章节、补充书目和封面，再导出 EPUB、AZW3 或 KFX。Windows 还支持导出 UTF-8 TXT。书稿只在本机处理，不改写原文件。
+把 TXT、EPUB 或 DOCX 整理成一本带目录和封面的书。**书稿只在本机处理，原文件不变。**
+
+[下载 Windows 与 Android 版](#下载) · [看手机界面](#界面预览) · [命令行指南](docs/CLI.md) · [历史更新](CHANGELOG.md)
+
+![净书阁双端预览：左侧为 Windows 书籍信息与封面，右侧为 Android 海上月深色主题设置](docs/screenshots/overview.png)
+
+赶时间时，用**简单模式**自动分章、清理正文，确认书名和封面就能导出。想逐行核对删改，或自己调整分卷、排版，随时切换到**详细模式**。
 
 **Windows 桌面端**（当前版本 **2.4.0**，与引擎和 CLI 同步）和 **Android 应用**（当前版本 **1.6.0**）共用 Rust 引擎，独立编号，在同一个 GitHub Release 发布。
 
@@ -24,11 +30,20 @@
 
 Windows 安装包与免安装包未做代码签名（SmartScreen 会提示未知发布者），Android 包使用调试签名；安装与校验步骤见 [Windows 安装包说明](docs/WINDOWS_INSTALLERS.md) 与 [Android 版本与分发](apps/android/docs/DISTRIBUTION.md)。
 
-![净书阁主界面](docs/screenshots/01-home.png)
-
-> 截图由合成书稿在组件测试中渲染，不含真实语料。
-
 ## 界面预览
+
+### Android · 从选书到复核
+
+| 简单模式 · 丹霞 | 详细模式 · 花信 | 主题设置 · 海上月 |
+| :---: | :---: | :---: |
+| ![安卓选书首页](docs/screenshots/android-home.png) | ![安卓详细模式与底部导航](docs/screenshots/android-detail.png) | ![安卓深色设置与四套主题](docs/screenshots/android-indigo.png) |
+
+### Windows · 从书稿到成书
+
+<details>
+<summary>展开查看桌面端 8 张大图：导入、分章、复核、封面、排版、导出与设置</summary>
+
+![净书阁主界面](docs/screenshots/01-home.png)
 
 | 章节分卷 | 清理正文（三栏复核） |
 | --- | --- |
@@ -46,9 +61,13 @@ Windows 安装包与免安装包未做代码签名（SmartScreen 会提示未知
 | --- |
 | ![深色主题](docs/screenshots/08-dark-cleanup.png) |
 
+</details>
+
+以上界面由两端应用的组件测试渲染，书稿均为合成样例。[截图说明](docs/screenshots/README.md)
+
 ## 功能概览
 
-首次使用默认进入**简单模式**。选书后自动分章，确认书名、封面和导出格式即可保存。需要逐条复核清理建议、调整分卷或排版时，从顶栏切到**详细模式**。
+两端均可导出 EPUB、AZW3 和实验性的 KFX；Windows 另支持 UTF-8 TXT。
 
 两端共用丹霞、竹影、海上月、花信四套明暗主题。简单模式导入时，宣纸上会显示题字和从本机书稿中选取的短句（TXT 取自文件开头，EPUB、DOCX 取自简介）。读取完成后可点击跳过动画；启用系统减弱动画时不播放。界面主题不影响导出的书籍封面。
 

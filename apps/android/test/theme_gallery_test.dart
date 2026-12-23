@@ -28,14 +28,29 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     final key = GlobalKey();
+    Future<void> capture(String name) async {
+      if (dir == null) return;
+      final box =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      await tester.runAsync(() async {
+        final image = await box.toImage(pixelRatio: 2);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        File('$dir/android-$name.png')
+            .writeAsBytesSync(data!.buffer.asUint8List());
+        image.dispose();
+      });
+    }
+
     final engine = FakeEngine();
     final platform = FakePlatform();
     var style = AppThemeStyle.ochre;
+    var simple = true;
     await tester.pumpWidget(
       RepaintBoundary(
         key: key,
         child: StatefulBuilder(
           builder: (context, update) => MaterialApp(
+            debugShowCheckedModeBanner: false,
             theme: buildAppTheme(
               style == AppThemeStyle.indigo
                   ? Brightness.dark
@@ -45,7 +60,8 @@ void main() {
             home: HomePage(
               platform: platform,
               engine: engine,
-              simpleMode: true,
+              simpleMode: simple,
+              onSimpleModeChanged: (value) => update(() => simple = value),
               themeStyle: style,
               onThemeStyleChanged: (value) => update(() => style = value),
             ),
@@ -54,6 +70,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await capture('home');
     await tester.tap(find.byKey(const ValueKey('settings-page')));
     await tester.pumpAndSettle();
     for (final option in AppThemeStyle.values) {
@@ -61,18 +78,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(style, option);
       expect(tester.takeException(), isNull);
-      if (dir != null) {
-        final box =
-            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-        await tester.runAsync(() async {
-          final image = await box.toImage(pixelRatio: 2);
-          final data = await image.toByteData(format: ui.ImageByteFormat.png);
-          File('$dir/${option.name}.png')
-              .writeAsBytesSync(data!.buffer.asUint8List());
-          image.dispose();
-        });
-      }
+      await capture(option.name);
     }
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('android-mode-detailed')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('workflow-floating-bar')), findsOneWidget);
+    await capture('detail');
+    await tester.tap(find.byKey(const ValueKey('settings-page')));
+    await tester.pumpAndSettle();
     tester.view.physicalSize = const Size(320, 600);
     tester.platformDispatcher.textScaleFactorTestValue = 1.6;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

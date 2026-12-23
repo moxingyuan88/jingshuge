@@ -1,6 +1,6 @@
 # 界面截图
 
-本目录图片由 `apps/desktop/test/visual_smoke_test.dart` 使用合成书稿数据渲染，不含任何真实语料、书名、作者、正文或本机路径。当前对应 2.4.0。
+Windows 2.4.0 与 Android 1.6.0 的界面由 Flutter 组件测试渲染，非设备实拍。仅使用合成书稿，不含真实语料或本机路径。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -12,6 +12,10 @@
 | `06-export.png` | 导出与封面预览 |
 | `07-settings-update.png` | 设置 · 数据与更新（检查更新） |
 | `08-dark-cleanup.png` | 深色主题清理正文 |
+| `android-home.png` | 安卓简单模式选书 · 丹霞 |
+| `android-detail.png` | 安卓详细模式与底部导航 · 花信 |
+| `android-indigo.png` | 安卓主题设置 · 海上月（深色） |
+| `overview.png` | 桌面封面编辑与安卓深色设置的组合图 |
 
 ## 重新生成
 
@@ -25,3 +29,9 @@ flutter test test/visual_smoke_test.dart
 
 未设置 `JINGSHUGE_DOCS_SHOTS_DIR` 时该用例自动跳过；截图只写入指定目录，不进入构建产物或发布包。
 
+在 `apps/android` 下运行以下命令，选取上表中的三张手机图。测试视口为 390 × 800，以两倍像素输出。
+
+```powershell
+$env:JSG_THEME_SHOTS = (New-Item -ItemType Directory -Force "$PWD\build\gallery").FullName
+flutter test test/theme_gallery_test.dart
+```
