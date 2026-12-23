@@ -76,13 +76,13 @@ class HomeController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> pickAndProbe() async {
+  Future<void> pickAndProbe({BookPicker? incoming}) async {
     if (probing) return;
     probing = true;
     probeError = null;
     _notify();
     try {
-      final file = await _pickBook();
+      final file = await (incoming ?? _pickBook)();
       if (file == null) return;
       importRequest++;
       _notify();
@@ -95,14 +95,14 @@ class HomeController extends ChangeNotifier {
       reviewError = null;
       exportMessage = null;
     } on BookProbeFailure catch (error) {
-      probe = null;
+      if (incoming == null) probe = null;
       probeError = error.message;
     } on EngineFailure catch (error) {
-      probe = null;
+      if (incoming == null) probe = null;
       probeError = error.message;
     } on Object catch (error) {
       debugPrint('Android book probe failed: $error');
-      probe = null;
+      if (incoming == null) probe = null;
       probeError = '读取书稿时遇到问题，请稍后重试。';
     } finally {
       probing = false;

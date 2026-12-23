@@ -50,6 +50,9 @@ def create_script(folder: Path, version: str, output: Path,
     icon_path = (icon or APP_ICON).resolve()
     if not icon_path.is_file():
         raise ValueError('missing_installer_icon')
+    # Explorer caches icons by source path and index, even across EXE upgrades.
+    from hashlib import sha256
+    shortcut_icon = 'jingshuge-link-' + sha256(icon_path.read_bytes()).hexdigest()[:16] + '.ico'
     files = sorted((p.relative_to(folder), p.name)
                    for p in folder.rglob('*') if p.is_file())
     dirs = {d for p, _ in files for d in p.parents if d != Path('.')}
@@ -267,9 +270,13 @@ def create_script(folder: Path, version: str, output: Path,
         '  CreateDirectory "$SMPROGRAMS\\净书阁"',
         '  Delete "$SMPROGRAMS\\净书阁\\净书阁 V2 *.lnk"',
         '  Delete "$DESKTOP\\净书阁 V2 *.lnk"',
-        '  CreateShortcut "$SMPROGRAMS\\净书阁\\净书阁.lnk" "$INSTDIR\\jingshuge.exe" "" "$INSTDIR\\jingshuge.exe"',
+        f'  File "/oname={shortcut_icon}" "{icon_path}"',
+        f'  CreateShortcut "$SMPROGRAMS\\净书阁\\净书阁.lnk" "$INSTDIR\\jingshuge.exe" "" "$INSTDIR\\{shortcut_icon}" 0',
+        r'''  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x1005, w "$SMPROGRAMS\净书阁\净书阁.lnk", p 0)' ''',
         '  ${If} $CreateDesktopShortcut == ${BST_CHECKED}',
-        '    CreateShortcut "$DESKTOP\\净书阁.lnk" "$INSTDIR\\jingshuge.exe" "" "$INSTDIR\\jingshuge.exe"',
+        '  ${OrIf} ${FileExists} "$DESKTOP\\净书阁.lnk"',
+        f'    CreateShortcut "$DESKTOP\\净书阁.lnk" "$INSTDIR\\jingshuge.exe" "" "$INSTDIR\\{shortcut_icon}" 0',
+        r'''    System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x1005, w "$DESKTOP\净书阁.lnk", p 0)' ''',
         '  ${EndIf}',
         '  WriteUninstaller "$INSTDIR\\uninstall.exe"',
         '  Call CleanupOldUninstallKeys',
@@ -295,6 +302,7 @@ def create_script(folder: Path, version: str, output: Path,
         '  Delete "$DESKTOP\\净书阁 V2 *.lnk"',
         '  RMDir "$SMPROGRAMS\\净书阁"',
         '  Call un.CleanupUninstallKeys',
+        f'  Delete "$INSTDIR\\{shortcut_icon}"',
         *(f'  Delete "$INSTDIR\\{p}"' for p, _ in files),
         *(f'  RMDir "$INSTDIR\\{p}"' for p in sorted(dirs, reverse=True)),
         '  Delete "$INSTDIR\\uninstall.exe"',

@@ -267,7 +267,7 @@ fn read_cover(archive: &mut Archive, root: Element<'_>, dir: &str, info: &mut su
         .and_then(|n| n.attribute("href"))
         .and_then(|href| part(dir, href).ok());
     if let Some(path) = path {
-        let ok = archive.zip.by_name(&path).is_ok_and(|f| {
+        let ok = archive.entry(&path).is_ok_and(|f| {
             f.is_file() && !f.is_symlink() && !f.encrypted() && f.size() <= 16 * 1024 * 1024
         });
         if ok
@@ -783,7 +783,7 @@ pub(super) fn epub_text(
         let Ok(path) = part(dir, item.attribute("href").unwrap_or("")) else {
             continue;
         };
-        let ok = archive.zip.by_name(&path).is_ok_and(|f| {
+        let ok = archive.entry(&path).is_ok_and(|f| {
             f.is_file() && !f.is_symlink() && !f.encrypted() && f.size() <= 1024 * 1024
         });
         if ok && let Ok(css) = archive.read(&path) {
@@ -1233,7 +1233,13 @@ fn probe_image(ctx: &mut PageContext<'_>, src: &str) -> Option<(String, ImageKin
         return cached.map(|k| (path.clone(), k));
     }
     let mut found = None;
-    if let Ok(entry) = ctx.archive.zip.by_name(&path)
+    if ctx.archive.has_copies(&path) {
+        found = ctx
+            .archive
+            .bytes(&path)
+            .ok()
+            .and_then(|bytes| ImageKind::from_header(&bytes));
+    } else if let Ok(entry) = ctx.archive.entry(&path)
         && entry.is_file()
         && !entry.is_symlink()
         && !entry.encrypted()
@@ -1654,7 +1660,7 @@ impl WordContext<'_> {
             return *cached;
         }
         let mut found = None;
-        if let Ok(entry) = self.archive.zip.by_name(path)
+        if let Ok(entry) = self.archive.entry(path)
             && entry.is_file()
             && !entry.is_symlink()
             && !entry.encrypted()
@@ -1710,7 +1716,7 @@ fn read_word_rels(
         None => format!("_rels/{doc_path}.rels"),
     };
     let mut rels = HashMap::new();
-    if archive.zip.index_for_name(&rels_name).is_none() {
+    if !archive.contains(&rels_name) {
         return Ok(rels);
     }
     let raw = archive.read(&rels_name)?;
@@ -1751,7 +1757,7 @@ fn read_word_numbering(archive: &mut Archive, dir: &str) -> Result<WordNumbering
     let mut num_map = HashMap::new();
     let mut abs_fmt = HashMap::new();
     let numbering_path = part(dir, "numbering.xml")?;
-    if archive.zip.index_for_name(&numbering_path).is_none() {
+    if !archive.contains(&numbering_path) {
         return Ok((num_map, abs_fmt));
     }
     let raw = archive.read(&numbering_path)?;
@@ -1805,7 +1811,7 @@ fn read_word_note_ids(
 ) -> Result<HashSet<u32>, String> {
     let mut ids = HashSet::new();
     let notes_path = part(dir, &format!("{kind}s.xml"))?;
-    if archive.zip.index_for_name(&notes_path).is_none() {
+    if !archive.contains(&notes_path) {
         return Ok(ids);
     }
     let notes = archive.read(&notes_path)?;
@@ -1838,7 +1844,7 @@ pub(super) fn docx_text(
     {
         metadata(doc.root_element(), info);
     }
-    let path = if archive.zip.index_for_name("_rels/.rels").is_some() {
+    let path = if archive.contains("_rels/.rels") {
         let relationships = archive.read("_rels/.rels")?;
         let relationships = xml(&relationships)?;
         let office = relationships
@@ -1899,7 +1905,7 @@ pub(super) fn docx_text(
 
     for kind in ["footnote", "endnote"] {
         let notes_path = part(&ctx.dir, &format!("{kind}s.xml"))?;
-        if ctx.archive.zip.index_for_name(&notes_path).is_none() {
+        if !ctx.archive.contains(&notes_path) {
             continue;
         }
         let notes = ctx.archive.read(&notes_path)?;

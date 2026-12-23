@@ -11,7 +11,7 @@ extension _FlowCleanup on ReviewFlowState {
       _CleanTab.protect => '命中的整行不参与清理',
     };
     return DeskCard(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      padding: short ? DeskGrid.compactPanel : DeskGrid.panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -30,7 +30,7 @@ extension _FlowCleanup on ReviewFlowState {
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          DeskGrid.titleGap,
           Row(
             children: [
               Wrap(

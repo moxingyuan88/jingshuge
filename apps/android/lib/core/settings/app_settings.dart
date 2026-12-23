@@ -1,18 +1,22 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:material_ui/material_ui.dart' show ThemeMode;
+
 import '../../app/app_theme.dart';
 
 /// 应用级设置：界面主题与更新检查记录，保存在应用私有目录的 `settings.json`。
 class AppSettings {
   const AppSettings({
     this.themeStyle = AppThemeStyle.ochre,
+    this.themeMode = ThemeMode.system,
     this.autoCheckUpdates = true,
     this.lastUpdateCheckAt = '',
     this.simpleMode = true,
   });
 
   final AppThemeStyle themeStyle;
+  final ThemeMode themeMode;
 
   /// 启动时是否最多每七天自动查询一次版本信息。
   final bool autoCheckUpdates;
@@ -25,11 +29,13 @@ class AppSettings {
 
   AppSettings copyWith({
     AppThemeStyle? themeStyle,
+    ThemeMode? themeMode,
     bool? autoCheckUpdates,
     String? lastUpdateCheckAt,
     bool? simpleMode,
   }) => AppSettings(
     themeStyle: themeStyle ?? this.themeStyle,
+    themeMode: themeMode ?? this.themeMode,
     autoCheckUpdates: autoCheckUpdates ?? this.autoCheckUpdates,
     lastUpdateCheckAt: lastUpdateCheckAt ?? this.lastUpdateCheckAt,
     simpleMode: simpleMode ?? this.simpleMode,
@@ -43,6 +49,11 @@ class AppSettings {
     final simple = json['simpleMode'];
     return AppSettings(
       themeStyle: AppThemeStyle.fromKey(json['themeStyle']),
+      themeMode: switch (json['themeMode']) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      },
       autoCheckUpdates: autoCheck is bool ? autoCheck : true,
       lastUpdateCheckAt: lastCheck is String && lastCheck.length <= 40
           ? lastCheck
@@ -54,6 +65,8 @@ class AppSettings {
   Map<String, Object?> toJson() => <String, Object?>{
     'version': 2,
     'themeStyle': themeStyle.name,
+    // 缺省即跟随系统，兼容已有设置。
+    if (themeMode != ThemeMode.system) 'themeMode': themeMode.name,
     'autoCheckUpdates': autoCheckUpdates,
     'lastUpdateCheckAt': lastUpdateCheckAt,
     'simpleMode': simpleMode,

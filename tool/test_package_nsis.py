@@ -44,6 +44,23 @@ class InstallerScriptTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing_installer_icon"):
             self.script(icon=self.root / "missing.ico")
 
+    def test_upgrade_refreshes_existing_links_without_global_icon_reset(self):
+        from hashlib import sha256
+        icon = self.root / 'shortcut.ico'
+        icon.write_bytes(b'old')
+        old = self.script(icon=icon)
+        icon.write_bytes(b'new')
+        install, uninstall = self.script(icon=icon).split('Section "Uninstall"')
+        source = 'jingshuge-link-' + sha256(b'new').hexdigest()[:16] + '.ico'
+        self.assertNotIn(source, old)
+        self.assertIn(f'File "/oname={source}"', install)
+        self.assertIn(r'${OrIf} ${FileExists} "$DESKTOP\净书阁.lnk"', install)
+        for link in (r'$DESKTOP\净书阁.lnk', r'$SMPROGRAMS\净书阁\净书阁.lnk'):
+            create = rf'CreateShortcut "{link}" "$INSTDIR\jingshuge.exe" "" "$INSTDIR\{source}" 0'
+            notify = f'SHChangeNotify(i 0x2000, i 0x1005, w "{link}", p 0)'
+            self.assertLess(install.index(create), install.index(notify))
+        self.assertIn(rf'Delete "$INSTDIR\{source}"', uninstall)
+
     def test_version_metadata_and_registry_key(self):
         script = self.script("2.0.1")
         self.assertIn('VIProductVersion "2.0.1.0"', script)

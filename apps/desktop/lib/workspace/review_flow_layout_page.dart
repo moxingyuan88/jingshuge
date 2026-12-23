@@ -16,7 +16,7 @@ extension _FlowLayout on ReviewFlowState {
             child: Column(
               children: [
                 SizedBox(height: 360, child: preview),
-                const SizedBox(height: 10),
+                DeskGrid.rowGap,
                 controls,
               ],
             ),
@@ -26,7 +26,7 @@ extension _FlowLayout on ReviewFlowState {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(flex: 5, child: preview),
-            const SizedBox(width: 10),
+            DeskGrid.columnGap,
             Expanded(flex: 4, child: controls),
           ],
         );
@@ -95,28 +95,22 @@ extension _FlowLayout on ReviewFlowState {
       ),
     );
     return DeskCard(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      padding: DeskGrid.panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: DeskSectionTitle(
-                  '本书预览',
-                  note: chapterTitle?.trim().isNotEmpty == true
-                      ? chapterTitle!.trim()
-                      : '第一章',
-                  compact: true,
-                ),
-              ),
-              TextButton(
-                onPressed: () => setState(() => _phonePreview = !_phonePreview),
-                child: Text(_phonePreview ? '恢复宽屏' : '手机预览'),
-              ),
-            ],
+          DeskSectionTitle(
+            '本书预览',
+            note: chapterTitle?.trim().isNotEmpty == true
+                ? chapterTitle!.trim()
+                : '第一章',
+            compact: true,
+            trailing: TextButton(
+              onPressed: () => setState(() => _phonePreview = !_phonePreview),
+              child: Text(_phonePreview ? '恢复宽屏' : '手机预览'),
+            ),
           ),
-          const SizedBox(height: 8),
+          DeskGrid.titleGap,
           Expanded(
             child: Center(
               child: ConstrainedBox(
@@ -196,12 +190,12 @@ extension _FlowLayout on ReviewFlowState {
 
   Widget _layoutControlsCard(BuildContext context, {required bool scroll}) {
     return DeskCard(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: DeskGrid.panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const DeskSectionTitle('正文', note: '临时调整，不写回设置', compact: true),
-          const SizedBox(height: 9),
+          DeskGrid.titleGap,
           if (scroll)
             Expanded(
               child: SingleChildScrollView(

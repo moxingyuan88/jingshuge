@@ -61,12 +61,13 @@ extension DeskHomePresentation on DeskHomeState {
       else
         const SizedBox.shrink(),
     ];
-    final margin = MediaQuery.sizeOf(context).width < 620 ? 12.0 : 18.0;
+    final margin = DeskGrid.gutter(MediaQuery.sizeOf(context).width);
+    final vertical = MediaQuery.sizeOf(context).height < 720 ? 8.0 : 12.0;
     return Padding(
-      padding: EdgeInsets.fromLTRB(margin, 10, margin, 8),
+      padding: EdgeInsets.symmetric(horizontal: margin, vertical: vertical),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1200),
+          constraints: const BoxConstraints(maxWidth: DeskGrid.width),
           child: IndexedStack(
             index: _step <= 1 ? _step : 2,
             sizing: StackFit.expand,

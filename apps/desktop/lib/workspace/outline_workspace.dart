@@ -444,14 +444,14 @@ class _OutlineWorkspaceState extends State<OutlineWorkspace> {
             kind: DeskNoticeKind.warning,
           ),
         ],
-        const SizedBox(height: 10),
+        DeskGrid.rowGap,
         Expanded(
           child: small
               ? SingleChildScrollView(
                   child: Column(
                     children: [
                       _chapterCard(context, height: math.max(320, 640)),
-                      const SizedBox(height: 12),
+                      DeskGrid.rowGap,
                       _volumeCard(context),
                     ],
                   ),
@@ -460,7 +460,7 @@ class _OutlineWorkspaceState extends State<OutlineWorkspace> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(flex: 5, child: _chapterCard(context)),
-                    const SizedBox(width: 10),
+                    DeskGrid.columnGap,
                     SizedBox(
                       width: math.min(
                         420,

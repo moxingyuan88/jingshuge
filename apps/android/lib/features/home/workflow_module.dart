@@ -25,7 +25,7 @@ class WorkflowModule extends StatelessWidget {
     final colors = theme.colorScheme;
     final tone = statusColor ?? colors.primary;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Material(
         color: colors.surfaceContainerLow,
         shape: RoundedRectangleBorder(
@@ -34,69 +34,54 @@ class WorkflowModule extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
-                child: Row(
-                  children: [
+              Row(
+                children: [
+                  Icon(icon, size: 19, color: colors.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (status != null) ...[
+                    const SizedBox(width: 8),
                     Container(
-                      width: 38,
-                      height: 38,
-                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
-                        color: colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(13),
+                        color: tone.withValues(alpha: .11),
+                        borderRadius: BorderRadius.circular(99),
                       ),
-                      child: Icon(
-                        icon,
-                        size: 20,
-                        color: colors.onPrimaryContainer,
+                      child: Text(
+                        status!,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: tone,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(title, style: theme.textTheme.titleMedium),
-                          const SizedBox(height: 2),
-                          Text(
-                            summary,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (status != null) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tone.withValues(alpha: .11),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Text(
-                          status!,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: tone,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
                   ],
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                summary,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
                 ),
               ),
+              const SizedBox(height: 8),
               ...children,
             ],
           ),

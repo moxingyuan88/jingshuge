@@ -4,7 +4,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
   Widget _chapterCard(BuildContext context, {double? height}) {
     final visibleRows = _visibleRows();
     final card = DeskCard(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      padding: DeskGrid.panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -14,7 +14,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
                 '共 ${outline.volumeCount} 卷 ${outline.chapterCount} 章 · 点击章节可定位',
             compact: true,
           ),
-          const SizedBox(height: 8),
+          DeskGrid.titleGap,
           _chapterHeader(context),
           Divider(height: 1, color: context.palette.line),
           Expanded(
@@ -194,7 +194,7 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
   Widget _volumeCard(BuildContext context) {
     final palette = context.palette;
     return DeskCard(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: DeskGrid.panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

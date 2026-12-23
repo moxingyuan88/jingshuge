@@ -46,11 +46,11 @@ extension _FlowBookInfo on ReviewFlowState {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                flex: 7,
+                flex: 5,
                 child: _bookInfoCard(context, fillHeight: true),
               ),
-              const SizedBox(width: 12),
-              Expanded(flex: 5, child: _coverCard(context, fillHeight: true)),
+              DeskGrid.columnGap,
+              Expanded(flex: 4, child: _coverCard(context, fillHeight: true)),
             ],
           );
         }
@@ -61,14 +61,14 @@ extension _FlowBookInfo on ReviewFlowState {
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(flex: 7, child: info),
-                    const SizedBox(width: 12),
-                    Expanded(flex: 5, child: cover),
+                    Expanded(flex: 5, child: info),
+                    DeskGrid.columnGap,
+                    Expanded(flex: 4, child: cover),
                   ],
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [info, const SizedBox(height: 10), cover],
+                  children: [info, DeskGrid.rowGap, cover],
                 ),
         );
       },
@@ -76,33 +76,25 @@ extension _FlowBookInfo on ReviewFlowState {
   }
 
   Widget _bookInfoCard(BuildContext context, {required bool fillHeight}) {
-    const header = DeskSectionTitle(
-      '书目信息',
-      note: '书名会用作出文件名，其他可以不填',
-      compact: true,
-    );
+    const header = DeskSectionTitle('书目信息', note: '书名会作为导出文件名', compact: true);
     if (!fillHeight) {
       return DeskCard(
         key: const ValueKey('book-info-card'),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 15),
+        padding: DeskGrid.panel,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header,
-            const SizedBox(height: 11),
-            _bookInfoForm(fill: false),
-          ],
+          children: [header, DeskGrid.titleGap, _bookInfoForm(fill: false)],
         ),
       );
     }
     return DeskCard(
       key: const ValueKey('book-info-card'),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 15),
+      padding: DeskGrid.panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
-          const SizedBox(height: 11),
+          DeskGrid.titleGap,
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
@@ -332,12 +324,12 @@ extension _FlowBookInfo on ReviewFlowState {
     if (!fillHeight) {
       return DeskCard(
         key: const ValueKey('cover-edit-card'),
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        padding: DeskGrid.panel,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             header,
-            const SizedBox(height: 10),
+            DeskGrid.titleGap,
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -366,12 +358,12 @@ extension _FlowBookInfo on ReviewFlowState {
     }
     return DeskCard(
       key: const ValueKey('cover-edit-card'),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      padding: DeskGrid.panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
-          const SizedBox(height: 10),
+          DeskGrid.titleGap,
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {

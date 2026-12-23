@@ -44,12 +44,12 @@ extension _FlowExportPage on ReviewFlowState {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                flex: 7,
+                flex: 5,
                 child: _exportCoverCard(context, fillHeight: true),
               ),
-              const SizedBox(width: 12),
+              DeskGrid.columnGap,
               Expanded(
-                flex: 5,
+                flex: 4,
                 child: _exportDetails(context, fillHeight: true),
               ),
             ],
@@ -62,14 +62,14 @@ extension _FlowExportPage on ReviewFlowState {
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(flex: 7, child: cover),
-                    const SizedBox(width: 12),
-                    Expanded(flex: 5, child: details),
+                    Expanded(flex: 5, child: cover),
+                    DeskGrid.columnGap,
+                    Expanded(flex: 4, child: details),
                   ],
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [cover, const SizedBox(height: 10), details],
+                  children: [cover, DeskGrid.rowGap, details],
                 ),
         );
       },
@@ -95,12 +95,12 @@ extension _FlowExportPage on ReviewFlowState {
     if (!fillHeight) {
       return DeskCard(
         key: const ValueKey('export-cover-card'),
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
+        padding: DeskGrid.panel,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             header,
-            const SizedBox(height: 12),
+            DeskGrid.titleGap,
             Center(child: SizedBox(width: 300, height: 400, child: preview)),
             const SizedBox(height: 9),
             title,
@@ -110,12 +110,12 @@ extension _FlowExportPage on ReviewFlowState {
     }
     return DeskCard(
       key: const ValueKey('export-cover-card'),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      padding: DeskGrid.panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
-          const SizedBox(height: 10),
+          DeskGrid.titleGap,
           Expanded(
             child: Center(
               child: ConstrainedBox(
@@ -411,25 +411,19 @@ extension _FlowExportPage on ReviewFlowState {
         children: [
           DeskCard(
             key: const ValueKey('export-details-card'),
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 13),
+            padding: DeskGrid.panel,
             child: summarySection,
           ),
-          const SizedBox(height: 9),
-          DeskCard(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 13),
-            child: formatSection,
-          ),
-          const SizedBox(height: 9),
-          DeskCard(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 13),
-            child: destinationSection,
-          ),
+          DeskGrid.rowGap,
+          DeskCard(padding: DeskGrid.panel, child: formatSection),
+          DeskGrid.rowGap,
+          DeskCard(padding: DeskGrid.panel, child: destinationSection),
         ],
       );
     }
     return DeskCard(
       key: const ValueKey('export-details-card'),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: DeskGrid.panel,
       child: LayoutBuilder(
         builder: (context, box) {
           return SingleChildScrollView(

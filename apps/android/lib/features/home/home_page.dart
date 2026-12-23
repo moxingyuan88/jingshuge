@@ -1,7 +1,12 @@
 import 'dart:async';
 
+import 'package:file_selector/file_selector.dart' show XFile;
+import 'package:flutter/services.dart'
+    show MethodChannel, MissingPluginException, PlatformException;
+
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/physics.dart';
 import 'package:jingshuge_cover_art/book_arrival.dart';
 import 'package:jingshuge_reader_profile/reader_profile.dart';
@@ -50,6 +55,8 @@ class HomePage extends StatefulWidget {
     this.onSimpleModeChanged,
     this.themeStyle = AppThemeStyle.ochre,
     this.onThemeStyleChanged,
+    this.themeMode = ThemeMode.system,
+    this.onThemeModeChanged,
     this.autoCheckUpdates = true,
     this.onAutoCheckUpdatesChanged,
     this.onUpdateChecked,
@@ -66,6 +73,8 @@ class HomePage extends StatefulWidget {
   final ValueChanged<bool>? onSimpleModeChanged;
   final AppThemeStyle themeStyle;
   final ValueChanged<AppThemeStyle>? onThemeStyleChanged;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onThemeModeChanged;
 
   /// 启动时是否最多每七天自动检查一次更新。
   final bool autoCheckUpdates;
@@ -180,7 +189,90 @@ class _HomePageState extends State<HomePage>
       ..addListener(_scheduleSave);
     _titleController.addListener(_scheduleSave);
     _authorController.addListener(_scheduleSave);
-    _bootstrap();
+    _bootstrap().then((_) {
+      if (!mounted) return;
+      _incoming.setMethodCallHandler((call) async {
+        if (call.method == 'bookAvailable') await _receiveBooks();
+      });
+      unawaited(_receiveBooks());
+    });
+  }
+
+  static const _incoming = MethodChannel('jingshuge/incoming_books');
+  bool _receiving = false;
+  bool _anotherBook = false;
+
+  Future<void> _receiveBooks() async {
+    if (_receiving) {
+      _anotherBook = true;
+      return;
+    }
+    _receiving = true;
+    try {
+      do {
+        _anotherBook = false;
+        final item = await _incoming.invokeMapMethod<String, String>(
+          'takeBook',
+        );
+        if (item == null || !mounted) continue;
+        final path = item['path'];
+        final name = item['name'];
+        if (path == null || name == null) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(item['error'] ?? '无法打开分享文件。')));
+          continue;
+        }
+        try {
+          if (_controller.probing || _controller.exporting) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('当前书稿正在处理，请稍后重新分享。')));
+            continue;
+          }
+          final replace = _controller.probe != null;
+          final accept = await showDialog<bool>(
+            context: context,
+            builder: (dialog) => AlertDialog(
+              title: Text(replace ? '更换当前书稿？' : '导入分享的书稿？'),
+              content: SingleChildScrollView(
+                child: Text(replace ? '$name\n\n导入后会切换到新书，当前编辑进度将被替换。' : name),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: const Text('导入'),
+                ),
+              ],
+            ),
+          );
+          if (!mounted || accept != true) continue;
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          await _pickAndAnalyze(shared: XFile(path, name: name));
+          if (mounted && _controller.probeError != null) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(_controller.probeError!)));
+          }
+        } finally {
+          if (_controller.probe?.path != path) {
+            await _incoming.invokeMethod<void>('releaseBook', path);
+          }
+        }
+      } while (mounted && _anotherBook);
+    } on MissingPluginException {
+      // Widget tests and hosts without Android file intents.
+    } on PlatformException {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('分享失败，请重新选择文件。')));
+      }
+    } finally {
+      _receiving = false;
+    }
   }
 
   Future<void> _bootstrap() async {
@@ -219,12 +311,15 @@ class _HomePageState extends State<HomePage>
     child: button,
   );
 
-  Future<void> _pickAndAnalyze() async {
+  Future<void> _pickAndAnalyze({XFile? shared}) async {
     if (_controller.probing) return;
     _arrivalOrigin = widget.simpleMode ? _pickRelease : null;
     _pickRelease = null;
     final previous = _controller.importRequest;
-    await _controller.pickAndProbe();
+    await _controller.pickAndProbe(
+      incoming: shared == null ? null : () async => shared,
+    );
+    if (shared != null && _controller.probeError != null) return;
     if (!mounted) return;
     final book = _controller.probe;
     if (previous == _controller.importRequest || book == null) {
@@ -362,6 +457,7 @@ class _HomePageState extends State<HomePage>
 
   @override
   void dispose() {
+    _incoming.setMethodCallHandler(null);
     _saveListenable.removeListener(_scheduleSave);
     _titleController.removeListener(_scheduleSave);
     _authorController.removeListener(_scheduleSave);
@@ -382,6 +478,8 @@ class _HomePageState extends State<HomePage>
         builder: (_) => AppSettingsPage(
           themeStyle: widget.themeStyle,
           onThemeStyleChanged: widget.onThemeStyleChanged,
+          themeMode: widget.themeMode,
+          onThemeModeChanged: widget.onThemeModeChanged,
           autoCheckUpdates: widget.autoCheckUpdates,
           onAutoCheckUpdatesChanged: widget.onAutoCheckUpdatesChanged,
           onUpdateChecked: widget.onUpdateChecked,
@@ -526,28 +624,47 @@ class _HomePageState extends State<HomePage>
   Widget _workspace() {
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 16,
+        titleSpacing: 10,
+        toolbarHeight: 62,
         title: Row(
           children: [
-            const Text('净书阁'),
             Expanded(
-              child: Center(
-                child: _AndroidModeSwitch(
-                  simple: widget.simpleMode,
-                  onChanged: widget.onSimpleModeChanged,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '净书阁',
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontSize: 24, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Flexible(
+              flex: 2,
+              child: _AndroidModeSwitch(
+                simple: widget.simpleMode,
+                onChanged: widget.onSimpleModeChanged,
+              ),
+            ),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: IconButton(
+                  key: const ValueKey('settings-page'),
+                  tooltip: '设置',
+                  onPressed: _openSettingsPage,
+                  iconSize: 27,
+                  icon: const Icon(Icons.settings_outlined),
                 ),
               ),
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            key: const ValueKey('settings-page'),
-            tooltip: '设置',
-            onPressed: _openSettingsPage,
-            icon: const Icon(Icons.settings_outlined),
-          ),
-        ],
       ),
       body: AnimatedBuilder(
         animation: _listenable,
@@ -566,6 +683,10 @@ class _HomePageState extends State<HomePage>
             children: [
               _ModeFade(
                 simple: simple,
+                keepPickerStill:
+                    _controller.probe == null &&
+                    plan.secondary == null &&
+                    _currentPage == 0,
                 child: simple
                     ? _simpleBody(context, media)
                     : plan.secondary != null
@@ -650,25 +771,27 @@ class _HomePageState extends State<HomePage>
     HomeLayoutPlan plan,
   ) {
     final secondary = plan.secondary!;
-    final bottom = media.padding.bottom + 24;
-    final gap = secondary.left - (plan.primary.left + plan.primary.width);
+    final bottom = media.padding.bottom + 12;
+    final left = _contentPane(plan.primary);
+    final right = _contentPane(secondary);
+    final gap = right.left - (left.left + left.width);
     return Row(
       key: const ValueKey('home-two-pane'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(width: plan.primary.left),
+        SizedBox(width: left.left),
         SizedBox(
-          width: plan.primary.width,
+          width: left.width,
           child: ListView(
-            padding: EdgeInsets.only(top: 12, bottom: bottom),
+            padding: EdgeInsets.only(top: 10, bottom: bottom),
             children: _fileTab(context),
           ),
         ),
         SizedBox(width: gap),
         SizedBox(
-          width: secondary.width,
+          width: right.width,
           child: ListView(
-            padding: EdgeInsets.only(top: 12, bottom: bottom),
+            padding: EdgeInsets.only(top: 10, bottom: bottom),
             children: [
               ..._cleanupTab(context),
               ..._bookTab(context),
@@ -678,6 +801,17 @@ class _HomePageState extends State<HomePage>
           ),
         ),
       ],
+    );
+  }
+
+  // Use the simple workspace's 640-wide frame minus its two 16px gutters.
+  // Centre inside each safe pane, never across a fold or camera inset.
+  HomePane _contentPane(HomePane pane) {
+    const maxWidth = 640.0 - 2 * 16;
+    if (pane.width <= maxWidth) return pane;
+    return HomePane(
+      left: pane.left + (pane.width - maxWidth) / 2,
+      width: maxWidth,
     );
   }
 
@@ -698,18 +832,18 @@ class _HomePageState extends State<HomePage>
       3 => _layoutTab(context),
       _ => _exportTab(context),
     };
-    final rightPadding =
-        (media.size.width - plan.primary.left - plan.primary.width).clamp(
-          0.0,
-          media.size.width,
-        );
+    final pane = _contentPane(plan.primary);
+    final rightPadding = (media.size.width - pane.left - pane.width).clamp(
+      0.0,
+      media.size.width,
+    );
     return SingleChildScrollView(
       key: ValueKey<String>('workflow-scroll-$page'),
       padding: EdgeInsets.fromLTRB(
-        plan.primary.left,
-        14,
+        pane.left,
+        10,
         rightPadding,
-        media.padding.bottom + 104,
+        media.padding.bottom + 92,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -800,13 +934,11 @@ class _HomePageState extends State<HomePage>
                   subtitle: Text('第 ${chapter.startLine} 行'),
                 ),
             ],
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                onPressed: _openOutlinePage,
-                icon: const Icon(Icons.open_in_full_rounded, size: 18),
-                label: const Text('查看完整目录'),
-              ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _openOutlinePage,
+              icon: const Icon(Icons.open_in_full_rounded, size: 18),
+              label: const Text('查看完整目录'),
             ),
           ],
         ),
@@ -1057,7 +1189,7 @@ class _HomePageState extends State<HomePage>
                           ThemePrint(widget.themeStyle, width: 180),
                           const SizedBox(height: 14),
                           Text(
-                            '选择文件',
+                            simple ? '快速成书' : '精细整理',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.titleLarge?.copyWith(
                               fontWeight: FontWeight.w700,
@@ -1065,7 +1197,7 @@ class _HomePageState extends State<HomePage>
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            '分卷、清理、排版，另存为电子书。',
+                            simple ? '自动分章清理，确认封面后导出' : '核对目录与删改，自定义排版',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colors.onSurfaceVariant,
@@ -1087,7 +1219,11 @@ class _HomePageState extends State<HomePage>
                                         strokeWidth: 2,
                                       ),
                                     )
-                                  : const Icon(Icons.folder_open_rounded),
+                                  : Icon(
+                                      simple
+                                          ? Icons.auto_awesome_rounded
+                                          : Icons.fact_check_outlined,
+                                    ),
                               label: Text(busy ? '正在读取…' : '选择书稿'),
                             ),
                           ),
@@ -1594,38 +1730,158 @@ class _SimpleSection extends StatelessWidget {
   }
 }
 
-class _AndroidModeSwitch extends StatelessWidget {
+class _AndroidModeSwitch extends StatefulWidget {
   const _AndroidModeSwitch({required this.simple, required this.onChanged});
 
   final bool simple;
   final ValueChanged<bool>? onChanged;
 
   @override
+  State<_AndroidModeSwitch> createState() => _AndroidModeSwitchState();
+}
+
+class _AndroidModeSwitchState extends State<_AndroidModeSwitch>
+    with SingleTickerProviderStateMixin {
+  static const _spring = SpringDescription(
+    mass: 1,
+    stiffness: 460,
+    damping: 32,
+  );
+  double get _target => widget.simple ? 0 : 1;
+  late final _position = AnimationController.unbounded(
+    vsync: this,
+    value: _target,
+  );
+  bool _reduceMotion = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reduceMotion && _position.isAnimating) _position.value = _target;
+  }
+
+  @override
+  void didUpdateWidget(_AndroidModeSwitch oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.simple != widget.simple || widget.onChanged == null) {
+      _settle();
+    }
+  }
+
+  void _settle() {
+    if (_reduceMotion || _position.value == _target) {
+      _position.value = _target;
+      return;
+    }
+    _position.animateWith(
+      SpringSimulation(_spring, _position.value, _target, 0, snapToEnd: true),
+    );
+  }
+
+  @override
+  void dispose() {
+    _position.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Container(
-      height: 34,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _AndroidModeOption(
-            key: const ValueKey('android-mode-simple'),
-            label: '简单',
-            selected: simple,
-            onTap: simple ? null : () => onChanged?.call(true),
-          ),
-          _AndroidModeOption(
-            key: const ValueKey('android-mode-detailed'),
-            label: '详细',
-            selected: !simple,
-            onTap: simple ? () => onChanged?.call(false) : null,
-          ),
-        ],
+    final change = widget.onChanged;
+    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    return Center(
+      child: SizedBox(
+        width: 150,
+        height: 48,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final step = constraints.maxWidth / 2;
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              dragStartBehavior: DragStartBehavior.down,
+              excludeFromSemantics: true,
+              onHorizontalDragStart: change == null
+                  ? null
+                  : (_) => _position.stop(),
+              onHorizontalDragUpdate: change == null
+                  ? null
+                  : (event) {
+                      final delta = direction * event.delta.dx / step;
+                      _position.value = (_position.value + delta).clamp(
+                        0.0,
+                        1.0,
+                      );
+                    },
+              onHorizontalDragCancel: change == null ? null : _settle,
+              onHorizontalDragEnd: change == null
+                  ? null
+                  : (event) {
+                      final speed =
+                          direction * event.velocity.pixelsPerSecond.dx;
+                      final simple = speed.abs() > 350
+                          ? speed < 0
+                          : _position.value < .5;
+                      if (simple != widget.simple) change(simple);
+                      _settle();
+                    },
+              child: AnimatedBuilder(
+                animation: _position,
+                builder: (context, _) {
+                  final progress = _position.value.clamp(-.035, 1.035);
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            shape: const StadiumBorder(),
+                            color: colors.surfaceContainerHighest,
+                          ),
+                        ),
+                      ),
+                      PositionedDirectional(
+                        start: 3 + step * progress,
+                        width: step - 6,
+                        top: 6,
+                        bottom: 6,
+                        child: DecoratedBox(
+                          key: const ValueKey('android-mode-thumb'),
+                          decoration: ShapeDecoration(
+                            shape: const StadiumBorder(),
+                            color: colors.primary,
+                          ),
+                        ),
+                      ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final simple in [true, false])
+                            Expanded(
+                              child: _AndroidModeOption(
+                                key: ValueKey(
+                                  simple
+                                      ? 'android-mode-simple'
+                                      : 'android-mode-detailed',
+                                ),
+                                label: simple ? '简单' : '详细',
+                                selected: simple == widget.simple,
+                                highlighted: simple == (progress < .5),
+                                onTap: change == null || widget.simple == simple
+                                    ? null
+                                    : () => change(simple),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -1636,30 +1892,41 @@ class _AndroidModeOption extends StatelessWidget {
     super.key,
     required this.label,
     required this.selected,
+    required this.highlighted,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
+  final bool highlighted;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Material(
-      color: selected ? colors.primary : Colors.transparent,
-      borderRadius: BorderRadius.circular(99),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(99),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-          child: Text(
-            label,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: selected ? colors.onPrimary : colors.onSurfaceVariant,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(99),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontSize: 15,
+                  color: highlighted
+                      ? colors.onPrimary
+                      : colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
         ),
@@ -1669,9 +1936,14 @@ class _AndroidModeOption extends StatelessWidget {
 }
 
 class _ModeFade extends StatefulWidget {
-  const _ModeFade({required this.simple, required this.child});
+  const _ModeFade({
+    required this.simple,
+    required this.keepPickerStill,
+    required this.child,
+  });
 
   final bool simple;
+  final bool keepPickerStill;
   final Widget child;
 
   @override
@@ -1694,7 +1966,13 @@ class _ModeFadeState extends State<_ModeFade>
   void didUpdateWidget(covariant _ModeFade oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.simple != widget.simple) {
-      _controller.forward(from: 0);
+      // The two empty pages share the same artwork and button geometry.
+      // Let the dock move, without flashing the entire picker underneath it.
+      if (oldWidget.keepPickerStill && widget.keepPickerStill) {
+        _controller.value = 1;
+      } else {
+        _controller.forward(from: 0);
+      }
     }
   }
 
@@ -1745,51 +2023,54 @@ class _WorkflowPageHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            description,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Text(
+                description,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
           if (bookSummary != null) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: colors.outlineVariant),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.menu_book_outlined,
-                    size: 17,
-                    color: colors.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(Icons.menu_book_outlined, size: 16, color: colors.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Tooltip(
+                    message: bookSummary!,
                     child: Text(
                       bookSummary!,
                       key: const ValueKey('workflow-book-summary'),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ],
         ],

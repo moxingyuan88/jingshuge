@@ -568,53 +568,59 @@ class _DeskFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final wideNext = nextLabel.length > 3;
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 1200),
-      margin: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-      height: 50,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: palette.cardRaised.withValues(alpha: palette.isDark ? .6 : .78),
-        border: Border.all(color: palette.lineSoft),
-        borderRadius: BorderRadius.circular(16),
+    final size = MediaQuery.sizeOf(context);
+    final margin = DeskGrid.gutter(size.width);
+    final actionWidth = nextLabel.length > 3 ? 148.0 : 116.0;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        margin,
+        0,
+        margin,
+        size.height < 720 ? 8 : 14,
       ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 116,
-            height: 38,
-            child: OutlinedButton(
-              onPressed: canGoBack ? onBack : null,
-              style: OutlinedButton.styleFrom(
-                padding: EdgeInsets.zero,
-                backgroundColor: palette.card.withValues(alpha: .35),
-              ),
-              child: const Text('上一步'),
-            ),
-          ),
-          Expanded(
-            child: Center(
-              child: Text(
-                '第 ${step + 1} 步 / 共 6 步',
-                style: TextStyle(
-                  fontSize: DeskType.label,
-                  color: palette.inkFaint,
-                  decoration: TextDecoration.none,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: DeskGrid.width),
+        child: DeskCard(
+          key: const ValueKey('workflow-actions'),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Row(
+            children: [
+              SizedBox(
+                width: actionWidth,
+                height: 38,
+                child: OutlinedButton(
+                  onPressed: canGoBack ? onBack : null,
+                  style: OutlinedButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    backgroundColor: palette.card.withValues(alpha: .35),
+                  ),
+                  child: const Text('上一步'),
                 ),
               ),
-            ),
+              Expanded(
+                child: Center(
+                  child: Text(
+                    '第 ${step + 1} 步 / 共 6 步',
+                    style: TextStyle(
+                      fontSize: DeskType.label,
+                      color: palette.inkSoft,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: actionWidth,
+                height: 38,
+                child: FilledButton(
+                  onPressed: onNext,
+                  style: FilledButton.styleFrom(padding: EdgeInsets.zero),
+                  child: Text(nextLabel),
+                ),
+              ),
+            ],
           ),
-          SizedBox(
-            width: wideNext ? 148 : 116,
-            height: 38,
-            child: FilledButton(
-              onPressed: onNext,
-              style: FilledButton.styleFrom(padding: EdgeInsets.zero),
-              child: Text(nextLabel),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -924,12 +930,10 @@ class _LoadedPanel extends StatelessWidget {
     final outline = inspection?.outline;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 880),
+        constraints: const BoxConstraints(maxWidth: DeskGrid.width),
         child: SingleChildScrollView(
           child: DeskCard(
-            radius: 18,
-            borderColor: palette.cinnabar.withValues(alpha: .18),
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 22),
+            padding: DeskGrid.panel,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -942,12 +946,12 @@ class _LoadedPanel extends StatelessWidget {
                     child: Text(choosing ? '正在打开…' : '更换书稿'),
                   ),
                 ),
-                const SizedBox(height: 10),
+                DeskGrid.titleGap,
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const DeskSeal(size: 36, glyph: '卷'),
-                    const SizedBox(width: 12),
+                    const DeskSeal(size: 34, glyph: '卷'),
+                    const SizedBox(width: 11),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

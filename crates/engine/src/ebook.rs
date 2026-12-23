@@ -2,13 +2,13 @@
 //! The caller owns file selection, output collision checks and atomic writes.
 
 use std::fs::File;
-use std::io::{BufReader, Read};
 use std::path::Path;
 
 use crate::api::EngineError;
+use archive::Archive;
 use roxmltree::{Document, ParsingOptions};
-use zip::ZipArchive;
 
+mod archive;
 mod entities;
 mod extract;
 mod layout;
@@ -38,38 +38,7 @@ const MAX_TEXT: usize = 128 * 1024 * 1024;
 const MAX_DEPTH: usize = 32;
 const LIMIT: &str = "电子书内容过大，超过当前处理上限。";
 
-struct Archive {
-    zip: ZipArchive<BufReader<File>>,
-    remaining: u64,
-}
-
 impl Archive {
-    fn bytes(&mut self, name: &str) -> Result<Vec<u8>, String> {
-        let file = self
-            .zip
-            .by_name(name)
-            .map_err(|_| "电子书缺少必需的文件，或文件已加密、压缩格式不受支持。")?;
-        if !file.is_file() || file.is_symlink() || file.encrypted() {
-            return Err("电子书正文必须是未加密的普通文件。".into());
-        }
-        let limit = self.remaining.min(MAX_PART);
-        let declared = file.size();
-        if declared > limit {
-            return Err("电子书单个文件超过 64 MiB，或累计解压超过 256 MiB。".into());
-        }
-        // Enforce the budget while reading even if the ZIP size was incorrect.
-        let mut bytes = Vec::new();
-        file.take(limit + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| "电子书解压或校验失败。")?;
-        let size = bytes.len() as u64;
-        if size > limit || size != declared {
-            return Err("电子书解压大小异常或超过限制。".into());
-        }
-        self.remaining -= size;
-        Ok(bytes)
-    }
-
     fn read(&mut self, name: &str) -> Result<String, String> {
         let mut bytes = self.bytes(name)?;
         if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
@@ -235,26 +204,6 @@ impl SourceInfo {
     }
 }
 
-fn check_entries(zip: &ZipArchive<BufReader<File>>, path: &Path) -> Result<(), EngineError> {
-    if zip.has_duplicate_names() {
-        return Err(EngineError::new(
-            "input.invalid_archive",
-            "电子书压缩包中有重名文件。",
-        ));
-    }
-    let epub = path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("epub"));
-    let limit = if epub { MAX_ENTRIES } else { MAX_DOCX_ENTRIES };
-    if zip.len() > limit {
-        return Err(EngineError::new(
-            "input.limit_exceeded",
-            format!("电子书压缩包条目超过 {limit} 个。"),
-        ));
-    }
-    Ok(())
-}
-
 /// 导出时从源 EPUB 或 DOCX 压缩包读取去重后的插图字节，返回（实际格式, 字节）列表。
 pub(crate) fn read_epub_images(
     source: &Path,
@@ -266,35 +215,15 @@ pub(crate) fn read_epub_images(
     if !meta.is_file() || meta.len() > MAX_ARCHIVE {
         return Err(EngineError::new("input.limit_exceeded", "电子书文件过大。"));
     }
-    let mut zip = ZipArchive::new(BufReader::new(file))
-        .map_err(|_| EngineError::new("input.invalid_archive", "无法打开电子书压缩包。"))?;
-    check_entries(&zip, source)?;
-    let mut total = 0_u64;
+    let mut archive = Archive::open(file, source)?;
     let mut out = Vec::with_capacity(wanted.len());
     for (path, kind) in wanted {
-        let entry = zip.by_name(path).map_err(|_| {
-            EngineError::new("input.read_failed", "原电子书中的插图已缺失，请重新导入。")
-        })?;
-        if !entry.is_file() || entry.is_symlink() || entry.encrypted() || entry.size() > MAX_PART {
-            return Err(EngineError::new(
+        let bytes = archive.bytes(path).map_err(|msg| {
+            EngineError::new(
                 "input.read_failed",
-                "原电子书中的插图无法读取。",
-            ));
-        }
-        let declared = entry.size();
-        let mut bytes =
-            Vec::with_capacity(usize::try_from(declared.min(16 * 1024 * 1024)).unwrap_or(0));
-        entry
-            .take(MAX_PART + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| "插图解压失败。")?;
-        if bytes.len() as u64 != declared {
-            return Err("插图解压大小异常。".into());
-        }
-        total += bytes.len() as u64;
-        if total > MAX_EXPANDED {
-            return Err("插图解压总量超过 256 MiB，超过导出上限。".into());
-        }
+                format!("原电子书中的插图无法读取，请重新导入。{msg}"),
+            )
+        })?;
         let detected = ImageKind::from_header(&bytes).unwrap_or(*kind);
         out.push((detected, bytes));
     }
@@ -329,20 +258,12 @@ pub(crate) fn import_checked(path: &Path) -> Result<(String, u64, SourceInfo), E
             "请选择不超过 256 MiB 的普通电子书文件。",
         ));
     }
-    let zip = ZipArchive::new(BufReader::new(file)).map_err(|_| {
-        EngineError::new(
-            "input.invalid_archive",
-            "无法打开电子书压缩包，文件可能已损坏。",
-        )
-    })?;
-    check_entries(&zip, path)?;
-    let mut archive = Archive {
-        zip,
-        remaining: MAX_EXPANDED,
-    };
+    let mut archive = Archive::open(file, path)?;
     let mut info = SourceInfo::default();
     let text = if ext.eq_ignore_ascii_case("epub") {
-        extract::epub_text(&mut archive, &mut info)?
+        let result = extract::epub_text(&mut archive, &mut info);
+        archive.check_duplicates()?;
+        result?
     } else {
         extract::docx_text(&mut archive, &mut info)?
     };

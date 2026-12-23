@@ -12,6 +12,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private lateinit var incoming: IncomingBooks
     private val channelName = "com.jingshuge/epub"
     private val createDocumentRequest = 7401
     private var pendingExport: MethodChannel.Result? = null
@@ -20,7 +21,10 @@ class MainActivity : FlutterActivity() {
     private var exportMimeType: String = "application/epub+zip"
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val launch = intent
+        if (IncomingBooks.handles(launch)) setIntent(Intent(Intent.ACTION_MAIN))
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && ::incoming.isInitialized) incoming.receive(launch)
         // 允许内容延伸到挖孔所在的短边，横屏时不会在相机一侧留出黑色边条；
         // 界面仍按系统安全边距避让相机。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -34,8 +38,23 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        if (IncomingBooks.handles(intent)) {
+            super.onNewIntent(Intent(Intent.ACTION_MAIN))
+            if (::incoming.isInitialized) incoming.receive(intent)
+        } else {
+            super.onNewIntent(intent)
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        if (::incoming.isInitialized) incoming.close()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        incoming = IncomingBooks(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 if (call.method == "openUrl") {
@@ -112,12 +131,14 @@ class MainActivity : FlutterActivity() {
                 setDataAndType(destination, exportMimeType)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            if (view.resolveActivity(packageManager) == null) {
+            if (packageManager.queryIntentActivities(view, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+                    .none { it.activityInfo.packageName != packageName }) {
                 result.error("no_reader", "文件已保存，但没有可打开它的应用。", null)
                 return
             }
             startActivity(Intent.createChooser(view, "选择应用打开").apply {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName))
             })
             result.success(true)
         } catch (error: Exception) {

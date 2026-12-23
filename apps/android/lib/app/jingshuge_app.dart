@@ -40,6 +40,7 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   AppSettings _settings = const AppSettings();
   AppSettingsStore? _store;
+  Future<void> _pendingSave = Future<void>.value();
 
   @override
   void initState() {
@@ -65,14 +66,18 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
     unawaited(_maybeAutoCheckUpdate());
   }
 
-  Future<void> _persistSettings() async {
+  Future<void> _persistSettings() {
     final store = _store;
-    if (store == null) return;
-    try {
-      await store.write(_settings);
-    } on Object {
-      // 保存失败时设置仍在本次使用期间生效，下次启动回落到上次成功的设置。
-    }
+    if (store == null) return Future<void>.value();
+    // 连续切换明暗和主题时，避免多次写入争用同一个临时文件。
+    final next = _settings;
+    return _pendingSave = _pendingSave.then((_) async {
+      try {
+        await store.write(next);
+      } on Object {
+        // 写入失败不影响当前界面，也不阻塞后续保存。
+      }
+    });
   }
 
   /// 启动时最多每七天查询一次版本信息；只提示新版本，不自动下载或安装。
@@ -99,6 +104,12 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
   Future<void> _changeThemeStyle(AppThemeStyle style) async {
     if (style == _settings.themeStyle) return;
     setState(() => _settings = _settings.copyWith(themeStyle: style));
+    await _persistSettings();
+  }
+
+  Future<void> _changeThemeMode(ThemeMode mode) async {
+    if (mode == _settings.themeMode) return;
+    setState(() => _settings = _settings.copyWith(themeMode: mode));
     await _persistSettings();
   }
 
@@ -131,7 +142,7 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
       scaffoldMessengerKey: _messengerKey,
       theme: buildAppTheme(Brightness.light, style: _settings.themeStyle),
       darkTheme: buildAppTheme(Brightness.dark, style: _settings.themeStyle),
-      themeMode: ThemeMode.system,
+      themeMode: _settings.themeMode,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: appOverlayStyle(Theme.of(context).brightness),
         child: child ?? const SizedBox.shrink(),
@@ -143,6 +154,8 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
         onSimpleModeChanged: _changeSimpleMode,
         themeStyle: _settings.themeStyle,
         onThemeStyleChanged: _changeThemeStyle,
+        themeMode: _settings.themeMode,
+        onThemeModeChanged: _changeThemeMode,
         autoCheckUpdates: _settings.autoCheckUpdates,
         onAutoCheckUpdatesChanged: _changeAutoCheckUpdates,
         onUpdateChecked: _markUpdateChecked,

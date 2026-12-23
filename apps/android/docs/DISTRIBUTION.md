@@ -4,10 +4,10 @@ Android 应用与 Windows 桌面端共享仓库的 Rust 引擎，版本号独立
 
 ## 版本策略与合并发布
 
-- Android 版本号采用语义化版本 `主版本.次版本.修订号`，与桌面版本互不关联。首个公开版本为 **1.0.0**，当前为 **1.6.1**。
-- `apps/android/pubspec.yaml` 的 `version` 写成 `1.6.1+11` 的形式：
-  - `+` 前是 `versionName`（如 `1.6.1`），是用户、应用信息页和发布标题里显示的版本号；
-  - `+` 后是 Android 的 `versionCode`（如 `11`），只用于系统判断覆盖安装与升级，每次对外发布必须递增，不出现在应用名、标题或附件名中。
+- Android 版本号采用语义化版本 `主版本.次版本.修订号`，与桌面版本互不关联。首个公开版本为 **1.0.0**，当前为 **1.6.2**。
+- `apps/android/pubspec.yaml` 的 `version` 写成 `1.6.2+12` 的形式：
+  - `+` 前是 `versionName`（如 `1.6.2`），是用户、应用信息页和发布标题里显示的版本号；
+  - `+` 后是 Android 的 `versionCode`（如 `12`），只用于系统判断覆盖安装与升级，每次对外发布必须递增，不出现在应用名、标题或附件名中。
 - 递增规则：问题修复、文档与小调整递增修订号（`1.0.1`）；向后兼容的新功能或分发调整递增次版本（`1.1.0`、`1.2.0`）；不兼容的大改版递增主版本（`2.0.0`）。每次发布 `versionCode` 至少加 1。
 - **合并发布规则**：每个 GitHub Release 以桌面版本为标签（`v<桌面版本>`，如 `v2.1.0`），标题为 `净书阁 <桌面版本>（Windows 桌面版 + Android <安卓版本>）`，同一页同时提供 Windows 安装程序、免安装包、安装清单与 Android APK，校验和与发布说明各只有一份。不再单独创建 Android-only Release，也不再创建 `android-v*` 标签。即使某次只有 Android 改动，也随一个新的桌面版本标签一起发布（桌面端如无改动，在发布说明中注明）。
 - 当前发布记录（Android 侧）：
@@ -24,7 +24,8 @@ Android 应用与 Windows 桌面端共享仓库的 Rust 引擎，版本号独立
 | 1.5.0 | 9 | `v2.3.0` | 2026-12-23 | 导入 EPUB 默认保留原封面、插图原位、原多级目录与富样式、脚注和内部链接，DOCX 保留支持的插图与富结构；排版新增“保留原书 CSS 样式”开关（仅 EPUB） |
 | 1.5.0 | 9 | `v2.3.1` | 2026-12-23 | 随 Windows 2.3.1 合并发布；Android 端无功能改动（仍为 1.5.0+9），已安装 1.5.0 的设备不会收到升级提示 |
 | 1.6.0 | 10 | [v2.4.0](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.0) | 2026-12-23 | 简单模式选书与保存布局、宣纸导入动效、四套主题和设置页、模式切换与底栏动效、「墨山」图标和 Android 12+ 启动图。详见[已归档的合并发布说明](../../../release-notes/RELEASE_NOTES_2.4.0.md) |
-| 1.6.1 | 11 | [v2.4.1](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.1) | 2026-12-24 | 简单模式导入时墨迹从选书触点晕开，只显示固定题字和「净书阁」朱印，不再从书稿或简介摘句。详见[合并发布说明](../../../RELEASE_NOTES_2.4.1.md) |
+| 1.6.1 | 11 | [v2.4.1](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.1) | 2026-12-24 | 简单模式导入时墨迹从选书触点晕开，只显示固定题字和「净书阁」朱印，不再从书稿或简介摘句。详见[已归档的合并发布说明](../../../release-notes/RELEASE_NOTES_2.4.1.md) |
+| 1.6.2 | 12 | [v2.4.2](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.2) | 2026-12-24 | 可从其他应用分享单本 TXT、EPUB 或 DOCX；顶栏胶囊支持拖动切换模式；明暗默认跟随系统，可手动指定；调整详细模式布局，兼容 EPUB 内同名同内容的文件。详见[合并发布说明](../../../RELEASE_NOTES_2.4.2.md) |
 
 > 2026-12-21 当天曾把 1.0.0、1.1.0、1.2.0 作为独立安卓 Release 发布；同日整理为与桌面端合并发布，三个独立 Release 与 `android-v*` 标签已撤下，内容并入 `v2.0.9` 发布页，对应提交保留在 `main` 历史中。
 
@@ -67,9 +68,9 @@ flutter build apk --release --target-platform android-arm64
 产物位于 `build\app\outputs\flutter-apk\app-release.apk`，包名 `com.jingshuge.app`，只含 `arm64-v8a` 原生库。发布前把它重命名为 `jingshuge-android-<安卓版本>.apk`，与其他附件一起生成一份合并的校验值（见 [Windows 安装包与打包说明](../../../docs/WINDOWS_INSTALLERS.md)）：
 
 ```powershell
-python -B tool\verify_apk.py jingshuge-android-1.6.1.apk --expect-version 1.6.1 --expect-code 11 --expect-cert (Get-Content apps\android\release-signing.json -Raw | ConvertFrom-Json).certificate_sha256
-Get-FileHash -Algorithm SHA256 -LiteralPath 'jingshuge-android-1.6.1.apk'
-# SHA256SUMS.txt 每行格式：<小写十六进制哈希>  jingshuge-android-1.6.1.apk
+python -B tool\verify_apk.py jingshuge-android-1.6.2.apk --expect-version 1.6.2 --expect-code 12 --expect-cert (Get-Content apps\android\release-signing.json -Raw | ConvertFrom-Json).certificate_sha256
+Get-FileHash -Algorithm SHA256 -LiteralPath 'jingshuge-android-1.6.2.apk'
+# SHA256SUMS.txt 每行格式：<小写十六进制哈希>  jingshuge-android-1.6.2.apk
 ```
 
 `verify_apk.py` 只用 Python 标准库，核对包名、versionName/versionCode、minSdk、权限集合、`allowBackup`/`fullBackupContent`/`dataExtractionRules`、仅 `arm64-v8a` 的原生库、内置 `assets/licenses/` 许可与 `NOTICES.Z`、APK Signature Scheme v2/v3 证书指纹。CI 的 `android_release` 任务也会构建 APK 并运行该脚本（`--allow-any-cert`，不校验证书指纹）。
@@ -77,10 +78,10 @@ Get-FileHash -Algorithm SHA256 -LiteralPath 'jingshuge-android-1.6.1.apk'
 核对 APK 的版本、权限与原生库（Android SDK 的 `build-tools` 与 `adb`）：
 
 ```powershell
-adb install -r jingshuge-android-1.6.1.apk
+adb install -r jingshuge-android-1.6.2.apk
 adb shell dumpsys package com.jingshuge.app | Select-String 'versionName|versionCode'
-aapt2 dump permissions jingshuge-android-1.6.1.apk
-aapt2 dump badging jingshuge-android-1.6.1.apk | Select-String 'native-code'
+aapt2 dump permissions jingshuge-android-1.6.2.apk
+aapt2 dump badging jingshuge-android-1.6.2.apk | Select-String 'native-code'
 ```
 
 `native-code` 应只列出 `arm64-v8a`。`release` 包只应声明 `android.permission.INTERNET`（仅用于检查更新）与 AndroidX 自动生成的 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`，不应出现其他权限。`debug` 与 `profile` 清单里的 `INTERNET` 供 Flutter 调试连接使用，与正式版用途无关。
@@ -89,20 +90,20 @@ aapt2 dump badging jingshuge-android-1.6.1.apk | Select-String 'native-code'
 
 1. 更新 `apps/android/pubspec.yaml` 的版本号与 `versionCode`、`apps/android/lib/core/update/update_check.dart` 的 `kAndroidAppVersion`、仓库根目录 `android-version.json`（`version` 为安卓版本，`url` 与 `version.json` 相同，指向新的合并 Release）、`CHANGELOG.md`、`README.md` 与合并后的 `RELEASE_NOTES_<桌面版本>.md`；运行 `flutter analyze --no-pub`、`flutter test --no-pub` 和 `python -B tool\check_consistency.py`、`python -B tool\check_doc_facts.py`、`python -B tool\check_repository_hygiene.py`。`check_consistency.py` 会校验 `pubspec.yaml`、`kAndroidAppVersion`、`android-version.json` 与 `CHANGELOG.md` 中的安卓版本一致，并要求 `android-version.json` 与 `version.json` 的发布地址相同。
 2. 提交改动并推送 `main`，从该提交构建 Android release APK 并整理附件（Windows 安装程序、免安装包、安装清单、Android APK、合并的 `SHA256SUMS.txt` 与 `RELEASE_NOTES_<桌面版本>.md`）；用 `python -B tool\verify_apk.py <apk> --expect-version <安卓版本> --expect-code <versionCode> --expect-cert <固定指纹>` 核对 APK。
-3. 打附注标签并推送：`git tag -a v2.4.1 -m "净书阁 2.4.1"`，`git push origin main v2.4.1`（新版本替换为对应的桌面版本号）。标签必须指向与发布附件对应的提交；`verify_release.py` 会读取标签树中的 `version.json` 与 `android-version.json`，并确认该提交位于 `main` 历史中。
+3. 打附注标签并推送：`git tag -a v2.4.2 -m "净书阁 2.4.2"`，`git push origin main v2.4.2`（新版本替换为对应的桌面版本号）。标签必须指向与发布附件对应的提交；`verify_release.py` 会读取标签树中的 `version.json` 与 `android-version.json`，并确认该提交位于 `main` 历史中。
 4. 创建合并 Release 并上传六个附件（`--latest` 保持最新发布为当前合并版本）：
 
 ```powershell
-gh release create v2.4.1 --repo moxingyuan88/jingshuge `
-  --title "净书阁 2.4.1（Windows 桌面版 + Android 1.6.1）" `
-  --notes-file RELEASE_NOTES_2.4.1.md `
-  "jingshuge-2.4.1-windows-x64-setup-with-cli.exe#净书阁 2.4.1 图形与命令行版安装程序" `
-  "jingshuge-2.4.1-windows-x64-portable-with-cli.zip#净书阁 2.4.1 图形与命令行版免安装包" `
-  "jingshuge-2.4.1-windows-x64-setup-with-cli.json#净书阁 2.4.1 图形与命令行版安装清单" `
-  "jingshuge-android-1.6.1.apk#净书阁 Android 1.6.1 安装包" `
-  "SHA256SUMS.txt#净书阁 2.4.1 文件校验和" `
-  "RELEASE_NOTES_2.4.1.md#净书阁 2.4.1 发布说明"
-python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.4.1
+gh release create v2.4.2 --repo moxingyuan88/jingshuge `
+  --title "净书阁 2.4.2（Windows 桌面版 + Android 1.6.2）" `
+  --notes-file RELEASE_NOTES_2.4.2.md `
+  "jingshuge-2.4.2-windows-x64-setup-with-cli.exe#净书阁 2.4.2 图形与命令行版安装程序" `
+  "jingshuge-2.4.2-windows-x64-portable-with-cli.zip#净书阁 2.4.2 图形与命令行版免安装包" `
+  "jingshuge-2.4.2-windows-x64-setup-with-cli.json#净书阁 2.4.2 图形与命令行版安装清单" `
+  "jingshuge-android-1.6.2.apk#净书阁 Android 1.6.2 安装包" `
+  "SHA256SUMS.txt#净书阁 2.4.2 文件校验和" `
+  "RELEASE_NOTES_2.4.2.md#净书阁 2.4.2 发布说明"
+python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.4.2
 ```
 
 5. `verify_release.py` 返回 `"ok": true`（读取 `android-version.json`、`apps/android/pubspec.yaml` 与 `apps/android/release-signing.json`，核对 Android APK 附件、版本与 versionCode、ABI、权限、备份策略、内置许可、证书指纹、合并校验和、发布说明，以及标签源码树与 `main` 包含关系）；再用 `gh release view` 核对附件，重新下载 APK 校验 SHA-256，并在真机确认安装、启动与版本号。
@@ -111,5 +112,5 @@ python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.4.1
 
 1. 打开 [Releases](https://github.com/moxingyuan88/jingshuge/releases) 最新发布页，按平台下载：Windows 选安装程序或免安装版，Android 选 `jingshuge-android-<安卓版本>.apk`。
 2. Android 系统提示时允许浏览器或文件管理器“安装未知应用”，然后打开 APK 安装；已装旧版时选择“更新”即可保留数据。1.2.0 起仅支持 `arm64-v8a` 真机。
-3. 需要校验时，把下载文件与 `SHA256SUMS.txt` 放在同一目录，在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 .\jingshuge-android-1.6.1.apk` 或 Linux/macOS 运行 `sha256sum -c SHA256SUMS.txt`，与清单一致后再安装。
+3. 需要校验时，把下载文件与 `SHA256SUMS.txt` 放在同一目录，在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 .\jingshuge-android-1.6.2.apk` 或 Linux/macOS 运行 `sha256sum -c SHA256SUMS.txt`，与清单一致后再安装。
 4. 卸载应用会同时删除应用私有目录中的书稿副本、会话与设置；已导出的 EPUB / AZW3 / KFX 保存在用户自己选择的位置，不受影响。

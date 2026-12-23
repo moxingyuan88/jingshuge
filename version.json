@@ -1,6 +1,6 @@
 {
-  "version": "2.4.1",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.1",
-  "notes": "2.4.1：修复大型 EPUB 条目超过两万时无法导入的问题，统一简详选书区，导入时墨迹从点击或拖放处晕开，不再摘取原文。",
+  "version": "2.4.2",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.2",
+  "notes": "2.4.2：优化详细模式布局，兼容 EPUB 内同名且内容相同的文件，安装或升级后刷新应用图标。",
   "date": "2026-12-24"
 }

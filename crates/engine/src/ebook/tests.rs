@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::{BufReader, Cursor, Read, Write};
+use std::io::{Cursor, Read, Write};
 
 use super::{Archive, epub, epub_with_progress, import, part, xml};
 use crate::api::{BookMetadata, DesktopPlan, LayoutPlan};
@@ -381,10 +381,122 @@ fn decompression_budget_counts_repeated_reads() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("limited.epub");
     fs::write(&path, make_zip(&[("page", b"123456")])).unwrap();
-    let zip = ZipArchive::new(BufReader::new(fs::File::open(path).unwrap())).unwrap();
-    let mut archive = Archive { zip, remaining: 10 };
+    let mut archive = Archive::open(fs::File::open(&path).unwrap(), &path).unwrap();
+    archive.remaining = 10;
     assert_eq!(archive.read("page").unwrap(), "123456");
     assert!(archive.read("page").unwrap_err().contains("解压"));
+}
+
+// ZipWriter refuses duplicate names. Give the second entry an equal-length
+// alias, then restore its real name in both local and central headers.
+fn duplicate_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut bytes = make_zip(entries);
+    for (name, _) in entries.iter().rev() {
+        if !name.starts_with('~') {
+            continue;
+        }
+        let mut count = 0;
+        for i in 0..=bytes.len() - name.len() {
+            if bytes[i..].starts_with(name.as_bytes()) {
+                bytes[i] = b'O';
+                count += 1;
+            }
+        }
+        assert_eq!(count, 2);
+    }
+    bytes
+}
+
+const DUP_PACKAGE: &[u8] = br#"<package><manifest><item id="one" href="a.xhtml" media-type="application/xhtml+xml"/><item id="style" href="a.css" media-type="text/css"/></manifest><spine><itemref idref="one"/></spine></package>"#;
+const DUP_PAGE: &[u8] = b"<html><body><p>same text</p></body></html>";
+
+#[test]
+fn epub_accepts_repeated_directories_identical_pages_and_unused_conflicts() {
+    let bytes = duplicate_zip(&[
+        ("META-INF/container.xml", CONTAINER.as_bytes()),
+        ("OEBPS/", b""),
+        ("~EBPS/", b""),
+        ("OEBPS/book.opf", DUP_PACKAGE),
+        ("~EBPS/book.opf", DUP_PACKAGE),
+        ("OEBPS/a.xhtml", DUP_PAGE),
+        ("~EBPS/a.xhtml", DUP_PAGE),
+        ("OEBPS/unread.xhtml", b"foo"),
+        ("~EBPS/unread.xhtml", b"bar"),
+    ]);
+    let zip = ZipArchive::new(Cursor::new(&bytes)).unwrap();
+    assert!(zip.has_duplicate_names());
+    assert_eq!(zip.len(), 5);
+    assert_eq!(imported("书.EPUB", &bytes).unwrap(), "same text");
+    assert!(imported("文档.docx", &bytes).unwrap_err().contains("重名"));
+}
+
+#[test]
+fn epub_rejects_referenced_conflicts_including_optional_css() {
+    for (alias, data) in [
+        (
+            "~EBPS/a.xhtml",
+            b"<html><body><p>diff text</p></body></html>".as_slice(),
+        ),
+        ("~EBPS/a.css", b"more"),
+        ("~EBPS/book.opf", b"other"),
+    ] {
+        let bytes = duplicate_zip(&[
+            ("META-INF/container.xml", CONTAINER.as_bytes()),
+            ("OEBPS/book.opf", DUP_PACKAGE),
+            ("OEBPS/a.xhtml", DUP_PAGE),
+            ("OEBPS/a.css", b"less"),
+            (alias, data),
+        ]);
+        assert!(
+            imported("冲突.epub", &bytes)
+                .unwrap_err()
+                .contains("重名文件内容不同")
+        );
+    }
+}
+
+#[test]
+fn epub_image_reread_and_duplicate_budget_check_all_copies() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("图.epub");
+    let wanted = [("O.png".to_owned(), super::ImageKind::Png)];
+    let png = b"\x89PNG\r\n\x1a\n1";
+    fs::write(&path, duplicate_zip(&[("O.png", png), ("~.png", png)])).unwrap();
+    assert_eq!(super::read_epub_images(&path, &wanted).unwrap()[0].1, png);
+    let mut archive = Archive::open(fs::File::open(&path).unwrap(), &path).unwrap();
+    archive.remaining = 17;
+    assert!(archive.bytes("O.png").unwrap_err().contains("解压"));
+    assert_eq!(
+        archive.check_duplicates().unwrap_err().code,
+        "input.limit_exceeded"
+    );
+    drop(archive);
+    fs::write(
+        &path,
+        duplicate_zip(&[("O.png", png), ("~.png", b"\x89PNG\r\n\x1a\n2")]),
+    )
+    .unwrap();
+    assert!(
+        super::read_epub_images(&path, &wanted)
+            .unwrap_err()
+            .message
+            .contains("重名")
+    );
+}
+
+#[test]
+fn epub_entry_limit_counts_every_duplicate_directory_record() {
+    let bytes = make_zip(&[("O/", b"")]);
+    let start = bytes.windows(4).position(|p| p == b"PK\x01\x02").unwrap();
+    let end = bytes.len() - 22;
+    let count = u16::try_from(super::MAX_ENTRIES + 1).unwrap();
+    let cd = bytes[start..end].repeat(usize::from(count));
+    let mut eocd = bytes[end..].to_vec();
+    eocd[8..10].copy_from_slice(&count.to_le_bytes());
+    eocd[10..12].copy_from_slice(&count.to_le_bytes());
+    eocd[12..16].copy_from_slice(&u32::try_from(cd.len()).unwrap().to_le_bytes());
+    let bytes = [&bytes[..start], &cd, &eocd].concat();
+    assert!(imported("限额.epub", &bytes).unwrap_err().contains("60000"));
 }
 
 #[test]

@@ -12,6 +12,8 @@ class AppSettingsPage extends StatefulWidget {
     super.key,
     required this.themeStyle,
     required this.onThemeStyleChanged,
+    this.themeMode = ThemeMode.system,
+    this.onThemeModeChanged,
     required this.engineReady,
     required this.engineMessage,
     required this.engineLibrary,
@@ -30,6 +32,8 @@ class AppSettingsPage extends StatefulWidget {
 
   final AppThemeStyle themeStyle;
   final ValueChanged<AppThemeStyle>? onThemeStyleChanged;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onThemeModeChanged;
   final bool engineReady;
   final String engineMessage;
   final String engineLibrary;
@@ -55,6 +59,7 @@ class AppSettingsPage extends StatefulWidget {
 
 class _AppSettingsPageState extends State<AppSettingsPage> {
   late AppThemeStyle _selectedStyle = widget.themeStyle;
+  late ThemeMode _mode = widget.themeMode;
   late bool _weekly = widget.autoCheckUpdates;
   bool _checkingUpdate = false;
   UpdateCheckResult? _updateResult;
@@ -69,6 +74,9 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
     }
     if (oldWidget.themeStyle != widget.themeStyle) {
       _selectedStyle = widget.themeStyle;
+    }
+    if (oldWidget.themeMode != widget.themeMode) {
+      _mode = widget.themeMode;
     }
   }
 
@@ -162,13 +170,38 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                   spacing: 10,
                   children: [
                     Text('界面主题', style: heading),
-                    Text(
-                      '跟随系统 · ${dark ? '深色' : '浅色'}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                    if (_mode == ThemeMode.system)
+                      Text(
+                        '跟随系统 · ${dark ? '深色' : '浅色'}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                SegmentedButton<ThemeMode>(
+                  showSelectedIcon: false,
+                  selected: {_mode},
+                  segments: const [
+                    ButtonSegment(
+                      value: ThemeMode.system,
+                      label: Text('跟随系统', key: ValueKey('theme-mode-system')),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.light,
+                      label: Text('浅色', key: ValueKey('theme-mode-light')),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.dark,
+                      label: Text('深色', key: ValueKey('theme-mode-dark')),
                     ),
                   ],
+                  onSelectionChanged: (values) {
+                    final mode = values.single;
+                    setState(() => _mode = mode);
+                    widget.onThemeModeChanged?.call(mode);
+                  },
                 ),
                 const SizedBox(height: 12),
                 LayoutBuilder(

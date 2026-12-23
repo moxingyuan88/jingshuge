@@ -493,16 +493,16 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
       builder: (context, box) {
         final wide = box.maxWidth >= 900;
         final cover = _coverCard(context, wide: wide);
-        const gap = SizedBox(height: 12);
+        const gap = DeskGrid.rowGap;
         return SingleChildScrollView(
           padding: EdgeInsets.symmetric(
-            horizontal: box.maxWidth < 620 ? 12 : 20,
+            horizontal: DeskGrid.gutter(box.maxWidth),
             vertical: 14,
           ),
           child: Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: 1160,
+                maxWidth: DeskGrid.width,
                 minHeight: (box.maxHeight - 28).clamp(0, 900),
               ),
               child: wide
@@ -523,7 +523,7 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
                               ],
                             ),
                           ),
-                          const SizedBox(width: 14),
+                          DeskGrid.columnGap,
                           Expanded(
                             flex: 10,
                             child: Column(
@@ -563,7 +563,7 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
     final palette = context.palette;
     final outline = result.outline;
     return DeskCard(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: DeskGrid.panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

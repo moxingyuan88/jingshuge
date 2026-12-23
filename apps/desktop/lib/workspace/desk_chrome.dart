@@ -235,6 +235,20 @@ class DeskLoadingIndicator extends StatelessWidget {
   }
 }
 
+/// Shared grid for loaded manuscripts. The empty drop target has its own frame.
+abstract final class DeskGrid {
+  static const width = 1160.0;
+  static const rowGap = SizedBox(height: 12);
+  static const columnGap = SizedBox(width: 14);
+  static const titleGap = SizedBox(height: 10);
+  static const panel = EdgeInsets.symmetric(horizontal: 16, vertical: 14);
+  static const compactPanel = EdgeInsets.symmetric(
+    horizontal: 16,
+    vertical: 10,
+  );
+  static double gutter(double width) => width < 620 ? 12 : 20;
+}
+
 class DeskCard extends StatelessWidget {
   const DeskCard({
     super.key,

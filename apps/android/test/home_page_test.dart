@@ -51,9 +51,13 @@ void main() {
       final detailedCard = find.byKey(const ValueKey('module-manuscript'));
       final detailedButton = find.byKey(const ValueKey('detail-pick-book'));
       final dock = find.byKey(const ValueKey('workflow-floating-bar'));
+      expect(find.text('快速成书'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('android-mode-detailed')));
       await tester.pump();
+      expect(tester.getRect(detailedCard), before);
+      expect(find.text('核对目录与删改，自定义排版'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 160));
+      expect(tester.getRect(detailedButton), button);
       final halfway = tester.getCenter(dock).dy;
       await tester.pumpAndSettle();
       final resting = tester.getCenter(dock).dy;
@@ -66,6 +70,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('android-mode-simple')));
       await tester.pump();
+      expect(tester.getRect(card), before);
       await tester.pump(const Duration(milliseconds: 160));
       expect(tester.getCenter(dock).dy, greaterThan(resting + 15));
       await tester.pumpAndSettle();
@@ -232,7 +237,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('选择文件'), findsOneWidget);
+    expect(find.text('精细整理'), findsOneWidget);
     expect(find.byKey(const ValueKey('module-manuscript')), findsOneWidget);
     expect(find.text('选择书稿'), findsOneWidget);
 
@@ -609,9 +614,10 @@ void main() {
     final indicator = find.byKey(const ValueKey('workflow-dock-indicator'));
     await tester.tap(find.byKey(const ValueKey('workflow-dock-4')));
     await _pumpFor(tester, 64);
-    // 落位途中手指直接滑页，页面被接管。
-    await tester.drag(
-      find.byKey(const ValueKey('home-pages')),
+    // 从页首说明处滑动，避免命中途经页面中间的排版滑块。
+    await tester.dragFrom(
+      tester.getTopLeft(find.byKey(const ValueKey('home-pages'))) +
+          const Offset(60, 28),
       const Offset(300, 0),
     );
     await tester.pumpAndSettle();
