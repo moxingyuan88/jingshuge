@@ -33,6 +33,35 @@ Future<void> _settleRealIo(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 350));
 }
 
+/// 设置先写 `.tmp` 再原子替换，异步落盘在慢速机器上可能晚于固定等待结束。
+Future<Map<String, dynamic>?> _readSettingsEventually(
+  WidgetTester tester,
+  File file, {
+  bool waitForCheckTime = false,
+}) async {
+  Map<String, dynamic>? result;
+  await tester.runAsync(() async {
+    for (var i = 0; i < 80; i++) {
+      try {
+        if (await file.exists()) {
+          final decoded = jsonDecode(await file.readAsString());
+          if (decoded is Map<String, dynamic>) {
+            final stamp = decoded['lastUpdateCheckAt'];
+            if (!waitForCheckTime || (stamp is String && stamp.isNotEmpty)) {
+              result = decoded;
+              return;
+            }
+          }
+        }
+      } on FileSystemException {
+        // 原子替换瞬间文件可能暂时打不开，稍后重试。
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  });
+  return result;
+}
+
 void _removeTemp(Directory directory) {
   try {
     directory.deleteSync(recursive: true);
@@ -73,9 +102,13 @@ void main() {
     final settingsFile = File(
       '${directory.path}${Platform.pathSeparator}settings.json',
     );
-    final saved = jsonDecode(settingsFile.readAsStringSync())
-        as Map<String, dynamic>;
-    expect(saved['autoCheckUpdates'], isTrue);
+    final saved = await _readSettingsEventually(
+      tester,
+      settingsFile,
+      waitForCheckTime: true,
+    );
+    expect(saved, isNotNull);
+    expect(saved!['autoCheckUpdates'], isTrue);
     expect((saved['lastUpdateCheckAt'] as String).isNotEmpty, isTrue);
 
     // 七天内再次启动不重复查询。
@@ -162,10 +195,9 @@ void main() {
     await _settleRealIo(tester);
     expect(checker.calls, 1);
     // 网络失败不写入检查时间：文件保持原样或不存在。
-    if (settingsFile.existsSync()) {
-      final saved =
-          jsonDecode(settingsFile.readAsStringSync()) as Map<String, dynamic>;
-      expect(saved['lastUpdateCheckAt'], '');
+    final failedSaved = await _readSettingsEventually(tester, settingsFile);
+    if (failedSaved != null) {
+      expect(failedSaved['lastUpdateCheckAt'], '');
     }
 
     // 下次启动仍会重新查询；成功后记录时间。
@@ -182,8 +214,12 @@ void main() {
     );
     await _settleRealIo(tester);
     expect(checker.calls, 2);
-    final saved =
-        jsonDecode(settingsFile.readAsStringSync()) as Map<String, dynamic>;
-    expect((saved['lastUpdateCheckAt'] as String).isNotEmpty, isTrue);
+    final saved = await _readSettingsEventually(
+      tester,
+      settingsFile,
+      waitForCheckTime: true,
+    );
+    expect(saved, isNotNull);
+    expect((saved!['lastUpdateCheckAt'] as String).isNotEmpty, isTrue);
   });
 }
