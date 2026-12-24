@@ -23,6 +23,8 @@ class SimpleModeWorkspace extends StatefulWidget {
     this.initialTitle,
     this.initialAuthor,
     this.initialFormat,
+    this.onRecover,
+    this.hasRecoverableSession = false,
   });
 
   final XFile? book;
@@ -42,6 +44,8 @@ class SimpleModeWorkspace extends StatefulWidget {
   onDraftChanged;
   final ValueChanged<DesktopPreferences>? onPreferencesChanged;
   final void Function(String message, String output) onExported;
+  final VoidCallback? onRecover;
+  final bool hasRecoverableSession;
 
   @override
   State<SimpleModeWorkspace> createState() => _SimpleModeWorkspaceState();
@@ -63,6 +67,8 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
   String? _error;
   bridge.ExportTask? _task;
   Timer? _timer;
+  Timer? _coverPreviewTimer;
+  final ValueNotifier<int> _coverPreviewRevision = ValueNotifier<int>(0);
 
   @override
   void initState() {
@@ -95,11 +101,30 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
         _outputDirectory.text.trim() == previousDefault) {
       _outputDirectory.text = nextDefault;
     }
+    // Mode switches keep this workspace mounted; pull in external draft
+    // values seeded from the detailed review without resetting other state.
+    if (oldWidget.initialTitle != widget.initialTitle) {
+      final seed = widget.initialTitle?.trim();
+      if (seed != null && seed.isNotEmpty && seed != _title.text) {
+        _title.text = seed;
+      }
+    }
+    if (oldWidget.initialAuthor != widget.initialAuthor) {
+      final seed = widget.initialAuthor?.trim() ?? '';
+      if (seed != _author.text) _author.text = seed;
+    }
+    if (oldWidget.initialFormat != widget.initialFormat &&
+        widget.initialFormat != null) {
+      final format = normalizeDeskFormat(widget.initialFormat!);
+      if (format != _format) setState(() => _format = format);
+    }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _coverPreviewTimer?.cancel();
+    _coverPreviewRevision.dispose();
     _task?.dispose();
     _title.removeListener(_notifyDraft);
     _author.removeListener(_notifyDraft);
@@ -111,6 +136,32 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
 
   void _notifyDraft() {
     widget.onDraftChanged(_title.text, _author.text, _format);
+    _coverPreviewTimer?.cancel();
+    _coverPreviewTimer = Timer(const Duration(milliseconds: 180), () {
+      if (mounted) _coverPreviewRevision.value++;
+    });
+  }
+
+  /// Seeds edited details without forcing the full fast workspace to rebuild.
+  void seedFromDetailed({
+    required String title,
+    required String author,
+    required String format,
+  }) {
+    final nextTitle = title.trim();
+    if (nextTitle.isNotEmpty && nextTitle != _title.text) {
+      _title.text = nextTitle;
+    }
+    final nextAuthor = author.trim();
+    if (nextAuthor != _author.text) _author.text = nextAuthor;
+    final nextFormat = normalizeDeskFormat(format);
+    if (nextFormat != _format) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && nextFormat != _format) {
+          setState(() => _format = nextFormat);
+        }
+      });
+    }
   }
 
   void _syncBook({bool force = false}) {
@@ -418,9 +469,12 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
 
   Widget _dropView(BuildContext context) => _WelcomePanel(
     simple: true,
+    style: widget.preferences.themeStyle.shared,
     dragging: widget.dragging,
     choosing: widget.choosing,
     onChoose: widget.onChoose,
+    hasRecoverableSession: widget.hasRecoverableSession,
+    onRecover: widget.onRecover,
   );
 
   Widget _loadingView(BuildContext context, XFile book) => Center(
@@ -651,7 +705,12 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
         children: [
           const DeskSectionTitle('作品信息', note: '书名会作为导出文件名', compact: true),
           const SizedBox(height: 10),
-          _simpleField(label: '作品名', controller: _title, hint: '导出的书名'),
+          _simpleField(
+            label: '作品名',
+            controller: _title,
+            hint: '导出的书名',
+            key: const ValueKey('simple-title'),
+          ),
           const SizedBox(height: 10),
           _simpleField(label: '作者', controller: _author, hint: '可留空'),
         ],
@@ -663,12 +722,14 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
     required String label,
     required TextEditingController controller,
     String? hint,
+    Key? key,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DeskFieldLabel(label),
         TextField(
+          key: key,
           controller: controller,
           style: const TextStyle(fontSize: DeskType.body),
           decoration: InputDecoration(
@@ -716,16 +777,18 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: template
-                ? ListenableBuilder(
-                    listenable: Listenable.merge([_title, _author]),
-                    builder: (context, _) => CoverPreview(
-                      title: _title.text.trim().isEmpty
-                          ? '无题'
-                          : _title.text.trim(),
-                      author: _author.text.trim(),
-                      styleKey: _coverStyle,
-                      paletteKey: _coverPalette,
-                      shadow: false,
+                ? ValueListenableBuilder<int>(
+                    valueListenable: _coverPreviewRevision,
+                    builder: (context, _, _) => RepaintBoundary(
+                      child: CoverPreview(
+                        title: _title.text.trim().isEmpty
+                            ? '无题'
+                            : _title.text.trim(),
+                        author: _author.text.trim(),
+                        styleKey: _coverStyle,
+                        paletteKey: _coverPalette,
+                        shadow: false,
+                      ),
                     ),
                   )
                 : Image.memory(

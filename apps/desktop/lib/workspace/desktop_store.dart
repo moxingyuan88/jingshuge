@@ -241,9 +241,18 @@ class DesktopStore {
 
   Future<T> _withWriteLock<T>(Future<T> Function() operation) async {
     await directory.create(recursive: true);
-    final file = await _writeLock.open(mode: FileMode.append);
+    final elapsed = Stopwatch()..start();
+    late final RandomAccessFile file;
+    while (true) {
+      try {
+        file = await _writeLock.open(mode: FileMode.append);
+        break;
+      } on FileSystemException {
+        if (elapsed.elapsed >= const Duration(seconds: 3)) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+    }
     try {
-      final elapsed = Stopwatch()..start();
       while (true) {
         try {
           await file.lock(FileLock.exclusive);

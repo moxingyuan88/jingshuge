@@ -60,7 +60,8 @@ class _AboutPageState extends State<AboutPage> {
     ),
     _Credit(
       name: '液态玻璃底栏',
-      role: '弹簧与形变参数参考开源实现 react-native-liquid-tabs 与 liquid_glass_easy（未包含其代码）',
+      role:
+          '弹簧与形变参数参考开源实现 react-native-liquid-tabs 与 liquid_glass_easy（未包含其代码）',
       license: '参考实现',
       url: '',
     ),
@@ -157,7 +158,7 @@ class _AboutPageState extends State<AboutPage> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '整理本地书稿，校对章节与清理建议，再保存为适合阅读的文件。',
+                          '整理本地书稿，校对章节与清理建议，再保存为适合阅读的文件；附对 AI 友好的命令行工具。',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
@@ -180,7 +181,8 @@ class _AboutPageState extends State<AboutPage> {
               ),
               const _InfoLine(
                 label: '授权',
-                value: 'GNU General Public License v3.0 或更高版本（GPL-3.0-or-later）',
+                value:
+                    'GNU General Public License v3.0 或更高版本（GPL-3.0-or-later）',
               ),
               const _InfoLine(label: '引擎', value: 'Android 界面与桌面端共用 Rust 引擎'),
               const _InfoLine(label: '包名', value: 'com.jingshuge.app'),
@@ -202,10 +204,8 @@ class _AboutPageState extends State<AboutPage> {
                 key: const ValueKey('about-offline-notice'),
                 label: '内置版权与第三方声明（NOTICE）',
                 icon: Icons.description_outlined,
-                onTap: () => _openDocument(
-                  '版权与第三方声明',
-                  'assets/licenses/NOTICE',
-                ),
+                onTap: () =>
+                    _openDocument('版权与第三方声明', 'assets/licenses/NOTICE'),
               ),
               _LinkButton(
                 key: const ValueKey('about-offline-third-party'),
@@ -238,8 +238,9 @@ class _AboutPageState extends State<AboutPage> {
               _LinkButton(
                 key: const ValueKey('about-link-privacy'),
                 label: '隐私说明',
-                onTap: () =>
-                    _openLink('$_repository/blob/main/apps/android/docs/PRIVACY.md'),
+                onTap: () => _openLink(
+                  '$_repository/blob/main/apps/android/docs/PRIVACY.md',
+                ),
               ),
               _LinkButton(
                 key: const ValueKey('about-link-issues'),
@@ -262,10 +263,11 @@ class _AboutPageState extends State<AboutPage> {
             theme,
             title: '开源组件与致谢',
             children: [
-              for (final credit in _credits) _CreditTile(credit: credit, onOpen: _openLink),
+              for (final credit in _credits)
+                _CreditTile(credit: credit, onOpen: _openLink),
               const SizedBox(height: 8),
               Text(
-                '以上组件的完整许可文本可在“查看应用内开源许可”中查看。Android 端不含桌面端的内置字体与 VC++ 运行库；boko 0.6.0 与桌面端共用同一份引擎代码，其许可与源码归档见仓库 third_party/boko。',
+                '以上组件的完整许可文本可在“查看应用内开源许可”中查看。Android 端内置圆体与楷体（用于界面与题字，不嵌入导出书籍），不含桌面端其余三款内置字体与 VC++ 运行库；boko 0.6.0 与桌面端共用同一份引擎代码，其许可与源码归档见仓库 third_party/boko。',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
                   height: 1.55,

@@ -6,9 +6,9 @@ import 'package:flutter/services.dart'
 
 import 'dart:typed_data';
 
-import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/physics.dart';
 import 'package:jingshuge_cover_art/book_arrival.dart';
+import 'package:jingshuge_cover_art/mode_switch_slider.dart';
 import 'package:jingshuge_reader_profile/reader_profile.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -68,7 +68,7 @@ class HomePage extends StatefulWidget {
   final BookPicker? pickBook;
   final CoverPicker? pickCover;
 
-  /// 常驻简单模式：整屏只保留放入书稿、作品信息和导出。
+  /// 常驻快速模式：整屏只保留放入书稿、作品信息和导出。
   final bool simpleMode;
   final ValueChanged<bool>? onSimpleModeChanged;
   final AppThemeStyle themeStyle;
@@ -106,6 +106,7 @@ class _HomePageState extends State<HomePage>
   String? _simpleError;
   Offset? _pickRelease;
   Offset? _arrivalOrigin;
+  bool _arrivalPlaying = false;
   int _draftGeneration = 0;
   int _currentPage = 0;
   final PageController _pageController = PageController();
@@ -252,7 +253,10 @@ class _HomePageState extends State<HomePage>
           );
           if (!mounted || accept != true) continue;
           Navigator.of(context).popUntil((route) => route.isFirst);
-          await _pickAndAnalyze(shared: XFile(path, name: name));
+          await _pickAndAnalyze(
+            shared: XFile(path, name: name),
+            sourceName: name,
+          );
           if (mounted && _controller.probeError != null) {
             ScaffoldMessenger.of(context)
                 .showSnackBar(SnackBar(content: Text(_controller.probeError!)));
@@ -311,19 +315,31 @@ class _HomePageState extends State<HomePage>
     child: button,
   );
 
-  Future<void> _pickAndAnalyze({XFile? shared}) async {
+  Future<void> _pickAndAnalyze({XFile? shared, String? sourceName}) async {
     if (_controller.probing) return;
-    _arrivalOrigin = widget.simpleMode ? _pickRelease : null;
+    _arrivalOrigin = _pickRelease;
     _pickRelease = null;
     final previous = _controller.importRequest;
+    // Keep dock hidden from the first probing frame; BookArrival's
+    // onPlayingChanged(false) floats it back in once the ink overlay ends.
+    final eagerArrival =
+        mounted && !MediaQuery.disableAnimationsOf(context);
+    if (eagerArrival) {
+      setState(() => _arrivalPlaying = true);
+    }
     await _controller.pickAndProbe(
       incoming: shared == null ? null : () async => shared,
+      sourceName: sourceName,
     );
-    if (shared != null && _controller.probeError != null) return;
     if (!mounted) return;
+    if (shared != null && _controller.probeError != null) {
+      if (_arrivalPlaying) setState(() => _arrivalPlaying = false);
+      return;
+    }
     final book = _controller.probe;
     if (previous == _controller.importRequest || book == null) {
       _arrivalOrigin = null;
+      if (_arrivalPlaying) setState(() => _arrivalPlaying = false);
       return;
     }
     if (_metadataSource != book.path) {
@@ -610,12 +626,13 @@ class _HomePageState extends State<HomePage>
       builder: (context, child) => BookArrival(
         request: _controller.importRequest,
         origin: _arrivalOrigin,
-        reading: widget.simpleMode && _controller.probing,
-        ready:
-            widget.simpleMode &&
-            !_controller.probing &&
-            _controller.probe != null,
+        reading: _controller.probing,
+        ready: !_controller.probing && _controller.probe != null,
         style: widget.themeStyle,
+        onPlayingChanged: (playing) {
+          if (!mounted || _arrivalPlaying == playing) return;
+          setState(() => _arrivalPlaying = playing);
+        },
         child: child!,
       ),
     );
@@ -646,9 +663,12 @@ class _HomePageState extends State<HomePage>
             ),
             Flexible(
               flex: 2,
-              child: _AndroidModeSwitch(
+              child: ModeSwitchSlider(
                 simple: widget.simpleMode,
                 onChanged: widget.onSimpleModeChanged,
+                simpleKey: const ValueKey('android-mode-simple'),
+                detailedKey: const ValueKey('android-mode-detailed'),
+                thumbKey: const ValueKey('android-mode-thumb'),
               ),
             ),
             Expanded(
@@ -677,7 +697,11 @@ class _HomePageState extends State<HomePage>
             features: media.displayFeatures,
             hasBook: _controller.probe != null,
           );
-          final showDock = !simple && plan.secondary == null;
+          final showDock =
+              !simple &&
+              _controller.probe != null &&
+              plan.secondary == null &&
+              !_arrivalPlaying;
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -1148,13 +1172,9 @@ class _HomePageState extends State<HomePage>
         SliverFillRemaining(
           hasScrollBody: false,
           child: Padding(
-            // Both modes leave room for the floating dock, even while it moves.
-            padding: EdgeInsets.fromLTRB(
-              20,
-              72,
-              20,
-              media.padding.bottom + 104,
-            ),
+            // Import page hides the dock in both modes so card size and
+            // position are identical; dock floats in after a book loads.
+            padding: EdgeInsets.fromLTRB(20, 72, 20, media.padding.bottom + 40),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
@@ -1250,7 +1270,7 @@ class _HomePageState extends State<HomePage>
                     TextButton(
                       onPressed: () =>
                           widget.onSimpleModeChanged?.call(!simple),
-                      child: Text(simple ? '切换到详细模式' : '切换到简单模式'),
+                      child: Text(simple ? '切换到详细模式' : '切换到快速模式'),
                     ),
                   ],
                 ),
@@ -1723,211 +1743,6 @@ class _SimpleSection extends StatelessWidget {
               const SizedBox(height: 8),
               ...children,
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AndroidModeSwitch extends StatefulWidget {
-  const _AndroidModeSwitch({required this.simple, required this.onChanged});
-
-  final bool simple;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  State<_AndroidModeSwitch> createState() => _AndroidModeSwitchState();
-}
-
-class _AndroidModeSwitchState extends State<_AndroidModeSwitch>
-    with SingleTickerProviderStateMixin {
-  static const _spring = SpringDescription(
-    mass: 1,
-    stiffness: 460,
-    damping: 32,
-  );
-  double get _target => widget.simple ? 0 : 1;
-  late final _position = AnimationController.unbounded(
-    vsync: this,
-    value: _target,
-  );
-  bool _reduceMotion = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (_reduceMotion && _position.isAnimating) _position.value = _target;
-  }
-
-  @override
-  void didUpdateWidget(_AndroidModeSwitch oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.simple != widget.simple || widget.onChanged == null) {
-      _settle();
-    }
-  }
-
-  void _settle() {
-    if (_reduceMotion || _position.value == _target) {
-      _position.value = _target;
-      return;
-    }
-    _position.animateWith(
-      SpringSimulation(_spring, _position.value, _target, 0, snapToEnd: true),
-    );
-  }
-
-  @override
-  void dispose() {
-    _position.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final change = widget.onChanged;
-    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
-    return Center(
-      child: SizedBox(
-        width: 150,
-        height: 48,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final step = constraints.maxWidth / 2;
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              dragStartBehavior: DragStartBehavior.down,
-              excludeFromSemantics: true,
-              onHorizontalDragStart: change == null
-                  ? null
-                  : (_) => _position.stop(),
-              onHorizontalDragUpdate: change == null
-                  ? null
-                  : (event) {
-                      final delta = direction * event.delta.dx / step;
-                      _position.value = (_position.value + delta).clamp(
-                        0.0,
-                        1.0,
-                      );
-                    },
-              onHorizontalDragCancel: change == null ? null : _settle,
-              onHorizontalDragEnd: change == null
-                  ? null
-                  : (event) {
-                      final speed =
-                          direction * event.velocity.pixelsPerSecond.dx;
-                      final simple = speed.abs() > 350
-                          ? speed < 0
-                          : _position.value < .5;
-                      if (simple != widget.simple) change(simple);
-                      _settle();
-                    },
-              child: AnimatedBuilder(
-                animation: _position,
-                builder: (context, _) {
-                  final progress = _position.value.clamp(-.035, 1.035);
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: DecoratedBox(
-                          decoration: ShapeDecoration(
-                            shape: const StadiumBorder(),
-                            color: colors.surfaceContainerHighest,
-                          ),
-                        ),
-                      ),
-                      PositionedDirectional(
-                        start: 3 + step * progress,
-                        width: step - 6,
-                        top: 6,
-                        bottom: 6,
-                        child: DecoratedBox(
-                          key: const ValueKey('android-mode-thumb'),
-                          decoration: ShapeDecoration(
-                            shape: const StadiumBorder(),
-                            color: colors.primary,
-                          ),
-                        ),
-                      ),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final simple in [true, false])
-                            Expanded(
-                              child: _AndroidModeOption(
-                                key: ValueKey(
-                                  simple
-                                      ? 'android-mode-simple'
-                                      : 'android-mode-detailed',
-                                ),
-                                label: simple ? '简单' : '详细',
-                                selected: simple == widget.simple,
-                                highlighted: simple == (progress < .5),
-                                onTap: change == null || widget.simple == simple
-                                    ? null
-                                    : () => change(simple),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  );
-                },
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _AndroidModeOption extends StatelessWidget {
-  const _AndroidModeOption({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.highlighted,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final bool highlighted;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(99),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                label,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontSize: 15,
-                  color: highlighted
-                      ? colors.onPrimary
-                      : colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
           ),
         ),
       ),

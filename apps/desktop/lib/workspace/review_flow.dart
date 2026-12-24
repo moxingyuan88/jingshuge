@@ -307,9 +307,12 @@ class ReviewFlowState extends State<ReviewFlow> {
   );
   final _keptLines = <int>{};
   Uint8List _coverPng = Uint8List(0);
+  List<int>? _sourceCoverSource;
+  Uint8List? _sourceCoverImageBytes;
   final _word = TextEditingController();
   final _line = TextEditingController();
   final _edit = TextEditingController();
+  final ValueNotifier<int> _bookMetadataRevision = ValueNotifier<int>(0);
   final _decisions = <int, String>{};
   final _manual = <int, String?>{};
   final _splits = <int, _SplitEntry>{};
@@ -379,6 +382,18 @@ class ReviewFlowState extends State<ReviewFlow> {
   bool _chapterPreviewLoading = false;
   int _chapterPreviewRequest = 0;
   late String _format = normalizeDeskFormat(widget.preferences.defaultFormat);
+  ({String title, String author, String format}) get simpleDraft =>
+      (title: _title.text, author: _author.text, format: _format);
+  Uint8List _cachedSourceCoverBytes(List<int> source) {
+    if (!identical(source, _sourceCoverSource)) {
+      _sourceCoverSource = source;
+      _sourceCoverImageBytes = source is Uint8List
+          ? source
+          : Uint8List.fromList(source);
+    }
+    return _sourceCoverImageBytes!;
+  }
+
   String? _error;
   String? _saved;
   bool _confirm = false;
@@ -420,6 +435,8 @@ class ReviewFlowState extends State<ReviewFlow> {
     ]) {
       controller.addListener(_onSessionTextChanged);
     }
+    _title.addListener(_onBookMetadataChanged);
+    _author.addListener(_onBookMetadataChanged);
     final restored = widget.initialSession;
     if (restored != null) {
       unawaited(_restoreSession(restored, showTab));
@@ -448,6 +465,8 @@ class ReviewFlowState extends State<ReviewFlow> {
     _subjects.text = info.suggestedSubjects.join('、');
     _description.text = info.suggestedDescription;
   }
+
+  void _onBookMetadataChanged() => _bookMetadataRevision.value++;
 
   /// Keeps the detailed workflow in sync when the target reader is changed in
   /// the simple workspace and the reader then switches back.
@@ -604,6 +623,7 @@ class ReviewFlowState extends State<ReviewFlow> {
     _description.dispose();
     _customCss.dispose();
     _outputDirectory.dispose();
+    _bookMetadataRevision.dispose();
     _goLine.dispose();
     _reviewWindowScroll.dispose();
     _reviewOutputScroll.dispose();

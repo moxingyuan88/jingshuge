@@ -161,6 +161,17 @@ class ReleaseVerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(verify_release.ReleaseError, "^checksum_mismatch$"):
             verify(files)
 
+    def test_checksum_file_rejects_crlf_and_bare_carriage_returns(self):
+        files = payloads()
+        files["SHA256SUMS.txt"] = files["SHA256SUMS.txt"].replace(b"\n", b"\r\n")
+        with self.assertRaisesRegex(verify_release.ReleaseError, "^invalid_checksum_file$"):
+            verify(files)
+
+        files = payloads()
+        files["SHA256SUMS.txt"] = files["SHA256SUMS.txt"].replace(b"\n", b"\r", 1) + b"\n"
+        with self.assertRaisesRegex(verify_release.ReleaseError, "^invalid_checksum_file$"):
+            verify(files)
+
     def test_installer_manifest_and_notes_are_checked(self):
         files = payloads()
         json_name = f"jingshuge-{VERSION}-windows-x64-setup-with-cli.json"
@@ -220,6 +231,18 @@ class ReleaseVerificationTests(unittest.TestCase):
         files["SHA256SUMS.txt"] = "".join(
             f"{hashes[name]} *{name}\n" for name in names
         ).encode("utf-8")
+
+    def test_combined_release_requires_pinned_apk_certificate_and_code(self):
+        files = payloads()
+        for code, cert in ((None, CERT_SHA), (ANDROID_CODE, None), (ANDROID_CODE, "bad")):
+            with self.subTest(code=code, cert=cert):
+                with self.assertRaisesRegex(
+                    verify_release.ReleaseError, "^apk_verification_pin_missing$"
+                ):
+                    verify_release.verify(
+                        release_data(files), TAG, fetcher(files), ANDROID_VERSION,
+                        apk_version_code=code, apk_cert_sha256=cert,
+                    )
 
     def test_tag_tree_must_carry_the_released_versions(self):
         verify_release.verify_tag_source(

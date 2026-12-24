@@ -144,6 +144,7 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
+  UpdateWindowIcons(window, dpi);
   UpdateTheme(window);
 
   return OnCreate();
@@ -194,9 +195,22 @@ Win32Window::MessageHandler(HWND hwnd,
 
       SetWindowPos(hwnd, nullptr, newRectSize->left, newRectSize->top, newWidth,
                    newHeight, SWP_NOZORDER | SWP_NOACTIVATE);
+      UpdateWindowIcons(hwnd, FlutterDesktopGetDpiForMonitor(
+                                  MonitorFromWindow(hwnd,
+                                                    MONITOR_DEFAULTTONEAREST)));
 
       return 0;
     }
+    case WM_GETICON:
+      if (wparam == ICON_SMALL || wparam == ICON_SMALL2) {
+        if (icon_small_ != nullptr) {
+          return reinterpret_cast<LRESULT>(icon_small_);
+        }
+      }
+      if (icon_big_ != nullptr) {
+        return reinterpret_cast<LRESULT>(icon_big_);
+      }
+      break;
     case WM_SIZE: {
       RECT rect = GetClientArea();
       if (child_content_ != nullptr) {
@@ -238,8 +252,45 @@ void Win32Window::Destroy() {
     DestroyWindow(window_handle_);
     window_handle_ = nullptr;
   }
+  if (icon_big_ != nullptr) {
+    DestroyIcon(icon_big_);
+    icon_big_ = nullptr;
+  }
+  if (icon_small_ != nullptr) {
+    DestroyIcon(icon_small_);
+    icon_small_ = nullptr;
+  }
   if (g_active_window_count == 0) {
     WindowClassRegistrar::GetInstance()->UnregisterWindowClass();
+  }
+}
+
+void Win32Window::UpdateWindowIcons(HWND window, UINT dpi) {
+  HINSTANCE instance = GetModuleHandle(nullptr);
+  HICON new_small = static_cast<HICON>(LoadImageW(
+      instance, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
+      MulDiv(16, dpi, 96), MulDiv(16, dpi, 96), 0));
+  HICON new_big = static_cast<HICON>(LoadImageW(
+      instance, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
+      MulDiv(32, dpi, 96), MulDiv(32, dpi, 96), 0));
+
+  if (new_small != nullptr) {
+    HICON old_small = icon_small_;
+    icon_small_ = new_small;
+    SendMessageW(window, WM_SETICON, ICON_SMALL,
+                 reinterpret_cast<LPARAM>(icon_small_));
+    if (old_small != nullptr) {
+      DestroyIcon(old_small);
+    }
+  }
+  if (new_big != nullptr) {
+    HICON old_big = icon_big_;
+    icon_big_ = new_big;
+    SendMessageW(window, WM_SETICON, ICON_BIG,
+                 reinterpret_cast<LPARAM>(icon_big_));
+    if (old_big != nullptr) {
+      DestroyIcon(old_big);
+    }
   }
 }
 

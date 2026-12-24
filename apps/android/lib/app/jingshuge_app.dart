@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:jingshuge_cover_art/theme_crossfade.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/engine/engine_gateway.dart';
@@ -136,30 +137,40 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: '净书阁',
-      debugShowCheckedModeBanner: false,
-      scaffoldMessengerKey: _messengerKey,
-      theme: buildAppTheme(Brightness.light, style: _settings.themeStyle),
-      darkTheme: buildAppTheme(Brightness.dark, style: _settings.themeStyle),
+    return ThemeCrossfade(
       themeMode: _settings.themeMode,
-      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: appOverlayStyle(Theme.of(context).brightness),
-        child: child ?? const SizedBox.shrink(),
-      ),
-      home: HomePage(
-        platform: widget.platform,
-        engine: widget.engine,
-        simpleMode: _settings.simpleMode,
-        onSimpleModeChanged: _changeSimpleMode,
-        themeStyle: _settings.themeStyle,
-        onThemeStyleChanged: _changeThemeStyle,
-        themeMode: _settings.themeMode,
-        onThemeModeChanged: _changeThemeMode,
-        autoCheckUpdates: _settings.autoCheckUpdates,
-        onAutoCheckUpdatesChanged: _changeAutoCheckUpdates,
-        onUpdateChecked: _markUpdateChecked,
-        updateChecker: widget.updateChecker,
+      transitionKey: _settings.themeStyle,
+      builder: (context, brightness) => MaterialApp(
+        title: '净书阁',
+        debugShowCheckedModeBanner: false,
+        scaffoldMessengerKey: _messengerKey,
+        theme: buildAppTheme(Brightness.light, style: _settings.themeStyle),
+        darkTheme: buildAppTheme(Brightness.dark, style: _settings.themeStyle),
+        // Live app sits in one coherent target theme while ThemeCrossfade
+        // fades the previous theme's full screenshot out over it. This avoids
+        // inputDecorationTheme snapping and brightness-painter jumps together.
+        themeMode: brightness == Brightness.dark
+            ? ThemeMode.dark
+            : ThemeMode.light,
+        themeAnimationDuration: Duration.zero,
+        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: appOverlayStyle(brightness),
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: HomePage(
+          platform: widget.platform,
+          engine: widget.engine,
+          simpleMode: _settings.simpleMode,
+          onSimpleModeChanged: _changeSimpleMode,
+          themeStyle: _settings.themeStyle,
+          onThemeStyleChanged: _changeThemeStyle,
+          themeMode: _settings.themeMode,
+          onThemeModeChanged: _changeThemeMode,
+          autoCheckUpdates: _settings.autoCheckUpdates,
+          onAutoCheckUpdatesChanged: _changeAutoCheckUpdates,
+          onUpdateChecked: _markUpdateChecked,
+          updateChecker: widget.updateChecker,
+        ),
       ),
     );
   }

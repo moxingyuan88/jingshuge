@@ -76,7 +76,7 @@ class HomeController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> pickAndProbe({BookPicker? incoming}) async {
+  Future<void> pickAndProbe({BookPicker? incoming, String? sourceName}) async {
     if (probing) return;
     probing = true;
     probeError = null;
@@ -86,8 +86,13 @@ class HomeController extends ChangeNotifier {
       if (file == null) return;
       importRequest++;
       _notify();
-      final parsed = await _engine.probeBook(name: file.name, path: file.path);
-      probe = await _keepPrivateCopy(parsed, file.name);
+      // 分享副本临时名形如 incoming-xxx.ext；有原始文件名时优先用原名推导书名与导出文件名。
+      final cleanSourceName = sourceName?.trim();
+      final probeName = cleanSourceName != null && cleanSourceName.isNotEmpty
+          ? cleanSourceName
+          : file.name;
+      final parsed = await _engine.probeBook(name: probeName, path: file.path);
+      probe = await _keepPrivateCopy(parsed, probeName);
       reviewRows = const [];
       acceptedLines.clear();
       reviewLoaded = false;

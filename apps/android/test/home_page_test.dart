@@ -43,7 +43,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       final card = find.byKey(const ValueKey('simple-pick-card'));
-      expect(tester.getCenter(card).dy, closeTo(422, 24));
+      final mediaPad = MediaQuery.of(tester.element(card)).padding.bottom;
+      final logicalH = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      expect(tester.getCenter(card).dy, closeTo((logicalH + 72 - mediaPad - 40) / 2, 2));
       final before = tester.getRect(card);
       final button = tester.getRect(
         find.byKey(const ValueKey('simple-pick-book')),
@@ -52,27 +54,16 @@ void main() {
       final detailedButton = find.byKey(const ValueKey('detail-pick-book'));
       final dock = find.byKey(const ValueKey('workflow-floating-bar'));
       expect(find.text('快速成书'), findsOneWidget);
+      expect(dock, findsNothing, reason: 'import page hides dock in fast mode');
       await tester.tap(find.byKey(const ValueKey('android-mode-detailed')));
       await tester.pump();
       expect(tester.getRect(detailedCard), before);
       expect(find.text('核对目录与删改，自定义排版'), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 160));
-      expect(tester.getRect(detailedButton), button);
-      final halfway = tester.getCenter(dock).dy;
       await tester.pumpAndSettle();
-      final resting = tester.getCenter(dock).dy;
-      expect(halfway, greaterThan(resting + 15));
+      expect(dock, findsNothing, reason: 'import page hides dock in detailed mode too');
       expect(tester.getRect(detailedCard), before);
       expect(tester.getRect(detailedButton), button);
-      expect(
-        tester.getBottomLeft(detailedCard).dy,
-        lessThan(tester.getTopLeft(dock).dy),
-      );
       await tester.tap(find.byKey(const ValueKey('android-mode-simple')));
-      await tester.pump();
-      expect(tester.getRect(card), before);
-      await tester.pump(const Duration(milliseconds: 160));
-      expect(tester.getCenter(dock).dy, greaterThan(resting + 15));
       await tester.pumpAndSettle();
       expect(dock, findsNothing);
       expect(tester.getRect(card), before);
@@ -632,7 +623,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('tabs are reachable before importing and offer direct import', (
+  testWidgets('import page hides dock in detailed mode, plays arrival ink and floats dock in', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(420, 900);
@@ -650,20 +641,24 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('workflow-dock-1')));
+    final dock = find.byKey(const ValueKey('workflow-floating-bar'));
+    expect(dock, findsNothing, reason: 'detailed import page hides bottom dock');
+    expect(find.byKey(const ValueKey('detail-pick-book')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('detail-pick-book')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(
+      find.byKey(const ValueKey('book-arrival')),
+      findsOneWidget,
+      reason: 'detailed import now plays the same ink arrival animation',
+    );
+    expect(dock, findsNothing, reason: 'dock stays hidden while ink animation plays');
+
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('book-arrival')), findsNothing);
+    expect(dock, findsOneWidget, reason: 'dock floats in after import animation ends');
     expect(find.text('清理正文'), findsOneWidget);
-    expect(find.text('还没有载入书稿'), findsOneWidget);
-    expect(find.text('选择书稿'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('workflow-dock-4')));
-    await tester.pumpAndSettle();
-    expect(find.text('导出'), findsWidgets);
-    expect(find.text('还没有载入书稿'), findsOneWidget);
-
-    await tester.tap(find.text('选择书稿'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('module-cleanup-review')), findsOneWidget);
   });
 
   testWidgets('cleanup review and line edits stay inside their modules', (

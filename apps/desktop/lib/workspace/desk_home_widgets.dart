@@ -1,64 +1,130 @@
 part of 'desk_home.dart';
 
-class _ModeFade extends StatefulWidget {
-  const _ModeFade({required this.simple, required this.child});
+/// Progress-driven loaded-workspace transition. Pure function of [progress]
+/// (0 = 快速, 1 = 详细): dragging the slider to any position scrubs the bars,
+/// frame and both pages directly to that position, and moving the thumb back
+/// reverses everything immediately without waiting for timers or restarting
+/// animations. Incoming page fades out last / floats in gently; once a page is
+/// fully transparent it goes Offstage to avoid extra per-frame layout work.
+/// Both pages keep one constant widget subtree so State is never recreated.
+class _LoadedModeTransition extends StatelessWidget {
+  const _LoadedModeTransition({
+    required this.simple,
+    required this.animate,
+    required this.singleSurface,
+    required this.progress,
+    required this.detailed,
+    required this.fast,
+  });
 
   final bool simple;
+  final bool animate;
+  final bool singleSurface;
+  final Animation<double> progress;
+  final Widget detailed;
+  final Widget fast;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return ClipRect(
+      child: AnimatedBuilder(
+        animation: progress,
+        builder: (context, _) {
+          final d = (animate && !reduce ? progress.value : (simple ? 0.0 : 1.0))
+              .clamp(0.0, 1.0);
+          // Mirror the two ramps. At the midpoint neither page disappears,
+          // and only the middle part of a drag superimposes both layouts.
+          double fade(double value) {
+            final t = (value / .64).clamp(0.0, 1.0);
+            return t * t * (2 - t);
+          }
+
+          Widget slot({required bool isFast, required Key slotKey}) {
+            final t = d;
+            final active = isFast ? simple : !simple;
+            final opacity = singleSurface
+                ? (active ? 1.0 : 0.0)
+                : 1 - fade(isFast ? t : 1 - t);
+            final offstage = singleSurface ? !active : opacity == 0;
+            final interactive =
+                !offstage &&
+                (singleSurface ? active : (isFast ? d < .5 : d >= .5));
+            return Positioned.fill(
+              child: KeyedSubtree(
+                key: slotKey,
+                child: Offstage(
+                  offstage: offstage,
+                  child: ExcludeSemantics(
+                    excluding: !interactive,
+                    child: IgnorePointer(
+                      ignoring: !interactive,
+                      child: Transform.translate(
+                        offset: Offset(
+                          0,
+                          singleSurface ? 0 : (isFast ? -5 : 5) * (1 - opacity),
+                        ),
+                        child: Opacity(
+                          key: ValueKey(
+                            'desk-mode-fade-${isFast ? 'fast' : 'detail'}',
+                          ),
+                          opacity: opacity.clamp(0.0, 1.0),
+                          child: RepaintBoundary(
+                            child: isFast ? fast : detailed,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              slot(
+                isFast: false,
+                slotKey: const ValueKey('desk-mode-slot-detail'),
+              ),
+              slot(
+                isFast: true,
+                slotKey: const ValueKey('desk-mode-slot-fast'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Keeps the stateful, painter-heavy review tree from rebuilding when only
+/// the mode slider changed. Real book/review/settings changes advance revision.
+class _ModeStableReview extends StatefulWidget {
+  const _ModeStableReview({required this.revision, required this.child});
+
+  final int revision;
   final Widget child;
 
   @override
-  State<_ModeFade> createState() => _ModeFadeState();
+  State<_ModeStableReview> createState() => _ModeStableReviewState();
 }
 
-class _ModeFadeState extends State<_ModeFade>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 310),
-    value: 1,
-  );
-  late final Animation<double> _curve = CurvedAnimation(
-    parent: _controller,
-    curve: Curves.easeOutCubic,
-  );
+class _ModeStableReviewState extends State<_ModeStableReview> {
+  late Widget _stableChild = widget.child;
 
   @override
-  void didUpdateWidget(covariant _ModeFade oldWidget) {
+  void didUpdateWidget(covariant _ModeStableReview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.simple != widget.simple) {
-      _controller.forward(from: 0);
+    if (oldWidget.revision != widget.revision) {
+      _stableChild = widget.child;
     }
   }
 
   @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
-    final direction = widget.simple ? -1.0 : 1.0;
-    return ClipRect(
-      child: FadeTransition(
-        opacity: Tween<double>(begin: .22, end: 1).animate(_curve),
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: Offset(direction * .055, 0),
-            end: Offset.zero,
-          ).animate(_curve),
-          child: ScaleTransition(
-            alignment: widget.simple
-                ? Alignment.centerLeft
-                : Alignment.centerRight,
-            scale: Tween<double>(begin: .975, end: 1).animate(_curve),
-            child: widget.child,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _stableChild;
 }
 
 class _OpenBookIntent extends Intent {
@@ -76,7 +142,9 @@ class _DeskTopBar extends StatelessWidget {
     required this.preferences,
     required this.onOpenSettings,
     required this.onToggleTheme,
-    required this.onToggleMode,
+    required this.onModeChanged,
+    required this.onModePositionChanged,
+    required this.onModeDraggingChanged,
     required this.engineConnected,
   });
 
@@ -85,7 +153,9 @@ class _DeskTopBar extends StatelessWidget {
   final DesktopPreferences preferences;
   final VoidCallback onOpenSettings;
   final Future<void> Function() onToggleTheme;
-  final VoidCallback onToggleMode;
+  final ValueChanged<bool> onModeChanged;
+  final ValueChanged<double> onModePositionChanged;
+  final ValueChanged<bool> onModeDraggingChanged;
   final bool engineConnected;
 
   @override
@@ -128,8 +198,6 @@ class _DeskTopBar extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const DeskSeal(size: 34, glyph: '書'),
-                    const SizedBox(width: 9),
                     Text(
                       '净书阁',
                       style: TextStyle(
@@ -195,9 +263,30 @@ class _DeskTopBar extends StatelessWidget {
                 ),
               ),
             ),
-          _ModeSwitch(
+          ModeSwitchSlider(
             simple: preferences.simpleMode,
-            onChanged: (_) => onToggleMode(),
+            onChanged: onModeChanged,
+            onPositionChanged: onModePositionChanged,
+            onDraggingChanged: onModeDraggingChanged,
+            width: 156,
+            height: 36,
+            fontSize: 13,
+            trackVerticalInset: 2,
+            thumbVerticalInset: 4,
+            optionPadding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: 2,
+            ),
+            trackColor: palette.card,
+            thumbColor: palette.cinnabar,
+            selectedTextColor: palette.onAccent,
+            unselectedTextColor: palette.inkSoft,
+            borderColor: palette.line,
+            fontFamily: DeskType.sans,
+            fontFamilyFallback: DeskType.fallback,
+            simpleKey: const ValueKey('mode-simple'),
+            detailedKey: const ValueKey('mode-detailed'),
+            thumbKey: const ValueKey('mode-thumb'),
           ),
           const SizedBox(width: 8),
           _RoundIconButton(
@@ -264,93 +353,6 @@ class _RoundIconButton extends StatelessWidget {
   }
 }
 
-class _ModeSwitch extends StatelessWidget {
-  const _ModeSwitch({required this.simple, required this.onChanged});
-
-  final bool simple;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Tooltip(
-      message: simple ? '当前为简单模式：放入书稿，自动整理后直接导出' : '当前为详细模式：逐步核对清理、排版与导出',
-      child: Container(
-        height: 34,
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: palette.card.withValues(alpha: .55),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: palette.line),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _ModeOption(
-              key: const ValueKey('mode-simple'),
-              label: '简单',
-              selected: simple,
-              onTap: simple ? null : () => onChanged(true),
-            ),
-            _ModeOption(
-              key: const ValueKey('mode-detailed'),
-              label: '详细',
-              selected: !simple,
-              onTap: simple ? () => onChanged(false) : null,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ModeOption extends StatelessWidget {
-  const _ModeOption({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? palette.cinnabarWash : Colors.transparent,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 13),
-            alignment: Alignment.center,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: DeskType.label,
-                height: 1.2,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? palette.cinnabar : palette.inkSoft,
-                fontFamily: DeskType.sans,
-                fontFamilyFallback: DeskType.fallback,
-                decoration: TextDecoration.none,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _NavButton extends StatelessWidget {
   const _NavButton({
     required this.label,
@@ -386,465 +388,173 @@ class _NavButton extends StatelessWidget {
   }
 }
 
-class _DeskStepper extends StatelessWidget {
-  const _DeskStepper({required this.step, required this.ready, this.onSelect});
-
-  final int step;
-  final bool ready;
-  final ValueChanged<int>? onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Container(
-      height: 46,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: SizedBox(
-              width: math.max(
-                300 +
-                    20 * MediaQuery.textScalerOf(context).scale(DeskType.label),
-                math.min(1100.0, MediaQuery.sizeOf(context).width - 90),
-              ),
-              child: Row(
-                children: [
-                  for (var i = 0; i < _stepLabels.length; i++) ...[
-                    if (i > 0)
-                      Expanded(
-                        child: Container(
-                          height: 1,
-                          margin: const EdgeInsets.symmetric(horizontal: 9),
-                          color: i <= step && ready
-                              ? palette.jade
-                              : palette.line,
-                        ),
-                      ),
-                    _StepNode(
-                      key: ValueKey('workflow-step-${i + 1}'),
-                      index: i,
-                      label: _stepLabels[i],
-                      active: i == step,
-                      done: ready && i < step,
-                      enabled:
-                          onSelect != null && (i == 0 || ready || i == step),
-                      onTap: () => onSelect?.call(i),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StepNode extends StatelessWidget {
-  const _StepNode({
-    super.key,
-    required this.index,
-    required this.label,
-    required this.active,
-    required this.done,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final int index;
-  final String label;
-  final bool active;
-  final bool done;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final circleColor = active
-        ? palette.cinnabar
-        : done
-        ? palette.jade
-        : Colors.transparent;
-    final textColor = active
-        ? palette.ink
-        : enabled
-        ? palette.inkFaint
-        : palette.inkFaint.withValues(alpha: .55);
-    return Semantics(
-      button: true,
-      selected: active,
-      enabled: enabled,
-      label: '第 ${index + 1} 步，$label',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: enabled ? onTap : null,
-        child: AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 180),
-          decoration: BoxDecoration(
-            color: active
-                ? palette.cinnabar.withValues(alpha: .105)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(22),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 22,
-                height: 22,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: circleColor,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: active
-                        ? palette.cinnabar
-                        : done
-                        ? palette.jade
-                        : palette.inkFaint.withValues(
-                            alpha: enabled ? .55 : .3,
-                          ),
-                    width: 1,
-                  ),
-                ),
-                child: Text(
-                  _stepNumerals[index],
-                  style: TextStyle(
-                    fontFamily: DeskType.serif,
-                    fontFamilyFallback: const ['SimSun'],
-                    fontSize: DeskType.caption,
-                    height: 1,
-                    fontWeight: FontWeight.w600,
-                    color: active || done ? palette.onAccent : palette.inkFaint,
-                    decoration: TextDecoration.none,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: DeskType.label,
-                  height: 1.2,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                  color: active ? palette.cinnabar : textColor,
-                  fontFamily: DeskType.sans,
-                  fontFamilyFallback: DeskType.fallback,
-                  decoration: TextDecoration.none,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DeskFooter extends StatelessWidget {
-  const _DeskFooter({
-    required this.step,
-    required this.canGoBack,
-    required this.onBack,
-    required this.nextLabel,
-    required this.onNext,
-  });
-
-  final int step;
-  final bool canGoBack;
-  final VoidCallback? onBack;
-  final String nextLabel;
-  final VoidCallback? onNext;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final size = MediaQuery.sizeOf(context);
-    final margin = DeskGrid.gutter(size.width);
-    final actionWidth = nextLabel.length > 3 ? 148.0 : 116.0;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        margin,
-        0,
-        margin,
-        size.height < 720 ? 8 : 14,
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: DeskGrid.width),
-        child: DeskCard(
-          key: const ValueKey('workflow-actions'),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: Row(
-            children: [
-              SizedBox(
-                width: actionWidth,
-                height: 38,
-                child: OutlinedButton(
-                  onPressed: canGoBack ? onBack : null,
-                  style: OutlinedButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    backgroundColor: palette.card.withValues(alpha: .35),
-                  ),
-                  child: const Text('上一步'),
-                ),
-              ),
-              Expanded(
-                child: Center(
-                  child: Text(
-                    '第 ${step + 1} 步 / 共 6 步',
-                    style: TextStyle(
-                      fontSize: DeskType.label,
-                      color: palette.inkSoft,
-                      decoration: TextDecoration.none,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: actionWidth,
-                height: 38,
-                child: FilledButton(
-                  onPressed: onNext,
-                  style: FilledButton.styleFrom(padding: EdgeInsets.zero),
-                  child: Text(nextLabel),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FormatChip extends StatelessWidget {
-  const _FormatChip({
-    required this.letter,
-    required this.name,
-    required this.note,
-  });
-
-  final String letter;
-  final String name;
-  final String note;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: palette.cardRaised.withValues(alpha: palette.isDark ? .6 : .78),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: palette.line),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 19,
-            height: 19,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: palette.cinnabar.withValues(alpha: .55),
-              ),
-            ),
-            child: Text(
-              letter,
-              style: TextStyle(
-                fontSize: DeskType.caption,
-                fontWeight: FontWeight.w700,
-                color: palette.cinnabar,
-                height: 1,
-                decoration: TextDecoration.none,
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            name,
-            style: TextStyle(
-              fontSize: DeskType.caption,
-              fontWeight: FontWeight.w600,
-              color: palette.inkSoft,
-              decoration: TextDecoration.none,
-            ),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            note,
-            style: TextStyle(
-              fontSize: DeskType.caption,
-              color: palette.inkFaint,
-              decoration: TextDecoration.none,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Keep the same frame and manuscript centre when the mode slides sideways.
-/// The detailed controls live inside the margins rather than shifting the book.
 class _WelcomePanel extends StatelessWidget {
   const _WelcomePanel({
     required this.simple,
+    required this.style,
     required this.dragging,
     required this.choosing,
     required this.onChoose,
     this.onRecover,
+    this.hasRecoverableSession = false,
   });
-  final bool simple, dragging, choosing;
+  final bool simple, dragging, choosing, hasRecoverableSession;
+  final AppThemeStyle style;
   final VoidCallback onChoose;
   final VoidCallback? onRecover;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final margin = MediaQuery.sizeOf(context).width < 620 ? 12.0 : 18.0;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(margin, 10, margin, 8),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1200),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final tight = box.maxHeight < 430;
-              final title = dragging
-                  ? '松开导入'
-                  : simple
-                  ? '拖入书稿或点击选择'
-                  : '把 TXT、EPUB 或 DOCX 拖到这里';
-              final hint = choosing
-                  ? '正在打开文件选择器…'
-                  : simple
-                  ? '仅在本机处理'
-                  : '点击框内任意位置选书 · 仅在本机处理';
-              return Material(
-                color: palette.card.withValues(
-                  alpha: palette.isDark ? .12 : .20,
-                ),
-                borderRadius: BorderRadius.circular(16),
-                clipBehavior: Clip.antiAlias,
-                child: CustomPaint(
-                  foregroundPainter: _DashedBorderPainter(
-                    color: dragging
-                        ? palette.cinnabar
-                        : palette.inkFaint.withValues(alpha: .48),
-                    radius: 16,
-                    dashed: true,
-                  ),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Semantics(
-                        button: true,
-                        label: '选择书稿文件，支持 TXT、EPUB 和 DOCX',
-                        child: InkWell(
-                          mouseCursor: choosing
-                              ? SystemMouseCursors.progress
-                              : SystemMouseCursors.click,
-                          onTap: choosing ? null : onChoose,
-                          child: ColoredBox(
-                            color: dragging
-                                ? palette.cinnabar.withValues(alpha: .055)
-                                : Colors.transparent,
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                vertical: simple ? 0 : 56,
-                              ),
-                              child: Center(
-                                child: SingleChildScrollView(
-                                  primary: false,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 8,
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        dragging ? '放' : '卷',
-                                        style: TextStyle(
-                                          fontFamily: DeskType.kai,
-                                          fontFamilyFallback: const ['KaiTi'],
-                                          fontSize: tight ? 40 : 56,
-                                          height: 1.1,
-                                          fontWeight: FontWeight.w600,
-                                          color: palette.cinnabar,
-                                        ),
-                                      ),
-                                      SizedBox(height: tight ? 4 : 10),
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
+    final title = dragging ? '松开鼠标，导入书稿' : '把书稿拖到这里';
+    final subtitle = simple ? '自动分章、清理正文，确认后就能导出' : '逐章核对目录和正文，再调整排版';
+
+    return LayoutBuilder(
+      builder: (context, outer) {
+        final margin = outer.maxWidth < 620 ? 12.0 : 18.0;
+        final width = math
+            .min(1200.0, outer.maxWidth - margin * 2)
+            .clamp(0.0, double.infinity)
+            .toDouble();
+        final height = math.max(0.0, outer.maxHeight - 18).toDouble();
+        return Padding(
+          padding: EdgeInsets.fromLTRB(margin, 10, margin, 8),
+          child: Center(
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: Column(
+                children: [
+                  Expanded(
+                    child: Material(
+                      color: palette.card.withValues(
+                        alpha: palette.isDark ? .12 : .20,
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                      clipBehavior: Clip.antiAlias,
+                      child: CustomPaint(
+                        foregroundPainter: _DashedBorderPainter(
+                          color: dragging
+                              ? palette.cinnabar
+                              : palette.inkFaint.withValues(alpha: .48),
+                          radius: 16,
+                          dashed: true,
+                        ),
+                        child: Semantics(
+                          button: true,
+                          label: '选择书稿文件，支持 TXT、EPUB 和 DOCX',
+                          child: KeyedSubtree(
+                            key: const ValueKey('welcome-pick-button'),
+                            child: InkWell(
+                              key: const ValueKey('welcome-drop-area'),
+                              mouseCursor: choosing
+                                  ? SystemMouseCursors.progress
+                                  : SystemMouseCursors.click,
+                              onTap: choosing ? null : onChoose,
+                              child: ColoredBox(
+                                color: dragging
+                                    ? palette.cinnabar.withValues(alpha: .055)
+                                    : Colors.transparent,
+                                child: Center(
+                                  child: SingleChildScrollView(
+                                    primary: false,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 8,
+                                    ),
+                                    child: Column(
+                                      key: const ValueKey('welcome-pick-card'),
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        ThemePrint(style, width: 240),
+                                        const SizedBox(height: 18),
+                                        Text(
                                           title,
+                                          textAlign: TextAlign.center,
                                           style: TextStyle(
                                             fontFamily: DeskType.serif,
-                                            fontFamilyFallback: const [
-                                              'SimSun',
-                                            ],
-                                            fontSize: DeskType.title,
-                                            height: 1.35,
+                                            fontSize: 26,
+                                            letterSpacing: 1.4,
                                             fontWeight: FontWeight.w600,
                                             color: palette.ink,
                                           ),
                                         ),
-                                      ),
-                                      SizedBox(height: tight ? 5 : 8),
-                                      Text(
-                                        hint,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: DeskType.label,
-                                          color: palette.inkFaint,
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          subtitle,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            color: palette.inkSoft,
+                                          ),
                                         ),
-                                      ),
-                                      SizedBox(height: tight ? 10 : 16),
-                                      const Wrap(
-                                        alignment: WrapAlignment.center,
-                                        spacing: 9,
-                                        runSpacing: 8,
-                                        children: [
-                                          _FormatChip(
-                                            letter: 'T',
-                                            name: 'TXT',
-                                            note: '自动认编码',
-                                          ),
-                                          _FormatChip(
-                                            letter: 'E',
-                                            name: 'EPUB',
-                                            note: '提取文字',
-                                          ),
-                                          _FormatChip(
-                                            letter: 'D',
-                                            name: 'DOCX',
-                                            note: '提取文字',
+                                        const SizedBox(height: 24),
+                                        const SizedBox(height: 18),
+                                        Wrap(
+                                          alignment: WrapAlignment.center,
+                                          spacing: 10,
+                                          runSpacing: 8,
+                                          children: [
+                                            for (final format in [
+                                              'TXT',
+                                              'EPUB',
+                                              'DOCX',
+                                            ])
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 14,
+                                                      vertical: 7,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: palette.cinnabarWash,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        999,
+                                                      ),
+                                                  border: Border.all(
+                                                    color: palette.cinnabar
+                                                        .withValues(alpha: .28),
+                                                  ),
+                                                ),
+                                                child: Text(
+                                                  format,
+                                                  style: TextStyle(
+                                                    fontSize: DeskType.label,
+                                                    fontWeight: FontWeight.w700,
+                                                    letterSpacing: .6,
+                                                    color: palette.cinnabar,
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                        if (hasRecoverableSession) ...[
+                                          const SizedBox(height: 12),
+                                          OutlinedButton.icon(
+                                            key: const ValueKey(
+                                              'welcome-recover-button',
+                                            ),
+                                            onPressed: onRecover,
+                                            icon: const Icon(
+                                              Icons.history_rounded,
+                                              size: 15,
+                                            ),
+                                            label: const Text('恢复上次工作流程'),
+                                            style: OutlinedButton.styleFrom(
+                                              minimumSize: const Size(0, 32),
+                                              foregroundColor: palette.inkSoft,
+                                              side: BorderSide(
+                                                color: palette.line,
+                                              ),
+                                              textStyle: const TextStyle(
+                                                fontSize: DeskType.caption,
+                                              ),
+                                            ),
                                           ),
                                         ],
-                                      ),
-                                      SizedBox(height: tight ? 8 : 14),
-                                      Text(
-                                        simple ? '自动清理 · 自动分卷' : '逐条复核 · 自定排版',
-                                        style: TextStyle(
-                                          fontSize: DeskType.caption,
-                                          letterSpacing: .4,
-                                          color: palette.inkSoft,
-                                        ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -852,58 +562,14 @@ class _WelcomePanel extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (!simple) ...[
-                        const Positioned(
-                          top: 6,
-                          left: 4,
-                          right: 4,
-                          child: IgnorePointer(
-                            child: _DeskStepper(step: 0, ready: false),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 8,
-                          left: 16,
-                          right: 16,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: onRecover == null
-                                      ? null
-                                      : TextButton(
-                                          onPressed: onRecover,
-                                          child: const Text(
-                                            '恢复上次工作流程',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                              IgnorePointer(
-                                child: Text(
-                                  '第 1 步 / 共 6 步',
-                                  style: TextStyle(
-                                    color: palette.inkFaint,
-                                    fontSize: DeskType.label,
-                                  ),
-                                ),
-                              ),
-                              const Spacer(),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
-                ),
-              );
-            },
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

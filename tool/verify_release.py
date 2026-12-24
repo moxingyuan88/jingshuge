@@ -131,6 +131,7 @@ def verify(
         binary_names.append(apk_name)
 
     checksums_text = fetch(records["SHA256SUMS.txt"]["url"]).decode("utf-8-sig")
+    _require("\r" not in checksums_text, "invalid_checksum_file")
     checksums = {}
     for line in checksums_text.splitlines():
         if not line.strip():
@@ -166,6 +167,12 @@ def verify(
 
     apk_summary = None
     if apk_name:
+        _require(
+            type(apk_version_code) is int and apk_version_code > 0
+            and isinstance(apk_cert_sha256, str)
+            and CERT_SHA256.fullmatch(apk_cert_sha256.lower()) is not None,
+            "apk_verification_pin_missing",
+        )
         try:
             apk_summary = apk_verifier(
                 fetch(records[apk_name]["url"]),

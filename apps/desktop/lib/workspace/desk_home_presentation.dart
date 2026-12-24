@@ -5,9 +5,11 @@ extension DeskHomePresentation on DeskHomeState {
     if (book == null) {
       return _WelcomePanel(
         simple: false,
+        style: _prefs.themeStyle.shared,
         dragging: _isDragging,
         choosing: _isChoosingFile,
         onChoose: _chooseBook,
+        hasRecoverableSession: _hasRecoverableSession,
         onRecover: widget.store == null || _sessionRestoring
             ? null
             : _recoverLastSession,
@@ -32,31 +34,34 @@ extension DeskHomePresentation on DeskHomeState {
       else
         const SizedBox.shrink(),
       if (_reviewStarted && result != null)
-        ReviewFlow(
-          key: _review,
-          path: book.path,
-          fingerprint: result.fingerprint,
-          inspection: result,
-          initialTitle: _simpleDraftTitle ?? result.suggestedTitle,
-          initialAuthor: _simpleDraftAuthor ?? result.suggestedAuthor,
-          preferences: _prefs,
-          store: widget.store,
-          load: widget.reviewLoader ?? bridge.reviewBook,
-          loadLargeLines:
-              widget.reviewLargeLinesLoader ?? bridge.previewLargeLines,
-          write: widget.reviewWriter,
-          onRestoreVolumes: _setVolumeStarts,
-          volumeStarts: _volumeStarts,
-          volumeCount: outline?.volumeCount,
-          chapterCount: outline?.chapterCount,
-          initialTabIndex: _step <= 2 ? 0 : _step - 2,
-          startOnExport: _step == 5,
-          initialSession: _restoreReview,
-          onStateChanged: _scheduleSessionSave,
-          onPreferencesChanged: _setPreferences,
-          onStepChanged: _reviewStepChanged,
-          onExportComplete: _exportComplete,
-          onExportLocation: _exportLocation,
+        _ModeStableReview(
+          revision: _reviewContentRevision,
+          child: ReviewFlow(
+            key: _review,
+            path: book.path,
+            fingerprint: result.fingerprint,
+            inspection: result,
+            initialTitle: _simpleDraftTitle ?? result.suggestedTitle,
+            initialAuthor: _simpleDraftAuthor ?? result.suggestedAuthor,
+            preferences: _prefs,
+            store: widget.store,
+            load: widget.reviewLoader ?? bridge.reviewBook,
+            loadLargeLines:
+                widget.reviewLargeLinesLoader ?? bridge.previewLargeLines,
+            write: widget.reviewWriter,
+            onRestoreVolumes: _setVolumeStarts,
+            volumeStarts: _volumeStarts,
+            volumeCount: outline?.volumeCount,
+            chapterCount: outline?.chapterCount,
+            initialTabIndex: _step <= 2 ? 0 : _step - 2,
+            startOnExport: _step == 5,
+            initialSession: _restoreReview,
+            onStateChanged: _scheduleSessionSave,
+            onPreferencesChanged: _setPreferences,
+            onStepChanged: _reviewStepChanged,
+            onExportComplete: _exportComplete,
+            onExportLocation: _exportLocation,
+          ),
         )
       else
         const SizedBox.shrink(),

@@ -1,16 +1,16 @@
 # 净书阁 Android
 
-Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Windows 桌面端使用不同界面、依赖和应用版本，共享仓库 Rust 引擎及生成绑定。应用当前版本 `1.6.2`（`pubspec.yaml` 写 `1.6.2+12`，其中 `+12` 是 Android 内部 `versionCode`），包名 `com.jingshuge.app`，最低 API 24。桌面正式版版本号不代表 Android 应用版本。Android 1.6.2 与 Windows 2.4.2 合并在同一个 [GitHub Release v2.4.2](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.2) 发布（APK 附件 `jingshuge-android-1.6.2.apk`）。
+Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Windows 桌面端使用不同界面、依赖和应用版本，共享仓库 Rust 引擎及生成绑定。应用当前版本 `1.7.0`（`pubspec.yaml` 写 `1.7.0+13`，其中 `+13` 是 Android 内部 `versionCode`），包名 `com.jingshuge.app`，最低 API 24。桌面正式版版本号不代表 Android 应用版本。Android 1.7.0 与 Windows 2.5.0 合并在同一个 [GitHub Release v2.5.0](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.0) 发布（APK 附件 `jingshuge-android-1.7.0.apk`）。
 
 ## 功能范围
 
-在文件管理器或其他应用中选中**一个 TXT、EPUB 或 DOCX 文件**，点“分享”或“打开方式”并选择净书阁。应用尚未启动或已经运行时都能接收，可在导入前确认或取消。请分享文件本身，而不是选中的文字或网页链接。若来源应用没有提供文件访问权限，可先将文件保存到本机，再从净书阁选书。
+在文件管理器或其他应用中选中**一个 TXT、EPUB 或 DOCX 文件**，点“分享”或“打开方式”并选择净书阁。应用尚未启动或已经运行时都能接收，可在导入前确认或取消。请分享文件本身，而不是选中的文字或网页链接；若误把文字或链接分享过来，应用只会提示改用文件分享，不会改动当前书稿。若来源应用没有提供文件访问权限，可先将文件保存到本机，再从净书阁选书。应用启动时会顺带清理超过 24 小时的残留分享临时副本（`incoming-*`），不影响正在使用的书稿副本。
 
-首次使用默认进入**简单模式**。点选居中的选书卡片导入 TXT、EPUB 或 DOCX，确认书名、封面、目标阅读器和格式后保存。保存按钮通常固定在底部；键盘弹出、字号较大或高度不足时随页面滚动。
+首次使用默认进入**快速模式**。点选居中的选书卡片导入 TXT、EPUB 或 DOCX，确认书名、封面、目标阅读器和格式后保存。保存按钮通常固定在底部；键盘弹出、字号较大或高度不足时随页面滚动。
 
-简单模式导入时，墨迹从选书触点晕开；没有触点时从中心展开。动画只显示固定题字「去芜存菁，净字成书」和「净书阁」朱印，不为动画读取书稿或简介。读取完成后点击可跳过，开启系统减弱动画时不播放。
+快速模式导入时，墨迹从选书触点晕开；没有触点时从中心展开。动画只显示固定题字「去芜存菁，净字成书」和「净书阁」朱印，不为动画读取书稿或简介。读取完成后点击可跳过，开启系统减弱动画时不播放。
 
-点按或左右拖动顶栏胶囊切换简单和详细模式。**详细模式**可在“文件 / 清理 / 书籍 / 排版 / 导出”五步间滑动，或用底部悬浮栏点按、拖动切页。可查看原文卷章标题、逐条复核清理建议、手工改行和接句、编辑书目与封面。排版支持通用 / 微信读书 / 多看阅读 / Readest 四种预设，也可调整字号、行高、页边距、首行缩进、段落模式、目录页与合并换行。
+点按或左右拖动顶栏胶囊切换快速和详细模式。**详细模式**可在“文件 / 清理 / 书籍 / 排版 / 导出”五步间滑动，或用底部悬浮栏点按、拖动切页。可查看原文卷章标题、逐条复核清理建议、手工改行和接句、编辑书目与封面。排版支持通用 / 微信读书 / 多看阅读 / Readest 四种预设，也可调整字号、行高、页边距、首行缩进、段落模式、目录页与合并换行。
 
 解析后，应用将书稿复制到私有目录 `library/`，自动保存本次编辑。正常重开从首页开始，只有覆盖安装新版本才恢复上次工作流程。保存文件后可选择阅读器打开，导出成功后自动清空工作台。
 
@@ -25,9 +25,9 @@ Android 是主仓库 `apps/android/` 下独立维护的 Flutter 应用，与 Win
 
 ## 版本、分发与隐私
 
-- 版本独立于桌面 v2.x，采用语义化版本；`pubspec.yaml` 写 `versionName+versionCode`（当前 `1.6.2+12`），用户可见版本为 `1.6.2`，`+N` 仅用于系统判断覆盖升级且每次发布递增。Android 不单独发 Release：与 Windows 合并在同一个标签 `v<桌面版本>` 的发布页，标题为“净书阁 <桌面版本>（Windows 桌面版 + Android <安卓版本>）”，更新说明写在同一份 `RELEASE_NOTES_<桌面版本>.md` 中。
+- 版本独立于桌面 v2.x，采用语义化版本；`pubspec.yaml` 写 `versionName+versionCode`（当前 `1.7.0+13`），用户可见版本为 `1.7.0`，`+N` 仅用于系统判断覆盖升级且每次发布递增。Android 不单独发 Release：与 Windows 合并在同一个标签 `v<桌面版本>` 的发布页，标题为“净书阁 <桌面版本>（Windows 桌面版 + Android <安卓版本>）”，更新说明写在同一份 `RELEASE_NOTES_<桌面版本>.md` 中。
 - 检查更新读取仓库根目录的 `android-version.json`（与桌面端的 `version.json` 分开维护）；发布时同步更新该文件、`lib/core/update/update_check.dart` 的 `kAndroidAppVersion` 与 `pubspec.yaml`，`tool/check_consistency.py` 会校验三者一致，并要求 `android-version.json` 与 `version.json` 的 `url` 指向同一个合并 Release。
-- 构建、附件命名、发布步骤与用户安装说明见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)；当前版本的合并发布说明见 [RELEASE_NOTES_2.4.2.md](../../RELEASE_NOTES_2.4.2.md)。
+- 构建、附件命名、发布步骤与用户安装说明见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)；当前版本的合并发布说明见 [RELEASE_NOTES_2.5.0.md](../../RELEASE_NOTES_2.5.0.md)。
 - 项目不做代码签名，`release` 包使用调试签名，仅通过 GitHub Release 分发 APK；安装时需允许“安装未知应用”。发布机必须保留 `~/.android/debug.keystore`，证书 SHA-256 指纹固定在 `apps/android/release-signing.json`，供 `tool/verify_release.py` 核对。
 - 隐私说明见 [docs/PRIVACY.md](docs/PRIVACY.md)：不收集、不上传数据；正式版仅申请网络权限用于检查更新（只读取 `android-version.json`，可关闭每周自动检查），书稿与编辑内容只在本机处理；清单关闭系统自动备份与设备迁移（`allowBackup=false`、`fullBackupContent=false`、`dataExtractionRules` 全部排除）。
 - 许可：APK 在 `assets/licenses/` 内置 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md` 与 `ANDROID_NOTICES.md`，“关于与致谢”可离线查看；`assets/licenses/` 中的前三个文件与仓库根目录保持同步，由 `tool/check_consistency.py` 校验。
@@ -83,7 +83,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_apk.ps1 -Mode deb
 
 构建脚本默认同步共享文件，并固定 `--target-platform android-arm64`，安装包只含 `arm64-v8a`（自 1.2.0 起不再打包 `x86_64` 模拟器库，1.3.0 起因内置 boko 增至约 25 MB；Gradle 同时排除 32 位与 x86 / x86_64 残留库）。`-SkipSync` 只适用于本地已准备好绑定及原生库的构建。APK 输出为 `build/app/outputs/flutter-apk/app-debug.apk`；`-Mode release` 输出 `app-release.apk`（AOT，调试签名），真机验收手感与流畅度时优先安装 release 包。中文路径下 release 的 AOT 快照器会因路径编码失败，需把 `apps/android`、`packages/cover_art`、`packages/reader_profile` 按原相对位置复制到纯 ASCII 路径后执行 `flutter build apk --release --target-platform android-arm64`（本地已用此方式生成并安装 `app-release.apk`）。
 
-1.6.2（versionCode 12）仅分发 `arm64-v8a` APK。自动化测试覆盖简单模式导入、模式切换、底栏交互、主题与窄屏布局、清理与导出、会话恢复、更新和许可，详见[回归指南](../../docs/REGRESSION_GUIDE.md)。Android 12 及以上启动过渡、真机覆盖升级和阅读器显示效果需另行验收。
+1.7.0（versionCode 13）仅分发 `arm64-v8a` APK。自动化测试覆盖快速模式导入、模式切换、底栏交互、主题与窄屏布局、清理与导出、会话恢复、更新和许可，详见[回归指南](../../docs/REGRESSION_GUIDE.md)。Android 12 及以上启动过渡、真机覆盖升级和阅读器显示效果需另行验收。
 
 首次在新环境构建时，请先设置下列镜像变量，否则 Flutter 引擎产物会从 `storage.googleapis.com` 拉取并在国内网络下长时间停滞：
 
@@ -112,4 +112,4 @@ adb shell monkey -p com.jingshuge.app 1
 
 ## 发布构建
 
-项目决定不做代码签名，`release` 构建继续使用调试签名，分发 APK 时需提示用户允许安装未知来源；应用商店上架暂不考虑。Android 版本独立于桌面 v2.x.x，但不单独发布：当前 Android 1.6.2 随合并 Release `v2.4.2`（标题“净书阁 2.4.2（Windows 桌面版 + Android 1.6.2）”）发布，同页附件含 Windows 安装程序、免安装包、安装清单、`jingshuge-android-1.6.2.apk`、合并的 `SHA256SUMS.txt` 与 `RELEASE_NOTES_2.4.2.md`；版本递增、ASCII 路径构建、校验与 `gh release create` 合并发布步骤见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)。
+项目决定不做代码签名，`release` 构建继续使用调试签名，分发 APK 时需提示用户允许安装未知来源；应用商店上架暂不考虑。Android 版本独立于桌面 v2.x.x，但不单独发布：当前 Android 1.7.0 随合并 Release `v2.5.0`（标题“净书阁 2.5.0（Windows 桌面版 + Android 1.7.0）”）发布，同页附件含 Windows 安装程序、免安装包、安装清单、`jingshuge-android-1.7.0.apk`、合并的 `SHA256SUMS.txt` 与 `RELEASE_NOTES_2.5.0.md`；版本递增、ASCII 路径构建、校验与 `gh release create` 合并发布步骤见 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)。

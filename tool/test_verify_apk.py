@@ -73,6 +73,27 @@ def _start_element(name: str, attributes: list[tuple[str, str, object]]) -> byte
     return _string_pool(strings) + bytes(body)
 
 
+def _end_element(name: str) -> bytes:
+    body = bytearray()
+    body += struct.pack("<HH", 0x0103, 16)
+    body += struct.pack("<I", 24)
+    body += struct.pack("<I", 1)  # line number
+    body += struct.pack("<I", 0xFFFFFFFF)  # comment
+    body += struct.pack("<II", 0xFFFFFFFF, 0)  # namespace, name index
+    return _string_pool([name]) + bytes(body)
+
+
+def _view_intent_chunks(mime: str) -> list[bytes]:
+    return [
+        _start_element("intent", []),
+        _start_element("action", [("name", "string", "android.intent.action.VIEW")]),
+        _end_element("action"),
+        _start_element("data", [("mimeType", "string", mime)]),
+        _end_element("data"),
+        _end_element("intent"),
+    ]
+
+
 def build_manifest(
     *,
     version: str = "1.3.1",
@@ -83,6 +104,12 @@ def build_manifest(
     allow_backup: bool | None = False,
     full_backup_content: bool | None = False,
     data_extraction_rules: bool = True,
+    view_query_mimes: tuple[str, ...] = (
+        "application/epub+zip",
+        "application/vnd.amazon.ebook",
+        "application/x-kfx",
+    ),
+    activity_view_mimes: tuple[str, ...] = (),
     permissions: tuple[str, ...] = (
         "android.permission.INTERNET",
         "com.jingshuge.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
@@ -101,9 +128,13 @@ def build_manifest(
         _start_element(
             "uses-sdk", [("minSdkVersion", "int", min_sdk), ("targetSdkVersion", "int", target_sdk)]
         ),
+        _end_element("uses-sdk"),
     ]
     for permission in permissions:
-        chunks.append(_start_element("uses-permission", [("name", "string", permission)]))
+        chunks.extend([
+            _start_element("uses-permission", [("name", "string", permission)]),
+            _end_element("uses-permission"),
+        ])
     application: list[tuple[str, str, object]] = []
     if allow_backup is not None:
         application.append(("allowBackup", "bool", allow_backup))
@@ -112,6 +143,19 @@ def build_manifest(
     if data_extraction_rules:
         application.append(("dataExtractionRules", "ref", 0x7F0E0000))
     chunks.append(_start_element("application", application))
+    if activity_view_mimes:
+        chunks.append(_start_element("activity", []))
+        chunks.append(_start_element("intent-filter", []))
+        for mime in activity_view_mimes:
+            chunks.extend(_view_intent_chunks(mime))
+        chunks.append(_end_element("intent-filter"))
+        chunks.append(_end_element("activity"))
+    chunks.append(_end_element("application"))
+    chunks.append(_start_element("queries", []))
+    for mime in view_query_mimes:
+        chunks.extend(_view_intent_chunks(mime))
+    chunks.append(_end_element("queries"))
+    chunks.append(_end_element("manifest"))
     payload = b"".join(chunks)
     header = struct.pack("<HHI", 0x0003, 8, 8 + len(payload))
     return header + payload
@@ -240,6 +284,66 @@ class ApkVerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(verify_apk.ApkError, "^apk_license_assets_missing$"):
             verify_apk.verify_apk_bytes(data, version="1.3.1", version_code=6)
 
+    def test_queries_require_view_mimes_for_exported_formats(self):
+        self.assertEqual(
+            verify_apk.query_view_mimes(
+                build_manifest(view_query_mimes=("application/epub+zip",))
+            ),
+            {"application/epub+zip"},
+        )
+        for mimes in (
+            (),
+            ("application/epub+zip",),
+            ("application/epub+zip", "application/vnd.amazon.ebook"),
+            ("application/epub+zip", "application/x-kfx"),
+        ):
+            with self.subTest(mimes=mimes):
+                with self.assertRaisesRegex(verify_apk.ApkError, "^apk_queries_mismatch$"):
+                    self.verify(manifest=build_manifest(view_query_mimes=mimes))
+
+        # MIME filters on our own activity do not grant package visibility for queries.
+        with self.assertRaisesRegex(verify_apk.ApkError, "^apk_queries_mismatch$"):
+            self.verify(
+                manifest=build_manifest(
+                    view_query_mimes=(),
+                    activity_view_mimes=tuple(verify_apk.REQUIRED_VIEW_QUERY_MIMES),
+                )
+            )
+
+    def test_license_assets_reject_crlf_and_repo_byte_mismatch(self):
+        crlf_license = b"GNU GENERAL PUBLIC LICENSE\r\nVersion 3\r\n"
+        with self.assertRaisesRegex(verify_apk.ApkError, "^apk_license_line_endings$"):
+            self.verify(extra_files={
+                "assets/flutter_assets/assets/licenses/LICENSE": crlf_license,
+            })
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            sources = {
+                "LICENSE": b"GNU GENERAL PUBLIC LICENSE\nVersion 3\n",
+                "NOTICE": b"JingShuGe Copyright (C) 2026\n",
+                "THIRD_PARTY_NOTICES.md": b"# notices\n",
+            }
+            for name, data in sources.items():
+                (root / name).write_bytes(data)
+            extra = {
+                f"assets/flutter_assets/assets/licenses/{name}": data
+                for name, data in sources.items()
+            }
+            apk = build_synthetic_apk(cert=CERT, extra_files=extra)
+            report = verify_apk.verify_apk_bytes(
+                apk, version="1.3.1", version_code=6,
+                cert_sha256=CERT_SHA, license_root=root,
+            )
+            self.assertTrue(report["ok"])
+
+            (root / "LICENSE").write_bytes(sources["LICENSE"].replace(b"\n", b"\r\n"))
+            with self.assertRaisesRegex(verify_apk.ApkError, "^apk_license_mismatch$"):
+                verify_apk.verify_apk_bytes(
+                    apk, version="1.3.1", version_code=6,
+                    cert_sha256=CERT_SHA, license_root=root,
+                )
+
     def test_signature_certificate_and_archive_errors(self):
         with self.assertRaisesRegex(verify_apk.ApkError, "^apk_signature_missing$"):
             self.verify(signed=False)
@@ -257,9 +361,14 @@ class ApkVerificationTests(unittest.TestCase):
             self.verify(extra_files={"AndroidManifest.xml": manifest[:12]})
 
     def test_cli_reports_json_for_valid_and_invalid_files(self):
+        repo_root = Path(verify_apk.__file__).resolve().parents[1]
+        real_licenses = {
+            f"assets/flutter_assets/assets/licenses/{name}": (repo_root / name).read_bytes()
+            for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md")
+        }
         with TemporaryDirectory() as folder:
             apk = Path(folder) / "sample.apk"
-            apk.write_bytes(build_synthetic_apk(cert=CERT))
+            apk.write_bytes(build_synthetic_apk(cert=CERT, extra_files=real_licenses))
             output = io.StringIO()
             with redirect_stdout(output):
                 code = verify_apk.main([

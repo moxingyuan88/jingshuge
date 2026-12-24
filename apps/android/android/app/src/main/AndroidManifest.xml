@@ -69,5 +69,14 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="application/epub+zip" />
         </intent>
+        <!-- Package visibility for opening saved AZW3/KFX exports with external readers. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.amazon.ebook" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/x-kfx" />
+        </intent>
     </queries>
 </manifest>

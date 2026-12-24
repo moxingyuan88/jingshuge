@@ -129,9 +129,9 @@ class _PaperPainter extends CustomPainter {
       oldDelegate.palette != palette;
 }
 
-/// The red seal used in the title bar and decorative headers.
+/// The red seal used on decorative book headers.
 class DeskSeal extends StatelessWidget {
-  const DeskSeal({super.key, this.size = 28, this.glyph = '書'});
+  const DeskSeal({super.key, this.size = 28, this.glyph = '卷'});
 
   final double size;
   final String glyph;
@@ -205,7 +205,12 @@ class DeskLoadingIndicator extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const DeskSeal(size: 35, glyph: '書'),
+              const Image(
+                image: AssetImage('assets/app_icon.png'),
+                width: 35,
+                height: 35,
+                filterQuality: FilterQuality.high,
+              ),
               const SizedBox(width: 12),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

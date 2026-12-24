@@ -18,6 +18,16 @@ class IncomingBooks(private val context: Context, messenger: BinaryMessenger) {
     companion object {
         fun handles(intent: Intent) = intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_VIEW
         private const val LIMIT = 256L * 1024 * 1024
+        private const val STALE_CACHE_MS = 24L * 60 * 60 * 1000
+
+        fun isStaleCacheFile(
+            name: String,
+            path: String,
+            lastModified: Long,
+            now: Long,
+            activePaths: Set<String>,
+            ttlMs: Long = STALE_CACHE_MS,
+        ): Boolean = name.startsWith("incoming-") && path !in activePaths && now - lastModified >= ttlMs
     }
 
     private val channel = MethodChannel(messenger, "jingshuge/incoming_books")
@@ -70,13 +80,35 @@ class IncomingBooks(private val context: Context, messenger: BinaryMessenger) {
         }
     }
 
+    /** Remove leftover copies from dead processes without touching active or fresh files. */
+    fun cleanStaleFiles(now: Long = System.currentTimeMillis()) {
+        val active = pending?.get("path")?.let { setOf(it) }.orEmpty() + delivered
+        context.cacheDir.listFiles()?.forEach { file ->
+            if (file.isFile && isStaleCacheFile(file.name, file.absolutePath, file.lastModified(), now, active)) {
+                file.delete()
+            }
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun copyBook(intent: Intent): Map<String, String> {
         val invalid = mapOf("error" to "请分享单个 TXT、EPUB 或 DOCX 文件，而不是文字或链接。")
         val clip = intent.clipData
         if (clip != null && clip.itemCount != 1) return invalid
-        val uri = (if (intent.action == Intent.ACTION_VIEW) intent.data else
-            intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: clip?.getItemAt(0)?.uri) ?: return invalid
+        val uri = if (intent.action == Intent.ACTION_VIEW) intent.data else
+            (intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: clip?.getItemAt(0)?.uri ?: intent.data)
+        if (uri == null) {
+            val textOnly = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.isNotBlank() == true ||
+                clip?.getItemAt(0)?.text?.isNotBlank() == true ||
+                (intent.action == Intent.ACTION_SEND && intent.type == "text/plain")
+            return mapOf(
+                "error" to if (textOnly) {
+                    "收到的是文字或网页链接，当前书稿未改动。请在文件管理器中长按 TXT、EPUB 或 DOCX 文件选择分享。"
+                } else {
+                    "请分享单个 TXT、EPUB 或 DOCX 文件。"
+                },
+            )
+        }
         val authority = uri.authority ?: return invalid
         if (uri.scheme != "content" || authority.substringAfterLast('@').startsWith(context.packageName) ||
             context.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) != PackageManager.PERMISSION_GRANTED) return invalid

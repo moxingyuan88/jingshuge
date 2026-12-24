@@ -75,7 +75,7 @@ void _setWindow(WidgetTester tester, {bool narrow = false}) {
 }
 
 Future<void> _chooseBook(WidgetTester tester) async {
-  final choose = find.text('把 TXT、EPUB 或 DOCX 拖到这里');
+  final choose = find.byKey(const ValueKey('welcome-pick-button'));
   await tester.ensureVisible(choose);
   await tester.tap(choose);
   await tester.pump();
@@ -187,7 +187,20 @@ void main() {
 
     await _chooseBook(tester);
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('更换书稿'));
+    // Ink overlay blocks child taps while reading; a native OS file drop still
+    // arrives through DropTarget, just like a real desktop drag-and-drop.
+    tester.widget<DropTarget>(find.byType(DropTarget).first).onDragDone!(
+      DropDoneDetails(
+        files: [
+          DropItemFile(
+            <String>['synthetic', '新稿.txt'].join(Platform.pathSeparator),
+            name: '新稿.txt',
+          ),
+        ],
+        localPosition: const Offset(300, 300),
+        globalPosition: const Offset(300, 300),
+      ),
+    );
     await tester.pump();
 
     secondResult.complete(_report(encoding: 'GB18030', lineCount: 160));
@@ -350,20 +363,13 @@ void _numberingTests() {
           name: '第一卷',
           startLine: 1,
           chapterCount: 3,
-          chapters: <OutlineChapter>[
-            _numbered(1),
-            _numbered(2),
-            _numbered(5),
-          ],
+          chapters: <OutlineChapter>[_numbered(1), _numbered(2), _numbered(5)],
         ),
         OutlineVolume(
           name: '第二卷',
           startLine: 9,
           chapterCount: 2,
-          chapters: <OutlineChapter>[
-            _numbered(1),
-            _numbered(1),
-          ],
+          chapters: <OutlineChapter>[_numbered(1), _numbered(1)],
         ),
       ],
     );
@@ -386,7 +392,12 @@ void _numberingTests() {
           startLine: 1,
           chapterCount: 1,
           chapters: <OutlineChapter>[
-            OutlineChapter(title: '楔子', number: null, startLine: 1, endLineInclusive: 3),
+            OutlineChapter(
+              title: '楔子',
+              number: null,
+              startLine: 1,
+              endLineInclusive: 3,
+            ),
           ],
         ),
       ],

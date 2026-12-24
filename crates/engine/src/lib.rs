@@ -39,6 +39,6 @@ mod tests {
     #[test]
     fn exposes_a_versioned_engine_contract() {
         assert_eq!(ENGINE_API_VERSION, 8);
-        assert_eq!(engine_version(), "2.4.2");
+        assert_eq!(engine_version(), "2.5.0");
     }
 }

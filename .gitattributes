@@ -2,3 +2,13 @@
 # Keep their bytes untouched on every platform.
 third_party/rust-license-supplements/** -text
 third_party/boko/** -text
+
+# Bundled verbatim into release archives and APKs; keep LF across Windows checkouts.
+LICENSE text eol=lf
+NOTICE text eol=lf
+THIRD_PARTY_NOTICES.md text eol=lf
+apps/android/assets/licenses/LICENSE text eol=lf
+apps/android/assets/licenses/NOTICE text eol=lf
+apps/android/assets/licenses/THIRD_PARTY_NOTICES.md text eol=lf
+apps/android/assets/licenses/ANDROID_NOTICES.md text eol=lf
+apps/android/assets/fonts/OFL.txt text eol=lf

@@ -107,7 +107,7 @@ void main() {
       }
     }
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('workflow-floating-bar')), findsOneWidget);
+    expect(find.byKey(const ValueKey('workflow-floating-bar')), findsNothing);
     await capture('detail');
     await tester.tap(find.byKey(const ValueKey('settings-page')));
     await tester.pumpAndSettle();

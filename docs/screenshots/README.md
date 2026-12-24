@@ -1,6 +1,6 @@
 # 界面截图
 
-Windows 2.4.2 与 Android 1.6.2 的界面由 Flutter 组件测试渲染，非设备实拍。仅使用合成书稿，不含真实语料或本机路径。
+Windows 2.5.0 与 Android 1.7.0 的界面由 Flutter 组件测试渲染，非设备实拍。仅使用合成书稿，不含真实语料或本机路径。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -12,8 +12,8 @@ Windows 2.4.2 与 Android 1.6.2 的界面由 Flutter 组件测试渲染，非设
 | `06-export.png` | 导出与封面预览 |
 | `07-settings-update.png` | 设置 · 数据与更新（检查更新） |
 | `08-dark-cleanup.png` | 深色主题清理正文 |
-| `android-home.png` | 安卓简单模式选书 · 丹霞 |
-| `android-detail.png` | 安卓详细模式与底部导航 · 花信 |
+| `android-home.png` | 安卓快速模式选书 · 丹霞 |
+| `android-detail.png` | 安卓详细模式选书（载入书稿后浮现底部导航）· 花信 |
 | `android-indigo.png` | 安卓主题设置 · 海上月（深色） |
 | `overview.png` | 桌面封面编辑与安卓深色设置的组合图 |
 

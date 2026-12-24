@@ -1,6 +1,6 @@
 {
-  "version": "1.6.2",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.2",
-  "notes": "1.6.2：可从其他应用分享单本 TXT、EPUB 或 DOCX 到净书阁，拖动顶栏胶囊切换模式。明暗默认跟随系统，优化详细模式布局和 EPUB 重名文件兼容性。",
+  "version": "1.7.0",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.0",
+  "notes": "1.7.0：简单模式更名快速模式，空导入页收起底栏并在导入动画后浮现，主题深浅切换平滑过渡；修复分享文件名与若干导入边界。",
   "date": "2026-12-24"
 }

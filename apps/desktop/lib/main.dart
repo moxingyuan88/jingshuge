@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:jingshuge_cover_art/theme_crossfade.dart';
 
 import 'src/rust/api.dart' as rust_api;
 import 'src/rust/frb_generated.dart';
@@ -122,42 +123,50 @@ class JingShuGeApp extends StatelessWidget {
           DeskThemeMode.dark => ThemeMode.dark,
           DeskThemeMode.system => ThemeMode.system,
         };
-        return MaterialApp(
-          title: '净书阁',
-          debugShowCheckedModeBanner: false,
-          theme: DeskTheme.lightFor(
-            fontFamily: preferences.fontFamily,
-            style: preferences.themeStyle,
-          ),
-          darkTheme: DeskTheme.darkFor(
-            fontFamily: preferences.fontFamily,
-            style: preferences.themeStyle,
-          ),
+        return ThemeCrossfade(
           themeMode: themeMode,
-          themeAnimationDuration: const Duration(milliseconds: 480),
-          themeAnimationCurve: Curves.easeInOutCubic,
-          builder: (context, child) {
-            final media = MediaQuery.of(context);
-            return MediaQuery(
-              data: media.copyWith(
-                textScaler: _DesktopTextScaler(
-                  media.textScaler,
-                  preferences.fontScale,
+          transitionKey: preferences.themeStyle,
+          builder: (context, brightness) => MaterialApp(
+            title: '净书阁',
+            debugShowCheckedModeBanner: false,
+            theme: DeskTheme.lightFor(
+              fontFamily: preferences.fontFamily,
+              style: preferences.themeStyle,
+            ),
+            darkTheme: DeskTheme.darkFor(
+              fontFamily: preferences.fontFamily,
+              style: preferences.themeStyle,
+            ),
+            // ThemeCrossfade already switches from old pixels to new pixels
+            // smoothly; underneath it the app uses one coherent target theme
+            // so inputDecorationTheme and brightness painters never mismatch.
+            themeMode: brightness == Brightness.dark
+                ? ThemeMode.dark
+                : ThemeMode.light,
+            themeAnimationDuration: Duration.zero,
+            builder: (context, child) {
+              final media = MediaQuery.of(context);
+              return MediaQuery(
+                data: media.copyWith(
+                  textScaler: _DesktopTextScaler(
+                    media.textScaler,
+                    preferences.fontScale,
+                  ),
                 ),
-              ),
-              child: child!,
-            );
-          },
-          home: DeskHome(
-            key: homeKey,
-            engineConnected: engineConnected,
-            bookPicker: bookPicker,
-            inspectionService: inspectionService,
-            preferences: preferences,
-            onPreferencesChanged: _setPreferences,
-            store: _desktopStore,
-            initialSession: initialSession,
-            customCleanupValidator: customCleanupValidator,
+                child: child!,
+              );
+            },
+            home: DeskHome(
+              key: homeKey,
+              engineConnected: engineConnected,
+              bookPicker: bookPicker,
+              inspectionService: inspectionService,
+              preferences: preferences,
+              onPreferencesChanged: _setPreferences,
+              store: _desktopStore,
+              initialSession: initialSession,
+              customCleanupValidator: customCleanupValidator,
+            ),
           ),
         );
       },

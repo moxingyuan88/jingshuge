@@ -9,7 +9,6 @@ extension _FlowBookInfo on ReviewFlowState {
     Key? fieldKey,
     int maxLines = 1,
     bool expand = false,
-    ValueChanged<String>? onChanged,
   }) {
     final field = TextField(
       key: fieldKey,
@@ -17,7 +16,6 @@ extension _FlowBookInfo on ReviewFlowState {
       maxLines: expand ? null : maxLines,
       expands: expand,
       textAlignVertical: expand ? TextAlignVertical.top : null,
-      onChanged: onChanged,
       style: const TextStyle(fontSize: DeskType.body),
       decoration: InputDecoration(
         hintText: hint,
@@ -150,14 +148,12 @@ extension _FlowBookInfo on ReviewFlowState {
           fieldKey: const ValueKey('epub-title'),
           hint: '留空则取文件名',
           note: '电子书必填',
-          onChanged: (_) => setState(() {}),
         );
         final authorField = _metaField(
           label: '作者',
           controller: _author,
           fieldKey: const ValueKey('epub-author'),
           hint: '可留空',
-          onChanged: (_) => setState(() {}),
         );
         final translatorField = _metaField(
           label: '译者',
@@ -294,7 +290,10 @@ extension _FlowBookInfo on ReviewFlowState {
           ),
         ),
         const SizedBox(height: 5),
-        _coverStyleGrid(context),
+        ValueListenableBuilder<int>(
+          valueListenable: _bookMetadataRevision,
+          builder: (context, _, _) => _coverStyleGrid(context),
+        ),
         const SizedBox(height: 7),
         Text(
           '配色',
@@ -423,6 +422,16 @@ extension _FlowBookInfo on ReviewFlowState {
     BuildContext context, {
     required double width,
     required double height,
+  }) => ValueListenableBuilder<int>(
+    valueListenable: _bookMetadataRevision,
+    builder: (context, _, _) =>
+        _coverPreviewContent(context, width: width, height: height),
+  );
+
+  Widget _coverPreviewContent(
+    BuildContext context, {
+    required double width,
+    required double height,
   }) {
     final palette = context.palette;
     if (_coverPng.isEmpty) {
@@ -435,7 +444,7 @@ extension _FlowBookInfo on ReviewFlowState {
           borderRadius: BorderRadius.circular(5),
           child: sourceCover.isNotEmpty
               ? Image.memory(
-                  Uint8List.fromList(sourceCover),
+                  _cachedSourceCoverBytes(sourceCover),
                   key: const ValueKey('source-cover-preview'),
                   fit: BoxFit.cover,
                   gaplessPlayback: true,

@@ -1,0 +1,22 @@
+name: Verify published release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag, e.g. v2.4.2
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Verify release assets and pinned APK certificate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tool/verify_release.py --repo "${{ github.repository }}" --tag "${{ inputs.tag }}"

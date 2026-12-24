@@ -59,7 +59,7 @@ JingShuGe contributors 所有。许可证全文见同目录 `LICENSE`（GPL-3.0 
    全文与各字体版权、来源、版本、文件哈希见 apps/desktop/assets/fonts/OFL.txt。
    字体：净书阁宋体、净书阁黑体、净书阁楷体、净书阁仿宋、净书阁圆体。
    说明：均从上游 OFL 字体子集化（仅删除未用字形，未改动字形轮廓）并改名，不使用任何
-         保留字体名；原版权声明完整保留。嵌入字体导出电子书时，EPUB 内附 OFL.txt。
+         保留字体名；原版权声明完整保留。桌面端嵌入字体导出电子书时，EPUB 内附 OFL.txt。
 
 5. Microsoft Visual C++ x64 运行库
    版权：Microsoft Corporation
@@ -74,6 +74,8 @@ JingShuGe contributors 所有。许可证全文见同目录 `LICENSE`（GPL-3.0 
    - AndroidX / Jetpack 运行时（Apache-2.0，经 Gradle 依赖打包）
    - 液态玻璃底栏的弹簧与形变参数参考 react-native-liquid-tabs 与 liquid_glass_easy，
      未包含其代码。
+   - 内置圆体与楷体（SIL OFL 1.1 子集修改版，仅用于界面与题字，不嵌入导出书籍）；
+     版权、哈希与 OFL 全文见 APK 内 assets/fonts/OFL.txt。
    APK 的 assets/licenses/ 内置本项目 LICENSE、NOTICE、THIRD_PARTY_NOTICES.md 与
    ANDROID_NOTICES.md，应用内“关于与致谢”可离线查看；Flutter pub 依赖的完整许可文本
    由 Flutter 自动汇总在 assets/flutter_assets/NOTICES.Z。

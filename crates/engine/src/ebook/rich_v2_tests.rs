@@ -668,6 +668,59 @@ fn rich_v2_css_sanitizer_handles_obfuscated_import_and_limits() {
 }
 
 #[test]
+fn rich_v2_css_sanitizer_respects_quotes_boundaries_and_rule_end() {
+    let css = r#".a { content: "!important"; } .b { content: "important"; } .c { font-family: myurl(sans); } .d { background: URL( https://evil.invalid/a.png ); } .e { background: dataurl(x); }"#;
+    let cleaned = super::package::sanitize_source_css(css);
+    assert!(
+        cleaned.contains(r#".a { content: "!important"; }"#),
+        "{cleaned}"
+    );
+    assert!(cleaned.contains("myurl(sans)"), "{cleaned}");
+    assert!(cleaned.contains("dataurl(x)"), "{cleaned}");
+    assert!(!cleaned.contains("evil.invalid"), "{cleaned}");
+    assert!(cleaned.contains(".d { background: none; }"), "{cleaned}");
+
+    let pad = format!("{} }} {}", "x".repeat(256 * 1024 - 40), "x".repeat(64));
+    let long = format!(".keep{{color:red}}.s{{content:\"{pad}\"}}.tail{{color:blue}}");
+    let truncated = super::package::sanitize_source_css(&long);
+    assert_eq!(
+        truncated, ".keep{color:red}",
+        "字符串内的 }} 不应被当作规则边界"
+    );
+}
+
+#[test]
+fn rich_v2_css_sanitizer_handles_image_functions() {
+    let css = r#".a { background: image("https://evil.invalid/pic.png"); }
+.b { background: image-set("https://evil.invalid/1x.png" 1x, url(https://evil.invalid/2x.png) 2x, linear-gradient(red, blue) 3x); }
+.c { background: IMAGE( url(data:image/png;base64,AAAA) ); }
+.d { background: -webkit-image-set("data:image/png;base64,AAAA" 1x, "local.png" 2x); }
+.e { content: "https://keep.example/page"; }
+.f { background: myimage("https://evil.invalid/keep.png"); }
+.g { background: image(cross-fade("https://evil.invalid/a.png", #fff, 50%)); }"#;
+    let cleaned = super::package::sanitize_source_css(css);
+    let expected = [
+        ".a { background: image(none); }",
+        ".b { background: image-set(none 1x, none 2x, linear-gradient(red, blue) 3x); }",
+        ".c { background: IMAGE( url(data:image/png;base64,AAAA) ); }",
+        r#".d { background: -webkit-image-set("data:image/png;base64,AAAA" 1x, none 2x); }"#,
+        r#".e { content: "https://keep.example/page"; }"#,
+        r#".f { background: myimage("https://evil.invalid/keep.png"); }"#,
+        ".g { background: image(cross-fade(none, #fff, 50%)); }",
+    ];
+    assert_eq!(cleaned.lines().collect::<Vec<_>>(), expected);
+
+    let mut nested = String::from("image(");
+    nested.push_str(&"image(".repeat(200));
+    nested.push_str("\"https://evil.invalid/deep.png\"");
+    nested.push_str(&")".repeat(201));
+    let bounded = super::package::sanitize_source_css(&format!(".n {{ background: {nested}; }}"));
+    assert!(!bounded.contains("evil.invalid"), "{bounded}");
+    assert!(bounded.contains("none"), "{bounded}");
+    assert_eq!(bounded.matches('(').count(), bounded.matches(')').count());
+}
+
+#[test]
 fn custom_nav_ncx_no_shared_src_with_different_play_order() {
     let opf = r#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>合成同落点目录集</dc:title><dc:language>zh-CN</dc:language></metadata>

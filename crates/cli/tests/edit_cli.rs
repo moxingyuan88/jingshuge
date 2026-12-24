@@ -324,6 +324,46 @@ fn volume_start_renames_and_heading_renames_combine_with_a_plan() {
 }
 
 #[test]
+fn volume_start_alone_needs_no_fingerprint_but_checks_given_one() {
+    let mut fixture = Fixture::new();
+    fixture.file("书.txt", "第一章 甲\n正文甲。\n第二章 乙\n正文乙。\n");
+
+    let plain = fixture.run([
+        "export",
+        "--json",
+        "--volume-start",
+        "1",
+        "下卷",
+        "--out",
+        "无指纹.epub",
+        "书.txt",
+    ]);
+    let report = json(&plain, 0);
+    assert_eq!(report["results"][0]["result"]["volumes"], 2);
+
+    let stale = fixture.run([
+        "export",
+        "--json",
+        "--fingerprint",
+        &"a".repeat(64),
+        "--volume-start",
+        "1",
+        "下卷",
+        "--out",
+        "旧指纹.epub",
+        "书.txt",
+    ]);
+    let report = json(&stale, 1);
+    assert_eq!(report["results"][0]["error"]["code"], "export_failed");
+    assert!(
+        report["results"][0]["error"]["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("变化"))
+    );
+    assert!(!fixture.directory.join("旧指纹.epub").exists());
+}
+
+#[test]
 #[allow(clippy::too_many_lines)]
 fn insert_before_and_multiline_replace_add_content() {
     let mut fixture = Fixture::new();

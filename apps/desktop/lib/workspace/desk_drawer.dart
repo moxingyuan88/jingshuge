@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
+import 'package:jingshuge_cover_art/mode_switch_slider.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'desk_chrome.dart';
@@ -528,23 +529,34 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
             ),
             Divider(height: 1, color: palette.line),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 13, 18, 2),
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: palette.paperDeep,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < tabs.length; i++)
-                      Expanded(
-                        child: _DrawerTab(
-                          label: tabs[i],
-                          selected: _tab == i,
-                          onTap: () => setState(() => _tab = i),
-                        ),
-                      ),
+              padding: const EdgeInsets.fromLTRB(18, 13, 18, 4),
+              child: LayoutBuilder(
+                builder: (context, constraints) => ModeSwitchSlider.tabs(
+                  key: const ValueKey('settings-tab-slider'),
+                  labels: tabs,
+                  selectedIndex: _tab,
+                  onSelected: (index) => setState(() => _tab = index),
+                  width: constraints.maxWidth,
+                  height: 40,
+                  fontSize: 13,
+                  trackVerticalInset: 2,
+                  thumbVerticalInset: 4,
+                  optionPadding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  trackColor: palette.paperDeep,
+                  thumbColor: palette.cinnabar,
+                  selectedTextColor: palette.onAccent,
+                  unselectedTextColor: palette.inkSoft,
+                  borderColor: palette.line,
+                  fontFamily: DeskType.sans,
+                  fontFamilyFallback: DeskType.fallback,
+                  optionKeys: const [
+                    ValueKey('settings-tab-0'),
+                    ValueKey('settings-tab-1'),
+                    ValueKey('settings-tab-2'),
+                    ValueKey('settings-tab-3'),
                   ],
                 ),
               ),

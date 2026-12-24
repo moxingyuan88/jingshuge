@@ -1,6 +1,6 @@
 {
-  "version": "2.4.2",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.2",
-  "notes": "2.4.2：优化详细模式布局，兼容 EPUB 内同名且内容相同的文件，安装或升级后刷新应用图标。",
+  "version": "2.5.0",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.0",
+  "notes": "2.5.0：简单模式更名快速模式，升级双端共享滑块与导入动效，主题深浅切换更柔和；兼容 EPUB 内部文件名含冒号的书稿并加强样式清洗。",
   "date": "2026-12-24"
 }

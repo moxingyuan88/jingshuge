@@ -24,10 +24,7 @@ class HomePane {
 
 /// 主页的横排布局方案。
 class HomeLayoutPlan {
-  const HomeLayoutPlan._({
-    required this.primary,
-    this.secondary,
-  });
+  const HomeLayoutPlan._({required this.primary, this.secondary});
 
   /// 单栏时就是主栏；双栏时是左栏。
   final HomePane primary;
@@ -60,15 +57,10 @@ HomeLayoutPlan planHomeLayout({
   if (separator != null) {
     final leftWidth = separator.left - leftEdge - margin * 2;
     final rightWidth = rightEdge - separator.right - margin * 2;
-    if (hasBook &&
-        leftWidth >= paneMinWidth &&
-        rightWidth >= paneMinWidth) {
+    if (hasBook && leftWidth >= paneMinWidth && rightWidth >= paneMinWidth) {
       return HomeLayoutPlan._(
         primary: HomePane(left: leftEdge + margin, width: leftWidth),
-        secondary: HomePane(
-          left: separator.right + margin,
-          width: rightWidth,
-        ),
+        secondary: HomePane(left: separator.right + margin, width: rightWidth),
       );
     }
     final wideLeft = leftWidth >= rightWidth;
@@ -86,19 +78,13 @@ HomeLayoutPlan planHomeLayout({
     final width = (available - margin * 2 - paneGap) / 2;
     return HomeLayoutPlan._(
       primary: HomePane(left: leftEdge + margin, width: width),
-      secondary: HomePane(
-        left: rightEdge - margin - width,
-        width: width,
-      ),
+      secondary: HomePane(left: rightEdge - margin - width, width: width),
     );
   }
 
   final width = (available - margin * 2).clamp(0.0, maxColumnWidth);
   return HomeLayoutPlan._(
-    primary: HomePane(
-      left: leftEdge + (available - width) / 2,
-      width: width,
-    ),
+    primary: HomePane(left: leftEdge + (available - width) / 2, width: width),
   );
 }
 

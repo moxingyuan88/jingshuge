@@ -264,11 +264,9 @@ fn add_pack(content: &str, protect: &mut Vec<String>) -> Parsed<()> {
     if pack.version.is_some_and(|version| version != PACK_VERSION) {
         return Err("规则包版本不支持，只支持 version: 1。".into());
     }
-    if pack
-        .name
-        .as_deref()
-        .is_some_and(|name| name.chars().count() > 60 || name.contains(['\r', '\n', '\0']))
-    {
+    if pack.name.as_deref().is_some_and(|name| {
+        name.is_empty() || name.chars().count() > 60 || name.contains(['\r', '\n', '\0'])
+    }) {
         return Err("规则包名称需为 1–60 个字符的单行文本。".into());
     }
     for rule in &pack.cleanup {
@@ -532,6 +530,33 @@ mod tests {
         let error = add_rules(version.clone(), &mut Vec::new()).unwrap_err();
         assert!(error.contains("version"), "{error}");
         fs::remove_file(version).ok();
+    }
+
+    #[test]
+    fn json_pack_rejects_empty_or_overlong_name() {
+        let empty = temp_file("pack-empty-name", r#"{"name":""}"#);
+        assert_eq!(
+            add_rules(empty.clone(), &mut Vec::new()).unwrap_err(),
+            "规则包名称需为 1–60 个字符的单行文本。"
+        );
+        fs::remove_file(empty).ok();
+
+        let long_name = "甲".repeat(61);
+        let overlong = temp_file("pack-long-name", &format!("{{\"name\":\"{long_name}\"}}"));
+        assert_eq!(
+            add_rules(overlong.clone(), &mut Vec::new()).unwrap_err(),
+            "规则包名称需为 1–60 个字符的单行文本。"
+        );
+        fs::remove_file(overlong).ok();
+
+        let max_name = "甲".repeat(60);
+        let boundary = temp_file("pack-max-name", &format!("{{\"name\":\"{max_name}\"}}"));
+        assert_eq!(add_rules(boundary.clone(), &mut Vec::new()), Ok(()));
+        fs::remove_file(boundary).ok();
+
+        let unnamed = temp_file("pack-no-name", r#"{"cleanup":[]}"#);
+        assert_eq!(add_rules(unnamed.clone(), &mut Vec::new()), Ok(()));
+        fs::remove_file(unnamed).ok();
     }
 
     #[test]

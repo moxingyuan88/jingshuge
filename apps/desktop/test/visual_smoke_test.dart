@@ -112,8 +112,8 @@ class _LatestUpdateChecker extends UpdateChecker {
   @override
   Future<UpdateCheckResult> check() async => const UpdateCheckResult(
     state: UpdateCheckState.latest,
-    current: '2.4.2',
-    latest: '2.4.2',
+    current: '2.5.0',
+    latest: '2.5.0',
   );
 }
 
@@ -270,8 +270,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('把 TXT、EPUB 或 DOCX 拖到这里'), findsOneWidget);
-    expect(find.text('第 1 步 / 共 6 步'), findsOneWidget);
+    expect(find.byKey(const ValueKey('welcome-pick-button')), findsOneWidget);
+    expect(find.text('第 1 步 / 共 6 步'), findsNothing);
     expect(tester.takeException(), isNull);
     await _saveScreenshot(tester, boundaryKey, output!);
   }, skip: output == null || !Platform.isWindows);
@@ -304,7 +304,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('把 TXT、EPUB 或 DOCX 拖到这里'));
+    await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
     await tester.pumpAndSettle();
     expect(inspectedPath, file.path);
     expect(find.text('已载入'), findsOneWidget);
@@ -570,7 +570,7 @@ void main() {
     final lightKey = GlobalKey();
     await pumpDesk(DeskTheme.light, lightKey);
     await save(lightKey, '01-home.png');
-    await tester.tap(find.text('把 TXT、EPUB 或 DOCX 拖到这里'));
+    await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
     await _pumpUntilInspectionReady(tester);
     await tester.pumpAndSettle();
     await nextStep(2);
@@ -608,14 +608,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('check-update')));
     await tester.pumpAndSettle();
-    expect(find.text('已是最新版 v2.4.2。'), findsOneWidget);
+    expect(find.text('已是最新版 v2.5.0。'), findsOneWidget);
     await save(lightKey, '07-settings-update.png');
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     final darkKey = GlobalKey();
     await pumpDesk(DeskTheme.dark, darkKey);
-    await tester.tap(find.text('把 TXT、EPUB 或 DOCX 拖到这里'));
+    await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
     await _pumpUntilInspectionReady(tester);
     await tester.pumpAndSettle();
     await nextStep(2);

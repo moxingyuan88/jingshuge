@@ -17,6 +17,7 @@ class BookArrival extends StatefulWidget {
     required this.ready,
     required this.style,
     this.origin,
+    this.onPlayingChanged,
     required this.child,
   });
   final int request;
@@ -24,6 +25,7 @@ class BookArrival extends StatefulWidget {
   final bool ready;
   final AppThemeStyle style;
   final Offset? origin;
+  final ValueChanged<bool>? onPlayingChanged;
   final Widget child;
 
   @override
@@ -94,12 +96,25 @@ class _BookArrivalState extends State<BookArrival>
 
   bool _playing = false;
   bool _reduce = false;
+  bool _notifiedPlaying = false;
+
+  void _schedulePlayingNotification() {
+    if (_playing == _notifiedPlaying) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _playing == _notifiedPlaying) return;
+      _notifiedPlaying = _playing;
+      widget.onPlayingChanged?.call(_playing);
+    });
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduce = MediaQuery.disableAnimationsOf(context);
-    if (_reduce) _stop();
+    if (_reduce) {
+      _stop();
+      _schedulePlayingNotification();
+    }
   }
 
   @override
@@ -107,9 +122,11 @@ class _BookArrivalState extends State<BookArrival>
     super.didUpdateWidget(oldWidget);
     if (_reduce || (!widget.reading && !widget.ready)) {
       _stop();
+      _schedulePlayingNotification();
     } else if (widget.request != oldWidget.request) {
       _holdFrame();
       _playing = true;
+      _schedulePlayingNotification();
       _skip.reset();
       _finish.reset();
       _idle.reset();
@@ -136,6 +153,7 @@ class _BookArrivalState extends State<BookArrival>
   void _stop() {
     if (!_playing) return;
     _playing = false;
+    _schedulePlayingNotification();
     _releaseFrame();
     _skip.stop();
     _gather.stop();

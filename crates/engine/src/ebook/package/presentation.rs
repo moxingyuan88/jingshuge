@@ -422,8 +422,71 @@ fn strip_css_imports(css: &str) -> String {
     out
 }
 
-/// 将非 data:/# 的 url(...) 替换为 none，保证导出的 EPUB 不发出任何外部或缺失本地资源请求。
+fn is_css_ident_char(ch: char) -> bool {
+    ch.is_alphanumeric() || ch == '-' || ch == '_' || !ch.is_ascii()
+}
+
+fn keep_css_resource(inner: &str) -> bool {
+    inner.to_ascii_lowercase().starts_with("data:") || inner.starts_with('#')
+}
+
+fn matching_paren(bytes: &[u8], open: usize) -> Option<usize> {
+    let mut depth = 1_usize;
+    let mut p = open + 1;
+    while p < bytes.len() {
+        if matches!(bytes[p], b'\'' | b'"') {
+            p = skip_quoted(bytes, p);
+            continue;
+        }
+        if bytes[p] == b'(' {
+            depth += 1;
+        } else if bytes[p] == b')' {
+            depth -= 1;
+            if depth == 0 {
+                return Some(p);
+            }
+        }
+        p += 1;
+    }
+    None
+}
+
+/// `image()` 与 `image-set()` 中的字符串参数也是 URL，仅保留 `data:` 与 `#`。
+fn neutralize_image_strings(css: &str) -> String {
+    let bytes = css.as_bytes();
+    let mut out = String::with_capacity(css.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if matches!(bytes[i], b'\'' | b'"') {
+            let next = skip_quoted(bytes, i);
+            let end_quote = if next > i + 1 && bytes[next - 1] == bytes[i] {
+                next - 1
+            } else {
+                next
+            };
+            let inner = &css[i + 1..end_quote];
+            if keep_css_resource(inner.trim()) {
+                out.push_str(&css[i..next]);
+            } else {
+                out.push_str("none");
+            }
+            i = next;
+            continue;
+        }
+        let ch = css[i..].chars().next().unwrap_or('\u{fffd}');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// 将非 `data:`/`#` 的 `url(...)` 与 `image()`/`image-set()` 外部字符串替换为 `none`，保证导出 EPUB 不请求外部或缺失本地资源。
 fn neutralize_css_urls(css: &str) -> String {
+    neutralize_css_functions(css, 0)
+}
+
+fn neutralize_css_functions(css: &str, depth: usize) -> String {
+    const IMAGE_FUNCS: [&str; 3] = ["-webkit-image-set", "image-set", "image"];
     let bytes = css.as_bytes();
     let mut out = String::with_capacity(css.len());
     let mut i = 0;
@@ -434,9 +497,14 @@ fn neutralize_css_urls(css: &str) -> String {
             i = next;
             continue;
         }
-        if css[i..]
-            .get(..3)
-            .is_some_and(|s| s.eq_ignore_ascii_case("url"))
+        let ident_boundary = css[..i]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !is_css_ident_char(c));
+        if ident_boundary
+            && css[i..]
+                .get(..3)
+                .is_some_and(|s| s.eq_ignore_ascii_case("url"))
         {
             let mut k = i + 3;
             while k < bytes.len() && bytes[k].is_ascii_whitespace() {
@@ -452,10 +520,7 @@ fn neutralize_css_urls(css: &str) -> String {
                     }
                 }
                 if p < bytes.len() {
-                    let inner = css[k + 1..p].trim();
-                    let lower = inner.to_ascii_lowercase();
-                    let keep = lower.starts_with("data:") || inner.starts_with('#');
-                    if keep {
+                    if keep_css_resource(css[k + 1..p].trim()) {
                         out.push_str(&css[i..=p]);
                     } else {
                         out.push_str("none");
@@ -463,6 +528,32 @@ fn neutralize_css_urls(css: &str) -> String {
                     i = p + 1;
                     continue;
                 }
+            }
+        }
+        if ident_boundary
+            && let Some(keyword) = IMAGE_FUNCS.iter().find(|kw| {
+                css[i..]
+                    .get(..kw.len())
+                    .is_some_and(|s| s.eq_ignore_ascii_case(kw))
+            })
+        {
+            let mut k = i + keyword.len();
+            while k < bytes.len() && bytes[k].is_ascii_whitespace() {
+                k += 1;
+            }
+            if bytes.get(k) == Some(&b'(')
+                && let Some(close) = matching_paren(bytes, k)
+            {
+                if depth >= 32 {
+                    out.push_str("none");
+                } else {
+                    let inner = neutralize_css_functions(&css[k + 1..close], depth + 1);
+                    out.push_str(&css[i..=k]);
+                    out.push_str(&neutralize_image_strings(&inner));
+                    out.push(')');
+                }
+                i = close + 1;
+                continue;
             }
         }
         let ch = css[i..].chars().next().unwrap_or('\u{fffd}');
@@ -477,6 +568,12 @@ fn strip_important(css: &str) -> String {
     let mut out = String::with_capacity(css.len());
     let mut i = 0;
     while i < bytes.len() {
+        if matches!(bytes[i], b'\'' | b'"') {
+            let next = skip_quoted(bytes, i);
+            out.push_str(&css[i..next]);
+            i = next;
+            continue;
+        }
         if bytes[i] == b'!' {
             let mut j = i + 1;
             while j < bytes.len() && bytes[j].is_ascii_whitespace() {
@@ -500,7 +597,7 @@ fn strip_important(css: &str) -> String {
     out
 }
 
-/// 清洗原书 CSS：去注释与转义混淆后剔除 @import、非 data:/# 的 url(...) 与 !important，
+/// 清洗原书 CSS：去注释与转义混淆后剔除 `@import`、非 `data:`/`#` 的 `url(...)` 与 `image()` 外部字符串、`!important`，
 /// 并截断到最后一个完整规则边界，确保总大小不超过上限。
 pub(crate) fn sanitize_source_css(css: &str) -> String {
     let normalized = strip_css_comments(&decode_css_escapes(css));
@@ -522,11 +619,33 @@ pub(crate) fn sanitize_source_css(css: &str) -> String {
     while cut > 0 && !clean.is_char_boundary(cut) {
         cut -= 1;
     }
-    let prefix = &clean[..cut];
-    match prefix.rfind('}') {
-        Some(end) => prefix[..=end].to_owned(),
-        None => String::new(),
+    clean[..last_rule_end(&clean[..cut])].to_owned()
+}
+
+/// 找到不超过字节上限的最后一个完整顶层规则末尾，忽略字符串内的括号与花括号。
+fn last_rule_end(prefix: &str) -> usize {
+    let bytes = prefix.as_bytes();
+    let mut depth = 0_usize;
+    let mut last_end = 0_usize;
+    let mut i = 0_usize;
+    while i < bytes.len() {
+        if matches!(bytes[i], b'\'' | b'"') {
+            i = skip_quoted(bytes, i);
+            continue;
+        }
+        match bytes[i] {
+            b'{' => depth += 1,
+            b'}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    last_end = i + 1;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
     }
+    last_end
 }
 
 fn validate_custom_css(css: &str) -> Result<(), String> {

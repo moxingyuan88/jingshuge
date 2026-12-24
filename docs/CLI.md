@@ -125,7 +125,7 @@ jingshuge-cli export --accept "3,5" --fingerprint $plan.fingerprint --protect "�
 
 ## 修订与编辑（改章节名、卷名、定卷首、添加内容、切分超大章）
 
-所有修订都先以 `review --json` 取得 64 位十六进制 `--fingerprint`；它证明你看到的是同一份提取文本。行号是解码或提取后的原稿行号（从 1 开始，对 `.epub` 与 `.docx` 均指提取后正文的逻辑行号，段内软换行不占新行号）；`--split` 与 `--volume-start` 的章节序号取 `structure --json` 中的**全书** `chapter_index`（从 0 开始，不要误用卷内的 `chapter_index_in_volume`）。修订选项可重复给出，不能作用于同一行两次，且会自动拒绝标题、空行、分隔线、受保护行、超长行、含 NUL 或含插图锚点的行（`--rename-heading` 与 `--split` 专门针对标题）。
+行号修订（`--replace`、`--insert-before`、`--join`、`--rename-heading`、`--split`）与 `--accept` 都先以 `review --json` 取得 64 位十六进制 `--fingerprint`；它证明你看到的是同一份提取文本。`--volume-start` 只调整分卷、不改变行号，单独使用时可不传 `--fingerprint`（与其他修订同用或希望确认书稿未变时可一并传入，传入时同样会校验指纹）。行号是解码或提取后的原稿行号（从 1 开始，对 `.epub` 与 `.docx` 均指提取后正文的逻辑行号，段内软换行不占新行号）；`--split` 与 `--volume-start` 的章节序号取 `structure --json` 中的**全书** `chapter_index`（从 0 开始，不要误用卷内的 `chapter_index_in_volume`）。修订选项可重复给出，不能作用于同一行两次，且会自动拒绝标题、空行、分隔线、受保护行、超长行、含 NUL 或含插图锚点的行（`--rename-heading` 与 `--split` 专门针对标题）。
 
 | 选项 | 作用 |
 | --- | --- |

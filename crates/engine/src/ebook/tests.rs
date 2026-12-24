@@ -335,6 +335,9 @@ fn never_read_external_or_escaping_parts() {
         "//server/book",
         r"C:\data",
         "data%3Atext",
+        "C:relative.xhtml",
+        "file:local.xhtml",
+        "http://example.invalid/x.xhtml",
         "%5Cfoo",
         "%00",
         "%ff",
@@ -351,6 +354,48 @@ fn never_read_external_or_escaping_parts() {
         Target="word/document.xml" TargetMode="External"/></Relationships>"#;
     let zip = make_zip(&[("_rels/.rels", rels.as_bytes())]);
     assert!(imported("错误.docx", &zip).unwrap_err().contains("外部"));
+}
+
+#[test]
+fn epub_imports_and_exports_filenames_containing_colons_in_segments() {
+    assert_eq!(
+        part("OEBPS", "Text/a:b-1.xhtml").unwrap(),
+        "OEBPS/Text/a:b-1.xhtml"
+    );
+    assert_eq!(
+        part("OEBPS/Text", ":p2*.xhtml").unwrap(),
+        "OEBPS/Text/:p2*.xhtml"
+    );
+    assert_eq!(
+        part("OEBPS", "Text/%3Ax%3A2.xhtml").unwrap(),
+        "OEBPS/Text/:x:2.xhtml"
+    );
+
+    let opf = r#"<package version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>合成冒号路径</dc:title></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="p1" href="Text/:ch1*.xhtml" media-type="application/xhtml+xml"/><item id="p2" href="Text/ch:2:part.xhtml" media-type="application/xhtml+xml"/></manifest><spine toc="ncx"><itemref idref="p1"/><itemref idref="p2"/></spine></package>"#;
+    let ncx = r#"<ncx><navMap><navPoint id="n1" playOrder="1"><navLabel><text>甲</text></navLabel><content src="Text/:ch1*.xhtml"/></navPoint><navPoint id="n2" playOrder="2"><navLabel><text>乙</text></navLabel><content src="Text/ch:2:part.xhtml"/></navPoint></navMap></ncx>"#;
+    let p1 = r#"<html><body><h1>第一章 甲</h1><p>正文甲。</p><p><a href="ch:2:part.xhtml">跳转</a></p></body></html>"#;
+    let p2 = r"<html><body><h1>第二章 乙</h1><p>正文乙。</p></body></html>";
+    let bytes = make_zip(&[
+        ("META-INF/container.xml", CONTAINER.as_bytes()),
+        ("OEBPS/book.opf", opf.as_bytes()),
+        ("OEBPS/toc.ncx", ncx.as_bytes()),
+        ("OEBPS/Text/:ch1*.xhtml", p1.as_bytes()),
+        ("OEBPS/Text/ch:2:part.xhtml", p2.as_bytes()),
+    ]);
+
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("合成冒号.epub");
+    fs::write(&src, &bytes).unwrap();
+    let (text, _, info) = super::import_checked(&src).unwrap();
+    assert!(text.contains("正文甲") && text.contains("正文乙"), "{text}");
+    assert!(info.outline.is_some(), "NCX 指向冒号文件名应解析目录");
+
+    // 导出重写为干净的新路径，往返导入正文与目标链接闭环。
+    let exported = super::epub(&text, &parse_book(&text), "合成冒号路径").unwrap();
+    let out = dir.path().join("导出.epub");
+    fs::write(&out, &exported).unwrap();
+    let (back, _, _) = super::import_checked(&out).unwrap();
+    assert!(back.contains("正文甲") && back.contains("正文乙"), "{back}");
 }
 
 #[test]
@@ -453,6 +498,19 @@ fn epub_rejects_referenced_conflicts_including_optional_css() {
                 .contains("重名文件内容不同")
         );
     }
+}
+
+#[test]
+fn epub_extraction_error_is_not_masked_by_duplicate_conflict() {
+    let package = br#"<package><manifest><item id="style" href="a.css" media-type="text/css"/><item id="one" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="missing"/></spine></package>"#;
+    let bytes = duplicate_zip(&[
+        ("META-INF/container.xml", CONTAINER.as_bytes()),
+        ("OEBPS/book.opf", package),
+        ("OEBPS/a.css", b".a { color: red; }"),
+        ("~EBPS/a.css", b".a { color: blue; }"),
+    ]);
+    let error = imported("冲突且结构错误.epub", &bytes).unwrap_err();
+    assert!(error.contains("EPUB 阅读顺序引用了不存在的资源"), "{error}");
 }
 
 #[test]

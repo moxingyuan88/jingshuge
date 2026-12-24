@@ -261,9 +261,9 @@ pub(crate) fn import_checked(path: &Path) -> Result<(String, u64, SourceInfo), E
     let mut archive = Archive::open(file, path)?;
     let mut info = SourceInfo::default();
     let text = if ext.eq_ignore_ascii_case("epub") {
-        let result = extract::epub_text(&mut archive, &mut info);
+        let text = extract::epub_text(&mut archive, &mut info)?;
         archive.check_duplicates()?;
-        result?
+        text
     } else {
         extract::docx_text(&mut archive, &mut info)?
     };
@@ -360,7 +360,18 @@ fn part(base: &str, href: &str) -> Result<String, String> {
         }
     }
     let path = String::from_utf8(out).map_err(|_| BAD)?;
-    if path.is_empty() || path.starts_with("//") || path.contains([':', '\\', '\0']) {
+    let has_scheme_prefix = !path.starts_with('/')
+        && path
+            .split('/')
+            .next()
+            .and_then(|seg| seg.split_once(':'))
+            .is_some_and(|(scheme, _)| {
+                let mut bytes = scheme.bytes();
+                matches!(bytes.next(), Some(b) if b.is_ascii_alphabetic())
+                    && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+            });
+    if path.is_empty() || path.starts_with("//") || path.contains(['\\', '\0']) || has_scheme_prefix
+    {
         return Err(BAD.into());
     }
     let mut parts = Vec::new();

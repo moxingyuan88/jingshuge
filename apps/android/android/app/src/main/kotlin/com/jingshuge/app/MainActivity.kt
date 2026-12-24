@@ -24,6 +24,7 @@ class MainActivity : FlutterActivity() {
         val launch = intent
         if (IncomingBooks.handles(launch)) setIntent(Intent(Intent.ACTION_MAIN))
         super.onCreate(savedInstanceState)
+        if (::incoming.isInitialized) incoming.cleanStaleFiles()
         if (savedInstanceState == null && ::incoming.isInitialized) incoming.receive(launch)
         // 允许内容延伸到挖孔所在的短边，横屏时不会在相机一侧留出黑色边条；
         // 界面仍按系统安全边距避让相机。

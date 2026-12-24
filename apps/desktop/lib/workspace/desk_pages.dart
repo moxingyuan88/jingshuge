@@ -363,7 +363,12 @@ class DeskAboutView extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
             child: Row(
               children: [
-                const DeskSeal(size: 62, glyph: '書'),
+                const Image(
+                  image: AssetImage('assets/app_icon.png'),
+                  width: 62,
+                  height: 62,
+                  filterQuality: FilterQuality.high,
+                ),
                 const SizedBox(width: 18),
                 Expanded(
                   child: Column(
@@ -380,7 +385,7 @@ class DeskAboutView extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '整理本地书稿，校对章节与清理建议，再保存为适合阅读的文件。',
+                        '整理本地书稿，校对章节与清理建议，再保存为适合阅读的文件；附对 AI 友好的命令行工具。',
                         style: TextStyle(color: palette.inkSoft),
                       ),
                     ],

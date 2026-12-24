@@ -143,7 +143,7 @@ const HELP_EXPORT: &str = "jingshuge-cli export [--json] [清理与采纳] [修�
 清理与采纳
   默认不清理。--apply-all 采纳全部建议；--accept 1,3 只采纳指定行号；--keep 2,4 在自动采纳或计划模式下保留指定行号。
   --protect/--ad-word/--allow-line/--cleanup-rule/--rules-file/--watermarks 见总帮助。
-  --fingerprint 哈希  review 给出的指纹（提取后正文的 SHA-256）；--accept 与所有修订都需要它，书稿内容变化会被拒绝。
+  --fingerprint 哈希  review 给出的指纹（提取后正文的 SHA-256）；--accept 与改行/改标题/切分修订都需要它（--volume-start 单独使用可不带），书稿内容变化会被拒绝。
 
 修订（行号指解码或提取后的原稿行号，从 1 开始）
   --replace 行号 文字        整行替换。文字可含 \\n 换行，从而把一行拆成多行或插入新内容。
@@ -151,7 +151,7 @@ const HELP_EXPORT: &str = "jingshuge-cli export [--json] [清理与采纳] [修�
   --join 行号                与下一行接句。
   --rename-heading 行号 新标题  改写已识别的章名或卷名；卷名需带完整卷标。
   --split 章节序号 行号 新标题  在超大章（超过 2 万字）的指定行前插入新章标题行，切分出新的章节（章节序号从 0 起，为全书序号）。
-  --volume-start 章节序号 卷名  从该章拆出新卷并命名（章节序号从 0 起，为全书序号）。
+  --volume-start 章节序号 卷名  从该章拆出新卷并命名（章节序号从 0 起，为全书序号；只调整分卷不改行号，单独使用可不传 --fingerprint）。
 
 EPUB 输入
   导出 EPUB/AZW3/KFX 默认保留原封面（未自选封面时按原格式字节写回）、原多级目录、插图原位、粗斜体/居中/引用/列表/表格与表格单元格（TXT 导出转为制表符）、
@@ -600,10 +600,10 @@ fn capabilities_json() -> String {
             "--rename-heading": "行号 新标题：改写已识别的章名或卷名（卷名需带完整卷标）",
             "--split": "章节序号 行号 新标题：在超大章指定行前插入新章标题行（章节序号从 0 起）",
             "--volume-start": "章节序号 卷名：从该章拆出新卷并命名（章节序号从 0 起，与 structure 的 chapter_index 一致）",
-            "fingerprint": "以上修订与 --accept 都需要 review 返回的 --fingerprint；书稿变化会被拒绝"
+            "fingerprint": "--replace、--insert-before、--join、--rename-heading、--split 与 --accept 都需要 review 返回的 --fingerprint，书稿变化会被拒绝；--volume-start 只调整分卷、不改行号，单独使用可不带 --fingerprint（与其他修订同用或需确认书稿未变时可传入）"
         },
         "input_notes": {
-            "fingerprint": "review 返回的 fingerprint 是提取后正文的 SHA-256；lines、--accept 与全部修订共用这份行号（1 起），EPUB 改包内文件而不改正文可能不改变指纹，但指纹只承诺正文一致。",
+            "fingerprint": "review 返回的 fingerprint 是提取后正文的 SHA-256；lines、--accept 与改行/改标题/切分修订共用这份行号（1 起），EPUB 改包内文件而不改正文可能不改变指纹，但指纹只承诺正文一致。",
             "chapter_index": "structure --json 的 volumes[].chapters[].chapter_index 是全书 0 起章节序号（chapter_index_in_volume 才是卷内序号），与 --split、--volume-start、split-plan --chapter、volume_starts.chapter_index 完全一致；EPUB 优先沿用原书 nav/NCX 目录。",
             "epub_preservation": "EPUB 输入导出 EPUB/AZW3/KFX 时：原多级目录、插图原位（去重打包）、原封面（plan.cover 提供 PNG 时优先）、粗斜体/居中/引用/嵌套列表/表格、脚注 aside 与 noteref、跨文件/锚点内部链接重写、未改动的作者/译者/出版社/ISBN/主题/简介/语言均默认保留。目录约定：未用 --plan chapters 锁清单时沿用原书多级 nav（--rename-heading 会同步更新对应章的目录标签；手工 --split 的新章在正文成章，原多级 nav 分组保持不变；显式使用 --volume-start 或 --plan volume_starts 时按调整后的卷章重建目录）。",
             "epub_defaults": "EPUB 输入默认 merge_lines=false（--plan 的 layout.merge_lines 或 reader_profile 可显式开启）；书名未指定时优先取原书 dc:title 再回退文件主名。导出 TXT 时插图写为 [插图]、表格格间转为制表符。",
@@ -664,7 +664,7 @@ fn capabilities_text() -> String {
          \x20 jingshuge-cli export --json --apply-all --out-dir out --format epub \"书稿.txt\"\n\
          \x20 jingshuge-cli export --json --plan plan.json --out \"成品.epub\" \"书稿.txt\"\n\
          \x20 jingshuge-cli verify --json \"成品.epub\"\n\
-         修订：--replace、--insert-before、--join、--rename-heading、--split、--volume-start（均需 --fingerprint）\n\
+         修订：--replace、--insert-before、--join、--rename-heading、--split（需 --fingerprint）；--volume-start 单独使用可不带 --fingerprint\n\
          输入保留：EPUB 继承封面/目录/插图/富样式；DOCX 保留插图/富样式/脚注链接但不继承封面（--plan cover 可指定 PNG）\n\
          阅读器预设：generic、wechat、duokan、readest（计划中的 layout.reader_profile）\n\
          退出码：0 成功，1 文件或输出失败，2 参数错误，130 取消\n\

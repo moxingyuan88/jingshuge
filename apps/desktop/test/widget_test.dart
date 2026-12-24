@@ -8,6 +8,7 @@ import 'package:jingshuge_desktop/main.dart';
 import 'package:jingshuge_desktop/src/rust/api.dart' as api;
 import 'package:jingshuge_desktop/workspace/book_inspection.dart';
 import 'package:jingshuge_desktop/workspace/cover_art.dart';
+import 'package:jingshuge_desktop/workspace/desk_chrome.dart';
 import 'package:jingshuge_desktop/workspace/desk_home.dart';
 import 'package:jingshuge_desktop/workspace/desk_theme.dart';
 import 'package:jingshuge_desktop/workspace/desktop_data.dart';
@@ -46,19 +47,56 @@ void main() {
     await tester.pumpWidget(const JingShuGeApp());
 
     expect(find.text('净书阁'), findsOneWidget);
+    final brand = find
+        .ancestor(of: find.text('净书阁'), matching: find.byType(InkWell))
+        .first;
+    expect(brand, findsOneWidget);
+    expect(find.text('書'), findsNothing);
+    expect(
+      find.descendant(of: brand, matching: find.byType(Image)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: brand, matching: find.text('净书阁')),
+      findsOneWidget,
+    );
     expect(find.text('去芜存菁，净字成书'), findsOneWidget);
-    expect(find.text('把 TXT、EPUB 或 DOCX 拖到这里'), findsOneWidget);
-    expect(find.text('点击框内任意位置选书 · 仅在本机处理'), findsOneWidget);
-    expect(find.text('选择书稿'), findsNothing);
-    expect(find.text('第 1 步 / 共 6 步'), findsOneWidget);
+    expect(find.byKey(const ValueKey('welcome-pick-button')), findsOneWidget);
+    expect(find.text('TXT'), findsOneWidget);
+    expect(find.text('EPUB'), findsOneWidget);
+    expect(find.text('DOCX'), findsOneWidget);
+    expect(find.text('提取文字'), findsNothing);
+    expect(find.text('第 1 步 / 共 6 步'), findsNothing);
+    expect(find.byKey(const ValueKey('workflow-step-1')), findsNothing);
+    // Empty import page hides workflow bars in both modes; keep subtrees mounted.
     for (final label in ['选择文件', '章节分卷', '清理正文', '书籍信息', '排版', '导出']) {
-      expect(find.text(label), findsOneWidget);
+      expect(find.text(label), findsNothing);
     }
     for (var step = 1; step <= 6; step++) {
-      expect(find.byKey(ValueKey('workflow-step-$step')), findsOneWidget);
+      expect(
+        find.byKey(ValueKey('workflow-step-$step'), skipOffstage: false),
+        findsOneWidget,
+      );
     }
     expect(find.text('Hello World!'), findsNothing);
   });
+
+  testWidgets(
+    'loading indicator uses the current app icon instead of old seal',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: DeskLoadingIndicator(title: '正在读取正文')),
+        ),
+      );
+      expect(
+        find.image(const AssetImage('assets/app_icon.png')),
+        findsOneWidget,
+      );
+      expect(find.text('書'), findsNothing);
+      await tester.pump();
+    },
+  );
 
   testWidgets('keeps the import workspace usable at a narrow width', (
     tester,
@@ -70,7 +108,7 @@ void main() {
 
     await tester.pumpWidget(const JingShuGeApp());
 
-    expect(find.text('把 TXT、EPUB 或 DOCX 拖到这里'), findsOneWidget);
+    expect(find.byKey(const ValueKey('welcome-pick-button')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -91,7 +129,7 @@ void main() {
       ),
     );
     final drop = tester.getRect(
-      find.widgetWithText(InkWell, '把 TXT、EPUB 或 DOCX 拖到这里'),
+      find.byKey(const ValueKey('welcome-drop-area')),
     );
     await tester.tapAt(drop.bottomRight - const Offset(45, 25));
     await tester.pumpAndSettle();
@@ -100,7 +138,7 @@ void main() {
       find.textContaining('synthetic internal picker detail'),
       findsNothing,
     );
-    await tester.tap(find.text('把 TXT、EPUB 或 DOCX 拖到这里'));
+    await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
     await tester.pumpAndSettle();
     expect(attempts, 2);
     expect(tester.takeException(), isNull);
@@ -122,7 +160,10 @@ void main() {
 
       await tester.tap(find.text('关于').first);
       await tester.pumpAndSettle();
-      expect(find.text('整理本地书稿，校对章节与清理建议，再保存为适合阅读的文件。'), findsOneWidget);
+      expect(
+        find.text('整理本地书稿，校对章节与清理建议，再保存为适合阅读的文件；附对 AI 友好的命令行工具。'),
+        findsOneWidget,
+      );
       expect(
         find.text('GNU General Public License v3.0 或更高版本（GPL-3.0-or-later）'),
         findsOneWidget,
@@ -136,8 +177,8 @@ void main() {
 
       await tester.tap(find.text('转换').first);
       await tester.pumpAndSettle();
-      expect(find.text('把 TXT、EPUB 或 DOCX 拖到这里'), findsOneWidget);
-      expect(find.text('第 1 步 / 共 6 步'), findsOneWidget);
+      expect(find.byKey(const ValueKey('welcome-pick-button')), findsOneWidget);
+      expect(find.text('第 1 步 / 共 6 步'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -218,9 +259,9 @@ void main() {
 
     expect(find.text('第 1 步 / 共 6 步'), findsNothing);
     expect(find.byKey(const ValueKey('workflow-step-1')), findsNothing);
-    expect(find.text('拖入书稿或点击选择'), findsOneWidget);
+    expect(find.byKey(const ValueKey('welcome-pick-button')), findsOneWidget);
 
-    await tester.tap(find.text('拖入书稿或点击选择'));
+    await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 180));
     expect(find.byKey(const ValueKey('book-arrival')), findsOneWidget);
@@ -283,7 +324,7 @@ void main() {
           ),
         ),
       );
-      final home = find.text('拖入书稿或点击选择');
+      final home = find.byKey(const ValueKey('welcome-pick-button'));
       final notice = find.text('导出完成 · 1 卷 · 2 章');
       await tester.tap(home);
       await tester.pumpAndSettle();
@@ -327,7 +368,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.text('拖入书稿或点击选择'));
+      await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('微信读书'));
       await tester.pumpAndSettle();
@@ -346,7 +387,7 @@ void main() {
       expect(scroll.position.maxScrollExtent, 0);
       await tester.enterText(find.widgetWithText(TextField, '合成书稿'), '云山小记');
       await tester.enterText(find.widgetWithText(TextField, '合成作者'), '青禾');
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       expect(tester.widget<CoverPreview>(preview).title, '云山小记');
       expect(tester.widget<CoverPreview>(preview).author, '青禾');
       expect(find.textContaining('云山小记.epub'), findsOneWidget);
@@ -388,7 +429,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('拖入书稿或点击选择'));
+      await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextField, '合成书稿'),
@@ -407,7 +448,7 @@ void main() {
     }
   });
 
-  testWidgets('both modes keep the entire drop frame and glyph aligned', (
+  testWidgets('drop frame keeps identical size across modes on import page', (
     tester,
   ) async {
     for (final size in const [
@@ -430,23 +471,361 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final detailedDrop = find.widgetWithText(
-        InkWell,
-        '把 TXT、EPUB 或 DOCX 拖到这里',
-      );
-      final rect = tester.getRect(detailedDrop);
-      final glyph = tester.getCenter(find.text('卷'));
+      final detailedDrop = find.byKey(const ValueKey('welcome-drop-area'));
+      final detailRect = tester.getRect(detailedDrop);
+      final glyphDx = tester
+          .getCenter(find.byKey(const ValueKey('welcome-pick-card')))
+          .dx;
 
       await tester.tap(find.byKey(const ValueKey('mode-simple')));
       await tester.pumpAndSettle();
-      final simpleDrop = find.widgetWithText(InkWell, '拖入书稿或点击选择');
-      expect(tester.getRect(simpleDrop), rect, reason: '简详选书框应重合 $size');
+      final fastDrop = find.byKey(const ValueKey('welcome-drop-area'));
+      final fastRect = tester.getRect(fastDrop);
+      expect(fastRect.left, detailRect.left);
+      expect(fastRect.right, detailRect.right);
       expect(
-        tester.getCenter(find.text('卷')),
-        glyph,
-        reason: '切换时卷字不应跳动 $size',
+        fastRect.height,
+        closeTo(detailRect.height, .01),
+        reason: '空导入页快速与详细隐藏上下栏后框高应一致 $size',
+      );
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('welcome-pick-card'))).dx,
+        closeTo(glyphDx, .01),
+        reason: '切换时选书卡水平中心不应偏移 $size',
       );
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets('top mode slider shows 快速 and 详细 and switches by dragging', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1180, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DeskTheme.light,
+        home: const DeskHome(preferences: DesktopPreferences(simpleMode: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('快速'), findsOneWidget);
+    expect(find.text('详细'), findsOneWidget);
+    expect(find.text('简单'), findsNothing);
+
+    final fastOption = find.byKey(const ValueKey('mode-simple'));
+    final detailOption = find.byKey(const ValueKey('mode-detailed'));
+    final thumb = find.byKey(const ValueKey('mode-thumb'));
+    expect(
+      tester.getCenter(thumb).dx,
+      closeTo(tester.getCenter(fastOption).dx, 1),
+    );
+
+    await tester.drag(fastOption, const Offset(78, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('welcome-pick-button')), findsOneWidget);
+    expect(
+      tester.getCenter(thumb).dx,
+      closeTo(tester.getCenter(detailOption).dx, 1),
+    );
+
+    await tester.drag(detailOption, const Offset(-78, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('welcome-pick-button')), findsOneWidget);
+    expect(
+      tester.getCenter(thumb).dx,
+      closeTo(tester.getCenter(fastOption).dx, 1),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('empty picker switch settles immediately without page fade', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1180, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DeskTheme.light,
+        home: const DeskHome(preferences: DesktopPreferences(simpleMode: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final bodyKey = find.byKey(const ValueKey('desk-body-indexed-stack'));
+    final fastHeight = tester.getRect(bodyKey).height;
+    final glyphDx = tester
+        .getCenter(find.byKey(const ValueKey('welcome-pick-card')))
+        .dx;
+
+    await tester.tap(find.byKey(const ValueKey('mode-detailed')));
+    await tester.pump();
+
+    final detailInkWell = find.byKey(const ValueKey('welcome-drop-area'));
+    // Text swaps immediately with no page crossfade.
+    expect(detailInkWell, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 120));
+    final midHeight = tester.getRect(bodyKey).height;
+    await tester.pumpAndSettle();
+    final detailHeight = tester.getRect(bodyKey).height;
+    expect(detailHeight, closeTo(midHeight, .01));
+    expect(midHeight, closeTo(fastHeight, .01));
+    expect(find.byKey(const ValueKey('workflow-step-1')), findsNothing);
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('welcome-pick-card'))).dx,
+      closeTo(glyphDx, .01),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('loaded mode fades out then floats in while keeping state', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      JingShuGeApp(
+        bookPicker: () async => XFile('fast.txt', name: 'fast.txt'),
+        inspectionService: (_) async => _simpleInspection(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('mode-simple')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('导出 EPUB'), findsOneWidget);
+    final fastState = tester.state(find.byType(SimpleModeWorkspace));
+    final bodyKey = find.byKey(const ValueKey('desk-body-indexed-stack'));
+    final fastHeight = tester.getRect(bodyKey).height;
+    const fastOpacity = ValueKey('desk-mode-fade-fast');
+    const detailOpacity = ValueKey('desk-mode-fade-detail');
+
+    await tester.tap(find.byKey(const ValueKey('mode-detailed')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+
+    // Phase 1: outgoing fast page fades out first while incoming detail has
+    // not started floating in yet.
+    final earlyFast = tester
+        .widget<Opacity>(find.byKey(fastOpacity, skipOffstage: false))
+        .opacity;
+    final earlyDetail = tester
+        .widget<Opacity>(find.byKey(detailOpacity, skipOffstage: false))
+        .opacity;
+    expect(earlyFast, inExclusiveRange(0.0, 1.0));
+    expect(earlyDetail, 0);
+
+    await tester.pump(const Duration(milliseconds: 80));
+    double alpha(Key key) =>
+        tester.widget<Opacity>(find.byKey(key, skipOffstage: false)).opacity;
+    expect(alpha(fastOpacity), greaterThan(.2));
+    expect(alpha(detailOpacity), greaterThan(.2));
+    expect(alpha(fastOpacity) + alpha(detailOpacity), greaterThan(.5));
+    await tester.pump(const Duration(milliseconds: 80));
+
+    // Phase 2: fast page is gone, bars are returning and detail floats in.
+    final midFast = tester
+        .widget<Opacity>(find.byKey(fastOpacity, skipOffstage: false))
+        .opacity;
+    final midDetail = tester
+        .widget<Opacity>(find.byKey(detailOpacity, skipOffstage: false))
+        .opacity;
+    expect(midFast, 0);
+    expect(midDetail, inExclusiveRange(0.0, 1.0));
+    expect(find.text('第 1 步 / 共 6 步'), findsOneWidget);
+    final midHeight = tester.getRect(bodyKey).height;
+
+    await tester.pumpAndSettle();
+    final detailHeight = tester.getRect(bodyKey).height;
+    expect(detailHeight, lessThan(midHeight));
+    expect(midHeight, lessThan(fastHeight));
+    expect(find.text('检查完成，可以进入章节分卷。'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('mode-simple')));
+    await tester.pumpAndSettle();
+    final fastStateAfter = tester.state(find.byType(SimpleModeWorkspace));
+    expect(identical(fastState, fastStateAfter), isTrue);
+    expect(find.text('合成书稿'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('book info mode transition paints only one workspace surface', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      JingShuGeApp(
+        bookPicker: () async =>
+            XFile('single-surface.txt', name: 'single-surface.txt'),
+        inspectionService: (_) async => _simpleInspection(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mode-simple')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('welcome-drop-area')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mode-detailed')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('workflow-step-4')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('epub-title')), '切换书名');
+    await tester.tap(find.byKey(const ValueKey('mode-simple')));
+    await tester.pump(const Duration(milliseconds: 16));
+
+    expect(find.text('书目信息'), findsNothing);
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('simple-title'), skipOffstage: false),
+          )
+          .controller
+          ?.text,
+      '切换书名',
+      reason: 'caching the fast subtree must not drop detailed metadata edits',
+    );
+    final fastOpacity = tester.widget<Opacity>(
+      find.byKey(const ValueKey('desk-mode-fade-fast'), skipOffstage: false),
+    );
+    expect(fastOpacity.opacity, 1);
+    final fastTransform = tester.widget<Transform>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('desk-mode-fade-fast')),
+            matching: find.byType(Transform),
+          )
+          .first,
+    );
+    expect(fastTransform.transform.getTranslation().y, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('slider drag scrubs bars live and reverses immediately', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      JingShuGeApp(
+        bookPicker: () async => XFile('fast.txt', name: 'fast.txt'),
+        inspectionService: (_) async => _simpleInspection(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mode-simple')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
+    await tester.pumpAndSettle();
+
+    final bodyKey = find.byKey(const ValueKey('desk-body-indexed-stack'));
+    final thumb = find.byKey(const ValueKey('mode-thumb'));
+    final fastHeight = tester.getRect(bodyKey).height;
+    final origin = tester.getCenter(thumb);
+
+    final gesture = await tester.startGesture(origin);
+    await gesture.moveBy(const Offset(34, 0));
+    await tester.pump();
+    final h34 = tester.getRect(bodyKey).height;
+    expect(h34, lessThan(fastHeight));
+    expect(h34, greaterThan(fastHeight - 65));
+
+    await gesture.moveBy(const Offset(24, 0));
+    await tester.pump();
+    final h58 = tester.getRect(bodyKey).height;
+    expect(h58, lessThan(h34));
+
+    // Pull back to the start before releasing: expands straight back with
+    // zero timer lag and restores fast mode.
+    await gesture.moveTo(origin);
+    await tester.pump();
+    expect(tester.getRect(bodyKey).height, closeTo(fastHeight, 1));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.getRect(bodyKey).height, closeTo(fastHeight, 1));
+    expect(find.text('导出 EPUB'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'light and dark switch updates input fill atomically in one frame',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final notifier = ValueNotifier<DesktopPreferences>(
+        const DesktopPreferences(
+          simpleMode: true,
+          themeMode: DeskThemeMode.light,
+        ),
+      );
+      addTearDown(notifier.dispose);
+
+      await tester.pumpWidget(
+        ValueListenableBuilder<DesktopPreferences>(
+          valueListenable: notifier,
+          builder: (context, prefs, _) {
+            return MaterialApp(
+              theme: DeskTheme.light,
+              darkTheme: DeskTheme.dark,
+              themeMode: prefs.themeMode == DeskThemeMode.dark
+                  ? ThemeMode.dark
+                  : ThemeMode.light,
+              themeAnimationDuration: Duration.zero,
+              home: DeskHome(
+                preferences: prefs,
+                onPreferencesChanged: (next) => notifier.value = next,
+              ),
+            );
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Color inputFill() =>
+          Theme.of(tester.element(find.byType(DeskHome)))
+              .inputDecorationTheme
+              .fillColor!;
+
+      final lightFill = inputFill();
+      notifier.value = notifier.value.copyWith(themeMode: DeskThemeMode.dark);
+      await tester.pump();
+
+      final darkFill = inputFill();
+      expect(
+        Theme.of(tester.element(find.byType(DeskHome))).brightness,
+        Brightness.dark,
+      );
+      expect(darkFill, isNot(lightFill));
+      expect(darkFill, DeskPalette.dark.cardRaised);
+
+      notifier.value = notifier.value.copyWith(themeMode: DeskThemeMode.light);
+      await tester.pump();
+      expect(inputFill(), lightFill);
+      expect(
+        Theme.of(tester.element(find.byType(DeskHome))).brightness,
+        Brightness.light,
+      );
+    },
+  );
 }

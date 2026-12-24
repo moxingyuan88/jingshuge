@@ -24,7 +24,7 @@ class AppSettings {
   /// 最近一次检查更新的 UTC 时间（ISO-8601），空串表示尚未检查。
   final String lastUpdateCheckAt;
 
-  /// 常驻简单模式：放入书稿，自动清理后直接导出。
+  /// 常驻快速模式：放入书稿，自动清理后直接导出。
   final bool simpleMode;
 
   AppSettings copyWith({

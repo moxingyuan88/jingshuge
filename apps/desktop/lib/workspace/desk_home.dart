@@ -7,6 +7,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:jingshuge_cover_art/book_arrival.dart';
+import 'package:jingshuge_cover_art/mode_switch_slider.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api.dart' as bridge;
@@ -16,6 +17,7 @@ import 'desk_chrome.dart';
 import 'desk_drawer.dart';
 import 'desk_pages.dart';
 import 'desk_theme.dart';
+import 'desk_workflow_chrome.dart';
 import 'desktop_data.dart';
 import 'outline_workspace.dart';
 import 'review_flow.dart';
@@ -32,8 +34,7 @@ const _bookTypes = XTypeGroup(
   extensions: <String>['txt', 'epub', 'docx'],
 );
 
-const _stepLabels = <String>['选择文件', '章节分卷', '清理正文', '书籍信息', '排版', '导出'];
-const _stepNumerals = <String>['一', '二', '三', '四', '五', '六'];
+const _stepLabels = DeskStepBar.defaultLabels;
 
 enum _DeskView { convert, history, about }
 
@@ -78,14 +79,14 @@ class DeskHome extends StatefulWidget {
   State<DeskHome> createState() => DeskHomeState();
 }
 
-class DeskHomeState extends State<DeskHome>
-    with SingleTickerProviderStateMixin {
+class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
   XFile? _book;
   bool _isDragging = false;
   bool _isChoosingFile = false;
   int _inspectionRequest = 0;
   int _arrivalRequest = 0;
   Offset? _arrivalOrigin;
+  bool _arrivalPlaying = false;
   Offset? _tapOrigin;
   BookInspectionState _inspection = const BookInspectionState.idle();
   Map<int, String> _volumeStarts = <int, String>{};
@@ -99,8 +100,12 @@ class DeskHomeState extends State<DeskHome>
   Timer? _toastTimer;
   final _sessionController = SessionSaveController();
   bool _sessionRestoring = false;
+  bool _hasRecoverableSession = false;
   Map<String, dynamic>? _restoreReview;
   int _simpleRevision = 0;
+  int _reviewContentRevision = 0;
+  final GlobalKey<_SimpleModeWorkspaceState> _simpleWorkspaceKey =
+      GlobalKey<_SimpleModeWorkspaceState>();
   String? _simpleDraftTitle;
   String? _simpleDraftAuthor;
   String? _simpleDraftFormat;
@@ -109,6 +114,13 @@ class DeskHomeState extends State<DeskHome>
     vsync: this,
     duration: const Duration(milliseconds: 230),
   );
+
+  /// Single continuous master progress for the mode switch: 0 = 快速, 1 = 详细.
+  /// Driven directly by the slider thumb position (both during finger drags
+  /// and spring settles), so bars, frame and pages all move in lockstep and
+  /// can be reversed mid-motion by simply moving the thumb back.
+  late final AnimationController _modeProgress;
+  bool _modeDragging = false;
   bool _settingsMounted = false;
 
   DesktopPreferences get _prefs => _localPreferences ?? widget.preferences;
@@ -116,6 +128,10 @@ class DeskHomeState extends State<DeskHome>
   @override
   void initState() {
     super.initState();
+    _modeProgress = AnimationController(
+      vsync: this,
+      value: _prefs.simpleMode ? 0 : 1,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (widget.store?.recoveredCorruptData == true) {
@@ -135,6 +151,33 @@ class DeskHomeState extends State<DeskHome>
     final session = widget.initialSession;
     if (session != null) {
       unawaited(_restoreSession(session));
+    } else if (widget.store != null) {
+      unawaited(_probeRecoverableSession());
+    }
+  }
+
+  Future<void> _probeRecoverableSession() async {
+    final request = _inspectionRequest;
+    try {
+      final session = await widget.store?.readSession();
+      if (!mounted || _book != null || request != _inspectionRequest) return;
+      final path = session?['path'];
+      final fingerprint = session?['fingerprint'];
+      final available =
+          path is String &&
+          path.isNotEmpty &&
+          _isSupported(path) &&
+          fingerprint is String &&
+          fingerprint.isNotEmpty &&
+          await File(path).exists();
+      if (!available && session != null) {
+        await widget.store?.clearSession();
+      }
+      if (mounted && _book == null && request == _inspectionRequest) {
+        setState(() => _hasRecoverableSession = available);
+      }
+    } on FileSystemException {
+      // Keep the import page quiet if the optional recovery probe cannot read.
     }
   }
 
@@ -142,7 +185,12 @@ class DeskHomeState extends State<DeskHome>
   void didUpdateWidget(covariant DeskHome oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.preferences != widget.preferences) {
+      final prevMode =
+          _localPreferences?.simpleMode ?? oldWidget.preferences.simpleMode;
       _localPreferences = null;
+      if (prevMode != _prefs.simpleMode && !_modeDragging) {
+        _animateModeProgressTo(_prefs.simpleMode ? 0.0 : 1.0);
+      }
     }
   }
 
@@ -151,10 +199,54 @@ class DeskHomeState extends State<DeskHome>
     _toastTimer?.cancel();
     _sessionController.dispose();
     _settingsController.dispose();
+    _modeProgress.dispose();
     super.dispose();
   }
 
+  void _handleModePosition(double position) {
+    if (!_modeDragging) return;
+    final next = position.clamp(0.0, 1.0);
+    if ((_modeProgress.value - next).abs() < 0.0004) return;
+    _modeProgress.value = next;
+  }
+
+  void _handleModeDraggingChanged(bool dragging) {
+    if (!mounted || _modeDragging == dragging) return;
+    setState(() => _modeDragging = dragging);
+    if (dragging) {
+      // Finger takes over immediately; stop any settling curve mid-flight.
+      _modeProgress.stop();
+    } else {
+      // Let the gesture handler finish dispatching any final live change first.
+      Future<void>.microtask(() {
+        if (!mounted || _modeDragging) return;
+        _animateModeProgressTo(_prefs.simpleMode ? 0.0 : 1.0);
+      });
+    }
+  }
+
+  /// Smoothly finishes the transition from the *current* progress value to
+  /// [target] (interruptible by a new drag or tap at any moment).
+  void _animateModeProgressTo(double target) {
+    final distance = (target - _modeProgress.value).abs();
+    if (MediaQuery.disableAnimationsOf(context) || distance < 0.001) {
+      _modeProgress.stop();
+      _modeProgress.value = target;
+      return;
+    }
+    final baseMs = _step == 3 ? 150 : 320;
+    final ms = (baseMs * distance).round().clamp(70, baseMs);
+    _modeProgress.animateTo(
+      target,
+      duration: Duration(milliseconds: ms),
+      curve: Curves.easeInOutCubic,
+    );
+  }
+
   void _setPreferences(DesktopPreferences next) {
+    if (next.simpleMode == _prefs.simpleMode && next != _prefs) {
+      _reviewContentRevision++;
+    }
     setState(() => _localPreferences = next);
     widget.onPreferencesChanged?.call(next);
   }
@@ -263,8 +355,10 @@ class DeskHomeState extends State<DeskHome>
   void _resetWorkbench() {
     _sessionController.cancel();
     ++_inspectionRequest;
+    _reviewContentRevision++;
     setState(() {
       _book = null;
+      _hasRecoverableSession = false;
       _arrivalOrigin = null;
       _inspection = const BookInspectionState.idle();
       _volumeStarts = <int, String>{};
@@ -354,11 +448,18 @@ class DeskHomeState extends State<DeskHome>
       if (!mounted || replace != true) return;
     }
     final request = ++_inspectionRequest;
+    _reviewContentRevision++;
     final service = widget.inspectionService;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     setState(() {
       _arrivalRequest++;
       _arrivalOrigin = origin;
+      // Match BookArrival._playing from the very first frame so workflow bars
+      // never open a frame before the ink overlay is playing. Cleared by
+      // BookArrival.onPlayingChanged when the overlay actually finishes.
+      _arrivalPlaying = service != null && !reduceMotion;
       _book = selected;
+      _hasRecoverableSession = false;
       _step = 0;
       _view = _DeskView.convert;
       _reviewStarted = false;
@@ -471,7 +572,7 @@ class DeskHomeState extends State<DeskHome>
     final nextLabel = !onConvert
         ? '下一步'
         : _step != 5
-        ? (book == null ? '选择书稿' : '下一步')
+        ? '下一步'
         : destination
         ? '已导出'
         : '导出并完成';
@@ -485,6 +586,13 @@ class DeskHomeState extends State<DeskHome>
         ? () => _review.currentState?.exportNow()
         : () => _goToStep(_step + 1);
     final stepperEnabled = book != null && outline != null;
+    // Empty import page hides top/bottom workflow bars in BOTH modes so the
+    // drop frame size is identical. Bars appear only for a loaded detailed
+    // workspace after the import ink animation finishes, and fade/slide in.
+    final barsVisible =
+        onConvert && book != null && !prefs.simpleMode && !_arrivalPlaying;
+    final scrubBars =
+        _modeDragging && book != null && onConvert && !reduceMotion;
     final content = Column(
       children: [
         _DeskTopBar(
@@ -493,45 +601,71 @@ class DeskHomeState extends State<DeskHome>
           preferences: prefs,
           onOpenSettings: _openSettings,
           onToggleTheme: _toggleTheme,
-          onToggleMode: _toggleMode,
+          onModeChanged: _setMode,
+          onModePositionChanged: _handleModePosition,
+          onModeDraggingChanged: _handleModeDraggingChanged,
           engineConnected: widget.engineConnected,
         ),
-        if (onConvert && !prefs.simpleMode && book != null)
-          _DeskStepper(step: _step, ready: stepperEnabled, onSelect: _goToStep),
+        DeskSlideBar(
+          visible: barsVisible,
+          progress: scrubBars ? _modeProgress : null,
+          transitionTag: (prefs.simpleMode, barsVisible),
+          edge: DeskBarEdge.top,
+          child: DeskStepBar(
+            step: _step,
+            labels: _stepLabels,
+            ready: stepperEnabled,
+            onSelect: _goToStep,
+          ),
+        ),
         Expanded(
           child: IndexedStack(
+            key: const ValueKey('desk-body-indexed-stack'),
             index: _view == _DeskView.convert ? 0 : 1,
             sizing: StackFit.expand,
             children: [
-              // Keep both workspaces mounted so switching modes keeps the
-              // loaded book and everything already filled in.
-              _ModeFade(
+              // Keep both workspaces mounted in fixed slots so switching
+              // modes never loses filled-in state. Empty picker swaps text
+              // directly while the frame stretches with the bars; a loaded
+              // book fades out the old page and floats in the new one.
+              _LoadedModeTransition(
                 simple: prefs.simpleMode,
-                child: IndexedStack(
-                  index: prefs.simpleMode ? 1 : 0,
-                  sizing: StackFit.expand,
-                  children: [
-                    _convertBody(book, result),
-                    SimpleModeWorkspace(
-                      key: ValueKey('simple-$_simpleRevision'),
-                      book: book,
-                      state: _inspection,
-                      dragging: _isDragging,
-                      choosing: _isChoosingFile,
-                      preferences: prefs,
-                      store: widget.store,
-                      write: widget.reviewWriter,
-                      initialTitle: _simpleDraftTitle,
-                      initialAuthor: _simpleDraftAuthor,
-                      initialFormat: _simpleDraftFormat,
-                      onChoose: _chooseBook,
-                      onSwitchToDetailed: _toggleMode,
-                      onHome: _returnHome,
-                      onDraftChanged: _updateSimpleDraft,
-                      onPreferencesChanged: _setPreferences,
-                      onExported: _onSimpleExported,
-                    ),
-                  ],
+                animate: book != null && onConvert && !reduceMotion,
+                singleSurface: _step == 3,
+                progress: _modeProgress,
+                detailed: _convertBody(book, result),
+                fast: _ModeStableReview(
+                  revision: Object.hash(
+                    _reviewContentRevision,
+                    _isDragging,
+                    _isChoosingFile,
+                    _inspection.status,
+                    _hasRecoverableSession,
+                    _sessionRestoring,
+                  ),
+                  child: SimpleModeWorkspace(
+                    key: _simpleWorkspaceKey,
+                    book: book,
+                    state: _inspection,
+                    dragging: _isDragging,
+                    choosing: _isChoosingFile,
+                    preferences: prefs,
+                    store: widget.store,
+                    write: widget.reviewWriter,
+                    initialTitle: _simpleDraftTitle,
+                    initialAuthor: _simpleDraftAuthor,
+                    initialFormat: _simpleDraftFormat,
+                    hasRecoverableSession: _hasRecoverableSession,
+                    onChoose: _chooseBook,
+                    onRecover: widget.store == null || _sessionRestoring
+                        ? null
+                        : _recoverLastSession,
+                    onSwitchToDetailed: _toggleMode,
+                    onHome: _returnHome,
+                    onDraftChanged: _updateSimpleDraft,
+                    onPreferencesChanged: _setPreferences,
+                    onExported: _onSimpleExported,
+                  ),
                 ),
               ),
               _view == _DeskView.convert
@@ -540,24 +674,31 @@ class DeskHomeState extends State<DeskHome>
             ],
           ),
         ),
-        if (onConvert && !prefs.simpleMode && book != null)
-          _DeskFooter(
+        DeskSlideBar(
+          visible: barsVisible,
+          progress: scrubBars ? _modeProgress : null,
+          transitionTag: (prefs.simpleMode, barsVisible),
+          edge: DeskBarEdge.bottom,
+          child: DeskActionBar(
             step: _step,
             canGoBack: _step > 0 && !saving,
             onBack: _step > 0 ? () => _goToStep(_step - 1) : null,
             nextLabel: nextLabel,
             onNext: next,
           ),
+        ),
       ],
     );
     return BookArrival(
       request: _arrivalRequest,
       origin: _arrivalOrigin,
-      reading:
-          prefs.simpleMode &&
-          _inspection.status == BookInspectionStatus.loading,
-      ready: prefs.simpleMode && result != null,
+      reading: _inspection.status == BookInspectionStatus.loading,
+      ready: result != null,
       style: prefs.themeStyle.shared,
+      onPlayingChanged: (playing) {
+        if (!mounted || _arrivalPlaying == playing) return;
+        setState(() => _arrivalPlaying = playing);
+      },
       child: Listener(
         onPointerUp: _rememberTap,
         child: _buildWindow(content, palette, book, reduceMotion),
@@ -773,33 +914,42 @@ class DeskHomeState extends State<DeskHome>
     _setPreferences(next);
   }
 
-  /// Simple and detailed share the loaded book; only the interface changes.
-  void _toggleMode() {
-    final next = !_prefs.simpleMode;
-    if (next) {
+  /// Fast and detailed share the loaded book; only the interface changes.
+  /// Do not bump [_simpleRevision] here so the fast workspace keeps its state
+  /// instead of recreating controllers and covers on every switch.
+  void _setMode(bool simple) {
+    final target = simple ? 0.0 : 1.0;
+    if (_prefs.simpleMode == simple) {
+      if (!_modeDragging && _modeProgress.value != target) {
+        _animateModeProgressTo(target);
+      }
+      return;
+    }
+    if (simple) {
       _seedSimpleFromReview();
     } else {
       _review.currentState?.applyReaderProfile(_prefs.readerProfile);
     }
-    setState(() => _simpleRevision++);
-    _setPreferences(_prefs.copyWith(simpleMode: next));
+    _setPreferences(_prefs.copyWith(simpleMode: simple));
+    if (!_modeDragging) _animateModeProgressTo(target);
   }
 
+  void _toggleMode() => _setMode(!_prefs.simpleMode);
+
   void _seedSimpleFromReview() {
-    final session = _review.currentState?.exportSession();
-    if (session == null) return;
-    final title = session['title'];
-    final author = session['author'];
-    final format = session['format'];
-    if (title is String && title.trim().isNotEmpty) {
-      _simpleDraftTitle = title.trim();
-    }
-    if (author is String && author.trim().isNotEmpty) {
-      _simpleDraftAuthor = author.trim();
-    }
-    if (format is String && deskExportFormats.contains(format)) {
-      _simpleDraftFormat = format;
-    }
+    final draft = _review.currentState?.simpleDraft;
+    if (draft == null) return;
+    final title = draft.title;
+    final author = draft.author;
+    final format = draft.format;
+    if (title.trim().isNotEmpty) _simpleDraftTitle = title.trim();
+    if (author.trim().isNotEmpty) _simpleDraftAuthor = author.trim();
+    if (deskExportFormats.contains(format)) _simpleDraftFormat = format;
+    _simpleWorkspaceKey.currentState?.seedFromDetailed(
+      title: title,
+      author: author,
+      format: format,
+    );
   }
 
   void _updateSimpleDraft(String title, String author, String format) {
@@ -913,9 +1063,11 @@ class DeskHomeState extends State<DeskHome>
         : null;
     final service = widget.inspectionService;
     final request = ++_inspectionRequest;
+    _reviewContentRevision++;
     _sessionRestoring = true;
     setState(() {
       _book = XFile(path);
+      _hasRecoverableSession = false;
       _step = 0;
       _view = _DeskView.convert;
       _reviewStarted = false;

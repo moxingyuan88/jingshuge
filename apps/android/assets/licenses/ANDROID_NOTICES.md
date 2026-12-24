@@ -15,10 +15,11 @@
 | boko 0.6.0 | EPUB → AZW3 / KFX 转换，以 Rust 依赖编入共享引擎 | GPL-3.0-or-later |
 | Rust 引擎 Cargo 依赖 | 解码、清理、排版与电子书读写 | MIT / Apache-2.0 / BSD-3-Clause / MPL-2.0 等 |
 | jingshuge_cover_art / jingshuge_reader_profile | 封面绘制与阅读器预设（本仓库共享包） | GPL-3.0-or-later |
+| 净书阁圆体、净书阁楷体 | 应用界面与题字（`assets/fonts/yuanti.ttf`、`assets/fonts/kaiti.ttf`，不嵌入导出书籍） | SIL OFL 1.1（子集修改版） |
 
 ## 说明
 
 - boko 0.6.0 未修改源码，官方源码归档、许可证与 Rust 依赖许可见仓库 `third_party/boko` 与 `third_party/boko/licenses`；Android 端与桌面端共用同一份引擎代码。
 - 液态玻璃底栏的弹簧与形变参数参考开源实现 `react-native-liquid-tabs` 与 `liquid_glass_easy`，未包含其代码。
-- Android 端界面使用内置圆体（`assets/fonts/yuanti.ttf`，SIL OFL 1.1 子集修改版），不包含桌面端其余内置字体、Microsoft Visual C++ 运行库与 Windows runner；圆体的版权、来源与 OFL 全文见 `assets/fonts/OFL.txt`。
+- Android 端内置圆体与楷体（`assets/fonts/yuanti.ttf`、`assets/fonts/kaiti.ttf`，SIL OFL 1.1 子集修改版），用于应用界面与题字，不嵌入导出的电子书；不包含桌面端其余三款内置字体（宋体、黑体、仿宋）、Microsoft Visual C++ 运行库与 Windows runner。两款字体的版权、来源、文件哈希与 OFL 全文见 `assets/fonts/OFL.txt`。
 - 对应源码：<https://github.com/moxingyuan88/jingshuge>（`apps/android/` 目录；发布标签与合并 Release 对应）。

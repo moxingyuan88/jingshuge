@@ -62,7 +62,7 @@ void main() {
   );
 
   testWidgets(
-    'drag follows pointer; cancel restores selection and release switches once',
+    'drag follows pointer; cancel before threshold restores and cross switches live',
     (tester) async {
       final changes = await mount(tester);
       final origin = tester.getCenter(simple);
@@ -81,6 +81,7 @@ void main() {
       final swipe = await tester.startGesture(origin);
       await swipe.moveBy(const Offset(51, 0));
       await tester.pump();
+      expect(changes, [false]);
       expect(tester.getCenter(thumb).dx, closeTo(origin.dx + 51, .1));
       await swipe.up();
       await tester.pumpAndSettle();
@@ -90,6 +91,31 @@ void main() {
       expect(changes, [false, true]);
     },
   );
+
+  testWidgets('drag switches before release and long press switches at once', (
+    tester,
+  ) async {
+    final changes = await mount(tester);
+    final origin = tester.getCenter(simple);
+    final drag = await tester.startGesture(origin);
+    await drag.moveBy(const Offset(52, 0));
+    await tester.pump();
+    // Mode already switched while the finger is still down.
+    expect(changes, [false]);
+    await drag.moveBy(const Offset(4, 0));
+    await drag.up();
+    await tester.pumpAndSettle();
+    // Releasing after a live switch never emits a duplicate callback.
+    expect(changes, [false]);
+
+    final hold = await tester.startGesture(tester.getCenter(simple));
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(changes, [false, true]);
+    await hold.up();
+    await tester.pumpAndSettle();
+    expect(changes, [false, true]);
+    expect(tester.getCenter(thumb), tester.getCenter(simple));
+  });
 
   testWidgets('narrow toolbar aligns at large type and reduced motion snaps', (
     tester,

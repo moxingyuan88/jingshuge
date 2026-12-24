@@ -90,7 +90,14 @@ class Win32Window {
   // Update the window frame's theme to match the system theme.
   static void UpdateTheme(HWND const window);
 
+  // Load DPI-appropriate icons and assign them to the window itself so
+  // WM_GETICON (used by the taskbar) never falls back to a stale cached icon.
+  void UpdateWindowIcons(HWND window, UINT dpi);
+
   bool quit_on_close_ = false;
+
+  HICON icon_big_ = nullptr;
+  HICON icon_small_ = nullptr;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

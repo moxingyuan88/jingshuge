@@ -72,7 +72,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('把 TXT、EPUB 或 DOCX 拖到这里'));
+      await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
       await tester.pumpAndSettle();
       final footer = find.byKey(const ValueKey('workflow-actions'));
       final bounds = tester.getRect(footer);

@@ -34,9 +34,16 @@ LICENSE_ASSETS = (
 )
 NOTICES_ARCHIVE = "assets/flutter_assets/NOTICES.Z"
 
+REQUIRED_VIEW_QUERY_MIMES = frozenset({
+    "application/epub+zip",
+    "application/vnd.amazon.ebook",
+    "application/x-kfx",
+})
+
 RES_STRING_POOL_TYPE = 0x0001
 RES_XML_TYPE = 0x0003
 RES_XML_START_ELEMENT_TYPE = 0x0102
+RES_XML_END_ELEMENT_TYPE = 0x0103
 RES_XML_RESOURCE_MAP_TYPE = 0x0180
 
 TYPE_REFERENCE = 0x01
@@ -115,14 +122,13 @@ def _typed_value(strings: list[str], raw: int, data_type: int, value: int) -> ob
     return value
 
 
-def parse_axml(data: bytes) -> list[tuple[str, dict[str, object]]]:
-    """Return (element name, attributes) pairs from a binary XML document."""
+def _iter_axml(data: bytes):
+    """Yield (chunk_type, element name, attributes) for start/end element chunks."""
     if len(data) < 8 or _u16(data, 0) != RES_XML_TYPE:
         raise ApkError("apk_manifest_unreadable")
     header_size = _u16(data, 2)
     end = min(_u32(data, 4), len(data))
     strings: list[str] = []
-    elements: list[tuple[str, dict[str, object]]] = []
     pos = header_size
     while pos + 8 <= end:
         chunk_type = _u16(data, pos)
@@ -133,26 +139,75 @@ def parse_axml(data: bytes) -> list[tuple[str, dict[str, object]]]:
             strings, _ = _string_pool(data, pos)
         elif chunk_type == RES_XML_RESOURCE_MAP_TYPE:
             pass
-        elif chunk_type == RES_XML_START_ELEMENT_TYPE:
+        elif chunk_type in (RES_XML_START_ELEMENT_TYPE, RES_XML_END_ELEMENT_TYPE):
             name_index = _u32(data, pos + 20)
-            attr_start = _u16(data, pos + 24)
-            attr_size = _u16(data, pos + 26)
-            attr_count = _u16(data, pos + 28)
             attrs: dict[str, object] = {}
-            for i in range(attr_count):
-                entry = pos + 16 + attr_start + i * attr_size
-                if entry + 20 > end:
-                    raise ApkError("apk_manifest_unreadable")
-                attr_name_index = _u32(data, entry + 4)
-                raw = _u32(data, entry + 8)
-                data_type = data[entry + 15]
-                value = _u32(data, entry + 16)
-                name = strings[attr_name_index] if attr_name_index < len(strings) else ""
-                attrs[name] = _typed_value(strings, raw, data_type, value)
+            if chunk_type == RES_XML_START_ELEMENT_TYPE:
+                attr_start = _u16(data, pos + 24)
+                attr_size = _u16(data, pos + 26)
+                attr_count = _u16(data, pos + 28)
+                for i in range(attr_count):
+                    entry = pos + 16 + attr_start + i * attr_size
+                    if entry + 20 > end:
+                        raise ApkError("apk_manifest_unreadable")
+                    attr_name_index = _u32(data, entry + 4)
+                    raw = _u32(data, entry + 8)
+                    data_type = data[entry + 15]
+                    value = _u32(data, entry + 16)
+                    attr_name = (
+                        strings[attr_name_index] if attr_name_index < len(strings) else ""
+                    )
+                    attrs[attr_name] = _typed_value(strings, raw, data_type, value)
             element = strings[name_index] if name_index < len(strings) else ""
-            elements.append((element, attrs))
+            yield chunk_type, element, attrs
         pos += chunk_size
-    return elements
+
+
+def parse_axml(data: bytes) -> list[tuple[str, dict[str, object]]]:
+    """Return (element name, attributes) pairs from a binary XML document."""
+    return [
+        (name, attrs)
+        for kind, name, attrs in _iter_axml(data)
+        if kind == RES_XML_START_ELEMENT_TYPE
+    ]
+
+
+def query_view_mimes(data: bytes) -> set[str]:
+    """MIME types on ACTION_VIEW intents declared directly inside <queries>."""
+    mimes: set[str] = set()
+    depth = 0
+    queries_depth: int | None = None
+    intent: tuple[int, set[str], set[str]] | None = None
+    for kind, name, attrs in _iter_axml(data):
+        if kind == RES_XML_START_ELEMENT_TYPE:
+            depth += 1
+            if name == "queries" and queries_depth is None:
+                queries_depth = depth
+            elif (
+                queries_depth is not None
+                and name == "intent"
+                and depth == queries_depth + 1
+                and intent is None
+            ):
+                intent = (depth, set(), set())
+            elif intent is not None and depth == intent[0] + 1:
+                if name == "action":
+                    action = attrs.get("name")
+                    if isinstance(action, str):
+                        intent[1].add(action)
+                elif name == "data":
+                    mime = attrs.get("mimeType")
+                    if isinstance(mime, str):
+                        intent[2].add(mime)
+        elif kind == RES_XML_END_ELEMENT_TYPE:
+            if intent is not None and name == "intent" and depth == intent[0]:
+                if "android.intent.action.VIEW" in intent[1]:
+                    mimes.update(intent[2])
+                intent = None
+            if queries_depth is not None and name == "queries" and depth == queries_depth:
+                queries_depth = None
+            depth = max(0, depth - 1)
+    return mimes
 
 
 def parse_manifest(data: bytes) -> dict[str, object]:
@@ -246,13 +301,15 @@ def verify_apk_bytes(
     version: str | None = None,
     version_code: int | None = None,
     cert_sha256: str | None = None,
+    license_root: Path | None = None,
 ) -> dict:
     try:
         with ZipFile(BytesIO(data)) as archive:
             names = set(archive.namelist())
             if "AndroidManifest.xml" not in names:
                 raise ApkError("apk_manifest_unreadable")
-            manifest = parse_manifest(archive.read("AndroidManifest.xml"))
+            manifest_bytes = archive.read("AndroidManifest.xml")
+            manifest = parse_manifest(manifest_bytes)
             license_texts = {
                 path: archive.read(path)
                 for path in LICENSE_ASSETS
@@ -273,6 +330,10 @@ def verify_apk_bytes(
     _require(manifest["allow_backup"] is False, "apk_backup_enabled")
     _require(manifest["full_backup_content"] is False, "apk_backup_enabled")
     _require(bool(manifest["data_extraction_rules"]), "apk_backup_rules_missing")
+    _require(
+        REQUIRED_VIEW_QUERY_MIMES <= query_view_mimes(manifest_bytes),
+        "apk_queries_mismatch",
+    )
 
     libraries = [name for name in names if name.startswith("lib/") and not name.endswith("/")]
     abis = sorted({name.split("/")[1] for name in libraries if name.count("/") >= 2})
@@ -288,6 +349,16 @@ def verify_apk_bytes(
         "apk_license_assets_missing",
     )
     _require(NOTICES_ARCHIVE in names, "apk_notices_missing")
+    _require(
+        all(b"\r" not in raw for raw in license_texts.values()),
+        "apk_license_line_endings",
+    )
+    if license_root is not None:
+        for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"):
+            source = license_root / name
+            if source.is_file():
+                key = f"assets/flutter_assets/assets/licenses/{name}"
+                _require(license_texts[key] == source.read_bytes(), "apk_license_mismatch")
 
     certificates = signing_certificates(data)
     _require(bool(certificates), "apk_signature_missing")
@@ -326,6 +397,7 @@ def main(argv: list[str] | None = None) -> int:
             version=arguments.expect_version,
             version_code=arguments.expect_code,
             cert_sha256=None if arguments.allow_any_cert else arguments.expect_cert,
+            license_root=Path(__file__).resolve().parents[1],
         )
     except ApkError as error:
         report = {"ok": False, "error": str(error)}

@@ -19,6 +19,14 @@ Future<void> _pumpFrames(WidgetTester tester, [int milliseconds = 500]) async {
   }
 }
 
+Future<void> _settleArrival(WidgetTester tester) async {
+  for (var i = 0; i < 200; i++) {
+    if (find.byKey(const ValueKey('book-arrival')).evaluate().isEmpty) break;
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   expect(finder.evaluate(), isNotEmpty, reason: '控件不存在: $finder');
   final target = finder.last;
@@ -195,6 +203,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await _scrollAndTapText(tester, '选择书稿');
+      await _settleArrival(tester);
       await _pumpFrames(tester, 300);
 
       // 在 TXT 上手动开启跨段合并，验证换 EPUB 后默认恢复为 false。
@@ -209,6 +218,7 @@ void main() {
       await _tapVisible(tester, find.byKey(const ValueKey('workflow-dock-0')));
       await _pumpFrames(tester, 300);
       await _scrollAndTapText(tester, '更换书稿');
+      await _settleArrival(tester);
       await _pumpFrames(tester, 500);
 
       await _tapVisible(tester, find.byKey(const ValueKey('workflow-dock-2')));

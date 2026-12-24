@@ -21,7 +21,11 @@ Future<void> _pumpUntilReviewReady(WidgetTester tester) async {
 Future<void> _pumpUntilInspectionReady(WidgetTester tester) async {
   for (var frame = 0; frame < 300; frame++) {
     await tester.pump(const Duration(milliseconds: 100));
-    if (find.text('检查完成，可以进入章节分卷。').evaluate().isNotEmpty) return;
+    if (find.text('检查完成，可以进入章节分卷。').evaluate().isNotEmpty &&
+        find.byKey(const ValueKey('book-arrival')).evaluate().isEmpty) {
+      await tester.pumpAndSettle();
+      return;
+    }
   }
   fail('Book inspection did not finish within 30 seconds.');
 }
@@ -179,7 +183,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('把 TXT、EPUB 或 DOCX 拖到这里'));
+    await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
     await _pumpUntilInspectionReady(tester);
     await tester.tap(find.widgetWithText(FilledButton, '下一步'));
     await _pumpUntilReviewReady(tester);
@@ -265,7 +269,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('把 TXT、EPUB 或 DOCX 拖到这里'));
+    await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
     await _pumpUntilInspectionReady(tester);
 
     Future<void> nextStep(int number) async {

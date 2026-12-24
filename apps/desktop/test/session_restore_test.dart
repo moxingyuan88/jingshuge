@@ -170,7 +170,11 @@ Widget _app(
 Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
   for (var frame = 0; frame < 300; frame++) {
     await tester.pump(const Duration(milliseconds: 100));
-    if (done()) return;
+    if (done() &&
+        find.byKey(const ValueKey('book-arrival')).evaluate().isEmpty) {
+      await tester.pumpAndSettle();
+      return;
+    }
   }
   fail('Condition was not reached within 30 seconds.');
 }
@@ -194,7 +198,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final target = find.text('把 TXT、EPUB 或 DOCX 拖到这里');
+    final target = find.byKey(const ValueKey('welcome-pick-button'));
     expect(target, findsOneWidget);
     for (var index = 0; index < 20; index++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -221,7 +225,7 @@ void main() {
       final key = GlobalKey<DeskHomeState>();
       await tester.pumpWidget(_app(key, store: store));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('把 TXT、EPUB 或 DOCX 拖到这里'));
+      await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
       await _pumpUntil(
         tester,
         () => find.text('检查完成，可以进入章节分卷。').evaluate().isNotEmpty,
@@ -301,7 +305,7 @@ void main() {
     final key = GlobalKey<DeskHomeState>();
     await tester.pumpWidget(_app(key, store: store));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('把 TXT、EPUB 或 DOCX 拖到这里'));
+    await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
     await _pumpUntil(
       tester,
       () => find.text('检查完成，可以进入章节分卷。').evaluate().isNotEmpty,

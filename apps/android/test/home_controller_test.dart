@@ -45,7 +45,37 @@ class _FailingEngine implements EngineGateway {
       );
 }
 
+class _RecordingProbeEngine extends FakeEngine {
+  final List<String> probedNames = <String>[];
+
+  @override
+  Future<BookProbeResult> probeBook({
+    required String name,
+    required String path,
+  }) async {
+    probedNames.add(name);
+    return probeResult.withPath(path);
+  }
+}
+
 void main() {
+  test('shared sourceName overrides temporary cached XFile name', () async {
+    final engine = _RecordingProbeEngine();
+    final controller = HomeController(platform: FakePlatform(), engine: engine);
+    addTearDown(controller.dispose);
+
+    await controller.pickAndProbe(
+      incoming: () async => XFile('/cache/incoming-12345.txt'),
+      sourceName: '原始分享合成书.txt',
+    );
+    expect(engine.probedNames, ['原始分享合成书.txt']);
+    expect(controller.probe, isNotNull);
+
+    final fallbackFile = XFile('/cache/local_sample.txt');
+    await controller.pickAndProbe(incoming: () async => fallbackFile);
+    expect(engine.probedNames.last, fallbackFile.name);
+  });
+
   test('start connects engine and resolves data directory', () async {
     final controller = HomeController(
       platform: FakePlatform(

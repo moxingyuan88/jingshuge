@@ -101,6 +101,57 @@ class ConsistencyTests(unittest.TestCase):
             issues = check_consistency.android_license_assets()
             self.assertTrue(any("pubspec.yaml" in issue for issue in issues), issues)
 
+    def test_android_font_and_queries_facts_stay_in_sync(self):
+        self.assertEqual(check_consistency.android_font_license_facts(), [])
+        self.assertEqual(check_consistency.android_queries_facts(), [])
+        self.assertEqual(
+            check_consistency.license_copy_errors("LICENSE", b"a\n", b"a\n"), []
+        )
+        self.assertTrue(
+            check_consistency.license_copy_errors("LICENSE", b"a\n", b"a\r\n")
+        )
+        self.assertTrue(
+            check_consistency.license_copy_errors("LICENSE", b"a\r\n", b"a\r\n")
+        )
+        self.assertTrue(
+            check_consistency.license_copy_errors("LICENSE", b"a\n", b"b\n")
+        )
+
+        original = check_consistency.read
+
+        def drop_kaiti_notice(path):
+            text = original(path)
+            if path.endswith("ANDROID_NOTICES.md"):
+                return text.replace("assets/fonts/kaiti.ttf", "assets/fonts/removed.ttf")
+            return text
+
+        with patch.object(check_consistency, "read", side_effect=drop_kaiti_notice):
+            issues = check_consistency.android_font_license_facts()
+            self.assertTrue(any("kaiti.ttf" in issue for issue in issues), issues)
+
+        def break_ofl_hash(path):
+            text = original(path)
+            if path.endswith("assets/fonts/OFL.txt"):
+                return text.replace(
+                    "6b9120e980b334fb73373f2622e64d21aea6c8665f669af948473c7102ae42c9",
+                    "0" * 64,
+                )
+            return text
+
+        with patch.object(check_consistency, "read", side_effect=break_ofl_hash):
+            issues = check_consistency.android_font_license_facts()
+            self.assertTrue(any("kaiti.ttf" in issue for issue in issues), issues)
+
+        def drop_kfx_query(path):
+            text = original(path)
+            if path.endswith("AndroidManifest.xml"):
+                return text.replace('android:mimeType="application/x-kfx"', 'android:mimeType="text/plain"')
+            return text
+
+        with patch.object(check_consistency, "read", side_effect=drop_kfx_query):
+            issues = check_consistency.android_queries_facts()
+            self.assertTrue(any("application/x-kfx" in issue for issue in issues), issues)
+
     def test_repository_facts_catch_api_license_and_changelog_drift(self):
         for path, old, new, expected in [
             ("crates/engine/src/lib.rs", "assert_eq!(ENGINE_API_VERSION, 8);",
@@ -117,6 +168,25 @@ class ConsistencyTests(unittest.TestCase):
             with patch.object(check_consistency, "read", side_effect=change):
                 issues = check_consistency.repository_facts("2.0.9")
                 self.assertTrue(any(expected in issue for issue in issues), (path, issues))
+
+    def test_windows_icon_facts_stay_in_sync(self):
+        self.assertEqual(check_consistency.windows_icon_facts(), [])
+        self.assertEqual(check_consistency.ico_frame_sizes(b""), set())
+        self.assertEqual(check_consistency.ico_frame_sizes(b"\0\0\2\0\1\0"), set())
+        original = check_consistency.read
+        for target, old, new, expected in [
+            ("apps/desktop/windows/runner/Runner.rc",
+             r"resources\\app_icon.ico", r"resources\\app_icon_119.ico", "Runner.rc"),
+            ("apps/desktop/windows/runner/win32_window.cpp",
+             "WM_GETICON", "WM_UNKNOWN_ICON", "WM_GETICON"),
+        ]:
+            def change(path, old=old, new=new, target=target):
+                text = original(path)
+                return text.replace(old, new, 1) if path == target else text
+
+            with patch.object(check_consistency, "read", side_effect=change):
+                issues = check_consistency.windows_icon_facts()
+                self.assertTrue(any(expected in issue for issue in issues), (target, issues))
 
 
 if __name__ == "__main__":

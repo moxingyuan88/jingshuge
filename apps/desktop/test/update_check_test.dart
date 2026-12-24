@@ -224,6 +224,8 @@ void main() {
     expect(find.byKey(const ValueKey('check-update')), findsNothing);
     expect(find.byKey(const ValueKey('update-download')), findsNothing);
     expect(find.text('检查更新'), findsNothing);
+    expect(find.image(const AssetImage('assets/app_icon.png')), findsOneWidget);
+    expect(find.text('書'), findsNothing);
   });
 
   testWidgets(

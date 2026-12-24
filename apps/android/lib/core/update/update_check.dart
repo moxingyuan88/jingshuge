@@ -6,7 +6,7 @@ import 'dart:io';
 ///
 /// 发布前同步更新 `pubspec.yaml`、本常量与仓库根目录 `android-version.json`；
 /// `tool/check_consistency.py` 会校验三者一致。
-const String kAndroidAppVersion = '1.6.2';
+const String kAndroidAppVersion = '1.7.0';
 
 /// 检查更新只读取仓库根目录的 `android-version.json`，与桌面端的 `version.json` 分开维护；
 /// 两者的 `url` 指向同一个合并 Release（Windows 与 Android 同页下载）。GitHub raw 不可达时
