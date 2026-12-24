@@ -1,23 +1,39 @@
-# 净书阁 · AI 代理入口
+# 净书阁 · AI 代理与开发约定
 
-本仓库是 Windows 桌面与 Android 的本地书稿整理工具：导入 TXT / EPUB / DOCX，复核清理建议，另存为 EPUB 3、AZW3、KFX 或 UTF-8 TXT。命令行与桌面端共用 `crates/engine`。本文件只写仓库内的开发约定；接手整包交接资料时，先读交接目录一级的 `AGENTS.md`（先读我），再回到本文件按任务进入对应文档。
+本仓库是 Windows 桌面与 Android 的本地书稿整理工具：导入 TXT / EPUB / DOCX，分章分卷、复核清理建议、补书目封面与排版，导出 EPUB 3、AZW3、KFX（Windows 桌面与命令行另支持 UTF-8 TXT）。命令行、桌面端与 Android 共用 `crates/engine`。
+
+当前正式版本以 `version.json`（Windows 桌面、CLI 与引擎）和 `android-version.json`（Android）为准，两者指向同一个合并 Release；当前为 Windows / CLI / 引擎 **2.5.1**、Android **1.7.1+14**（标签 `v2.5.1`）。
 
 ## 先看哪里
 
 - 命令行用法与导出计划 JSON：`docs/CLI.md`（`schema_version: 1`，未知字段会被拒绝；`--rules-file` 既可读逐行文本，也可读 JSON 规则包）
+- 给 AI 助手的调用流程与错误对策：`docs/AI_GUIDE.md`
 - 分章、清理与章号体检的实现边界：`crates/engine/ENGINE_RULE_COVERAGE.md`、`docs/ARCHITECTURE.md`、`docs/CLEANUP_RULES.md`
-- 阅读器兼容与“目标阅读器”预设：`docs/READER_COMPATIBILITY.md`
-- 构建、打包与签名：`docs/WINDOWS_INSTALLERS.md`
+- 电子书富内容导入与已知限制：`docs/EBOOK_FORMATS.md`
+- 阅读器兼容与「目标阅读器」预设：`docs/READER_COMPATIBILITY.md`
+- 构建、打包与签名：`docs/WINDOWS_INSTALLERS.md`、`apps/android/docs/DISTRIBUTION.md`
 - 架构与维护约定：`docs/ARCHITECTURE.md`、`docs/MAINTAINABILITY.md`
+
+## 代码结构与共享组件
+
+- `crates/engine`：共享 Rust 引擎（解析、清理、结构保护、EPUB/DOCX 富内容、EPUB 3 打包、boko AZW3/KFX 转换、flutter_rust_bridge 桥接 API）。
+- `crates/cli`：直接链接同一引擎的命令行程序。`crates/cli/Cargo.toml` 中 bin 名为 `jingshuge`，因此 `cargo build --release -p jingshuge-cli` 产出的是 CLI `target/release/jingshuge.exe`；打包脚本会把它复制为 `jingshuge-cli.exe` 分发。
+- `apps/desktop`：Flutter Windows 桌面端。详细模式六步（选择文件、章节分卷、清理正文、书籍信息、排版、导出）；设置抽屉四组页签复用加长滑块。
+- `apps/android`：Flutter Android 应用（包名 `com.jingshuge.app`，API 24+，发行包仅 `arm64-v8a`）。详细模式五步（文件、清理、书籍、排版、导出），可接收系统分享单本 TXT/EPUB/DOCX。
+- `packages/cover_art`：封面绘制与双端共享界面组件：
+  - `mode_switch_slider.dart`：`ModeSwitchSlider`（顶栏快速/详细双档滑块）与 `ModeSwitchSlider.tabs`（桌面设置四页签滑块）。文字随滑钮 stadium 路径裁切变色，外层用 `GestureDetector`，不要加回 InkWell 灰膜。
+  - `appearance_mode_picker.dart`：`AppearanceModePicker`（浅色 / 深色 / 跟随系统三张小书页预览卡，「跟随系统」为左浅右深分割加半明半暗圆标，顺序默认浅色、深色、跟随系统）。桌面设置抽屉与安卓设置页「界面主题」共用此组件，持久化键不变。
+  - `theme_crossfade.dart`：`ThemeCrossfade`（整屏快照交叉淡化）。双端 `MaterialApp` 必须保持 `themeAnimationDuration: Duration.zero` 并在最外层包 `ThemeCrossfade`（`material_ui` 的主题 lerp 会对输入框装饰硬切、插画按 brightness 跳变）。
+  - `book_arrival.dart`：`BookArrival` 墨迹导入动画，快速与详细模式导入均播放；空导入页隐藏工作栏 / 底部 Dock，动画结束或跳过后再浮现。
+- `packages/reader_profile`：4 个目标阅读器预设，CLI 对应实现在 `crates/cli/src/commands/reader.rs`，修改时两处保持一致。
 
 ## 找到可执行文件
 
-- 安装版：`%LOCALAPPDATA%\Programs\jingshuge\jingshuge-cli.exe`。安装时会自动运行 `ai-setup`，把它加入用户 PATH 并注册 `App Paths`；卸载时自动撤回。免安装版可手动运行 `jingshuge-cli.exe ai-setup`（`--remove` 撤回）。同目录的 `txt2epub.cmd` 是等价别名，`txt2epub` 可代替命令名。
-- 免安装包：解压目录下的 `jingshuge-cli.exe`。
-- 源码：在仓库根目录运行 `cargo run -q -p jingshuge-cli -- --help`；或 `cargo build --release -p jingshuge-cli` 后使用 `target\release\jingshuge.exe`。
-- `jingshuge-cli.exe` 与 `jingshuge.exe` 是同一个命令行程序的不同分发文件名；桌面 GUI 是同目录的 `jingshuge.exe`（安装版）。
+- 安装版 GUI：`%LOCALAPPDATA%\Programs\jingshuge\jingshuge.exe`；安装版 CLI：`%LOCALAPPDATA%\Programs\jingshuge\jingshuge-cli.exe`。安装时自动运行 `ai-setup` 加入用户 PATH 并注册 `App Paths`；卸载时自动撤回。免安装版可手动运行 `jingshuge-cli.exe ai-setup`（`--remove` 撤回）。同目录 `txt2epub.cmd` 是 CLI 的等价别名。
+- 免安装包：解压目录下 GUI 为 `jingshuge.exe`，CLI 为 `jingshuge-cli.exe`（GUI 与 CLI 同名区分见上节）。
+- 源码运行 CLI：仓库根目录 `cargo run -q -p jingshuge-cli -- --help`，或 `cargo build --release -p jingshuge-cli` 后运行 `target/release/jingshuge.exe`（此路径在源码构建下是 CLI，不是 GUI）。
 
-## 常用命令
+## 常用 CLI 命令
 
 ```powershell
 jingshuge-cli.exe --help
@@ -28,18 +44,37 @@ jingshuge-cli.exe export --json --plan plan.json --out "成品.epub" "书稿.txt
 jingshuge-cli.exe export --apply-all --out-dir out --format epub "书稿.txt"
 ```
 
-- `--json` 输出机器可读结果；退出码 0 成功、1 文件或输出失败、2 参数错误、130 取消。
-- 批量导出可加 `--state-file` 与 `--resume`，详见 `docs/CLI.md` 的“批次状态与恢复”。
+- `--json` 输出单行紧凑 JSON；退出码 `0` 成功、`1` 业务或文件失败、`2` 参数错误、`130` 取消。
+- 批量导出可加 `--state-file` 与 `--resume`，详见 `docs/CLI.md` 的「批次状态与恢复」。
 - 中文路径可直接使用；在 PowerShell 中给路径加引号。
 
 ## 目标阅读器预设
 
 导出计划的 `layout.reader_profile` 可选 `generic`、`wechat`、`duokan`、`readest`。非 `generic` 时会套用该阅读器的段落、合段与目录页建议，并把推荐 CSS 追加在自定义 CSS 之前；用于修正手机阅读器的左右边距与段间距。桌面排版页与安卓排版卡片使用同一套推荐值。
 
+## 常用测试与门禁（仓库根目录）
+
+```powershell
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked --offline -- -D warnings
+cargo test --workspace --locked --offline
+cargo build --release --locked -p jingshuge-engine -p jingshuge-cli
+python -B -m unittest discover -s tool -p "test_*.py"
+node --test tool/test_run_legacy_baseline.mjs tool/test_run_legacy_structure.mjs
+python -B tool/check_consistency.py
+python -B tool/check_doc_facts.py
+python -B tool/check_repository_hygiene.py
+```
+
+- 桌面：设环境变量 `JINGSHUGE_ENGINE_DLL` 指向刚编出的 `target/release/jingshuge_engine.dll`，在 `apps/desktop` 跑 `flutter analyze --no-pub` 与 `flutter test --no-pub`（不设 DLL 时部分 FFI 测试会按设计跳过）。中文路径下若 MSBuild 报路径乱码，用 `robocopy` 复制到纯 ASCII 临时目录构建（保持 `apps/desktop` 与 `packages/...` 相对层级），打包细节见 `docs/WINDOWS_INSTALLERS.md`。
+- Android：先运行 `tool/build_android_engine.ps1 -ApiLevel 24 -Offline` 与 `apps/android/tool/sync_shared_engine.ps1 -SharedRepo <仓库绝对路径> -ApiLevel 24`，再在 `apps/android` 跑 `flutter pub get` / `flutter analyze --no-pub` / `flutter test --no-pub`。Release APK 需在纯 ASCII 路径构建（AOT 快照器在中文路径读取 `app.dill` 会报编码错误），并用 `tool/verify_apk.py` 核对固定证书指纹、版本号与 `versionCode`。
+- 改桥接签名后运行 `tool/generate_bridge.ps1` 重新生成绑定。
+
 ## 约束
 
 - 只用合成样书和示例路径；不要把真实书名、作者、正文、语料路径或本机私有配置写进测试、报告或提交。
-- 会推送到 GitHub 的内容（代码、注释、文档、提交说明、发布说明）只用用户可见名称：不写内部代号（需求编号、审查条目编号、内部规则编号）、本机路径和具体交接目录名。
-- 导出默认不覆盖已有文件；不要建议绕过 `persist_noclobber` 的流程。
-- `apps/*/lib/src/rust/` 与 `apps/android/.../jniLibs/` 是同步产物，不要手改；改引擎后按 `tool/sync_shared_engine.ps1` 重新同步。
-- 桌面端与安卓端的阅读器预设定义在 `packages/reader_profile`，CLI 的对应实现在 `crates/cli/src/commands/reader.rs`，修改时两处保持一致。
+- 推送到 GitHub 的内容（代码、注释、文档、提交说明、发布说明）只用用户可见名称：不写内部需求或审查编号、本机用户目录绝对路径、本机私有目录名，以及门禁禁止的词组（可用占位路径如 `/path/to/...` 举例）。
+- 导出默认不覆盖已有文件（`persist_noclobber`）；不要建议绕过该保护。
+- `apps/*/lib/src/rust/` 与 `apps/android/android/app/src/main/jniLibs/` 是同步产物，不要手改；改引擎后按上述同步脚本重新生成。
+- `tool/package_windows.ps1` 等 `.ps1` 文件必须保持 UTF-8 BOM；改根 `README.md` 或 `docs/*.md` 一级标题后运行 `python -B tool/check_doc_facts.py --update-index` 更新文档索引。
+- 提交、推送、打 tag、创建或修改 Release 前须获得用户当次明确授权；禁止 force-push、改写已发布 tag 或删除历史附件。

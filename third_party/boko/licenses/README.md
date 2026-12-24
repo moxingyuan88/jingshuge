@@ -10,4 +10,4 @@
 - `supplements/`：补充 5 个在 crates.io 归档中未随包附带许可文本的依赖；`index.json` 记录来源 URL、适用版本、字节数与 SHA-256。
 - `manifest.json`：固定 boko 许可与源码归档的字节数和 SHA-256，供包校验器复核。
 
-净书阁自身源码为 GPL-3.0-or-later。boko 的修改（如有）与对应源码须按 GPLv3 提供；本轮未修改 boko 源码，直接以 crates.io 0.6.0 版本编入引擎。
+净书阁自身源码为 GPL-3.0-or-later。boko 的修改（如有）与对应源码须按 GPLv3 提供；当前未修改 boko 源码，直接以 crates.io 0.6.0 版本编入引擎。
