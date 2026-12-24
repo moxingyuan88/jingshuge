@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
+import 'package:jingshuge_cover_art/appearance_mode_picker.dart';
 import 'package:jingshuge_cover_art/mode_switch_slider.dart';
 import 'package:material_ui/material_ui.dart';
 

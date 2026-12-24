@@ -1,6 +1,6 @@
 {
-  "version": "2.5.0",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.0",
-  "notes": "2.5.0：简单模式更名快速模式，升级双端共享滑块与导入动效，主题深浅切换更柔和；兼容 EPUB 内部文件名含冒号的书稿并加强样式清洗。",
-  "date": "2026-12-24"
+  "version": "2.5.1",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.1",
+  "notes": "2.5.1：设置页深浅色选择改为小书页预览卡（浅色、深色、跟随系统），半明半暗预览直观易选，与桌面主题色卡风格统一。",
+  "date": "2026-12-25"
 }

@@ -1,3 +1,4 @@
+import 'package:jingshuge_cover_art/appearance_mode_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_theme.dart';
@@ -180,27 +181,21 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                   ],
                 ),
                 const SizedBox(height: 6),
-                SegmentedButton<ThemeMode>(
-                  showSelectedIcon: false,
-                  selected: {_mode},
-                  segments: const [
-                    ButtonSegment(
-                      value: ThemeMode.system,
-                      label: Text('跟随系统', key: ValueKey('theme-mode-system')),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.light,
-                      label: Text('浅色', key: ValueKey('theme-mode-light')),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.dark,
-                      label: Text('深色', key: ValueKey('theme-mode-dark')),
-                    ),
-                  ],
-                  onSelectionChanged: (values) {
-                    final mode = values.single;
+                AppearanceModePicker(
+                  key: const ValueKey('theme-mode-picker'),
+                  value: _mode,
+                  style: _selectedStyle,
+                  previewHeight: 54,
+                  fontSize: 13,
+                  onChanged: (mode) {
+                    if (mode == _mode) return;
                     setState(() => _mode = mode);
                     widget.onThemeModeChanged?.call(mode);
+                  },
+                  optionKeys: const {
+                    ThemeMode.light: ValueKey('theme-mode-light'),
+                    ThemeMode.dark: ValueKey('theme-mode-dark'),
+                    ThemeMode.system: ValueKey('theme-mode-system'),
                   },
                 ),
                 const SizedBox(height: 12),

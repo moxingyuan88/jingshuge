@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jingshuge_cover_art/appearance_mode_picker.dart';
 import 'package:jingshuge_android/app/app_theme.dart';
 import 'package:jingshuge_android/app/jingshuge_app.dart';
 import 'package:jingshuge_android/core/settings/app_settings.dart';
@@ -73,11 +74,11 @@ void main() {
       expect(brightness(), Brightness.light);
       expect(
         tester
-            .widget<SegmentedButton<ThemeMode>>(
-              find.byType(SegmentedButton<ThemeMode>),
+            .widget<AppearanceModePicker>(
+              find.byKey(const ValueKey('theme-mode-picker')),
             )
-            .selected,
-        {ThemeMode.light},
+            .value,
+        ThemeMode.light,
       );
       platform.platformBrightnessTestValue = Brightness.light;
       await tester.pumpAndSettle();
@@ -90,4 +91,60 @@ void main() {
       expect(brightness(), Brightness.dark);
     },
   );
+
+  testWidgets('appearance preview cards select all three modes in order', (
+    tester,
+  ) async {
+    final platform = tester.platformDispatcher;
+    platform.platformBrightnessTestValue = Brightness.light;
+    addTearDown(platform.clearPlatformBrightnessTestValue);
+    await tester.pumpWidget(
+      JingShuGeApp(
+        platform: FakePlatform(),
+        engine: FakeEngine(),
+        initialSettings: const AppSettings(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-page')));
+    await tester.pumpAndSettle();
+
+    Brightness brightness() =>
+        Theme.of(tester.element(find.text('界面主题'))).brightness;
+    ThemeMode currentMode() => tester
+        .widget<AppearanceModePicker>(
+          find.byKey(const ValueKey('theme-mode-picker')),
+        )
+        .value;
+
+    expect(currentMode(), ThemeMode.system);
+    // Visual order is 浅色, 深色, 跟随系统 left-to-right on both platforms.
+    final lightX = tester
+        .getCenter(find.byKey(const ValueKey('theme-mode-light')))
+        .dx;
+    final darkX = tester
+        .getCenter(find.byKey(const ValueKey('theme-mode-dark')))
+        .dx;
+    final systemX = tester
+        .getCenter(find.byKey(const ValueKey('theme-mode-system')))
+        .dx;
+    expect(lightX, lessThan(darkX));
+    expect(darkX, lessThan(systemX));
+
+    await tester.tap(find.byKey(const ValueKey('theme-mode-dark')));
+    await tester.pumpAndSettle();
+    expect(currentMode(), ThemeMode.dark);
+    expect(brightness(), Brightness.dark);
+
+    await tester.tap(find.byKey(const ValueKey('theme-mode-light')));
+    await tester.pumpAndSettle();
+    expect(currentMode(), ThemeMode.light);
+    expect(brightness(), Brightness.light);
+
+    await tester.tap(find.byKey(const ValueKey('theme-mode-system')));
+    await tester.pumpAndSettle();
+    expect(currentMode(), ThemeMode.system);
+    expect(brightness(), Brightness.light);
+    expect(tester.takeException(), isNull);
+  });
 }

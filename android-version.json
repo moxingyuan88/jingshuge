@@ -1,6 +1,6 @@
 {
-  "version": "1.7.0",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.0",
-  "notes": "1.7.0：简单模式更名快速模式，空导入页收起底栏并在导入动画后浮现，主题深浅切换平滑过渡；修复分享文件名与若干导入边界。",
-  "date": "2026-12-24"
+  "version": "1.7.1",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.1",
+  "notes": "1.7.1：设置页深浅色按钮改为小书页预览卡（浅色、深色、跟随系统），与桌面端外观选择一致并与主题色卡风格统一。",
+  "date": "2026-12-25"
 }

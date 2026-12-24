@@ -8,16 +8,33 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
       children: [
         _sectionTitle(context, '界面主题'),
         const SizedBox(height: 4),
-        DeskSegmented<DeskThemeMode>(
-          value: prefs.themeMode,
-          options: const [
-            (DeskThemeMode.light, '浅色'),
-            (DeskThemeMode.dark, '深色'),
-            (DeskThemeMode.system, '跟随系统'),
-          ],
-          onChanged: (value) => _change(prefs.copyWith(themeMode: value)),
-          compact: true,
-          expand: true,
+        AppearanceModePicker(
+          key: const ValueKey('settings-theme-mode'),
+          value: switch (prefs.themeMode) {
+            DeskThemeMode.light => ThemeMode.light,
+            DeskThemeMode.dark => ThemeMode.dark,
+            DeskThemeMode.system => ThemeMode.system,
+          },
+          onChanged: (value) {
+            final mode = switch (value) {
+              ThemeMode.light => DeskThemeMode.light,
+              ThemeMode.dark => DeskThemeMode.dark,
+              ThemeMode.system => DeskThemeMode.system,
+            };
+            if (mode != prefs.themeMode) {
+              _change(prefs.copyWith(themeMode: mode));
+            }
+          },
+          style: prefs.themeStyle.shared,
+          previewHeight: 46,
+          fontSize: DeskType.label,
+          fontFamily: DeskType.sans,
+          fontFamilyFallback: DeskType.fallback,
+          optionKeys: const {
+            ThemeMode.light: ValueKey('desk-theme-mode-light'),
+            ThemeMode.dark: ValueKey('desk-theme-mode-dark'),
+            ThemeMode.system: ValueKey('desk-theme-mode-system'),
+          },
         ),
         const SizedBox(height: 10),
         LayoutBuilder(
