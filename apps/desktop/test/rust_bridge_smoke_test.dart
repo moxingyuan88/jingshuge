@@ -105,8 +105,9 @@ void main() {
       reviewWatch.stop();
       expect(reviewLargePage.total, greaterThan(0));
       expect(reviewLargePage.rows, hasLength(lessThanOrEqualTo(128)));
-      expect(inspectWatch.elapsed, lessThan(const Duration(seconds: 10)));
-      expect(reviewWatch.elapsed, lessThan(const Duration(seconds: 10)));
+      // Generous anti-hang bounds: shared CI runners can take >10s on cold AV/disk scans.
+      expect(inspectWatch.elapsed, lessThan(const Duration(seconds: 45)));
+      expect(reviewWatch.elapsed, lessThan(const Duration(seconds: 45)));
       final bodyLine = await rust_api.previewBodyLine(
         path: manuscript.path,
         fingerprint: snapshot.fingerprint,
