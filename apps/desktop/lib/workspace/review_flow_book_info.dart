@@ -74,37 +74,35 @@ extension _FlowBookInfo on ReviewFlowState {
   }
 
   Widget _bookInfoCard(BuildContext context, {required bool fillHeight}) {
-    const header = DeskSectionTitle('书目信息', note: '书名会作为导出文件名', compact: true);
+    final form = _bookInfoForm(fill: false);
     if (!fillHeight) {
-      return DeskCard(
+      return WorkflowModule(
         key: const ValueKey('book-info-card'),
-        padding: DeskGrid.panel,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [header, DeskGrid.titleGap, _bookInfoForm(fill: false)],
-        ),
+        margin: EdgeInsets.zero,
+        icon: Icons.description_outlined,
+        title: '书目信息',
+        summary: '书名会作为导出文件名',
+        children: [form],
       );
     }
-    return DeskCard(
+    return WorkflowModule(
       key: const ValueKey('book-info-card'),
-      padding: DeskGrid.panel,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          header,
-          DeskGrid.titleGap,
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                if (box.maxHeight >= 320) {
-                  return _bookInfoForm(fill: true);
-                }
-                return SingleChildScrollView(child: _bookInfoForm(fill: false));
-              },
-            ),
+      margin: EdgeInsets.zero,
+      icon: Icons.description_outlined,
+      title: '书目信息',
+      summary: '书名会作为导出文件名',
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              if (box.maxHeight >= 320) {
+                return _bookInfoForm(fill: true);
+              }
+              return SingleChildScrollView(child: _bookInfoForm(fill: false));
+            },
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -319,102 +317,106 @@ extension _FlowBookInfo on ReviewFlowState {
         label: const Text('生成并使用此封面'),
       ),
     );
-    const header = DeskSectionTitle('封面', note: '导出后显示在书架上', compact: true);
-    if (!fillHeight) {
-      return DeskCard(
-        key: const ValueKey('cover-edit-card'),
-        padding: DeskGrid.panel,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header,
-            DeskGrid.titleGap,
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _coverPreview(context, width: 112, height: 150),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      actions,
-                      const SizedBox(height: 6),
-                      description,
-                      if (count != null) ...[const SizedBox(height: 4), count],
-                      const SizedBox(height: 8),
-                      styleGroup,
-                      const SizedBox(height: 8),
-                      generateGroup,
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
+    final status = _coverPng.isNotEmpty
+        ? '已设置'
+        : hasSourceCover
+        ? '原书封面'
+        : '未设置';
+    final statusColor = _coverPng.isNotEmpty || hasSourceCover
+        ? null
+        : context.palette.inkFaint;
+    final nonFillBody = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _coverPreview(context, width: 112, height: 150),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              actions,
+              const SizedBox(height: 6),
+              description,
+              if (count != null) ...[const SizedBox(height: 4), count],
+              const SizedBox(height: 8),
+              styleGroup,
+              const SizedBox(height: 8),
+              generateGroup,
+            ],
+          ),
         ),
+      ],
+    );
+    if (!fillHeight) {
+      return WorkflowModule(
+        key: const ValueKey('cover-edit-card'),
+        margin: EdgeInsets.zero,
+        icon: Icons.image_outlined,
+        title: '封面',
+        status: status,
+        statusColor: statusColor,
+        children: [nonFillBody],
       );
     }
-    return DeskCard(
+    return WorkflowModule(
       key: const ValueKey('cover-edit-card'),
-      padding: DeskGrid.panel,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          header,
-          DeskGrid.titleGap,
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final previewWidth = (box.maxWidth - 25 - 230).clamp(
-                  112.0,
-                  162.0,
-                );
-                final previewHeight = previewWidth * 4 / 3;
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      width: previewWidth,
-                      child: Center(
-                        child: _coverPreview(
-                          context,
-                          width: previewWidth,
-                          height: previewHeight,
-                        ),
+      margin: EdgeInsets.zero,
+      icon: Icons.image_outlined,
+      title: '封面',
+      status: status,
+      statusColor: statusColor,
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final previewWidth = (box.maxWidth - 25 - 230).clamp(
+                112.0,
+                162.0,
+              );
+              final previewHeight = previewWidth * 4 / 3;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: previewWidth,
+                    child: Center(
+                      child: _coverPreview(
+                        context,
+                        width: previewWidth,
+                        height: previewHeight,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Container(width: 1, color: palette.lineSoft),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        key: const ValueKey('cover-settings-scroll'),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            actions,
-                            const SizedBox(height: 6),
-                            description,
-                            if (count != null) ...[
-                              const SizedBox(height: 4),
-                              count,
-                            ],
-                            const SizedBox(height: 8),
-                            styleGroup,
-                            const SizedBox(height: 8),
-                            generateGroup,
+                  ),
+                  const SizedBox(width: 12),
+                  Container(width: 1, color: palette.lineSoft),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      key: const ValueKey('cover-settings-scroll'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          actions,
+                          const SizedBox(height: 6),
+                          description,
+                          if (count != null) ...[
+                            const SizedBox(height: 4),
+                            count,
                           ],
-                        ),
+                          const SizedBox(height: 8),
+                          styleGroup,
+                          const SizedBox(height: 8),
+                          generateGroup,
+                        ],
                       ),
                     ),
-                  ],
-                );
-              },
-            ),
+                  ),
+                ],
+              );
+            },
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

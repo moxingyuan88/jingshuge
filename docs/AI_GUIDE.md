@@ -8,7 +8,7 @@
 - 需要复核清理建议（广告、分隔线、水印）、修改章名卷名、设置卷首、切分超大章、插入或替换正文。
 - 需要与桌面端一致的导出计划（书名、作者、封面、版式、阅读器预设、原书 CSS 开关）。
 
-命令名是 `jingshuge-cli`，别名 `txt2epub`；安装版里的 `jingshuge.exe` 是图形界面，不要用它跑命令行。所有命令非交互，`--json` 可放在命令前或命令后；有疑问先看 `jingshuge-cli <命令> --help`。
+命令名是 `jingshuge-cli`，别名 `txt2epub`；安装版里的 `jingshuge.exe` 是图形界面，不要用它跑命令行。所有命令非交互，`--json` 可放在命令前或命令后；有疑问先看 `jingshuge-cli <命令> --help`（`export_edit` / `export-edit` 是 `export` 的等价别名，也可正常 `--help`）。
 
 ## 五步流程
 
@@ -41,9 +41,13 @@
 | 改章节名 | `--rename-heading 8 "新章名"`（自动保留原“第8章 ”前缀；卷名要写完整卷标） |
 | 改卷名 / 定卷首 | `--volume-start 12 下卷`（从全书第 13 章起拆出新卷；`--volume-start 0 第一卷` 给第一卷命名） |
 | 切分超大章 | 先 `split-plan --json --fingerprint <指纹> --chapter 3 书稿.txt` 看 `cuts[]`，再 `export --json --fingerprint <指纹> --split 3 120 "第4章 新章" --out 成品.epub 书稿.txt` |
-| 完整排版导出 | 写 `plan.json`（字段见 `capabilities --json` 的 `plan_schema`），`export --json --plan plan.json --out 成品.epub 书稿.txt`，默认采纳未保留的建议，可与修订和 `--volume-start` 同用 |
+| 完整排版导出 | 写 `plan.json`（字段见 `capabilities --json` 的 `plan_schema`），`export --json --plan plan.json --out 成品.epub 书稿.txt`，**默认会采纳未保留的清理建议**，可与修订和 `--volume-start` 同用 |
+| 只改元数据/封面/版式/卷名，不清理正文 | 在上面命令加 `--no-cleanup`（同义 `--metadata-only`）；所有清理建议自动保留，回执 `cleanup_applied` 为 0 |
+| 批量改多卷卷名/定卷首 | `volume-starts.json` 写 `[{"chapter_index":0,"name":"卷一"},{"chapter_index":50,"name":"卷二"}]`（也支持 `"index"` 键或 `[0,"卷名"]`），执行 `export --json --no-cleanup --volume-start-file volume-starts.json --out 成品.epub 书稿.txt`（限单输入） |
+| TXT 含 XML 非法控制符导出失败 | 加 `--sanitize-xml-controls`（默认删除非法字符）或 `--sanitize-xml-controls=replace`（替换 U+FFFD）重试；想先看规模用 `--sanitize-xml-controls=report`（不改字，含非法符时 EPUB 仍拒绝但错误信息附统计与样例行号）。不改原稿、行号不变 |
+| 封面是 JPEG / WebP | `plan.json` 的 `"cover"` 直接写 `.jpg`/`.webp` 路径（相对 plan.json 所在目录，≤16 MiB），CLI 自动转 PNG；PNG 原字节嵌入。报错 message 含绝对路径和原因 |
 | 微信读书 / 多看 / Readest | `plan.json` 里写 `"layout": {"reader_profile": "wechat"}`（或 `duokan`、`readest`） |
-| 批量导出 | `export --json --out-dir out --format epub a.txt b.txt`（文件名加 `-整理`，不覆盖） |
+| 批量导出 | `export --json --out-dir out --format epub a.txt b.txt`（文件名默认加 `-整理`；批内不同输入同名撞名时自动保留相对子目录或加短哈希；已存在文件仍拒绝覆盖不绕过） |
 | 批量断点续跑 | 加 `--state-file 状态.json`，重启时原样加 `--resume`；参数、目录或输入变了会拒绝并说明原因 |
 | 自定义清理 | `--protect 关键词`、`--ad-word 词组`、`--allow-line 整行`、`--cleanup-rule "查找 => 替换"`、`--rules-file 规则.json` |
 | 取消长任务 | `--cancel-file 停止.flag`，出现该文件后退出码 130、不留半成品 |
@@ -55,7 +59,7 @@
 | EPUB 超大章切分 | 先 `split-plan --json --fingerprint <指纹> --chapter <全书 chapter_index> 原书.epub` 再 `--split`；切分章在正文独立成章，原多级 nav 分组保持不变。若要让目录也按新章列表生成，改用 `--plan` 的 `chapters` 清单（与 `--split` 不能同用） |
 | DOCX 带图转 EPUB（默认保留插图与富结构） | `export --json --out 整理后.epub 书稿.docx`（保留包内 PNG/JPG/GIF/WebP 插图原位并去重、粗斜体/居中/引用/`numPr` 列表/表格/`<br/>`、脚注尾注 `<aside>` 与 `noteref`、书签内部链接；不继承封面；随后 `verify --json 整理后.epub`） |
 | DOCX 清理并修订后导出带图 EPUB | 先 `review --json --text 书稿.docx` 拿指纹与建议，需要改行先 `lines --json --fingerprint <指纹> --start N --count M 书稿.docx`，再 `export --json --apply-all --fingerprint <指纹> --replace 行号 "新文本" --out 成品.epub 书稿.docx`（图片行会拒绝改删） |
-| DOCX 指定封面与阅读器预设导出 | 在 `plan.json` 写 `{"schema_version":1,"cover":"封面.png","layout":{"reader_profile":"wechat"}}`（`cover` 必须是 PNG，路径相对 `plan.json`；`merge_lines` 开启时图片/软换行/富样式行仍不合并），执行 `export --json --plan plan.json --out 成品.epub 书稿.docx` 后跑 `verify --json 成品.epub` |
+| DOCX 指定封面与阅读器预设导出 | 在 `plan.json` 写 `{"schema_version":1,"cover":"封面.png","layout":{"reader_profile":"wechat"}}`（`cover` 支持 PNG/JPEG/WebP，路径相对 `plan.json`；只想加封面不清理正文时加 `--no-cleanup`；`merge_lines` 开启时图片/软换行/富样式行仍不合并），执行 `export --json --plan plan.json --out 成品.epub 书稿.docx` 后跑 `verify --json 成品.epub` |
 | DOCX 导出纯文本 TXT | `export --json --out 纯文本.txt 书稿.docx`（插图原位写 `[插图]`，表格格间写 Tab，软换行转换行） |
 
 所有修订（`--replace`、`--insert-before`、`--join`、`--rename-heading`、`--split`）以及 `--accept` 都需要先用 `review --json` 取指纹并传入 `--fingerprint`；书稿内容变化会被拒绝，重新 `review` 即可。修订不能作用于受保护的标题、空行、分隔线或保护词命中行（`--rename-heading` 与 `--split` 是标题的专用入口）。
@@ -73,18 +77,22 @@
 | message 含“无法编辑标题、空行、分隔线、受保护” | 手工修订落在了插图行（`[插图]`）或受保护行上：先用 `lines` 换到正常正文行再改 |
 | `review_failed` / `export_failed` 且 message 含“导出计划无效：unknown field …” | 计划文件字段拼错或类型不对，按点名的字段修正；`schema_version` 必须为 `1` |
 | message 含“书稿内容已变化”或“不在本次建议中” | 指纹过期或行号已失效：重新 `review --json` 并更新行号 |
-| message 含“目标文件已存在” | 不覆盖已有文件：换输出名或目录 |
+| message 含“目标文件已存在” | 不覆盖已有文件：换输出名或目录（同一批内不同输入同名撞名 CLI 已自动分目录/加短哈希，此报错通常是磁盘上已有旧成品或同一输入重复传入） |
+| message 含“XML 无法表示的字符”或“非法 XML 控制字符” | TXT 含 XML 1.0 非法控制字符：加 `--sanitize-xml-controls`（删除）或 `--sanitize-xml-controls=replace` 重试；只想统计规模用 `--sanitize-xml-controls=report`。原稿不会被改动 |
+| message 含“无法读取计划中的封面文件”或“封面图片” | 检查报错里给出的解析后绝对路径是否存在、是否超过 16 MiB、是否为有效 PNG/JPEG/WebP |
+| message 含“计划默认”或正文被意外清理 | `--plan` 默认采纳未保留建议；若只想改元数据/封面/版式，请加 `--no-cleanup`（或 `--metadata-only`）重导 |
 | message 含“第 N 行已有明确选择” | 同一行既有采纳/保留又有手工修订：去掉其中一个 |
 | message 含“--split 第 N 章第 M 行：…” | 切分点不满足条件（该章不足 2 万字、行不在正文内、新标题不可识别或切分后为空章），按提示换行或换标题 |
 | message 含“保留行与本次清理不匹配” | `--keep` 的行号不是清理建议行：用 `review` 返回的 `rows[].line` |
 | resume 时 message 含“不匹配” | 状态文件与本次调用的工作目录、参数或输入不一致：恢复原调用参数与文件 |
 | 退出码 130 或 `cancelled` | 出现取消标记；已完成项保留，换新的标记路径重新运行或用 `--resume` |
-| 导出结果 `warnings` 提到超大章 | 先 `structure --json --summary` 找到 `oversized_chapters`，再用 `split-plan` / `--split` 处理或接受现状 |
+| 导出结果 `warnings` 提到超大章（或 `oversized_chapter_count > 0`） | 先 `structure --json --summary` 找到 `oversized_chapters`，再用 `split-plan` / `--split` 处理或接受现状；批量统计直接读回执数值字段 `oversized_chapter_count` |
 | `epub_check.valid` 为 `false` | 成品自检未通过：看 `epub_check.errors`，并单独运行 `verify --json 成品.epub` 查看 14 项明细 |
 
 ## 输出约定速查
 
-- 成功：`{"schema_version":1,"stage":"…","results":[{"path":"…","result":{…}}]}`；失败项改为 `"error":{"code","message"}`，两者互斥；`structure` 的 `schema_version` 为 2。
+- 成功：`{"schema_version":1,"stage":"…","results":[{"path":"…","result":{…}}]}`；失败项改为 `"error":{"code","message"}`，两者互斥；`structure` 的 `schema_version` 为 2。**例外**：`verify`/`audit` 的 `results[]` 每项是平铺对象（`path`、`valid`、`checks` 等直接在顶层，不包在 `result` 里）。
+- 导出回执计数：`applied` 是本次应用的修订总行数，恒等于 `cleanup_applied`（采纳的清理建议条数）+ `manual_applied`（手动修订应用处数）。核对清理效果请直接读 `cleanup_applied`；超大章数量直接读 `oversized_chapter_count`。
 - 带 `--json` 的参数错误：`{"schema_version":1,"stage":"arguments","error":{"code":"invalid_arguments","message":"…"}}`，退出码 2，标准错误为空。
 - 全部 `--json` 输出都是单行紧凑 JSON。需要摘要时：`structure --json --summary`，或只取需要的字段。
 - 只读命令都接受多个文件；`lines`、`split-plan`、`--plan` 与修订选项只接受一个文件。

@@ -28,29 +28,26 @@ void main() {
     expect(automaticUpdateDue('2026-12-12T08:00:00+08:00', now: now), isTrue);
   });
 
-  test(
-    'default endpoints and published android-version.json match current version',
-    () {
-      expect(kAndroidUpdateVersionUrls, isNotEmpty);
-      for (final url in kAndroidUpdateVersionUrls) {
-        expect(safeUpdateUrl(url), url);
-      }
-      expect(safeUpdateUrl(kAndroidUpdatePageUrl), kAndroidUpdatePageUrl);
-      final file = File('../../android-version.json');
-      expect(file.existsSync(), isTrue);
-      final release = normalizeUpdatePayload(
-        jsonDecode(file.readAsStringSync()),
-        kAndroidUpdatePageUrl,
-      );
-      expect(release, isNotNull);
-      expect(release!.version, kAndroidAppVersion);
-      // 下载页与桌面端共用同一个合并 Release。
-      final desktop =
-          jsonDecode(File('../../version.json').readAsStringSync())
-              as Map<String, dynamic>;
-      expect(release.url, desktop['url']);
-    },
-  );
+  test('default endpoints and published android-version.json match current version', () {
+    expect(kAndroidUpdateVersionUrls, isNotEmpty);
+    for (final url in kAndroidUpdateVersionUrls) {
+      expect(safeUpdateUrl(url), url);
+    }
+    expect(safeUpdateUrl(kAndroidUpdatePageUrl), kAndroidUpdatePageUrl);
+    final file = File('../../android-version.json');
+    expect(file.existsSync(), isTrue);
+    final release = normalizeUpdatePayload(
+      jsonDecode(file.readAsStringSync()),
+      kAndroidUpdatePageUrl,
+    );
+    expect(release, isNotNull);
+    expect(release!.version, kAndroidAppVersion);
+    // 下载页与桌面端共用同一个合并 Release。
+    final desktop = jsonDecode(
+      File('../../version.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    expect(release.url, desktop['url']);
+  });
 
   test('parses and compares versions', () {
     expect(parseUpdateVersion('v0.9.3')!.nums, [0, 9, 3]);

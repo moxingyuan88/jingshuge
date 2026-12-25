@@ -178,8 +178,14 @@ class _ModeSwitchSliderState extends State<ModeSwitchSlider>
   void didUpdateWidget(ModeSwitchSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget._enabled) {
+      final wasDragging = _dragging;
       _dragging = false;
       _position.stop();
+      if (wasDragging) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onDraggingChanged?.call(false);
+        });
+      }
       return;
     }
     if (oldWidget._selectedIndex != widget._selectedIndex && !_dragging) {

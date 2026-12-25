@@ -586,9 +586,16 @@ fn build_outline(
         }
     }
 
+    fn is_lead_wrapper(n: &ResolvedNode) -> bool {
+        n.children.is_empty() && n.label.trim() == "卷前内容"
+    }
+
     fn chapter_candidates(nodes: &[ResolvedNode]) -> Vec<&ResolvedNode> {
         let mut out = Vec::new();
         for n in nodes {
+            if is_lead_wrapper(n) {
+                continue;
+            }
             if n.line.is_some() {
                 out.push(n);
             } else {
@@ -602,6 +609,9 @@ fn build_outline(
         let mut chapters = Vec::new();
         let mut last = 0;
         for n in nodes {
+            if is_lead_wrapper(n) {
+                continue;
+            }
             let Some(l) = n.line else {
                 continue;
             };
@@ -636,6 +646,9 @@ fn build_outline(
     let mut volumes: Vec<OutlineVolume> = Vec::new();
     let mut leaf_buffer: Vec<&ResolvedNode> = Vec::new();
     for node in &resolved {
+        if is_lead_wrapper(node) {
+            continue;
+        }
         if node.children.is_empty() {
             leaf_buffer.push(node);
             continue;

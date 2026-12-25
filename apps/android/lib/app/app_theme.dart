@@ -3,10 +3,33 @@ import 'package:material_ui/material_ui.dart';
 
 export 'package:jingshuge_cover_art/interface_art.dart' show AppThemeStyle;
 
+/// 软件界面字体选项（键名持久化在 settings.json）。
+const appFontOptions = <(String, String)>[
+  ('round', '圆体'),
+  ('kai', '楷体'),
+  ('sans', '黑体'),
+  ('serif', '宋体'),
+];
+
+String normalizeAppFontKey(Object? value) {
+  for (final (key, _) in appFontOptions) {
+    if (value == key) return key;
+  }
+  return 'round';
+}
+
+String? appFontFamily(String fontKey) => switch (normalizeAppFontKey(fontKey)) {
+  'kai' => '净书阁楷体',
+  'sans' => 'sans-serif',
+  'serif' => 'serif',
+  _ => 'JingShuGeRound',
+};
+
 /// 从同一套纸色和墨色构造控件与页面。
 ThemeData buildAppTheme(
   Brightness brightness, {
   AppThemeStyle style = AppThemeStyle.ochre,
+  String fontKey = 'round',
 }) {
   final palette = style.colorsFor(brightness);
   final generated = ColorScheme.fromSeed(
@@ -56,7 +79,7 @@ ThemeData buildAppTheme(
   return ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
-    fontFamily: 'JingShuGeRound',
+    fontFamily: appFontFamily(fontKey),
     scaffoldBackgroundColor: palette.paper,
     cardTheme: CardThemeData(
       color: scheme.surfaceContainerLow,

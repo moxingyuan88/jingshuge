@@ -93,7 +93,42 @@ void main() {
       'autoCheckUpdates': true,
       'lastUpdateCheckAt': '',
       'simpleMode': true,
+      'fontKey': 'round',
     });
+  });
+
+  test('interface font setting round trips and maps to font families', () {
+    for (final key in ['round', 'kai', 'sans', 'serif']) {
+      final encoded = const AppSettings().copyWith(fontKey: key).toJson();
+      expect(AppSettings.fromJson(encoded).fontKey, key);
+    }
+    expect(AppSettings.fromJson(const {'fontKey': 'neon'}).fontKey, 'round');
+    expect(AppSettings.fromJson(const {}).fontKey, 'round');
+    expect(
+      buildAppTheme(Brightness.light).textTheme.bodyMedium?.fontFamily,
+      'JingShuGeRound',
+    );
+    expect(
+      buildAppTheme(
+        Brightness.light,
+        fontKey: 'kai',
+      ).textTheme.bodyMedium?.fontFamily,
+      '净书阁楷体',
+    );
+    expect(
+      buildAppTheme(
+        Brightness.dark,
+        fontKey: 'sans',
+      ).textTheme.bodyMedium?.fontFamily,
+      'sans-serif',
+    );
+    expect(
+      buildAppTheme(
+        Brightness.dark,
+        fontKey: 'serif',
+      ).textTheme.bodyMedium?.fontFamily,
+      'serif',
+    );
   });
 
   test('update check settings round trip and fall back safely', () async {

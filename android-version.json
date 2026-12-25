@@ -1,6 +1,6 @@
 {
-  "version": "1.7.1",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.1",
-  "notes": "1.7.1：设置页深浅色按钮改为小书页预览卡（浅色、深色、跟随系统），与桌面端外观选择一致并与主题色卡风格统一。",
+  "version": "1.7.2",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.2",
+  "notes": "1.7.2：阅读器预设回切通用固定恢复默认，排版卡去掉多余副标题并上移段落样式；书籍页改用统一圆角模块框并去掉书名上方重复摘要；单选按钮、封面与字号选择器、长目录折叠优化。",
   "date": "2026-12-25"
 }

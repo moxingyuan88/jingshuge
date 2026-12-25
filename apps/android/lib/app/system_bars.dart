@@ -14,7 +14,9 @@ SystemUiOverlayStyle appOverlayStyle(Brightness brightness) {
     systemStatusBarContrastEnforced: false,
     systemNavigationBarColor: Colors.transparent,
     systemNavigationBarDividerColor: Colors.transparent,
-    systemNavigationBarIconBrightness: light ? Brightness.dark : Brightness.light,
+    systemNavigationBarIconBrightness: light
+        ? Brightness.dark
+        : Brightness.light,
     systemNavigationBarContrastEnforced: false,
   );
 }

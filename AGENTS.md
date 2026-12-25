@@ -2,7 +2,7 @@
 
 本仓库是 Windows 桌面与 Android 的本地书稿整理工具：导入 TXT / EPUB / DOCX，分章分卷、复核清理建议、补书目封面与排版，导出 EPUB 3、AZW3、KFX（Windows 桌面与命令行另支持 UTF-8 TXT）。命令行、桌面端与 Android 共用 `crates/engine`。
 
-当前正式版本以 `version.json`（Windows 桌面、CLI 与引擎）和 `android-version.json`（Android）为准，两者指向同一个合并 Release；当前为 Windows / CLI / 引擎 **2.5.1**、Android **1.7.1+14**（标签 `v2.5.1`）。
+当前正式版本以 `version.json`（Windows 桌面、CLI 与引擎）和 `android-version.json`（Android）为准，两者指向同一个合并 Release；当前为 Windows / CLI / 引擎 **2.5.2**、Android **1.7.2+15**（标签 `v2.5.2`）。
 
 ## 先看哪里
 
@@ -25,7 +25,9 @@
   - `appearance_mode_picker.dart`：`AppearanceModePicker`（浅色 / 深色 / 跟随系统三张小书页预览卡，「跟随系统」为左浅右深分割加半明半暗圆标，顺序默认浅色、深色、跟随系统）。桌面设置抽屉与安卓设置页「界面主题」共用此组件，持久化键不变。
   - `theme_crossfade.dart`：`ThemeCrossfade`（整屏快照交叉淡化）。双端 `MaterialApp` 必须保持 `themeAnimationDuration: Duration.zero` 并在最外层包 `ThemeCrossfade`（`material_ui` 的主题 lerp 会对输入框装饰硬切、插画按 brightness 跳变）。
   - `book_arrival.dart`：`BookArrival` 墨迹导入动画，快速与详细模式导入均播放；空导入页隐藏工作栏 / 底部 Dock，动画结束或跳过后再浮现。
-- `packages/reader_profile`：4 个目标阅读器预设，CLI 对应实现在 `crates/cli/src/commands/reader.rs`，修改时两处保持一致。
+  - `workflow_module.dart`：`WorkflowModule` 圆角模块卡（图标 + 加粗标题 + 可选状态胶囊融入框内），双端书目/封面/排版等模块共用，安卓入口文件仅 re-export。
+  - `choice_controls.dart` / `outline_folding.dart`：双端高对比实心单选按钮与展开式选择器；多卷与长目录头尾 20 折叠。
+- `packages/reader_profile`：4 个目标阅读器预设，界面端为完整快照（含段落模式、合段、目录页、字号/行距/边距/缩进与 CSS），重复点击当前预设恢复推荐值；通用固定收敛为基础设置（目录页在桌面沿用用户偏好）。CLI 对应实现在 `crates/cli/src/commands/reader.rs`，修改时保持两端各自约定的映射一致。
 
 ## 找到可执行文件
 
@@ -50,7 +52,7 @@ jingshuge-cli.exe export --apply-all --out-dir out --format epub "书稿.txt"
 
 ## 目标阅读器预设
 
-导出计划的 `layout.reader_profile` 可选 `generic`、`wechat`、`duokan`、`readest`。非 `generic` 时会套用该阅读器的段落、合段与目录页建议，并把推荐 CSS 追加在自定义 CSS 之前；用于修正手机阅读器的左右边距与段间距。桌面排版页与安卓排版卡片使用同一套推荐值。
+导出计划的 `layout.reader_profile` 可选 `generic`、`wechat`、`duokan`、`readest`。GUI 中每个预设都是完整快照（段落样式、合并软换行、目录页、字号间距与预设 CSS 一起写入），重复点击会恢复推荐值，切回 `generic` 也收敛到固定基准；CLI 的 `generic` 保留计划中的显式排版字段，非 `generic` 时覆盖 `reader_layout`、`merge_lines`、`toc_page` 并把推荐 CSS 追加在自定义 CSS 之前。双端界面与 CLI 的非通用预设推荐值保持一致。
 
 ## 常用测试与门禁（仓库根目录）
 

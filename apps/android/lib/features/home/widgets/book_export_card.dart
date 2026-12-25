@@ -1,3 +1,4 @@
+import 'package:jingshuge_cover_art/choice_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/export_options.dart';
@@ -60,20 +61,16 @@ class BookExportCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        SegmentedButton<String>(
+        ChoiceButtonGroup<String>(
           key: const ValueKey('export-format'),
-          segments: [
+          value: format,
+          options: [
             for (final option in androidExportFormats)
-              ButtonSegment<String>(
-                value: option,
-                label: Text(option.toUpperCase()),
-              ),
+              ChoiceOption<String>(value: option, label: option.toUpperCase()),
           ],
-          selected: {format},
-          showSelectedIcon: false,
-          onSelectionChanged: busy
-              ? null
-              : (selection) => onFormatChanged(selection.first),
+          radius: 12,
+          fontSize: 14.5,
+          onChanged: busy ? null : onFormatChanged,
         ),
         const SizedBox(height: 8),
         Text(

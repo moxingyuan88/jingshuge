@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use jingshuge_engine::cleanup::{
     encode_custom_ad_word, encode_custom_allow_line, encode_custom_rule, encode_exclusion_rule,
@@ -37,6 +37,10 @@ const OPTION_NAMES: &[&str] = &[
     "--join",
     "--split",
     "--volume-start",
+    "--volume-start-file",
+    "--no-cleanup",
+    "--metadata-only",
+    "--sanitize-xml-controls",
     "--progress",
     "--cancel-file",
     "--fingerprint",
@@ -62,13 +66,17 @@ struct ExportArgs {
     revisions: Vec<Revision>,
     keep: Vec<u64>,
     volume_starts: Vec<VolumeStartArg>,
+    volume_start_files: Vec<VolumeStartArg>,
     splits: Vec<SplitArg>,
     inserts: Vec<InsertArg>,
     state_file: Option<PathBuf>,
     resume: bool,
+    no_cleanup: bool,
+    xml_sanitize: Option<jingshuge_engine::workflow::XmlSanitizeMode>,
 }
 
 impl ExportArgs {
+    #[allow(clippy::too_many_lines)]
     fn finish(self, inputs: usize) -> Parsed<Box<Export>> {
         if self.fingerprint.is_some() && inputs != 1 {
             return Err("--fingerprint 只能用于单个输入文件。".into());
@@ -79,8 +87,13 @@ impl ExportArgs {
         if !self.keep.is_empty() && inputs != 1 {
             return Err("--keep 只能用于单个输入文件。".into());
         }
-        if !self.volume_starts.is_empty() && inputs != 1 {
-            return Err("--volume-start 只能用于单个输入文件。".into());
+        if (!self.volume_starts.is_empty() || !self.volume_start_files.is_empty()) && inputs != 1 {
+            return Err("--volume-start 与 --volume-start-file 只能用于单个输入文件。".into());
+        }
+        if self.no_cleanup && !matches!(self.mode, Mode::None) {
+            return Err(
+                "--no-cleanup（或 --metadata-only）不能与 --apply-all 或 --accept 同用。".into(),
+            );
         }
         if self.plan.is_some() && matches!(self.mode, Mode::Lines(_)) {
             return Err("--plan 不能与 --accept 同用。".into());
@@ -136,6 +149,13 @@ impl ExportArgs {
                 );
             }
         };
+        let mut volume_starts = std::collections::BTreeMap::new();
+        for entry in self.volume_start_files {
+            volume_starts.insert(entry.chapter_index, entry.name);
+        }
+        for entry in self.volume_starts {
+            volume_starts.insert(entry.chapter_index, entry.name);
+        }
         Ok(Box::new(Export {
             progress: self.progress,
             cancel_file: self.cancel_file,
@@ -146,11 +166,19 @@ impl ExportArgs {
             mode: self.mode,
             revisions: self.revisions,
             keep: self.keep,
-            volume_starts: self.volume_starts,
+            volume_starts: volume_starts
+                .into_iter()
+                .map(|(chapter_index, name)| VolumeStartArg {
+                    chapter_index,
+                    name,
+                })
+                .collect(),
             splits: self.splits,
             inserts: self.inserts,
             state_file: self.state_file,
             resume: self.resume,
+            no_cleanup: self.no_cleanup,
+            xml_sanitize: self.xml_sanitize,
         }))
     }
 }
@@ -331,8 +359,86 @@ pub(crate) fn parse_cleanup_option(
     Ok(true)
 }
 
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum VolumeStartEntry {
+    Named(VolumeStartObject),
+    Pair(usize, String),
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VolumeStartObject {
+    #[serde(alias = "index")]
+    chapter_index: usize,
+    name: String,
+}
+
+fn read_volume_starts(path: &Path) -> Parsed<Vec<VolumeStartArg>> {
+    let limit = 4 * 1024 * 1024;
+    let metadata = fs::metadata(path).map_err(|error| {
+        format!(
+            "无法读取卷首清单文件（路径：{}）：{error}。",
+            path.display()
+        )
+    })?;
+    if !metadata.is_file() || metadata.len() > limit {
+        return Err(format!(
+            "卷首清单文件无效或超过 {limit} 字节上限（路径：{}）。",
+            path.display()
+        ));
+    }
+    let raw = fs::read_to_string(path).map_err(|error| {
+        format!(
+            "卷首清单文件不是有效 UTF-8 文本（路径：{}）：{error}。",
+            path.display()
+        )
+    })?;
+    let entries: Vec<VolumeStartEntry> = serde_json::from_str(raw.trim_start_matches('\u{feff}'))
+        .map_err(|error| {
+            format!(
+                "卷首清单须为 JSON 数组，元素如 {{\"chapter_index\":0,\"name\":\"卷名\"}}、{{\"index\":0,\"name\":\"卷名\"}} 或 [0,\"卷名\"]（{error}）。"
+            )
+        })?;
+    let mut seen = HashSet::new();
+    let mut out = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let (chapter_index, name) = match entry {
+            VolumeStartEntry::Named(obj) => (obj.chapter_index, obj.name),
+            VolumeStartEntry::Pair(index, name) => (index, name),
+        };
+        if name.trim().is_empty() || name.contains(['\r', '\n', '\0']) {
+            return Err(format!(
+                "卷首清单中第 {} 项卷名须为非空单行文本。",
+                out.len() + 1
+            ));
+        }
+        if !seen.insert(chapter_index) {
+            return Err(format!("卷首清单的章节序号不能重复：{chapter_index}。"));
+        }
+        out.push(VolumeStartArg {
+            chapter_index,
+            name,
+        });
+    }
+    Ok(out)
+}
+
+fn xml_sanitize_mode(value: &str) -> Parsed<jingshuge_engine::workflow::XmlSanitizeMode> {
+    use jingshuge_engine::workflow::XmlSanitizeMode;
+    match value {
+        "remove" => Ok(XmlSanitizeMode::Remove),
+        "replace" => Ok(XmlSanitizeMode::Replace),
+        "report" => Ok(XmlSanitizeMode::Report),
+        other => Err(format!(
+            "--sanitize-xml-controls 仅支持 remove、replace 或 report（收到：{other}）。"
+        )),
+    }
+}
+
 #[allow(clippy::too_many_lines)]
-pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> Parsed<Options> {
+pub(crate) fn parse(export: bool, args: impl Iterator<Item = OsString>) -> Parsed<Options> {
+    let mut args = args.peekable();
     let mut files = Vec::new();
     let mut json = false;
     let mut text = false;
@@ -432,6 +538,40 @@ pub(crate) fn parse(export: bool, mut args: impl Iterator<Item = OsString>) -> P
                     chapter_index,
                     name,
                 });
+            }
+            Some("--volume-start-file") if export => {
+                let path: PathBuf = value(&mut args, "--volume-start-file")?.into();
+                config.volume_start_files.extend(read_volume_starts(&path)?);
+            }
+            Some("--no-cleanup" | "--metadata-only") if export && !config.no_cleanup => {
+                config.no_cleanup = true;
+            }
+            Some("--sanitize-xml-controls") if export && config.xml_sanitize.is_none() => {
+                use jingshuge_engine::workflow::XmlSanitizeMode;
+                let mode = match args.peek().and_then(|next| next.to_str()) {
+                    Some("remove") => {
+                        args.next();
+                        XmlSanitizeMode::Remove
+                    }
+                    Some("replace") => {
+                        args.next();
+                        XmlSanitizeMode::Replace
+                    }
+                    Some("report") => {
+                        args.next();
+                        XmlSanitizeMode::Report
+                    }
+                    _ => XmlSanitizeMode::Remove,
+                };
+                config.xml_sanitize = Some(mode);
+            }
+            Some(flag) if export && flag.starts_with("--sanitize-xml-controls=") => {
+                if config.xml_sanitize.is_some() {
+                    return Err("--sanitize-xml-controls 不能重复指定。".into());
+                }
+                config.xml_sanitize = Some(xml_sanitize_mode(
+                    &flag["--sanitize-xml-controls=".len()..],
+                )?);
             }
             Some("--out") if export && config.output.is_none() => {
                 config.output = Some(value(&mut args, "--out")?.into());

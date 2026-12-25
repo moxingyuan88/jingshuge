@@ -8,6 +8,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:jingshuge_cover_art/choice_controls.dart';
+import 'package:jingshuge_cover_art/workflow_module.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api.dart' as bridge;
@@ -411,11 +413,12 @@ class ReviewFlowState extends State<ReviewFlow> {
     _protected.addAll(widget.preferences.protectedWords);
     _draft.addAll(widget.preferences.protectedWords);
     _customEntries = List.unmodifiable(widget.preferences.customCleanupEntries);
-    _layoutPreset = _matchingLayoutPreset();
     final profile = widget.preferences.readerProfile;
-    if (profile.mergeLines != null) _mergeLines = profile.mergeLines!;
-    if (profile.readerLayout != null) _readerLayout = profile.readerLayout!;
-    if (profile.tocPage != null) _tocPage = profile.tocPage!;
+    if (profile != ReaderProfile.generic) {
+      _applyProfileFields(profile);
+    } else {
+      _layoutPreset = _matchingLayoutPreset();
+    }
     _large = _largeChaptersFrom(widget.inspection);
     final showTab = widget.startOnExport
         ? _Tab.save
@@ -468,16 +471,24 @@ class ReviewFlowState extends State<ReviewFlow> {
 
   void _onBookMetadataChanged() => _bookMetadataRevision.value++;
 
-  /// Keeps the detailed workflow in sync when the target reader is changed in
-  /// the simple workspace and the reader then switches back.
+  void _applyProfileFields(ReaderProfile profile) {
+    _readerProfile = profile;
+    _mergeLines = profile.mergeLines;
+    _readerLayout = profile.readerLayout;
+    _tocPage = profile.tocPage;
+    _fontSize = profile.fontSizePercent;
+    _lineHeight = profile.lineHeightPercent;
+    _margin = profile.pageMarginTenths;
+    _indent = profile.firstLineIndentTenths;
+    _layoutPreset = _matchingLayoutPreset();
+  }
+
+  bool usesReaderProfile(ReaderProfile profile) => _readerProfile == profile;
+
+  /// Applies the complete preset snapshot so switching presets never leaves
+  /// values behind from the previously selected reader.
   void applyReaderProfile(ReaderProfile profile) {
-    if (profile == _readerProfile) return;
-    setState(() {
-      _readerProfile = profile;
-      if (profile.mergeLines != null) _mergeLines = profile.mergeLines!;
-      if (profile.readerLayout != null) _readerLayout = profile.readerLayout!;
-      if (profile.tocPage != null) _tocPage = profile.tocPage!;
-    });
+    setState(() => _applyProfileFields(profile));
   }
 
   @override

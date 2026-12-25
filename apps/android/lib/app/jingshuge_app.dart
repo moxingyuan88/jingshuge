@@ -126,6 +126,13 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
     await _persistSettings();
   }
 
+  Future<void> _changeFontKey(String fontKey) async {
+    final normalized = normalizeAppFontKey(fontKey);
+    if (normalized == _settings.fontKey) return;
+    setState(() => _settings = _settings.copyWith(fontKey: normalized));
+    await _persistSettings();
+  }
+
   void _markUpdateChecked() {
     setState(
       () => _settings = _settings.copyWith(
@@ -144,8 +151,16 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
         title: '净书阁',
         debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: _messengerKey,
-        theme: buildAppTheme(Brightness.light, style: _settings.themeStyle),
-        darkTheme: buildAppTheme(Brightness.dark, style: _settings.themeStyle),
+        theme: buildAppTheme(
+          Brightness.light,
+          style: _settings.themeStyle,
+          fontKey: _settings.fontKey,
+        ),
+        darkTheme: buildAppTheme(
+          Brightness.dark,
+          style: _settings.themeStyle,
+          fontKey: _settings.fontKey,
+        ),
         // Live app sits in one coherent target theme while ThemeCrossfade
         // fades the previous theme's full screenshot out over it. This avoids
         // inputDecorationTheme snapping and brightness-painter jumps together.
@@ -168,6 +183,8 @@ class _JingShuGeAppState extends State<JingShuGeApp> {
           onThemeModeChanged: _changeThemeMode,
           autoCheckUpdates: _settings.autoCheckUpdates,
           onAutoCheckUpdatesChanged: _changeAutoCheckUpdates,
+          fontKey: _settings.fontKey,
+          onFontKeyChanged: _changeFontKey,
           onUpdateChecked: _markUpdateChecked,
           updateChecker: widget.updateChecker,
         ),

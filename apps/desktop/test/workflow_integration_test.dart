@@ -2,10 +2,14 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jingshuge_cover_art/choice_controls.dart';
+import 'package:jingshuge_cover_art/mode_switch_slider.dart';
 import 'package:jingshuge_desktop/src/rust/api.dart' as api;
 import 'package:jingshuge_desktop/workspace/book_inspection.dart';
+import 'package:jingshuge_desktop/workspace/desk_chrome.dart';
 import 'package:jingshuge_desktop/workspace/desk_home.dart';
 import 'package:jingshuge_desktop/workspace/desk_theme.dart';
+import 'package:jingshuge_desktop/workspace/desk_workflow_chrome.dart';
 import 'package:jingshuge_desktop/workspace/desktop_data.dart';
 import 'package:jingshuge_desktop/workspace/review_flow.dart';
 import 'package:material_ui/material_ui.dart';
@@ -312,4 +316,173 @@ void main() {
     expect(lastPlan!.layout!.fontBytes.length, greaterThan(1000000));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'step 5 reader presets stay in detailed mode and apply idempotent snapshots',
+    (tester) async {
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: DeskTheme.light,
+          home: _PrefsHost(
+            child: (prefs, onPrefs) => DeskHome(
+              engineConnected: true,
+              bookPicker: () async => XFile('synthetic.txt'),
+              inspectionService: (_) async => _inspection,
+              preferences: prefs,
+              onPreferencesChanged: onPrefs,
+              reviewLoader: ({
+                required path,
+                required fingerprint,
+                required allowlist,
+                required offset,
+              }) async => const api.ReviewPage(total: 0, offset: 0, rows: []),
+              reviewLargeLinesLoader:
+                  ({
+                    required path,
+                    required fingerprint,
+                    required startLine,
+                    required count,
+                  }) async => api.BodyRange(
+                    startLine: startLine,
+                    lines: [
+                      for (var i = 0; i < count; i++) '合成正文第${startLine + i}行',
+                    ],
+                  ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
+      await _pumpUntilInspectionReady(tester);
+      for (var step = 2; step <= 5; step++) {
+        await tester.tap(find.widgetWithText(FilledButton, '下一步'));
+        if (step >= 3) {
+          await _pumpUntilReviewReady(tester);
+        } else {
+          await tester.pumpAndSettle();
+        }
+      }
+      expect(find.text('第 5 步 / 共 6 步'), findsOneWidget);
+
+      bool choiceSelected(String label) => tester
+          .widget<ChoiceButton>(find.widgetWithText(ChoiceButton, label).first)
+          .selected;
+
+      bool checkValue(String label) =>
+          tester.widget<DeskCheck>(find.widgetWithText(DeskCheck, label)).value;
+
+      void expectDetailedLayoutVisible() {
+        final slider = tester.widget<ModeSwitchSlider>(
+          find.byType(ModeSwitchSlider).first,
+        );
+        expect(slider.simple, isFalse);
+        expect(find.text('第 5 步 / 共 6 步'), findsOneWidget);
+        expect(find.text('排版预设'), findsOneWidget);
+        expect(
+          tester
+              .widgetList<DeskSlideBar>(find.byType(DeskSlideBar))
+              .every((bar) => bar.visible),
+          isTrue,
+        );
+        expect(
+          tester.getCenter(find.byKey(const ValueKey('mode-thumb'))).dx,
+          closeTo(
+            tester.getCenter(find.byKey(const ValueKey('mode-detailed'))).dx,
+            1,
+          ),
+        );
+        expect(tester.takeException(), isNull);
+      }
+
+      Future<void> pickProfile(String label) async {
+        await tester.tap(find.text(label).first);
+        await tester.pumpAndSettle();
+        expectDetailedLayoutVisible();
+      }
+
+      void expectGeneric() {
+        expect(choiceSelected('标准段落'), isTrue);
+        expect(choiceSelected('书内缩进'), isFalse);
+        expect(checkValue('合并软换行'), isFalse);
+        expect(checkValue('正文目录页'), isFalse);
+        expect(find.text('1.1em'), findsOneWidget);
+      }
+
+      void expectWechat() {
+        expect(choiceSelected('书内缩进'), isTrue);
+        expect(checkValue('合并软换行'), isTrue);
+        expect(checkValue('正文目录页'), isFalse);
+        expect(find.text('0.0em'), findsOneWidget);
+      }
+
+      // Different previous readers returning to 通用 must yield one state.
+      await pickProfile('微信读书');
+      expectWechat();
+      // Flip switches manually so returning to 通用 proves they are reset.
+      await tester.tap(find.text('正文目录页'));
+      await tester.pumpAndSettle();
+      expect(checkValue('正文目录页'), isTrue);
+      await pickProfile('通用');
+      expectGeneric();
+      await pickProfile('多看阅读');
+      expect(choiceSelected('不缩进'), isTrue);
+      await pickProfile('通用');
+      expectGeneric();
+      await pickProfile('Readest');
+      expect(choiceSelected('不缩进'), isTrue);
+      await pickProfile('微信读书');
+      expectWechat();
+      await pickProfile('通用');
+      expectGeneric();
+
+      // Re-tapping the active preset restores it after manual tweaks.
+      await pickProfile('微信读书');
+      await tester.tap(find.text('不缩进').first);
+      await tester.pumpAndSettle();
+      expect(choiceSelected('不缩进'), isTrue);
+      await pickProfile('微信读书');
+      expectWechat();
+
+      // Interrupt a mode transition mid-flight and tap a preset immediately.
+      await tester.tap(find.byKey(const ValueKey('mode-simple')));
+      await tester.pump(const Duration(milliseconds: 45));
+      await tester.tap(find.byKey(const ValueKey('mode-detailed')));
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.tap(find.text('微信读书').first);
+      await tester.pumpAndSettle();
+      expectDetailedLayoutVisible();
+      expectWechat();
+    },
+  );
+}
+
+class _PrefsHost extends StatefulWidget {
+  const _PrefsHost({required this.child});
+
+  final Widget Function(
+    DesktopPreferences preferences,
+    ValueChanged<DesktopPreferences> onChanged,
+  )
+  child;
+
+  @override
+  State<_PrefsHost> createState() => _PrefsHostState();
+}
+
+class _PrefsHostState extends State<_PrefsHost> {
+  DesktopPreferences _prefs = const DesktopPreferences(
+    simpleMode: false,
+    outputDirectory: 'synthetic-output',
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return widget.child(_prefs, (next) => setState(() => _prefs = next));
+  }
 }

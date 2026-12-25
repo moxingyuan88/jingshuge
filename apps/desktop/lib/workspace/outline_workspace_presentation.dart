@@ -2,7 +2,16 @@ part of 'outline_workspace.dart';
 
 extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
   Widget _chapterCard(BuildContext context, {double? height}) {
-    final visibleRows = _visibleRows();
+    final groups = [
+      for (final volume in _volumes)
+        OutlineGroup<_FlatChapter>(
+          name: (volume.manualName?.trim().isNotEmpty ?? false)
+              ? volume.manualName!.trim()
+              : (volume.baseName ?? ''),
+          displayName: volume.displayName(_volumes.length),
+          chapters: volume.chapters,
+        ),
+    ];
     final card = DeskCard(
       padding: DeskGrid.panel,
       child: Column(
@@ -18,23 +27,32 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
           _chapterHeader(context),
           Divider(height: 1, color: context.palette.line),
           Expanded(
-            child: outline.volumes.isEmpty
+            child: groups.isEmpty
                 ? const Center(child: Text('本次没有可显示的卷章明细，请复核原稿。'))
-                : ListView.builder(
+                : ListView(
                     key: const ValueKey('outline-chapters'),
                     controller: _chapterScroll,
-                    itemCount: visibleRows.length,
-                    itemBuilder: (context, row) {
-                      final item = visibleRows[row];
-                      return item.chapter == null
-                          ? _outlineVolumeRow(context, item.value)
-                          : _chapterRow(context, item.chapter!, indented: true);
-                    },
+                    padding: const EdgeInsets.only(top: 6),
+                    children: [
+                      CollapsibleOutline<_FlatChapter>(
+                        controller: _outlineFoldController,
+                        groups: groups,
+                        compact: true,
+                        titleOf: (flat) => flat.title,
+                        itemTooltipOf: (flat) =>
+                            '${_volumeNameByChapter[flat.index] ?? ''} · ${flat.title}',
+                        onChapterTap: (flat) =>
+                            _updateView(() => _selected = flat.index),
+                        isSelected: (flat) => _selected == flat.index,
+                        chapterBuilder: (context, flat, _, _, indented) =>
+                            _chapterRow(context, flat, indented: indented),
+                      ),
+                    ],
                   ),
           ),
           const SizedBox(height: 6),
           DeskNotice(
-            '点击卷名展开章节；点击章节可定位。目录最多预览 512 卷、合计 10,000 章。',
+            '点击卷名展开章节；超过 50 章的卷与长目录只显示头尾各 20 章，中间可点击展开。',
             kind: DeskNoticeKind.info,
           ),
         ],
@@ -68,62 +86,6 @@ extension _OutlineWorkspacePresentation on _OutlineWorkspaceState {
             child: Text('字数', textAlign: TextAlign.right, style: style),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _outlineVolumeRow(BuildContext context, _VolumeSlice volume) {
-    final palette = context.palette;
-    final key = volume.startIndex ?? -1;
-    final expanded = _expandedVolumes.contains(key);
-    return Material(
-      color: expanded ? palette.cinnabarWash : palette.cinnabarFaint,
-      child: InkWell(
-        onTap: () => _updateView(() {
-          if (!_expandedVolumes.add(key)) _expandedVolumes.remove(key);
-        }),
-        child: Container(
-          height: 42,
-          padding: const EdgeInsets.symmetric(horizontal: 9),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: palette.lineSoft)),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                expanded
-                    ? Icons.expand_more_rounded
-                    : Icons.chevron_right_rounded,
-                size: 20,
-                color: palette.cinnabar,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Tooltip(
-                  message: volume.displayName(_volumes.length),
-                  child: Text(
-                    volume.displayName(_volumes.length),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: DeskType.serif,
-                      fontSize: DeskType.body,
-                      fontWeight: FontWeight.w600,
-                      color: palette.ink,
-                    ),
-                  ),
-                ),
-              ),
-              Text(
-                '${volume.chapters.length} 章',
-                style: TextStyle(
-                  fontSize: DeskType.caption,
-                  color: palette.inkSoft,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

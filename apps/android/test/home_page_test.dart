@@ -44,8 +44,12 @@ void main() {
       await tester.pumpAndSettle();
       final card = find.byKey(const ValueKey('simple-pick-card'));
       final mediaPad = MediaQuery.of(tester.element(card)).padding.bottom;
-      final logicalH = tester.view.physicalSize.height / tester.view.devicePixelRatio;
-      expect(tester.getCenter(card).dy, closeTo((logicalH + 72 - mediaPad - 40) / 2, 2));
+      final logicalH =
+          tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      expect(
+        tester.getCenter(card).dy,
+        closeTo((logicalH + 72 - mediaPad - 40) / 2, 2),
+      );
       final before = tester.getRect(card);
       final button = tester.getRect(
         find.byKey(const ValueKey('simple-pick-book')),
@@ -60,7 +64,11 @@ void main() {
       expect(tester.getRect(detailedCard), before);
       expect(find.text('核对目录与删改，自定义排版'), findsOneWidget);
       await tester.pumpAndSettle();
-      expect(dock, findsNothing, reason: 'import page hides dock in detailed mode too');
+      expect(
+        dock,
+        findsNothing,
+        reason: 'import page hides dock in detailed mode too',
+      );
       expect(tester.getRect(detailedCard), before);
       expect(tester.getRect(detailedButton), button);
       await tester.tap(find.byKey(const ValueKey('android-mode-simple')));
@@ -249,6 +257,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('书籍信息'), findsOneWidget);
     expect(find.byKey(const ValueKey('module-title-author')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('module-title-author')),
+        matching: find.textContaining('《'),
+      ),
+      findsNothing,
+    );
     expect(find.byKey(const ValueKey('module-book-metadata')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('workflow-dock-3')));
@@ -293,7 +308,7 @@ void main() {
     await tester.tap(find.text('微信读书').last);
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('微信读书会重排正文'), findsOneWidget);
+    expect(find.textContaining('边距交给微信读书'), findsOneWidget);
   });
 
   testWidgets('wide screen switches to two panes after a book is loaded', (
@@ -623,43 +638,56 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('import page hides dock in detailed mode, plays arrival ink and floats dock in', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(420, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: HomePage(
-          platform: FakePlatform(),
-          engine: FakeEngine(),
-          pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+  testWidgets(
+    'import page hides dock in detailed mode, plays arrival ink and floats dock in',
+    (tester) async {
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomePage(
+            platform: FakePlatform(),
+            engine: FakeEngine(),
+            pickBook: () async => XFile('cache/sample.txt', name: '样书.txt'),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    final dock = find.byKey(const ValueKey('workflow-floating-bar'));
-    expect(dock, findsNothing, reason: 'detailed import page hides bottom dock');
-    expect(find.byKey(const ValueKey('detail-pick-book')), findsOneWidget);
+      final dock = find.byKey(const ValueKey('workflow-floating-bar'));
+      expect(
+        dock,
+        findsNothing,
+        reason: 'detailed import page hides bottom dock',
+      );
+      expect(find.byKey(const ValueKey('detail-pick-book')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('detail-pick-book')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 180));
-    expect(
-      find.byKey(const ValueKey('book-arrival')),
-      findsOneWidget,
-      reason: 'detailed import now plays the same ink arrival animation',
-    );
-    expect(dock, findsNothing, reason: 'dock stays hidden while ink animation plays');
+      await tester.tap(find.byKey(const ValueKey('detail-pick-book')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(
+        find.byKey(const ValueKey('book-arrival')),
+        findsOneWidget,
+        reason: 'detailed import now plays the same ink arrival animation',
+      );
+      expect(
+        dock,
+        findsNothing,
+        reason: 'dock stays hidden while ink animation plays',
+      );
 
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('book-arrival')), findsNothing);
-    expect(dock, findsOneWidget, reason: 'dock floats in after import animation ends');
-    expect(find.text('清理正文'), findsOneWidget);
-  });
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('book-arrival')), findsNothing);
+      expect(
+        dock,
+        findsOneWidget,
+        reason: 'dock floats in after import animation ends',
+      );
+      expect(find.text('清理正文'), findsOneWidget);
+    },
+  );
 
   testWidgets('cleanup review and line edits stay inside their modules', (
     tester,
@@ -892,7 +920,11 @@ void main() {
     expect(find.text('跟随系统 · 浅色'), findsOneWidget);
     expect(find.text('Rust 引擎'), findsNothing);
     final details = find.byKey(const ValueKey('runtime-details'));
-    await tester.ensureVisible(details);
+    await tester.scrollUntilVisible(
+      details,
+      180,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.pumpAndSettle();
     await tester.tap(details);
     await tester.pumpAndSettle();

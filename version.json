@@ -1,6 +1,6 @@
 {
-  "version": "2.5.1",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.1",
-  "notes": "2.5.1：设置页深浅色选择改为小书页预览卡（浅色、深色、跟随系统），半明半暗预览直观易选，与桌面主题色卡风格统一。",
+  "version": "2.5.2",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.2",
+  "notes": "2.5.2：目标阅读器预设改为可恢复推荐值的完整快照，修复排版页模式进度偶发不一致；双端统一圆角模块框与高对比单选控件，长目录折叠；命令行新增 export_edit 别名、--no-cleanup、XML 控制字符净化与批量卷首/封面支持。",
   "date": "2026-12-25"
 }

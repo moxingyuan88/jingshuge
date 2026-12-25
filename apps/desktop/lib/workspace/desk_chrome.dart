@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:jingshuge_cover_art/choice_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'desk_theme.dart';
@@ -403,6 +404,7 @@ class DeskSegmented<T> extends StatelessWidget {
     required this.onChanged,
     this.compact = false,
     this.expand = false,
+    this.allowReselect = false,
   });
 
   final T value;
@@ -410,92 +412,48 @@ class DeskSegmented<T> extends StatelessWidget {
   final ValueChanged<T>? onChanged;
   final bool compact;
   final bool expand;
-
-  @override
-  Widget build(BuildContext context) {
-    final children = <Widget>[];
-    for (var i = 0; i < options.length; i++) {
-      final (optionValue, label) = options[i];
-      final selected = optionValue == value;
-      children.add(
-        _DeskSegment(
-          selected: selected,
-          compact: compact,
-          expand: expand,
-          label: label,
-          onTap: onChanged == null || selected
-              ? null
-              : () => onChanged!(optionValue),
-        ),
-      );
-    }
-    final row = Row(
-      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const SizedBox(width: 6),
-          expand ? Expanded(child: children[i]) : children[i],
-        ],
-      ],
-    );
-    return row;
-  }
-}
-
-class _DeskSegment extends StatelessWidget {
-  const _DeskSegment({
-    required this.selected,
-    required this.compact,
-    required this.expand,
-    required this.label,
-    required this.onTap,
-  });
-
-  final bool selected;
-  final bool compact;
-  final bool expand;
-  final String label;
-  final VoidCallback? onTap;
+  final bool allowReselect;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final shape = BorderRadius.circular(6);
-    return Material(
-      color: selected ? palette.cinnabarWash : palette.cardRaised,
-      borderRadius: shape,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          alignment: Alignment.center,
-          width: expand ? null : null,
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 10 : 13,
-            vertical: compact ? 6 : 8,
-          ),
-          decoration: BoxDecoration(
-            borderRadius: shape,
-            border: Border.all(
-              color: selected ? palette.cinnabar : palette.line,
-            ),
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: compact ? DeskType.label : DeskType.body,
-              height: 1.2,
-              color: selected ? palette.cinnabar : palette.inkSoft,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              decoration: TextDecoration.none,
-              fontFamily: DeskType.sans,
-              fontFamilyFallback: DeskType.fallback,
-            ),
-          ),
-        ),
-      ),
+    Widget item((T, String) option) {
+      final (optionValue, label) = option;
+      final selected = optionValue == value;
+      final cb = onChanged;
+      return ChoiceButton(
+        label: label,
+        selected: selected,
+        onTap: cb == null
+            ? null
+            : () {
+                if (allowReselect || !selected) cb(optionValue);
+              },
+        compact: compact,
+        radius: 8,
+        horizontalPadding: compact ? 6 : 10,
+        fontSize: compact ? DeskType.label : DeskType.body,
+        fontFamily: DeskType.sans,
+        fontFamilyFallback: DeskType.fallback,
+        unselectedColor: palette.cardRaised,
+        minHeight: compact ? 26 : 34,
+      );
+    }
+
+    if (!expand) {
+      return Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [for (final option in options) item(option)],
+      );
+    }
+    return Row(
+      children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(child: item(options[i])),
+        ],
+      ],
     );
   }
 }

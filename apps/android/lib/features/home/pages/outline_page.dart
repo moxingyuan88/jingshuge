@@ -1,9 +1,10 @@
+import 'package:jingshuge_cover_art/outline_folding.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/book_probe.dart';
-import '../widgets/module_group.dart';
 
-/// 章节结构页：直接列出卷与章节，不需要逐级展开。
+/// 章节结构页：多卷有卷名时按卷折叠；单卷或无卷名只显示头尾各 20 章，
+/// 中间点击展开；卷内超过 50 章同样按头尾折叠。
 class OutlinePage extends StatelessWidget {
   const OutlinePage({super.key, required this.book});
 
@@ -13,34 +14,20 @@ class OutlinePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final chapters = [for (final volume in book.volumes) ...volume.chapters];
-    final sections = <Widget>[];
-    var remaining = 100;
-    for (var index = 0; index < book.volumes.length && remaining > 0; index++) {
-      final volume = book.volumes[index];
-      final visible = volume.chapters.take(remaining).toList();
-      remaining -= visible.length;
-      if (visible.isEmpty) continue;
-      final name = volume.name.isEmpty ? '第 ${index + 1} 卷' : volume.name;
-      sections.add(ModuleSectionLabel('$name · ${volume.chapters.length} 章'));
-      sections.add(
-        ModuleGroup(
-          children: [
-            for (final chapter in visible)
-              ListTile(
-                dense: true,
-                leading: Text('${chapter.startLine}'),
-                title: Text(
-                  chapter.displayTitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: Text(formatWordCount(chapter.characterCount)),
-              ),
-          ],
+    final totalChapters = book.volumes.fold<int>(
+      0,
+      (sum, volume) => sum + volume.chapters.length,
+    );
+    final groups = [
+      for (var i = 0; i < book.volumes.length; i++)
+        OutlineGroup<BookChapter>(
+          name: book.volumes[i].name,
+          displayName: book.volumes[i].name.trim().isNotEmpty
+              ? book.volumes[i].name.trim()
+              : (book.volumes.length == 1 ? '全书' : '第 ${i + 1} 卷'),
+          chapters: book.volumes[i].chapters,
         ),
-      );
-    }
+    ];
     return Scaffold(
       key: const ValueKey('outline-page'),
       appBar: AppBar(title: const Text('章节结构')),
@@ -48,7 +35,7 @@ class OutlinePage extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
           Container(
-            margin: const EdgeInsets.only(bottom: 14),
+            margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: colors.surfaceContainerLow,
@@ -84,19 +71,42 @@ class OutlinePage extends StatelessWidget {
               ],
             ),
           ),
-          if (chapters.isEmpty)
-            const ModuleGroup(children: [ListTile(title: Text('暂未识别到章节标题。'))])
-          else
-            ...sections,
-          if (chapters.length > 100)
+          if (totalChapters > 0) ...[
             Padding(
-              padding: const EdgeInsets.only(top: 4),
+              padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
               child: Text(
-                '仅显示前 100 章，共 ${chapters.length} 章。',
+                '点卷名展开或收起；长卷与单卷目录只显示头尾各 20 章，点「展开中间」查看其余章节。',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
               ),
+            ),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: colors.outlineVariant.withValues(alpha: .7),
+                ),
+              ),
+              child: CollapsibleOutline<BookChapter>(
+                groups: groups,
+                titleOf: (chapter) => chapter.displayTitle,
+                subtitleOf: (chapter) => '第 ${chapter.startLine} 行',
+                trailingOf: (chapter) =>
+                    formatWordCount(chapter.characterCount),
+              ),
+            ),
+          ] else
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              child: Text('暂未识别到章节标题。', style: theme.textTheme.bodyMedium),
             ),
         ],
       ),

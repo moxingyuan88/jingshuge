@@ -6,7 +6,10 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use jingshuge_engine::api::{DesktopPlan, ExportReceipt, ReviewEdit, VolumeStart};
-use jingshuge_engine::workflow::{self, ExportOptions, Review, Revision, Selection};
+use jingshuge_engine::workflow::{
+    self, ExportOptions, ExportTuning, Review, Revision, Selection, XmlSanitizeMode,
+    XmlSanitizeStats,
+};
 use serde::Serialize;
 
 use crate::reports::{FileOutcome, FileReport};
@@ -66,6 +69,8 @@ struct Export {
     inserts: Vec<InsertArg>,
     state_file: Option<PathBuf>,
     resume: bool,
+    no_cleanup: bool,
+    xml_sanitize: Option<XmlSanitizeMode>,
 }
 
 #[derive(Debug, Default, Eq, PartialEq)]
@@ -90,6 +95,11 @@ enum Report {
         output: String,
         #[serde(flatten)]
         receipt: ExportReceipt,
+        cleanup_applied: usize,
+        manual_applied: usize,
+        oversized_chapter_count: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        xml_sanitization: Option<XmlSanitizeStats>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         warnings: Vec<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -103,18 +113,119 @@ struct Error {
     message: String,
 }
 
-fn preflight_warnings(path: &Path) -> Vec<String> {
+fn preflight_warnings(path: &Path) -> (Vec<String>, usize) {
     let Ok(structure) = jingshuge_engine::workflow::structure_source(path) else {
-        return Vec::new();
+        return (Vec::new(), 0);
     };
     if structure.oversized_chapters.is_empty() {
-        return Vec::new();
+        return (Vec::new(), 0);
     }
-    vec![format!(
-        "存在 {} 个超过 {} 个 UTF-16 单元的章节；可用 structure --json 查看，或 split-plan --fingerprint <指纹> --chapter <章节序号> 获取切分建议。",
-        structure.oversized_chapters.len(),
-        structure.oversized_threshold
-    )]
+    let count = structure.oversized_chapters.len();
+    (
+        vec![format!(
+            "存在 {} 个超过 {} 个 UTF-16 单元的章节；可用 structure --json 查看，或 split-plan --fingerprint <指纹> --chapter <章节序号> 获取切分建议。",
+            count, structure.oversized_threshold
+        )],
+        count,
+    )
+}
+
+fn abs_path(path: &Path) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+fn path_key(path: &Path) -> String {
+    path.to_string_lossy().to_lowercase()
+}
+
+fn directory_outputs(files: &[PathBuf], dir: &Path, format: &str) -> Vec<PathBuf> {
+    let default_name = |input: &Path| -> std::ffi::OsString {
+        let mut name = input.file_stem().unwrap_or_default().to_os_string();
+        name.push(format!("-整理.{format}"));
+        name
+    };
+    let mut targets: Vec<PathBuf> = files.iter().map(|f| dir.join(default_name(f))).collect();
+    let mut groups: std::collections::HashMap<String, Vec<usize>> =
+        std::collections::HashMap::new();
+    for (index, target) in targets.iter().enumerate() {
+        groups.entry(path_key(target)).or_default().push(index);
+    }
+    for group in groups.values().filter(|group| group.len() > 1) {
+        let mut parents: Vec<PathBuf> = group
+            .iter()
+            .map(|&index| abs_path(&files[index]))
+            .map(|abs| abs.parent().unwrap_or_else(|| Path::new(".")).to_path_buf())
+            .collect();
+        parents.sort();
+        parents.dedup();
+        let mut common = parents
+            .first()
+            .cloned()
+            .unwrap_or_else(|| dir.to_path_buf());
+        for parent in &parents[1..] {
+            while !parent.starts_with(&common) {
+                if !common.pop() {
+                    break;
+                }
+            }
+        }
+        let mut by_input: Vec<(String, PathBuf)> = Vec::new();
+        for &index in group {
+            let abs = abs_path(&files[index]);
+            let input_key = path_key(&abs);
+            if let Some((_, existing)) = by_input.iter().find(|(k, _)| k == &input_key) {
+                targets[index].clone_from(existing);
+                continue;
+            }
+            let parent = abs.parent().unwrap_or_else(|| Path::new("."));
+            let rel = parent
+                .strip_prefix(&common)
+                .unwrap_or_else(|_| Path::new(""));
+            let mut candidate = if rel.as_os_str().is_empty() {
+                dir.join(default_name(&files[index]))
+            } else {
+                dir.join(rel).join(default_name(&files[index]))
+            };
+            if by_input
+                .iter()
+                .any(|(_, used)| path_key(used) == path_key(&candidate))
+            {
+                let hash = format!("{:x}", Sha256::digest(input_key.as_bytes()));
+                let stem = files[index]
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy();
+                candidate = candidate
+                    .parent()
+                    .unwrap_or(dir)
+                    .join(format!("{stem}-整理-{}.{format}", &hash[..8]));
+            }
+            by_input.push((input_key, candidate.clone()));
+            targets[index] = candidate;
+        }
+    }
+    let mut seen: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for index in 0..targets.len() {
+        let input_key = path_key(&abs_path(&files[index]));
+        let mut target_key = path_key(&targets[index]);
+        if let Some(first_input) = seen.get(&target_key)
+            && first_input != &input_key
+        {
+            let hash = format!("{:x}", Sha256::digest(input_key.as_bytes()));
+            let stem = targets[index]
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            let ext = targets[index]
+                .extension()
+                .map_or_default(|value| format!(".{}", value.to_string_lossy()));
+            targets[index] = targets[index].with_file_name(format!("{stem}-{hash}{ext}"));
+            target_key = path_key(&targets[index]);
+        }
+        seen.entry(target_key).or_insert(input_key);
+    }
+    targets
 }
 
 impl Export {
@@ -183,17 +294,20 @@ impl Export {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn run(&self, path: &Path, protect: &[String]) -> Result<Report, String> {
+    fn run(&self, path: &Path, output: &Path, protect: &[String]) -> Result<Report, String> {
         let stem = path.file_stem().ok_or("输入文件名无效。")?;
-        let output = match &self.destination {
-            Destination::File(file) => file.clone(),
-            Destination::Directory { dir, format } => {
-                let mut name = stem.to_owned();
-                name.push("-整理.");
-                name.push(format);
-                dir.join(name)
-            }
-        };
+        if let Destination::Directory { dir, .. } = &self.destination
+            && dir.is_dir()
+            && let Some(parent) = output.parent()
+            && parent != dir.as_path()
+            && !parent.as_os_str().is_empty()
+            && !parent.is_dir()
+        {
+            fs::create_dir_all(parent).map_err(|error| {
+                format!("无法创建批量输出子目录（{}）：{error}。", parent.display())
+            })?;
+        }
+        let output = output.to_path_buf();
         let loaded_plan = self.plan.as_deref().map(plan::load).transpose()?;
         let revisions = self.resolved_revisions(path, protect)?;
         if let Some(loaded) = &loaded_plan
@@ -266,6 +380,9 @@ impl Export {
                         plan.keep_lines.extend(suggestions);
                     }
                 }
+            } else if self.no_cleanup && matches!(self.mode, Mode::None) {
+                let suggestions = self.suggestion_lines(path, protect)?;
+                plan.keep_lines.extend(suggestions);
             }
             plan.keep_lines.sort_unstable();
             plan.keep_lines.dedup();
@@ -341,24 +458,33 @@ impl Export {
             selection,
             title,
         };
-        let warnings = preflight_warnings(path);
+        let (warnings, oversized_chapter_count) = preflight_warnings(path);
         let mut previous = String::new();
         let default_edition = workflow::Edition::default();
         let edition = loaded_plan
             .as_ref()
             .map_or(&default_edition, |p| &p.edition);
-        let receipt = workflow::export_edition(path, &output, &options, edition, |stage| {
-            if let Some(flag) = &self.cancel_file
-                && flag.try_exists().map_err(|_| "取消标记不可访问。")?
-            {
-                return Err(CANCELLED.into());
-            }
-            if self.progress && previous != stage {
-                let _ = writeln!(io::stderr(), "{stage}");
-                stage.clone_into(&mut previous);
-            }
-            Ok(())
-        })
+        let (receipt, details) = workflow::export_edition_with(
+            path,
+            &output,
+            &options,
+            edition,
+            ExportTuning {
+                xml_sanitize: self.xml_sanitize,
+            },
+            |stage| {
+                if let Some(flag) = &self.cancel_file
+                    && flag.try_exists().map_err(|_| "取消标记不可访问。")?
+                {
+                    return Err(CANCELLED.into());
+                }
+                if self.progress && previous != stage {
+                    let _ = writeln!(io::stderr(), "{stage}");
+                    stage.clone_into(&mut previous);
+                }
+                Ok(())
+            },
+        )
         .map_err(|e| e.message)?;
         let epub_check = if output
             .extension()
@@ -371,6 +497,10 @@ impl Export {
         Ok(Report::Export {
             output: output.to_string_lossy().into_owned(),
             receipt,
+            cleanup_applied: details.cleanup_applied,
+            manual_applied: details.manual_applied,
+            oversized_chapter_count,
+            xml_sanitization: details.xml_sanitization,
             warnings,
             epub_check,
         })
@@ -468,13 +598,13 @@ fn update_state(path: &Path, state: &BatchState) -> io::Result<()> {
 }
 
 impl Action {
-    fn run(&self, path: &Path, protect: &[String]) -> FileOutcome<Report, Error> {
+    fn run(&self, path: &Path, output: &Path, protect: &[String]) -> FileOutcome<Report, Error> {
         let (code, outcome) = match self {
             Self::Review { text } => (
                 "review_failed",
                 workflow::review(path, None, protect, *text, 0, usize::MAX).map(Report::Review),
             ),
-            Self::Export(export) => ("export_failed", export.run(path, protect)),
+            Self::Export(export) => ("export_failed", export.run(path, output, protect)),
         };
         match outcome {
             Ok(result) => FileOutcome::Success { result },
@@ -526,16 +656,22 @@ fn human(report: &FileReport<Report, Error>, out: &mut impl Write) -> io::Result
                 Report::Export {
                     output,
                     receipt,
+                    cleanup_applied,
+                    manual_applied,
                     warnings,
                     epub_check,
+                    ..
                 },
         } => {
             writeln!(out, "已另存　{output}（{} 字节）", receipt.output_bytes)?;
             writeln!(
                 out,
                 "结果　{} 卷，{} 章，已应用 {} 条清理建议",
-                receipt.volumes, receipt.chapters, receipt.applied
+                receipt.volumes, receipt.chapters, cleanup_applied
             )?;
+            if *manual_applied > 0 {
+                writeln!(out, "手动修订　已应用 {manual_applied} 处")?;
+            }
             writeln!(out, "输出 SHA-256　{}", receipt.output_hash)?;
             for warning in warnings {
                 writeln!(out, "提示　{warning}")?;
@@ -591,6 +727,10 @@ pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<
                         "|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
                         e.plan, e.revisions, e.keep, e.volume_starts, e.splits, e.inserts
                     );
+                }
+                if e.no_cleanup || e.xml_sanitize.is_some() {
+                    let mode = e.xml_sanitize.map_or("none", XmlSanitizeMode::label);
+                    let _ = write!(text, "|no_cleanup={}|xml={mode}", e.no_cleanup);
                 }
                 text
             }
@@ -689,6 +829,15 @@ pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<
                 || path.is_file()
         })
         .collect();
+    let output_paths: Vec<PathBuf> = match &options.action {
+        Action::Export(export) => match &export.destination {
+            Destination::Directory { dir, format } => {
+                directory_outputs(&options.files, dir, format)
+            }
+            Destination::File(file) => options.files.iter().map(|_| file.clone()).collect(),
+        },
+        Action::Review { .. } => options.files.clone(),
+    };
     let mut cancelled = false;
     for (index, path) in options.files.iter().enumerate().skip(completed) {
         if matches!(&options.action,Action::Export(e) if e.progress) {
@@ -697,7 +846,9 @@ pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<
         let report = FileReport {
             path: path.to_string_lossy().into_owned(),
             outcome: if available[index] {
-                options.action.run(path, &options.protect)
+                options
+                    .action
+                    .run(path, &output_paths[index], &options.protect)
             } else {
                 FileOutcome::Failure {
                     error: Error {

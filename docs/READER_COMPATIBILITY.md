@@ -26,7 +26,7 @@
 
 ## 3. 当前可用的兼容相关选项
 
-- 排版：`reader_layout` 可选 `standard`（两端对齐 + 全角空格缩进）、`indent-css`（两端对齐 + 每个 `<p>` 内联 `text-indent:2em`）、`no-indent`（两端对齐无缩进）、`preserve`（保留换行的旧输出）；桌面默认 `standard`，微信读书预设使用 `indent-css`，CLI 可用 `--plan plan.json` 指定。
+- 排版：`reader_layout` 可选 `standard`（标准段落：两端对齐 + 全角空格缩进）、`indent-css`（书内缩进：两端对齐 + 每个 `<p>` 内联 `text-indent:2em`）、`no-indent`（不缩进：两端对齐无缩进）、`preserve`（保留原样的旧输出）；界面「通用」预设固定使用 `standard`，微信读书预设使用 `indent-css`，多看与 Readest 预设使用 `no-indent`，CLI 可用 `--plan plan.json` 指定。
 - 段落：`merge_lines` 合并软换行，空行、上一行以句末标点收尾或下一行带行首缩进时另起段落（适合被硬换行切断的文本）。
 - 缓存：`refresh_identifier` 在 `urn:sha256` 标识中混入导出时间，避免阅读器沿用旧排版/封面缓存。
 - 封面：PNG 直传；桌面选择 JPEG/WebP 时自动转 PNG；输出含 `cover.xhtml`、OPF `meta name="cover"` 与 `cover-image` 清单项。
@@ -34,15 +34,22 @@
 
 ## 4. 目标阅读器预设
 
-桌面排版页、安卓排版卡片与 CLI 导出计划的 `layout.reader_profile` 提供同一套“目标阅读器”预设。选中即套用推荐值，之后仍可继续手调；桌面端与 CLI 的自定义 CSS 最后追加，可以覆盖预设。
+桌面排版页、安卓排版卡片与 CLI 导出计划的 `layout.reader_profile` 提供同一套“目标阅读器”预设。在双端界面上，预设是一份**完整快照**：点击任意按钮都会一次性写入段落样式、合并软换行、目录页、字号与间距推荐值和预设样式，与上一个选的是谁、之前手调过什么无关；重复点击当前按钮也会重新恢复该预设推荐值，之后再手动微调不会被后台改写。用户自定义 CSS 输入框与「刷新图书标识」「保留原书 CSS」开关不属于预设快照，不会被按钮清空。
 
-| 预设 | 结构建议 | 追加 CSS |
-| --- | --- | --- |
-| 通用 | 不改动任何值 | 无 |
-| 微信读书 | 合并软换行、关闭目录页、两端对齐、内联首行缩进 | `body{margin:0;padding:0}` + `p{margin:0;text-align:justify}`，正文 `<p>` 内联 `text-indent:2em` |
-| 多看阅读 | 合并软换行、关闭目录页、两端对齐 | `body{margin:0;padding:0}` + `p{text-indent:0}` |
-| Readest | 合并软换行、关闭目录页、两端对齐 | `body{margin:0;padding:0}` + `p{text-indent:0}` |
+| 预设 | 段落样式 `reader_layout` | 合并软换行 | 正文目录页 | 桌面字号/行高/左右边距/首行缩进 | 安卓默认字号与间距开关 | 预设追加 CSS |
+| --- | --- | --- | --- | --- | --- | --- |
+| 通用 | `standard`（标准段落） | 否 | 关 | 100% / 180% / 1.1em / 2em | 开（默认间距） | 无 |
+| 微信读书 | `indent-css`（书内缩进） | 是 | 关 | 100% / 180% / 0em / 2em | 开（默认间距） | `body{margin:0;padding:0}` + `p{margin:0;text-align:justify}`，正文 `<p>` 内联 `text-indent:2em` |
+| 多看阅读 | `no-indent`（不缩进） | 是 | 关 | 100% / 180% / 0em / 2em | 开（默认间距） | `body{margin:0;padding:0}` |
+| Readest | `no-indent`（不缩进） | 是 | 关 | 100% / 180% / 0em / 2em | 开（默认间距） | `body{margin:0;padding:0}` |
 
-`body{margin:0;padding:0}` 会覆盖字号页边距设置：正文左右边距交给手机阅读器自己的对称留白，避免出现“左窄右宽”。桌面端若要以滑杆控制边距，选“通用”，或在自定义 CSS 中重写 `body{margin:...}`；预设 CSS 在前、自定义 CSS 在后，合计不得超过 64 KiB。
+预设 CSS 在前、自定义 CSS 在后（微信读书、多看与 Readest 预设 CSS 清掉书内 `body` 边距，对应桌面边距滑杆显示为 `0.0em`；用户自定义 CSS 最后追加可覆盖预设，合计不得超过 64 KiB）。切回「通用」时预设 CSS 立即变为空，不再残留上一个阅读器的边距或段距规则。
 
-微信读书会把导入的 EPUB 转成自有格式，外部 CSS 多数不生效，还会丢掉行首全角空格，因此该预设使用 `indent-css` 排版：每个 `<p>` 的内联样式直接写 `text-indent:2em`，样式表再追加同值规则兜底，不再依赖全角空格；合段、无空段与无目录页仍按结构处理，`p{margin:0}` 只在部分版本生效。多看阅读忽略 CSS `text-indent`（使用私有属性），因此书内不写缩进。Readest 默认尊重书内样式，清空边距与缩进可避免与阅读器设置叠加。
+设计依据（对照各阅读器实际排版机制与 Calibre 等转换工具「结构优先、外观交给阅读器」的思路）：
+
+- **通用**：EPUB 3 最稳妥的基线，也与桌面/安卓基础默认一致——两端对齐加经典两字符首行缩进（`standard` 用全角空格缩进，不依赖各 App 支持不一的 CSS `text-indent`），不合并软换行以免误并诗歌、对话或硬换行文本，不额外插入正文目录页（阅读器自带 EPUB 3 目录），不追加任何预设 CSS。在通用里看到的按钮与滑杆就是导出文件的设置，不会因为先点了别的阅读器而变化。
+- **微信读书**：导入 EPUB 会转成自有格式重排，外部样式表多数不生效且行首全角空格会被丢弃，因此用 `indent-css` 在每个 `<p>` 写内联 `text-indent:2em`（样式表同值规则由引擎兜底），避免只靠全角空格导致没有缩进。微信读书有原生导航目录，额外正文目录页只多一页，故关闭；TXT 类软换行合并成 `<p>` 后重排才稳定，`p{margin:0}` 配首行缩进在部分版本减少段间空档。
+- **多看阅读**：多看忽略标准 CSS `text-indent`（自有排版使用私有属性与 App「缩进」设置）。若书内写全角空格（`standard`）或内联缩进，容易与多看自己的首行缩进叠加成双重缩进。因此用 `no-indent` 不写任何书内缩进，把缩进交给多看的排版滑杆，页边距同样交给多看控制，同时不强行把段距清零。
+- **Readest**：Readest 官方默认 `textIndent: 0`、`paragraphMargin: 0.6em`（靠段距分段），默认不强制覆盖书内布局（`overrideLayout: false`），且页边距由 App 控制。书内不写 `text-indent:0` 或内联缩进，既能与默认样式对齐，又不会拦住用户在 Readest 里调整缩进/段距/边距滑杆；关闭多余正文目录页，由 Readest 侧边栏直接解析 EPUB 3 目录。
+
+CLI 的 `--plan` 是无状态 JSON 文件，不存在「先点哪个按钮」的历史残留：`generic`（含默认空值）在 CLI 中不覆盖计划里显式给出的 `reader_layout`、`merge_lines`、`toc_page`，只在使用 `wechat`、`duokan`、`readest` 时按上表覆盖并追加对应 CSS；计划里的 `custom_css` 始终排在预设 CSS 之后。

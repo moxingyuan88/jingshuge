@@ -74,7 +74,10 @@ class SessionStore {
     } else if (await _coverFile.exists()) {
       await _coverFile.delete();
     }
-    await _atomicWrite(_snapshotFile, utf8.encode(jsonEncode(snapshot.encode())));
+    await _atomicWrite(
+      _snapshotFile,
+      utf8.encode(jsonEncode(snapshot.encode())),
+    );
   });
 
   Future<void> clear() => _enqueue(() async {

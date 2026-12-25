@@ -24,6 +24,32 @@ void main() {
     expect(ReaderProfile.readest.tocPage, isFalse);
   });
 
+  test('reader presets are complete snapshots and generic never leaks css', () {
+    expect(ReaderProfile.generic.readerLayout, 'standard');
+    expect(ReaderProfile.generic.mergeLines, isFalse);
+    expect(ReaderProfile.generic.tocPage, isFalse);
+    expect(ReaderProfile.generic.css, isEmpty);
+    expect(ReaderProfile.generic.composeCss(''), isEmpty);
+    expect(ReaderProfile.generic.composeCss('p{margin:1em}'), 'p{margin:1em}');
+
+    expect(ReaderProfile.wechat.readerLayout, 'indent-css');
+    expect(ReaderProfile.wechat.mergeLines, isTrue);
+    expect(ReaderProfile.wechat.tocPage, isFalse);
+    expect(ReaderProfile.duokan.readerLayout, 'no-indent');
+    expect(ReaderProfile.readest.readerLayout, 'no-indent');
+    for (final profile in ReaderProfile.values) {
+      if (profile != ReaderProfile.generic) {
+        expect(profile.mergeLines, isTrue);
+        expect(profile.tocPage, isFalse);
+        expect(profile.useDefaultMetrics, isTrue);
+      }
+      expect(profile.pageMarginTenths, inInclusiveRange(0, 40));
+    }
+    // Switching back to generic must not keep another preset's CSS rules.
+    final afterWechat = ReaderProfile.generic.composeCss('');
+    expect(afterWechat, isNot(contains('margin:0')));
+  });
+
   test(
     'preferences decode legacy appearance and validate persisted values',
     () {

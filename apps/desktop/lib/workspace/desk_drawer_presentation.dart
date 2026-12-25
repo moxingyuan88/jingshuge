@@ -137,28 +137,28 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
         ),
         Divider(height: 30, color: palette.line),
         _sectionTitle(context, '界面字体'),
-        const SizedBox(height: 4),
-        DropdownButtonFormField<String>(
-          initialValue: _interfaceFonts.containsKey(prefs.fontFamily)
+        const SizedBox(height: 6),
+        ExpandableSelect<String>(
+          key: const ValueKey('settings-font-family'),
+          label: '当前字体',
+          value: _interfaceFonts.containsKey(prefs.fontFamily)
               ? prefs.fontFamily
               : DeskType.round,
-          isExpanded: true,
-          items: [
+          dense: true,
+          radius: 8,
+          fontSize: DeskType.label,
+          fontFamily: DeskType.sans,
+          fontFamilyFallback: DeskType.fallback,
+          unselectedColor: palette.cardRaised,
+          options: [
             for (final entry in _interfaceFonts.entries)
-              DropdownMenuItem(
+              ChoiceOption<String>(
                 value: entry.key,
-                child: Text(
-                  entry.value,
-                  style: const TextStyle(fontSize: DeskType.label),
-                ),
+                label: entry.value,
+                textStyle: TextStyle(fontFamily: entry.key),
               ),
           ],
-          onChanged: (value) {
-            if (value != null) _change(prefs.copyWith(fontFamily: value));
-          },
-          decoration: const InputDecoration(
-            contentPadding: EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-          ),
+          onChanged: (value) => _change(prefs.copyWith(fontFamily: value)),
         ),
         const SizedBox(height: 9),
         DeskLabeledSlider(
@@ -172,15 +172,16 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
         ),
         Divider(height: 30, color: palette.line),
         _sectionTitle(context, '默认封面'),
-        const DeskFieldLabel('版式'),
+        const SizedBox(height: 4),
         _dropdown<String>(
+          label: '版式',
           value: prefs.coverStyle,
           values: deskCoverStyles,
           onChanged: (value) => _change(prefs.copyWith(coverStyle: value)),
         ),
         const SizedBox(height: 11),
-        const DeskFieldLabel('配色'),
         _dropdown<String>(
+          label: '配色',
           value: prefs.coverPalette,
           values: deskCoverPalettes,
           onChanged: (value) => _change(prefs.copyWith(coverPalette: value)),
@@ -223,8 +224,8 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
       children: [
         _sectionTitle(context, '新书默认值'),
         _hint(context, '仅对新载入的书稿生效。当前书稿可在排版时调整。'),
-        DeskFieldLabel('默认字体'),
         _dropdown<String>(
+          label: '默认字体',
           value: prefs.defaultFont,
           values: {
             for (final entry in deskFontPresets.entries)
@@ -582,31 +583,26 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
   }
 
   Widget _dropdown<T>({
+    required String label,
     required T value,
     required Map<T, String> values,
     required ValueChanged<T> onChanged,
   }) {
-    return DropdownButtonFormField<T>(
-      initialValue: value,
-      isExpanded: true,
-      items: [
+    final palette = context.palette;
+    return ExpandableSelect<T>(
+      label: label,
+      value: value,
+      dense: true,
+      radius: 8,
+      fontSize: DeskType.label,
+      fontFamily: DeskType.sans,
+      fontFamilyFallback: DeskType.fallback,
+      unselectedColor: palette.cardRaised,
+      options: [
         for (final entry in values.entries)
-          DropdownMenuItem(
-            value: entry.key,
-            child: Text(
-              entry.value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: DeskType.label),
-            ),
-          ),
+          ChoiceOption<T>(value: entry.key, label: entry.value),
       ],
-      onChanged: (next) {
-        if (next != null) onChanged(next);
-      },
-      decoration: const InputDecoration(
-        contentPadding: EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-      ),
+      onChanged: onChanged,
     );
   }
 

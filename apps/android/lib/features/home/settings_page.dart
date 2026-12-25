@@ -1,4 +1,5 @@
 import 'package:jingshuge_cover_art/appearance_mode_picker.dart';
+import 'package:jingshuge_cover_art/choice_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_theme.dart';
@@ -26,6 +27,8 @@ class AppSettingsPage extends StatefulWidget {
     required this.sessionError,
     this.autoCheckUpdates = true,
     this.onAutoCheckUpdatesChanged,
+    this.fontKey = 'round',
+    this.onFontKeyChanged,
     this.onUpdateChecked,
     this.updateChecker,
     this.openUrl,
@@ -49,6 +52,10 @@ class AppSettingsPage extends StatefulWidget {
   final bool autoCheckUpdates;
   final ValueChanged<bool>? onAutoCheckUpdatesChanged;
 
+  /// 软件界面字体键与切换回调。
+  final String fontKey;
+  final ValueChanged<String>? onFontKeyChanged;
+
   /// 检查完成后通知宿主记录最近检查时间。
   final VoidCallback? onUpdateChecked;
   final UpdateChecker? updateChecker;
@@ -62,6 +69,8 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
   late AppThemeStyle _selectedStyle = widget.themeStyle;
   late ThemeMode _mode = widget.themeMode;
   late bool _weekly = widget.autoCheckUpdates;
+  late String _fontKey = normalizeAppFontKey(widget.fontKey);
+  bool _runtimeExpanded = false;
   bool _checkingUpdate = false;
   UpdateCheckResult? _updateResult;
   String _downloadStatus = '';
@@ -78,6 +87,9 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
     }
     if (oldWidget.themeMode != widget.themeMode) {
       _mode = widget.themeMode;
+    }
+    if (oldWidget.fontKey != widget.fontKey) {
+      _fontKey = normalizeAppFontKey(widget.fontKey);
     }
   }
 
@@ -226,6 +238,36 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                   },
                 ),
                 const SizedBox(height: 22),
+                Text('界面字体', style: heading),
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Text(
+                    '清风明月，字见本心',
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontFamily: appFontFamily(_fontKey),
+                      fontSize: 16,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ChoiceButtonGroup<String>(
+                  value: _fontKey,
+                  options: [
+                    for (final (key, label) in appFontOptions)
+                      ChoiceOption<String>(value: key, label: label),
+                  ],
+                  onChanged: (key) {
+                    setState(() => _fontKey = key);
+                    widget.onFontKeyChanged?.call(key);
+                  },
+                  optionKeys: {
+                    for (final (key, _) in appFontOptions)
+                      key: ValueKey<String>('settings-font-$key'),
+                  },
+                ),
+                const SizedBox(height: 22),
                 Text('版本与更新', style: heading),
                 const SizedBox(height: 10),
                 Card(
@@ -343,61 +385,102 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                         onTap: _openAbout,
                       ),
                       const Divider(height: 1, indent: 16, endIndent: 16),
-                      ExpansionTile(
-                        key: const ValueKey('runtime-details'),
-                        shape: const Border(),
-                        collapsedShape: const Border(),
-                        leading: Icon(
-                          Icons.monitor_heart_outlined,
-                          color: warning ? colors.error : colors.primary,
+                      Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          key: const ValueKey('runtime-details'),
+                          onTap: () => setState(
+                            () => _runtimeExpanded = !_runtimeExpanded,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.monitor_heart_outlined,
+                                  color: warning
+                                      ? colors.error
+                                      : colors.primary,
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '运行状态',
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(fontSize: 16),
+                                      ),
+                                      if (warning)
+                                        Text(
+                                          widget.engineReady
+                                              ? '会话恢复异常'
+                                              : '引擎未连接',
+                                          style: TextStyle(
+                                            color: colors.error,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                AnimatedExpandChevron(
+                                  expanded: _runtimeExpanded,
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        title: const Text('运行状态'),
-                        subtitle: warning
-                            ? Text(
-                                widget.engineReady ? '会话恢复异常' : '引擎未连接',
-                                style: TextStyle(color: colors.error),
-                              )
-                            : null,
-                        childrenPadding: const EdgeInsets.symmetric(
-                          horizontal: 8,
+                      ),
+                      SmoothExpandable(
+                        expanded: _runtimeExpanded,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Column(
+                            children: [
+                              StatusCard(
+                                icon: Icons.memory_outlined,
+                                title: 'Rust 引擎',
+                                status: widget.engineReady ? '已连接' : '未连接',
+                                statusColor: widget.engineReady
+                                    ? colors.primary
+                                    : colors.error,
+                                lines: [
+                                  widget.engineMessage,
+                                  '运行库：${widget.engineLibrary}',
+                                ],
+                              ),
+                              StatusCard(
+                                icon: Icons.folder_shared_outlined,
+                                title: '应用数据目录',
+                                status: widget.platformId,
+                                statusColor: colors.primary,
+                                lines: [
+                                  widget.storageMessage,
+                                  widget.privateCopyMessage,
+                                ],
+                              ),
+                              StatusCard(
+                                icon: Icons.history,
+                                title: '会话恢复',
+                                status: sessionStatus,
+                                statusColor: widget.sessionError == null
+                                    ? colors.primary
+                                    : colors.error,
+                                lines: [
+                                  widget.sessionNotice ?? '编辑进度会自动保存，重启应用后可继续。',
+                                  if (widget.sessionError != null)
+                                    widget.sessionError!,
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                        children: [
-                          StatusCard(
-                            icon: Icons.memory_outlined,
-                            title: 'Rust 引擎',
-                            status: widget.engineReady ? '已连接' : '未连接',
-                            statusColor: widget.engineReady
-                                ? colors.primary
-                                : colors.error,
-                            lines: [
-                              widget.engineMessage,
-                              '运行库：${widget.engineLibrary}',
-                            ],
-                          ),
-                          StatusCard(
-                            icon: Icons.folder_shared_outlined,
-                            title: '应用数据目录',
-                            status: widget.platformId,
-                            statusColor: colors.primary,
-                            lines: [
-                              widget.storageMessage,
-                              widget.privateCopyMessage,
-                            ],
-                          ),
-                          StatusCard(
-                            icon: Icons.history,
-                            title: '会话恢复',
-                            status: sessionStatus,
-                            statusColor: widget.sessionError == null
-                                ? colors.primary
-                                : colors.error,
-                            lines: [
-                              widget.sessionNotice ?? '编辑进度会自动保存，重启应用后可继续。',
-                              if (widget.sessionError != null)
-                                widget.sessionError!,
-                            ],
-                          ),
-                        ],
                       ),
                     ],
                   ),

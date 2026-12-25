@@ -63,20 +63,26 @@ class BookLibrary {
     }
   }
 
-  static final RegExp _copyName = RegExp(r'^[A-Za-z0-9_-]{1,80}\.[A-Za-z0-9]{1,8}$');
+  static final RegExp _copyName = RegExp(
+    r'^[A-Za-z0-9_-]{1,80}\.[A-Za-z0-9]{1,8}$',
+  );
 
   static bool _isCopyName(String name) =>
       _copyName.hasMatch(name) && !name.contains('..');
 
   static String _safeKey(String fingerprint) {
     final key = fingerprint.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '');
-    return key.isEmpty ? 'book' : key.substring(0, key.length > 80 ? 80 : key.length);
+    return key.isEmpty
+        ? 'book'
+        : key.substring(0, key.length > 80 ? 80 : key.length);
   }
 
   static String _extensionOf(String sourceName) {
     final dot = sourceName.lastIndexOf('.');
     if (dot <= 0 || dot == sourceName.length - 1) return '.txt';
     final extension = sourceName.substring(dot + 1).toLowerCase();
-    return RegExp(r'^[a-z0-9]{1,8}$').hasMatch(extension) ? '.$extension' : '.txt';
+    return RegExp(r'^[a-z0-9]{1,8}$').hasMatch(extension)
+        ? '.$extension'
+        : '.txt';
   }
 }

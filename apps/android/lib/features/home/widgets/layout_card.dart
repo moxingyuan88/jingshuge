@@ -1,3 +1,4 @@
+import 'package:jingshuge_cover_art/choice_controls.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:jingshuge_reader_profile/reader_profile.dart';
 
@@ -38,13 +39,14 @@ class LayoutCard extends StatefulWidget {
 
 class _LayoutCardState extends State<LayoutCard> {
   bool _defaultMetrics = true;
+  bool? _metricsExpandedOverride;
   double _fontSize = BookLayoutInput.defaultFontSizePercent.toDouble();
   double _lineHeight = BookLayoutInput.defaultLineHeightPercent.toDouble();
   double _margin = BookLayoutInput.defaultPageMarginTenths.toDouble();
   double _indent = BookLayoutInput.defaultIndentTenths.toDouble();
   String _readerLayout = BookLayoutInput.standard;
   ReaderProfile _readerProfile = ReaderProfile.generic;
-  bool _tocPage = true;
+  bool _tocPage = false;
   bool _mergeLines = false;
   bool _refreshIdentifier = true;
   bool _preserveSourceCss = false;
@@ -87,13 +89,40 @@ class _LayoutCardState extends State<LayoutCard> {
   void didUpdateWidget(covariant LayoutCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     final next = widget.initial;
-    if (next.readerProfile == _readerProfile) return;
+    if (identical(oldWidget.initial, next)) return;
+    if (_readerProfile == next.readerProfile &&
+        _readerLayout == next.readerLayout &&
+        _tocPage == next.tocPage &&
+        _mergeLines == next.mergeLines &&
+        _preserveSourceCss == next.preserveSourceCss &&
+        _refreshIdentifier == next.refreshIdentifier &&
+        _defaultMetrics == next.usesDefaultMetrics) {
+      return;
+    }
     setState(() {
+      _defaultMetrics = next.usesDefaultMetrics;
+      _fontSize = _metricOr(
+        next.fontSizePercent,
+        BookLayoutInput.defaultFontSizePercent,
+      );
+      _lineHeight = _metricOr(
+        next.lineHeightPercent,
+        BookLayoutInput.defaultLineHeightPercent,
+      );
+      _margin = _metricOr(
+        next.pageMarginTenths,
+        BookLayoutInput.defaultPageMarginTenths,
+      );
+      _indent = _metricOr(
+        next.firstLineIndentTenths,
+        BookLayoutInput.defaultIndentTenths,
+      );
       _readerProfile = next.readerProfile;
       _readerLayout = next.readerLayout;
       _tocPage = next.tocPage;
       _mergeLines = next.mergeLines;
       _preserveSourceCss = next.preserveSourceCss;
+      _refreshIdentifier = next.refreshIdentifier;
     });
   }
 
@@ -114,119 +143,182 @@ class _LayoutCardState extends State<LayoutCard> {
     );
   }
 
+  void _selectReaderProfile(ReaderProfile value) {
+    setState(() {
+      _readerProfile = value;
+      _mergeLines = value.mergeLines;
+      _readerLayout = value.readerLayout;
+      _tocPage = value.tocPage;
+      _defaultMetrics = value.useDefaultMetrics;
+      _metricsExpandedOverride = null;
+      _fontSize = BookLayoutInput.defaultFontSizePercent.toDouble();
+      _lineHeight = BookLayoutInput.defaultLineHeightPercent.toDouble();
+      _margin = BookLayoutInput.defaultPageMarginTenths.toDouble();
+      _indent = BookLayoutInput.defaultIndentTenths.toDouble();
+    });
+    _emit();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final metricsExpanded = _metricsExpandedOverride ?? !_defaultMetrics;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DropdownButtonFormField<ReaderProfile>(
-          initialValue: _readerProfile,
-          decoration: const InputDecoration(
-            labelText: '目标阅读器',
-            helperText: '选中即套用推荐排版，之后仍可手动调整',
-            helperMaxLines: 2,
+        Text(
+          '目标阅读器',
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
           ),
-          items: [
+        ),
+        const SizedBox(height: 8),
+        ChoiceButtonGroup<ReaderProfile>(
+          value: _readerProfile,
+          keyPrefix: 'layout-reader',
+          options: [
             for (final profile in ReaderProfile.values)
-              DropdownMenuItem(value: profile, child: Text(profile.label)),
+              ChoiceOption<ReaderProfile>(value: profile, label: profile.label),
           ],
-          onChanged: (value) {
-            if (value == null) return;
-            setState(() {
-              _readerProfile = value;
-              if (value.mergeLines != null) {
-                _mergeLines = value.mergeLines!;
-              }
-              if (value.readerLayout != null) {
-                _readerLayout = value.readerLayout!;
-              }
-              if (value.tocPage != null) _tocPage = value.tocPage!;
-            });
-            _emit();
-          },
+          onChanged: _selectReaderProfile,
         ),
         Padding(
           padding: const EdgeInsets.only(top: 6, bottom: 4),
           child: Text(
-            _readerProfile.hint,
-            style: Theme.of(context).textTheme.bodySmall,
+            '点击即套用推荐排版，再点一次可恢复推荐。${_readerProfile.hint}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
         ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('使用默认字号与间距'),
-          subtitle: const Text('关闭后可自行调整下列数值'),
-          value: _defaultMetrics,
-          onChanged: (value) {
-            setState(() => _defaultMetrics = value);
-            _emit();
-          },
+        const SizedBox(height: 6),
+        Text(
+          '段落样式',
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
         ),
-        _MetricSlider(
-          label: '正文字号',
-          value: _fontSize,
-          suffix: '%',
-          min: BookLayoutInput.minFontSizePercent.toDouble(),
-          max: BookLayoutInput.maxFontSizePercent.toDouble(),
-          divisions: 25,
-          enabled: !_defaultMetrics,
-          onChanged: (value) {
-            setState(() => _fontSize = value);
-            _emit();
-          },
-        ),
-        _MetricSlider(
-          label: '行高',
-          value: _lineHeight,
-          suffix: '%',
-          min: BookLayoutInput.minLineHeightPercent.toDouble(),
-          max: BookLayoutInput.maxLineHeightPercent.toDouble(),
-          divisions: 20,
-          enabled: !_defaultMetrics,
-          onChanged: (value) {
-            setState(() => _lineHeight = value);
-            _emit();
-          },
-        ),
-        _MetricSlider(
-          label: '页边距',
-          value: _margin,
-          suffix: '/10 em',
-          min: BookLayoutInput.minPageMarginTenths.toDouble(),
-          max: BookLayoutInput.maxPageMarginTenths.toDouble(),
-          divisions: 20,
-          enabled: !_defaultMetrics,
-          onChanged: (value) {
-            setState(() => _margin = value);
-            _emit();
-          },
-        ),
-        _MetricSlider(
-          label: '首行缩进',
-          value: _indent,
-          suffix: '/10 em',
-          min: BookLayoutInput.minIndentTenths.toDouble(),
-          max: BookLayoutInput.maxIndentTenths.toDouble(),
-          divisions: 10,
-          enabled: !_defaultMetrics,
-          onChanged: (value) {
-            setState(() => _indent = value);
-            _emit();
-          },
-        ),
-        const SizedBox(height: 4),
-        DropdownButtonFormField<String>(
-          initialValue: _readerLayout,
-          decoration: const InputDecoration(labelText: '段落模式'),
-          items: [
+        const SizedBox(height: 8),
+        ChoiceButtonGroup<String>(
+          value: _readerLayout,
+          keyPrefix: 'layout-paragraph',
+          options: [
             for (final entry in BookLayoutInput.readerLayoutLabels.entries)
-              DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+              ChoiceOption<String>(value: entry.key, label: entry.value),
           ],
           onChanged: (value) {
-            if (value == null) return;
             setState(() => _readerLayout = value);
             _emit();
           },
+        ),
+        const SizedBox(height: 6),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('使用默认字号与间距'),
+          value: _defaultMetrics,
+          onChanged: (value) {
+            setState(() {
+              _defaultMetrics = value;
+              _metricsExpandedOverride = null;
+            });
+            _emit();
+          },
+        ),
+        InkWell(
+          key: const ValueKey('layout-metrics-toggle'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: () =>
+              setState(() => _metricsExpandedOverride = !metricsExpanded),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '字号与间距微调',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    _defaultMetrics
+                        ? '当前使用默认数值'
+                        : '${_fontSize.round()}% 字号 · ${_lineHeight.round()}% 行高',
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                AnimatedExpandChevron(expanded: metricsExpanded),
+              ],
+            ),
+          ),
+        ),
+        SmoothExpandable(
+          expanded: metricsExpanded,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _MetricSlider(
+                label: '正文字号',
+                value: _fontSize,
+                suffix: '%',
+                min: BookLayoutInput.minFontSizePercent.toDouble(),
+                max: BookLayoutInput.maxFontSizePercent.toDouble(),
+                divisions: 25,
+                enabled: !_defaultMetrics,
+                onChanged: (value) {
+                  setState(() => _fontSize = value);
+                  _emit();
+                },
+              ),
+              _MetricSlider(
+                label: '行高',
+                value: _lineHeight,
+                suffix: '%',
+                min: BookLayoutInput.minLineHeightPercent.toDouble(),
+                max: BookLayoutInput.maxLineHeightPercent.toDouble(),
+                divisions: 20,
+                enabled: !_defaultMetrics,
+                onChanged: (value) {
+                  setState(() => _lineHeight = value);
+                  _emit();
+                },
+              ),
+              _MetricSlider(
+                label: '页边距',
+                value: _margin,
+                suffix: '/10 em',
+                min: BookLayoutInput.minPageMarginTenths.toDouble(),
+                max: BookLayoutInput.maxPageMarginTenths.toDouble(),
+                divisions: 20,
+                enabled: !_defaultMetrics,
+                onChanged: (value) {
+                  setState(() => _margin = value);
+                  _emit();
+                },
+              ),
+              _MetricSlider(
+                label: '首行缩进',
+                value: _indent,
+                suffix: '/10 em',
+                min: BookLayoutInput.minIndentTenths.toDouble(),
+                max: BookLayoutInput.maxIndentTenths.toDouble(),
+                divisions: 10,
+                enabled: !_defaultMetrics,
+                onChanged: (value) {
+                  setState(() => _indent = value);
+                  _emit();
+                },
+              ),
+            ],
+          ),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,

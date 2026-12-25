@@ -110,19 +110,95 @@ pub(crate) struct LoadedPlan {
 
 fn resolve(base: &Path, value: &str) -> PathBuf {
     let path = Path::new(value);
-    if path.is_absolute() {
+    let candidate = if path.is_absolute() {
         path.to_path_buf()
     } else {
-        base.parent().unwrap_or(Path::new(".")).join(path)
-    }
+        base.parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+            .join(path)
+    };
+    std::path::absolute(&candidate).unwrap_or(candidate)
 }
 
 fn read_bounded(path: &Path, limit: u64, label: &str) -> Result<Vec<u8>, String> {
-    let metadata = fs::metadata(path).map_err(|_| format!("无法读取计划中的{label}文件。"))?;
-    if !metadata.is_file() || metadata.len() > limit {
-        return Err(format!("计划中的{label}文件无效或超过大小上限。"));
+    let metadata = fs::metadata(path).map_err(|error| {
+        format!(
+            "无法读取计划中的{label}文件（路径：{}）：{error}。",
+            path.display()
+        )
+    })?;
+    if !metadata.is_file() {
+        return Err(format!(
+            "计划中的{label}文件不是普通文件（路径：{}）。",
+            path.display()
+        ));
     }
-    fs::read(path).map_err(|_| format!("无法读取计划中的{label}文件。"))
+    if metadata.len() > limit {
+        return Err(format!(
+            "计划中的{label}文件超过大小上限 {limit} 字节（实际 {} 字节，路径：{}）。",
+            metadata.len(),
+            path.display()
+        ));
+    }
+    fs::read(path).map_err(|error| {
+        format!(
+            "无法读取计划中的{label}文件（路径：{}）：{error}。",
+            path.display()
+        )
+    })
+}
+
+fn cover_as_png(bytes: Vec<u8>, path: &Path) -> Result<Vec<u8>, String> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Ok(bytes);
+    }
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
+        .with_guessed_format()
+        .map_err(|error| {
+            format!(
+                "无法识别封面图片格式（仅支持 PNG、JPEG、WebP；路径：{}）：{error}。",
+                path.display()
+            )
+        })?;
+    let format = reader.format().ok_or_else(|| {
+        format!(
+            "无法识别封面图片格式（仅支持 PNG、JPEG、WebP；路径：{}）。",
+            path.display()
+        )
+    })?;
+    if !matches!(
+        format,
+        image::ImageFormat::Png | image::ImageFormat::Jpeg | image::ImageFormat::WebP
+    ) {
+        return Err(format!(
+            "封面图片格式不支持（仅支持 PNG、JPEG、WebP，检测到 {format:?}；路径：{}）。",
+            path.display()
+        ));
+    }
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(16384);
+    limits.max_image_height = Some(16384);
+    reader.limits(limits);
+    let image = reader.decode().map_err(|error| {
+        format!(
+            "封面图片解码失败（支持 PNG、JPEG、WebP；路径：{}）：{error}。",
+            path.display()
+        )
+    })?;
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    image
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .map_err(|error| format!("封面转码为 PNG 失败（路径：{}）：{error}。", path.display()))?;
+    let png = cursor.into_inner();
+    if png.len() as u64 > COVER_LIMIT {
+        return Err(format!(
+            "封面转码为 PNG 后超过大小上限 {COVER_LIMIT} 字节（实际 {} 字节，路径：{}）。",
+            png.len(),
+            path.display()
+        ));
+    }
+    Ok(png)
 }
 
 pub(crate) fn load(path: &Path) -> Result<LoadedPlan, String> {
@@ -135,7 +211,9 @@ pub(crate) fn load(path: &Path) -> Result<LoadedPlan, String> {
     let cover_png = if file.cover.trim().is_empty() {
         Vec::new()
     } else {
-        read_bounded(&resolve(path, file.cover.trim()), COVER_LIMIT, "封面")?
+        let cover_path = resolve(path, file.cover.trim());
+        let bytes = read_bounded(&cover_path, COVER_LIMIT, "封面")?;
+        cover_as_png(bytes, &cover_path)?
     };
     let (font_bytes, font_extension) = if file.layout.font_file.trim().is_empty() {
         (Vec::new(), String::new())

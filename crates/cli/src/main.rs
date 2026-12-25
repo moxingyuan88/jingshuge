@@ -64,8 +64,11 @@ export 的采纳与修订（详见 jingshuge-cli export --help）
   --join 行号 与下一行接句；--rename-heading 行号 新标题 改写已识别的章名或卷名。
   --split 章节序号 行号 新标题 在超大章内插入新章标题行，切出新的章节。
   --volume-start 章节序号 卷名 从该章拆出新卷并命名（全书章节序号从 0 起，见 structure --json 的 chapter_index）。
-  --plan 计划.json 使用与桌面端相同的导出计划（书目、封面、版式、卷首、章节清单），默认采纳未保留的建议。
-  --out 按扩展名决定格式；--out-dir 已有目录加 --format 批量导出，文件名加 -整理。
+  --volume-start-file 卷首.json 从 JSON 文件批量读取卷首命名（可用 [{\"chapter_index\":0,\"name\":\"卷一\"}] 或 [{\"index\":0,\"name\":\"卷一\"}] 或 [[0,\"卷一\"]]）。
+  --plan 计划.json 使用与桌面端相同的导出计划（书目、封面、版式、卷首、章节清单）；注意：默认会采纳未列入 keep_lines 的清理建议！
+  --no-cleanup / --metadata-only 只应用 --plan 的书目/封面/版式/卷首与显式手动修订，不自动采纳清理建议（不与 --apply-all/--accept 同用）。
+  --sanitize-xml-controls[=remove|replace|report] 处理 XML 1.0 非法控制字符：remove 删除（默认，空格或 = 写值均可）、replace 替换为 U+FFFD、report 只统计不改动（遇非法字符导出仍会拒绝，并在错误信息给出统计）。行号不变，不改原文件。
+  --out 按扩展名决定格式；--out-dir 已有目录加 --format 批量导出，默认文件名加 -整理；批内不同路径同名撞名时自动保留公共目录下的相对子目录或加短哈希，已存在的旧文件仍不覆盖。
 
 EPUB 输入（.epub）
   指纹是提取后正文的 SHA-256；structure 的 chapter_index 按原书目录给出全书序号，可直接用于 --split/--volume-start/split-plan。
@@ -162,18 +165,30 @@ DOCX 输入
   导出 EPUB/AZW3/KFX 默认保留包内 PNG/JPG/GIF/WebP 插图原位（去重打包）、直接粗斜体/居中/引用/numPr 列表/表格（表头 tblHeader）、
   软换行 <br/>、脚注尾注 aside 与 noteref、书签内部链接（外链与失效书签只留文字）以及未改动的书目字段；不继承原封面（--plan 的 cover 可指定 PNG）。
   导出 TXT 同样把插图写为 [插图]、表格格间写为制表符；含图片锚点的行不能手工改删；复杂公式需先在 Word 改写为普通文本。
-  --plan 的 cover 对 DOCX 用于指定 PNG 封面；layout.preserve_source_css 的原书 CSS 仅 EPUB 有，不影响 DOCX 直接格式保留。
+  --plan 的 cover 对 DOCX 用于指定封面（支持 PNG、JPEG、WebP）；layout.preserve_source_css 的原书 CSS 仅 EPUB 有，不影响 DOCX 直接格式保留。
 
 导出计划（--plan 计划.json）
-  与桌面端相同的 JSON：schema_version 为 1；字段 schema_version、title、author、keep_lines、cover(PNG)、volume_starts、chapters、metadata、layout。
-  计划默认采纳未保留的建议；可与修订及 --volume-start 同用。layout.preserve_source_css=true 额外保留清洗后的原书 CSS（默认 false，仅 EPUB 输入生效）。
+  与桌面端相同的 JSON：schema_version 为 1；字段 schema_version、title、author、keep_lines、cover(PNG/JPEG/WebP)、volume_starts、chapters、metadata、layout。
+  注意：计划默认采纳未列入 keep_lines 的清理建议；只想改书目/封面/版式/卷名而一字不改清理正文时，请加 --no-cleanup（或 --metadata-only）。
+  计划中的 cover 支持 PNG（原字节嵌入）与 JPEG/WebP（自动转 PNG），≤16 MiB；相对路径按计划文件所在目录解析，读取失败报错带绝对路径与原因。
+  --no-cleanup / --metadata-only：保留所有清理建议涉及的行，仅应用计划的元数据、封面、版式、volume_starts 及显式修订（不能与 --apply-all/--accept 同用）。
+  layout.preserve_source_css=true 额外保留清洗后的原书 CSS（默认 false，仅 EPUB 输入生效）。
   完整的字段与取值见 jingshuge-cli capabilities --json 或 docs/CLI.md。
+
+XML 控制字符净化与分卷批量命名
+  --sanitize-xml-controls[=remove|replace|report]：处理解码后正文中的 XML 1.0 非法控制字符（如 U+0000–0008、U+000B、U+000C、U+000E–001F、U+FFFE、U+FFFF，不含制表/换行/回车）。
+    不带值默认 remove（删除）；replace 替换为 U+FFFD；report 只统计不修改（若含非法字符导出 EPUB 仍拒绝，错误信息附统计与样例行号）。
+    只处理内存中的文本，绝不改原稿；不删除换行符，行号保持与原稿一致。回执 xml_sanitization 给出 mode、total、modified、by_codepoint、sample_lines；source_hash 仍是原稿文本指纹。
+  --volume-start-file 文件.json：从 UTF-8 JSON 文件读取卷首数组，支持 [{\"chapter_index\":0,\"name\":\"卷一\"}]（chapter_index 也可写 index）或 [[0,\"卷一\"]]。
+    文件内序号不可重复；与 --volume-start 同用时 --volume-start 覆盖同序号项。卷首参数限单输入使用，无需 --fingerprint。
 
 输出与批次
   --out 输出文件 仅接受一个输入，格式由扩展名决定；--title 指定书名（EPUB/DOCX 输入省略时优先用原书书名）。
-  --out-dir 已有目录 --format txt|epub|azw3|kfx 批量导出，文件名加 -整理。
+  --out-dir 已有目录 --format txt|epub|azw3|kfx 批量导出，默认文件名加 -整理；同一批不同输入（不同子目录同名或同名不同扩展）撞名时，自动保留公共父目录下的相对子目录，仍撞名则追加短哈希；已存在的同名文件仍拒绝覆盖。
+  回执计数：applied 为本次应用的修订总行数（cleanup_applied + manual_applied）；cleanup_applied 是清理建议应用数，manual_applied 是手动修订应用数。oversized_chapter_count 为超过 2 万 UTF-16 单元的超大章数量（oversized_chapters 阈值见 structure）。
   --progress 向标准错误打印批次序号和阶段；--cancel-file 停止标记出现时退出码 130。
   --state-file 状态.json 保存批次状态（须同时用 --json），重启时加 --resume。
+  别名：export_edit、export-edit 是 export 的等价别名，可用 export_edit --help 查看本帮助。
 
 示例
   jingshuge-cli review --json --text 书稿.txt
@@ -195,6 +210,8 @@ const HELP_TOPICS: &[(&str, &str)] = &[
     ("review", HELP_REVIEW),
     ("split-plan", HELP_SPLIT_PLAN),
     ("export", HELP_EXPORT),
+    ("export_edit", HELP_EXPORT),
+    ("export-edit", HELP_EXPORT),
 ];
 
 fn topic_help(topic: &str) -> Option<&'static str> {
@@ -387,6 +404,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Comm
             | "audit"
             | "review"
             | "export"
+            | "export_edit"
+            | "export-edit"
             | "lines"
             | "split-plan"
     ) {
@@ -396,7 +415,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<Comm
         ));
     }
     match name {
-        "review" | "export" => commands::parse(name == "export", rest.into_iter())
+        "review" => commands::parse(false, rest.into_iter())
+            .map(|options| Command::Workflow(Box::new(options))),
+        "export" | "export_edit" | "export-edit" => commands::parse(true, rest.into_iter())
             .map(|options| Command::Workflow(Box::new(options))),
         "lines" => edit::parse_lines(rest.into_iter()).map(Command::Lines),
         "split-plan" => edit::parse_split_plan(rest.into_iter()).map(Command::SplitPlan),
@@ -573,13 +594,15 @@ fn capabilities_json() -> String {
                 "name": "export",
                 "usage": "jingshuge-cli export --json --apply-all --out-dir out --format epub 书稿.txt",
                 "input_formats": ["txt", "epub", "docx"],
+                "aliases": ["export_edit", "export-edit"],
                 "purpose": "清理并转换为 EPUB、AZW3、KFX 或 TXT；--plan 使用与桌面端相同的导出计划；EPUB/DOCX 输入默认保留插图/富样式/脚注与内部链接（EPUB 另继承封面与原目录）"
             },
             {
                 "name": "export_edit",
-                "usage": "jingshuge-cli export --json --fingerprint <指纹> --rename-heading 8 \"第8章 新名\" --volume-start 12 下卷 --out 新书.epub 书稿.txt",
+                "alias_of": "export",
+                "usage": "jingshuge-cli export_edit --json --fingerprint <指纹> --rename-heading 8 \"第8章 新名\" --volume-start 12 下卷 --out 新书.epub 书稿.txt",
                 "input_formats": ["txt", "epub", "docx"],
-                "purpose": "修订后导出：--replace、--insert-before、--join、--rename-heading、--split、--volume-start 可与 --plan、--apply-all、--accept、--keep 组合"
+                "purpose": "export 的等价别名（export-edit 亦可），可用 export_edit --help 查看帮助：--replace、--insert-before、--join、--rename-heading、--split、--volume-start 可与 --plan、--apply-all、--accept、--keep 组合"
             },
             {
                 "name": "ai-setup",
@@ -588,7 +611,8 @@ fn capabilities_json() -> String {
             }
         ],
         "json_envelope": {
-            "success": "{schema_version, stage, results:[{path, result}]} 或 {path, error}，两者互斥",
+            "success": "inspect/structure/headings/lines/split-plan/review/export：{schema_version, stage, results:[{path, result} 或 {path, error:{code,message}}]}，每项 result 与 error 互斥。例外：verify/audit 每项为平铺对象（含 path、valid、checks 等字段，不包 result 层）。",
+            "verify_success": "{schema_version:1, stage:\"book_verify\", results:[{path, format:\"epub\", checks:{...}, valid, chapters, volumes, leftovers, numbering_missing, numbering_duplicates, elapsed_ms, warnings[], errors[]}]}",
             "argument_error": "{schema_version:1, stage:\"arguments\", error:{code:\"invalid_arguments\", message}}（退出码 2，仅带 --json 时）",
             "item_error": "{code, message}，常见 code：review_failed、export_failed、cancelled、read_failed",
             "stages": ["line_candidates_only", "book_structure", "heading_candidates", "body_lines", "split_plan", "book_verify", "cleanup_review", "book_export", "arguments"]
@@ -600,7 +624,14 @@ fn capabilities_json() -> String {
             "--rename-heading": "行号 新标题：改写已识别的章名或卷名（卷名需带完整卷标）",
             "--split": "章节序号 行号 新标题：在超大章指定行前插入新章标题行（章节序号从 0 起）",
             "--volume-start": "章节序号 卷名：从该章拆出新卷并命名（章节序号从 0 起，与 structure 的 chapter_index 一致）",
-            "fingerprint": "--replace、--insert-before、--join、--rename-heading、--split 与 --accept 都需要 review 返回的 --fingerprint，书稿变化会被拒绝；--volume-start 只调整分卷、不改行号，单独使用可不带 --fingerprint（与其他修订同用或需确认书稿未变时可传入）"
+            "--volume-start-file": "UTF-8 JSON 文件路径：数组元素支持 {\"chapter_index\":0,\"name\":\"卷一\"}、{\"index\":0,\"name\":\"卷一\"} 或 [0,\"卷一\"]；文件内序号不可重复，与 --volume-start 同用时后者覆盖同序号项；限单输入",
+            "fingerprint": "--replace、--insert-before、--join、--rename-heading、--split 与 --accept 都需要 review 返回的 --fingerprint，书稿变化会被拒绝；--volume-start 与 --volume-start-file 只调整分卷、不改行号，单独使用可不带 --fingerprint（与其他修订同用或需确认书稿未变时可传入）"
+        },
+        "export_control_options": {
+            "--no-cleanup / --metadata-only": "同义开关：只应用 --plan 的元数据/封面/版式/volume_starts 与显式手动修订，不自动采纳清理建议（不能与 --apply-all/--accept 同用）。不加此开关时 --plan 默认采纳未在 keep_lines 中的建议！",
+            "--sanitize-xml-controls[=remove|replace|report]": "处理 XML 1.0 非法控制字符（保留 \\t\\n\\r）。不带值默认 remove；可用空格或 = 指定 remove（删除）、replace（替换 U+FFFD）、report（只统计不改字，若正文含非法字符导出 EPUB 仍会拒绝并在错误信息附统计与样例行号）。行号不变、原稿不动、指纹按原稿核对。",
+            "--out-dir 同名处理": "默认输出 主名-整理.格式；同一批不同输入路径输出名冲突时，保留公共父目录下的相对子目录，仍冲突则文件名追加短哈希；磁盘上已存在的目标文件仍拒绝覆盖（export_failed: 目标文件已存在）",
+            "receipt_fields": "applied = cleanup_applied + manual_applied（applied 保留原总应用行数口径）；cleanup_applied 为清理建议应用数，manual_applied 为 --replace/--rename-heading/--join 等手动修订应用数；oversized_chapter_count 为 >20,000 UTF-16 单元的超大章数（原 warnings 文本提示仍保留）；xml_sanitization 仅在使用 --sanitize-xml-controls 时出现，含 {mode, total, modified, by_codepoint:{\"U+XXXX\":n}, sample_lines:[...]}"
         },
         "input_notes": {
             "fingerprint": "review 返回的 fingerprint 是提取后正文的 SHA-256；lines、--accept 与改行/改标题/切分修订共用这份行号（1 起），EPUB 改包内文件而不改正文可能不改变指纹，但指纹只承诺正文一致。",
@@ -620,7 +651,7 @@ fn capabilities_json() -> String {
                 "title": "书名；省略时 TXT 取输入文件主名，EPUB/DOCX 优先取原书书名（无则取文件主名），--title 可覆盖",
                 "author": "作者；省略或为空且输入为 EPUB/DOCX 时继承原作者",
                 "keep_lines": "整数数组：在默认采纳建议时保留的行号",
-                "cover": "PNG 封面路径（相对计划文件；不超过 16 MiB）；省略时 EPUB 输入继承原封面（含 JPG），DOCX/TXT 输入无原封面可继承（指定后生成封面页）",
+                "cover": "封面图片路径（相对计划文件所在目录解析；PNG 原字节嵌入，JPEG/WebP 自动解码转 PNG；不超过 16 MiB）；省略时 EPUB 输入继承原封面（含 JPG），DOCX/TXT 输入无原封面可继承（指定后生成封面页）",
                 "volume_starts": "数组 [{chapter_index: 从 0 起的全书章节序号, name: 卷名}]",
                 "chapters": "数组 [{line: 原稿行号, title: 与原行去掉两端空白后相同}]，锁定章节清单；使用后导出必须带 --fingerprint，且 EPUB 原目录树不再锁定",
                 "metadata": "{translator, publisher, isbn, language, subjects[], description, date(YYYY-MM-DD), identifier, series, series_index}；导出 EPUB/AZW3/KFX 时 EPUB/DOCX 输入下省略的译者/出版社/ISBN/主题/简介/语言继承原书（language 省略时继承原书语言，TXT 或原书无语言时默认 zh）",
@@ -639,14 +670,17 @@ fn capabilities_json() -> String {
         },
         "notes": [
             "导出默认不覆盖已有文件。",
+            "--plan 默认采纳未保留的清理建议；只想写元数据/封面/版式/卷名时请加 --no-cleanup（或 --metadata-only）。",
             "路径可包含中文，PowerShell 中请加引号。",
             "结构、正文与清理建议可能误判，导出前请用 review 与 verify 复核合成样书之外的内容。",
-            "完整文字说明见随包文档 docs/CLI.md、docs/AI_GUIDE.md 或在线文档。"
+            "完整文字说明见随包文档 docs/CLI.md、docs/AI_GUIDE.md、docs/CLEANUP_RULES.md、docs/EBOOK_FORMATS.md 或在线文档。"
         ],
         "docs": {
             "cli": format!("{docs_base}/CLI.md"),
             "agent_guide": format!("{docs_base}/AI_GUIDE.md"),
-            "shipped": ["docs/CLI.md", "docs/AI_GUIDE.md"]
+            "cleanup_rules": format!("{docs_base}/CLEANUP_RULES.md"),
+            "formats": format!("{docs_base}/EBOOK_FORMATS.md"),
+            "shipped": ["docs/CLI.md", "docs/AI_GUIDE.md", "docs/CLEANUP_RULES.md", "docs/EBOOK_FORMATS.md"]
         },
         "help": "jingshuge-cli --help"
     })

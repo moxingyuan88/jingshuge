@@ -444,40 +444,18 @@ class _MiniChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final shape = BorderRadius.circular(4);
-    return Material(
-      color: selected ? palette.cinnabarWash : palette.cardRaised,
-      borderRadius: shape,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: dense ? 6 : 10,
-            vertical: dense ? 6 : 8,
-          ),
-          decoration: BoxDecoration(
-            borderRadius: shape,
-            border: Border.all(
-              color: selected ? palette.cinnabar : palette.line,
-            ),
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: dense ? DeskType.label : DeskType.body,
-              height: 1.2,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: selected ? palette.cinnabar : palette.inkSoft,
-              fontFamily: DeskType.sans,
-              fontFamilyFallback: DeskType.fallback,
-              decoration: TextDecoration.none,
-            ),
-          ),
-        ),
-      ),
+    return ChoiceButton(
+      label: label,
+      selected: selected,
+      onTap: onTap,
+      compact: true,
+      radius: 6,
+      horizontalPadding: dense ? 4 : 8,
+      fontSize: dense ? DeskType.label : DeskType.body,
+      fontFamily: DeskType.sans,
+      fontFamilyFallback: DeskType.fallback,
+      unselectedColor: palette.cardRaised,
+      minHeight: 26,
     );
   }
 }

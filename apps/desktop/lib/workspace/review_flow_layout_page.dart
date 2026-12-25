@@ -268,6 +268,7 @@ extension _FlowLayout on ReviewFlowState {
           ],
           compact: true,
           expand: true,
+          allowReselect: true,
           onChanged: _selectReaderProfile,
         ),
         const SizedBox(height: 5),
@@ -308,14 +309,14 @@ extension _FlowLayout on ReviewFlowState {
         ),
         const SizedBox(height: 6),
         inlineHeading(
-          '阅读器排版',
+          '段落样式',
           DeskSegmented<String>(
             value: _readerLayout,
             options: const [
-              ('standard', '两端对齐'),
+              ('standard', '标准段落'),
               ('indent-css', '书内缩进'),
-              ('no-indent', '无缩进'),
-              ('preserve', '保留换行'),
+              ('no-indent', '不缩进'),
+              ('preserve', '保留原样'),
             ],
             compact: true,
             expand: true,
@@ -397,7 +398,7 @@ extension _FlowLayout on ReviewFlowState {
             label: '左右边距',
             valueLabel: '${(_margin / 10).toStringAsFixed(1)}em',
             value: _margin.toDouble(),
-            min: 1,
+            min: 0,
             max: 40,
             divisions: 40,
             onChanged: (value) => setState(() {
@@ -428,7 +429,7 @@ extension _FlowLayout on ReviewFlowState {
             }),
           ),
           Text(
-            '预设会把页边距和首行缩进交给阅读器。',
+            '点预设可恢复推荐值。',
             style: TextStyle(
               fontSize: DeskType.caption,
               height: 1.4,
@@ -458,10 +459,8 @@ extension _FlowLayout on ReviewFlowState {
                   ),
                 ),
                 const Spacer(),
-                Icon(
-                  _customCssOpen
-                      ? Icons.expand_less_rounded
-                      : Icons.expand_more_rounded,
+                AnimatedExpandChevron(
+                  expanded: _customCssOpen,
                   size: 20,
                   color: palette.cinnabar,
                 ),
@@ -469,30 +468,38 @@ extension _FlowLayout on ReviewFlowState {
             ),
           ),
         ),
-        if (_customCssOpen) ...[
-          const SizedBox(height: 4),
-          TextField(
-            controller: _customCss,
-            minLines: 3,
-            maxLines: 5,
-            style: const TextStyle(
-              fontSize: DeskType.label,
-              fontFamily: DeskType.sans,
-              height: 1.45,
-            ),
-            decoration: const InputDecoration(
-              hintText: '留空则不追加，例如：p { color: #333; }',
+        SmoothExpandable(
+          expanded: _customCssOpen,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: _customCss,
+                  minLines: 3,
+                  maxLines: 5,
+                  style: const TextStyle(
+                    fontSize: DeskType.label,
+                    fontFamily: DeskType.sans,
+                    height: 1.45,
+                  ),
+                  decoration: const InputDecoration(
+                    hintText: '留空则不追加，例如：p { color: #333; }',
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '自定义 CSS 追加在预设样式后，合计最多 64 KiB。',
+                  style: TextStyle(
+                    fontSize: DeskType.caption,
+                    color: palette.inkFaint,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 5),
-          Text(
-            '自定义 CSS 追加在预设样式后，合计最多 64 KiB。',
-            style: TextStyle(
-              fontSize: DeskType.caption,
-              color: palette.inkFaint,
-            ),
-          ),
-        ],
+        ),
         const SizedBox(height: 5),
         Text(
           '字体只在选中时嵌入 EPUB，TXT 不受排版影响。',
@@ -509,9 +516,14 @@ extension _FlowLayout on ReviewFlowState {
   void _selectReaderProfile(ReaderProfile profile) {
     setState(() {
       _readerProfile = profile;
-      if (profile.mergeLines != null) _mergeLines = profile.mergeLines!;
-      if (profile.readerLayout != null) _readerLayout = profile.readerLayout!;
-      if (profile.tocPage != null) _tocPage = profile.tocPage!;
+      _mergeLines = profile.mergeLines;
+      _readerLayout = profile.readerLayout;
+      _tocPage = profile.tocPage;
+      _fontSize = profile.fontSizePercent;
+      _lineHeight = profile.lineHeightPercent;
+      _margin = profile.pageMarginTenths;
+      _indent = profile.firstLineIndentTenths;
+      _layoutPreset = _matchingLayoutPreset();
     });
     widget.onPreferencesChanged?.call(
       widget.preferences.copyWith(readerProfile: profile),

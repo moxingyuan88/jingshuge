@@ -39,9 +39,7 @@ class AndroidPlatform implements AppPlatform {
   @override
   Future<bool> openUrl(String url) async {
     try {
-      return await _epubChannel.invokeMethod<bool>('openUrl', {
-            'url': url,
-          }) ??
+      return await _epubChannel.invokeMethod<bool>('openUrl', {'url': url}) ??
           false;
     } on Object {
       return false;

@@ -221,8 +221,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('全书').first);
-    await tester.pumpAndSettle();
     expect(find.text('第28章 山雨初晴'), findsOneWidget);
     expect(find.text('第46章灯下归人'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '第46章');

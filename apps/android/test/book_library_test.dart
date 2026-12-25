@@ -68,31 +68,40 @@ void main() {
     expect(path, isNull);
   });
 
-  test('replaces an existing copy for the same fingerprint without leftovers', () async {
-    final first = await writeDraft('初稿.txt', '第一版正文');
-    final second = await writeDraft('修订.txt', '第二版正文');
-    final library = BookLibrary(data);
+  test(
+    'replaces an existing copy for the same fingerprint without leftovers',
+    () async {
+      final first = await writeDraft('初稿.txt', '第一版正文');
+      final second = await writeDraft('修订.txt', '第二版正文');
+      final library = BookLibrary(data);
 
-    final firstPath = await library.store(
-      sourcePath: first.path,
-      fingerprint: 'same-key',
-      sourceName: '初稿.txt',
-    );
-    final secondPath = await library.store(
-      sourcePath: second.path,
-      fingerprint: 'same-key',
-      sourceName: '修订.txt',
-    );
+      final firstPath = await library.store(
+        sourcePath: first.path,
+        fingerprint: 'same-key',
+        sourceName: '初稿.txt',
+      );
+      final secondPath = await library.store(
+        sourcePath: second.path,
+        fingerprint: 'same-key',
+        sourceName: '修订.txt',
+      );
 
-    expect(secondPath, firstPath);
-    expect(await File(secondPath!).readAsString(), '第二版正文');
-    final names = library.root.listSync().map((entity) => entity.path).toList();
-    expect(names.where((path) => path.endsWith('.part')), isEmpty);
-  });
+      expect(secondPath, firstPath);
+      expect(await File(secondPath!).readAsString(), '第二版正文');
+      final names = library.root
+          .listSync()
+          .map((entity) => entity.path)
+          .toList();
+      expect(names.where((path) => path.endsWith('.part')), isEmpty);
+    },
+  );
 
   test('rejects names that escape the library', () async {
     final library = BookLibrary(data);
-    expect(library.relativeName('${data.path}\\library\\..\\secret.txt'), isNull);
+    expect(
+      library.relativeName('${data.path}\\library\\..\\secret.txt'),
+      isNull,
+    );
     expect(library.relativeName('/cache/sample.txt'), isNull);
     expect(await library.find('../secret.txt'), isNull);
     expect(await library.find('missing.txt'), isNull);

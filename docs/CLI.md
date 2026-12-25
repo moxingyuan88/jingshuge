@@ -2,7 +2,7 @@
 
 `jingshuge-cli` 与桌面端共用同一套 Rust 引擎，输入支持 TXT、EPUB、DOCX（仅 `verify`/`audit` 只收 `.epub`），可批量整理、修订并导出 EPUB 3、AZW3、KFX 或 UTF-8 TXT，全程非交互、支持 `--json`。EPUB 作为输入时，导出电子书默认保留原封面、插图、多级目录、常用富样式、脚注与内部链接；DOCX 作为输入时，默认保留支持的插图原位、常用富样式、表格、脚注与书签内部链接（不继承封面与原书样式表）。安装包与免安装包里同时带有 `txt2epub.cmd` 别名（`txt2epub export …` 与 `jingshuge-cli export …` 完全等价）；安装版同目录的 `jingshuge.exe` 是图形界面，命令行请用 `jingshuge-cli` 或 `txt2epub`。
 
-- 完整的命令行文字说明是本文件，随包放在程序目录的 `docs/CLI.md`；面向 AI 助手的精简说明在 `docs/AI_GUIDE.md`，两份也随版本发布在仓库的 `docs/` 目录。
+- 完整的命令行文字说明是本文件，随包放在程序目录的 `docs/CLI.md`；面向 AI 助手的精简说明在 `docs/AI_GUIDE.md`，随包 `docs/` 目录还同时附有[正文清理规则](CLEANUP_RULES.md)与[电子书格式说明](EBOOK_FORMATS.md)，四份也随版本发布在仓库的 `docs/` 目录。
 - 在命令行程序所在目录可直接运行 `.\jingshuge-cli.exe --help`；源码仓库里可把下文命令中的 `jingshuge-cli` 换为 `cargo run -q -p jingshuge-cli --`，或构建后使用 `target\release\jingshuge.exe`（源码构建的命令行可执行文件与 `jingshuge-cli.exe` 是同一程序）。
 - 安装版会把命令行目录加入用户 PATH 并注册 App Paths，安装后可直接输入 `jingshuge-cli` 或 `txt2epub`；免安装版可手动运行 `jingshuge-cli ai-setup`（`--remove` 撤回）。
 
@@ -30,6 +30,8 @@ jingshuge-cli --version
 | `review` | TXT、EPUB、DOCX | 在原稿上生成清理建议和文本指纹；默认隐藏正文，`--text` 显示原文和替换内容 |
 | `split-plan` | TXT/EPUB/DOCX | 为超过 2 万字的超大章给出切分建议（只读） |
 | `export` | TXT、EPUB、DOCX | 另存为 UTF-8 TXT、EPUB 3、AZW3 或 KFX；默认不清理、不覆盖已有文件 |
+
+`export_edit` 与 `export-edit` 是 `export` 的等价别名（`export_edit --help` 也可正常查看导出帮助）。`capabilities.commands` 中列出的每个命令名（含 `export_edit`）都能直接运行或通过 `--help` 查看用法。
 
 每条命令均支持多个输入文件（`lines`、`split-plan`、`--plan`、修订选项除外，只接受一个文件）、`--json` 和 `--`。文件名以连字符开头时放在 `--` 后。输出包含用户指定的路径，向外分享报告前请检查文件名和路径。`inspect` 的宽松候选数包含严格候选，候选数、分章数和清理建议数都不能代替人工准确率评估。
 
@@ -106,8 +108,9 @@ jingshuge-cli split-plan --json --fingerprint <指纹> --chapter 0 "书稿.txt"
 | `--apply-all` | 采纳当前书稿全部未保护的建议 |
 | `--accept 3,5` | 只采纳指定原稿行号（从 1 起，英文逗号分隔，不能重复），须搭配 `--fingerprint` 与相同保护选项 |
 | `--keep 2,4` | 在自动采纳或计划模式下保留指定行不被采纳，须与 `--apply-all` 或 `--plan` 同用 |
+| `--no-cleanup`（同义 `--metadata-only`） | 只应用 `--plan` 的元数据/封面/版式/`volume_starts` 与显式手动修订，不自动采纳任何清理建议；不能与 `--apply-all` 或 `--accept` 同用 |
 
-`--plan` 使用与桌面端相同的导出计划，默认采纳未明确保留的建议（`keep_lines` 与 `--keep` 中列出的行除外）。`--accept` 与 `--plan` 不能同用。
+**注意**：`--plan` 使用与桌面端相同的导出计划，默认采纳未明确保留的建议（`keep_lines` 与 `--keep` 中列出的行除外）。只想写入书名、作者、封面、版式或卷名而不自动清理正文时，请加 `--no-cleanup`（或 `--metadata-only`）。`--accept` 与 `--plan` 不能同用。
 
 核对指纹的流程：
 
@@ -135,6 +138,14 @@ jingshuge-cli export --accept "3,5" --fingerprint $plan.fingerprint --protect "�
 | `--rename-heading 行号 新标题` | 改写已识别的章名或卷名。章名可只写新名称，自动保留原章号前缀（如“第8章 ”）；卷名需带完整卷标（如“第二卷 下”）；新标题不能含广告标题或分隔线 |
 | `--split 章节序号 行号 新标题` | 在超过 2 万字的超大章内，于指定正文行之前插入一个“新章节标题行”，把一章切成两章。新标题必须能被本书识别为章节标题（如“第一章 长章（续）”）；切分点不能是章节标题行，切分后两章都必须有正文。与桌面端“人工切分”使用同一套校验 |
 | `--volume-start 章节序号 卷名` | 从该章开始拆出一个新卷并命名（设为卷首 / 调整卷名）。章节序号从 0 起；`--volume-start 0 第一卷` 给第一卷命名。可与计划文件里的 `volume_starts` 同用，同名章节序号的 `--volume-start` 覆盖计划中的条目；仅在导出非 TXT 格式时生效，导出结果与目录会按新分卷重排 |
+| `--volume-start-file 文件.json` | 从 UTF-8 JSON 文件批量读取卷首数组（≤4 MiB），元素支持 `{"chapter_index":0,"name":"卷一"}`、`{"index":0,"name":"卷一"}` 或 `[0,"卷一"]`。文件内序号不可重复；与 `--volume-start` 同用时后者覆盖同序号项。与 `--volume-start` 一样只限单输入、不改行号、单独使用可不带 `--fingerprint` |
+
+批量重命名整本多卷的示例：
+
+```powershell
+# volume-starts.json: [{"chapter_index":0,"name":"第一卷 风起"},{"chapter_index":50,"name":"第二卷 云动"}]
+jingshuge-cli export --json --no-cleanup --volume-start-file volume-starts.json --out 重命名卷.epub 书稿.txt
+```
 
 示例：
 
@@ -159,7 +170,7 @@ jingshuge-cli export --json --plan 计划.json --fingerprint <指纹> --volume-s
 
 ## 导出计划（`--plan plan.json`）
 
-`--plan` 让命令行使用与桌面端相同的导出计划（书目信息、封面、卷首调整、字体、阅读器排版与目录页）。仅支持单个输入文件，不能与 `--accept` 同用；与修订、`--volume-start`、`--keep` 可同用；`--title` 可覆盖计划中的 `title`。计划文件为 UTF-8 JSON，`schema_version` 必须为 `1`；未知字段和错误类型会被拒绝并指出具体字段。`cover` 与 `layout.font_file` 为相对计划文件所在目录的路径（也支持绝对路径），分别限制 16 MiB 与 32 MiB。
+`--plan` 让命令行使用与桌面端相同的导出计划（书目信息、封面、卷首调整、字体、阅读器排版与目录页）。仅支持单个输入文件，不能与 `--accept` 同用；与修订、`--volume-start`、`--keep` 可同用；`--title` 可覆盖计划中的 `title`。计划文件为 UTF-8 JSON，`schema_version` 必须为 `1`；未知字段和错误类型会被拒绝并指出具体字段。`cover` 与 `layout.font_file` 为相对计划文件所在目录的路径（也支持绝对路径），分别限制 16 MiB 与 32 MiB。`cover` 支持 **PNG、JPEG、WebP**：PNG 按原字节直接嵌入，JPEG/WebP 自动解码并转为 PNG 后嵌入（转换与解码均限单张宽高不超过 16384 像素、PNG 成品不超过 16 MiB）；读取或解析失败时错误信息会给出解析后的绝对路径与具体原因（文件不存在、超限、格式不支持或解码失败）。
 
 所有字段均可选：
 
@@ -168,7 +179,7 @@ jingshuge-cli export --json --plan 计划.json --fingerprint <指纹> --volume-s
 | `schema_version` | 必填，必须为 `1` |
 | `title` / `author` | 书名与作者；`title` 省略时 TXT 取输入文件主名，EPUB/DOCX 优先取原书书名（无则取文件主名），`--title` 可覆盖；`author` 留空时 EPUB/DOCX 继承原作者 |
 | `keep_lines` | 整数数组：默认采纳建议时保留的行号 |
-| `cover` | PNG 封面路径（仅 PNG；桌面端可直接选 JPEG/WebP 自动转 PNG）。省略时 EPUB 输入继承原封面（原 PNG/JPG 字节直写）；DOCX 与 TXT 无原封面继承，指定后生成封面页 |
+| `cover` | 封面路径：支持 PNG（原字节嵌入）与 JPEG/WebP（自动转 PNG），相对计划文件所在目录解析；省略时 EPUB 输入继承原封面（原 PNG/JPG 字节直写）；DOCX 与 TXT 无原封面继承，指定后生成封面页 |
 | `volume_starts` | `[{chapter_index, name}]`，从 0 起的全书章节序号分卷并命名；番外可归到最后一卷 |
 | `chapters` | `[{line, title}]`，外置章节清单：`line` 从 1 起严格递增，`title` 必须与原行去掉两端空白后相同。使用后必须传 `review --json` 的 `--fingerprint`，按清单锁定目录（删除分隔线后会重新定位章首并复查每个标题）；EPUB 输入使用后解除原导航树锁定，按该清单生成目录 |
 | `metadata.translator` / `publisher` / `isbn` | 译者、出版社、ISBN（10 或 13 位，允许空格连字符）；EPUB/DOCX 输入省略时继承原书 |
@@ -228,7 +239,7 @@ jingshuge-cli export --json --plan 计划.json --fingerprint <指纹> --volume-s
 }
 ```
 
-`layout.reader_profile` 非 `generic` 时，计划中的 `reader_layout`、`merge_lines`、`toc_page` 会被替换为该阅读器的推荐值（两端对齐、合段、无目录页），推荐 CSS 追加在自定义 CSS 之前：`body{margin:0;padding:0}` 把左右边距交还给阅读器，微信读书另加 `p{margin:0}` 压缩段间距，多看与 Readest 加 `p{text-indent:0}` 避免缩进叠加。微信读书会丢弃行首全角空格，因此它的 `reader_layout` 为 `indent-css`：正文每个 `<p>` 的内联样式写 `text-indent:2em`，样式表再追加同值规则兜底。自定义 CSS 仍排在最后，可覆盖预设；合计超过 64 KiB 时引擎拒绝导出。`reader_profile` 也与桌面排版页、安卓排版卡片适用同一套推荐值。
+`layout.reader_profile` 非 `generic` 时，计划中的 `reader_layout`、`merge_lines`、`toc_page` 会被替换为该阅读器的推荐值（微信读书为 `indent-css` 书内缩进，多看与 Readest 为 `no-indent` 不缩进，三者均合并软换行并关闭目录页），推荐 CSS 追加在自定义 CSS 之前：`body{margin:0;padding:0}` 把左右边距交还给阅读器，微信读书另加 `p{margin:0}` 压缩段间距；`generic`（含默认空值）不改动计划中的显式排版字段。微信读书会丢弃行首全角空格，因此它的 `reader_layout` 为 `indent-css`：正文每个 `<p>` 的内联样式写 `text-indent:2em`，样式表再追加同值规则兜底。自定义 CSS 仍排在最后，可覆盖预设；合计超过 64 KiB 时引擎拒绝导出。`reader_profile` 也与桌面排版页、安卓排版卡片适用同一套推荐值。
 
 `layout.reader_layout` 可选 `standard`（默认，两端对齐 + 全角空格缩进）、`indent-css`（两端对齐 + 内联 `text-indent:2em`，微信读书等丢弃行首空白的阅读器用）、`no-indent`（两端对齐无缩进）或 `preserve`（保留原始换行的旧输出）；`merge_lines` 合并软换行：空行、上一行以句末标点收尾或下一行带行首缩进时另起段落；插图行、含行内图的行、表格行与富样式行不会被合并。`chapters` 模式以清单为准，删掉分隔线后重新定位章首并复查每个标题。
 
@@ -236,7 +247,24 @@ jingshuge-cli export --json --plan 计划.json --fingerprint <指纹> --volume-s
 
 直接另存默认保留所有行。`--out` 仅接受一个输入，格式取决于目标扩展名（`.txt`、`.epub`、`.azw3` 或 `.kfx`，不区分大小写）。TXT 电子书书名默认取输入文件主名，EPUB/DOCX 优先取原书书名（无则取文件主名），均可用 `--title` 指定。AZW3/KFX 会先生成带元素锚点的中间 EPUB，再由内置 boko 0.6.0 库转换；中间文件与最终目标都不会覆盖已有文件。
 
-`--out-dir` 要求已有目录及 `--format txt|epub|azw3|kfx`。文件主名追加 `-整理`，例如 `甲.txt` 导出到同目录得到 `甲-整理.txt`。已有目标和重名冲突会逐本报错，继续处理后续书稿。若修订改变原卷章名、章号或回映后的起点，也会停止该本导出。文件夹不会自动创建。批量导出在写入前检查每个输入文件，批次开始时缺失的路径按失败报告，避免把上一项刚生成的副本又当作输入。
+`--out-dir` 要求已有目录及 `--format txt|epub|azw3|kfx`。文件主名默认追加 `-整理`，例如 `甲.txt` 导出到该目录得到 `甲-整理.txt`。为避免同一批输入撞名导致后半批失败：**同一批内不同输入路径的目标文件名冲突时**（例如 `coll/a/同名.txt` 与 `coll/b/同名.txt`，或同目录下 `同名.txt` 与 `同名.epub`），工具会自动为冲突项保留这些输入公共父目录下的相对子目录（必要时自动创建该内部子目录），仍冲突则文件名追加输入路径短哈希。磁盘上已存在的旧目标文件**仍然拒绝覆盖**，逐本报 `目标文件已存在，请另选文件名` 并继续处理后续书稿；把同一个输入路径重复传两次也会因目标已存在而第二本失败。若修订改变原卷章名、章号或回映后的起点，也会停止该本导出。`--out-dir` 根目录本身不会自动创建。批量导出在写入前检查每个输入文件，批次开始时缺失的路径按失败报告，避免把上一项刚生成的副本又当作输入。
+
+### XML 1.0 非法控制字符处理（`--sanitize-xml-controls`）
+
+部分旧 TXT 带有 NUL、`U+0008`、`U+000B` 等 XML 1.0 不允许的控制字符，EPUB 打包器会拒绝导出（默认严格防护不变）。`export` 提供显式开关（只在内存中的解码文本上处理，**绝不修改原文件**，不删除换行符，因此行号与修订行号保持与原稿一致）：
+
+```powershell
+# 删除非法控制字符（裸写 --sanitize-xml-controls 默认即 remove）
+jingshuge-cli export --json --sanitize-xml-controls --out 净化后.epub 原稿.txt
+# 或 --sanitize-xml-controls=remove / =replace / =report（空格分隔值也支持）
+jingshuge-cli export --json --sanitize-xml-controls=replace --out 替换后.epub 原稿.txt
+jingshuge-cli export --json --sanitize-xml-controls=report --out 报告测试.epub 原稿.txt
+```
+
+- 处理范围与导出校验完全一致：除制表符、换行、回车以外的 `U+0000–U+001F` 控制符，以及 `U+FFFE`、`U+FFFF`。
+- `remove`（默认）删除这些字符；`replace` 替换为 `U+FFFD`；`report` 只统计不改字——若正文确实含非法字符，导出 EPUB 仍会拒绝，但错误信息会附上总数、按码点统计与样例行号，方便先摸清规模再决定 `remove` 或 `replace`。
+- 指纹与哈希：若传入 `--fingerprint`，仍按**未净化的原稿解码文本**核对；回执 `source_hash` 也是未净化原稿文本的 SHA-256（与 `review` 的 `fingerprint` 一致），成品 `output_hash` 是输出文件字节哈希。
+- 回执新增 `xml_sanitization`（仅在使用该开关时输出）：`{"mode":"remove","total":12,"modified":12,"by_codepoint":{"U+0008":5,"U+0000":7},"sample_lines":[3,18]}`。
 
 ```powershell
 jingshuge-cli export --out-dir "." --format epub "甲.txt" "乙.docx"
@@ -259,7 +287,7 @@ jingshuge-cli export --json --apply-all --fingerprint <指纹> --out 清理后.e
 
 - **指纹与行号**：`fingerprint` 是提取后 UTF-8 文本的 SHA-256；行号从 1 起。段内 `<br/>` 记作同一个逻辑行内的换行符（U+2028），不另占行号。`--accept`、`--keep` 与所有修订参数共用这套行号。源 EPUB 被外部工具重新打包但正文文字未变时指纹不变；`export` 回执的 `source_hash` 也是这份正文指纹。
 - **默认保留什么（导出 EPUB，或作为中间产物的 AZW3/KFX）**：不带 `--plan`、`--fingerprint` 也一样保留——
-  - **封面**：原封面按原始字节与原格式（PNG 或 JPG）写入；`--plan` 提供 `cover`（PNG）时优先使用自选封面。
+  - **封面**：原封面按原始字节与原格式（PNG 或 JPG）写入；`--plan` 提供 `cover`（PNG/JPEG/WebP，非 PNG 自动转 PNG）时优先使用自选封面。
   - **插图**：插图在原位置引用并按包内路径去重打包（多页引用同一图只存一份文件）；导出 TXT 时插图原位写作 `[插图]`。
   - **富样式**：粗体/斜体/粗斜体、居中、引用块、嵌套列表、表格（导出 TXT 时单元格间写制表符 Tab）、`<br/>` 软换行。
   - **脚注与链接**：EPUB 脚注输出为 `<aside epub:type="footnote">`，`noteref` 链接跳到对应脚注；跨文件相对链接（含子目录 `../` 链接）与同文件锚点链接重写到新页面锚点；外部 URL 与失效锚点降级为纯文本，不输出死链。全部内部链接与锚点可在导出后用 `verify` 复核。
@@ -270,7 +298,7 @@ jingshuge-cli export --json --apply-all --fingerprint <指纹> --out 清理后.e
   - `--split` 在超大章正文里切出的新章会成为正文中的独立章（回执 `chapters` 增加），同时保持原书多级 nav 分组结构不变（与桌面端原目录树锁定约定一致）。若希望目录也按切分后的新章节列表重建，改用 `--plan` 的 `chapters` 给出全部目标章标题行与标题（使用 `chapters` 后按清单生成目录，不能再与 `--split` 等修订同用）。
   - 显式给出非空 `--volume-start` 或 `--plan` 的 `volume_starts` 时，按调整后的卷章生成目录，新拆出的卷名会写入 nav/NCX。
 - **段落合并与原书 CSS**：EPUB 输入默认 `merge_lines=false`，不合并段落；`--plan` 中 `layout.merge_lines` 或 `reader_profile` 预设可显式开启，合并模式下富样式与插图同样保留。原书 CSS 默认不直接搬用（使用净书阁基础样式 + 富样式结构），需要时设 `--plan` 的 `"layout": {"preserve_source_css": true}`（引擎会清洗后再写入 `style.css`）。
-- **超大章提示**：EPUB 有超大章时，`structure --json --summary` 的 `oversized_chapters` 和 `export --json` 的 `warnings` 都会提示（与 TXT 一致），可用 `split-plan` + `--split` 处理。
+- **超大章提示**：EPUB 有超大章时，`structure --json --summary` 的 `oversized_chapters`、`export --json` 的 `oversized_chapter_count` 数值字段与 `warnings` 都会提示（与 TXT 一致），可用 `split-plan` + `--split` 处理。
 - **保护行与失败路径**：`lines` 把插图行显示为 `[插图]`；含插图锚点的行受保护，不能 `--replace`、`--join` 或作为插入点。纯图片/固定版式等提取不出正文文字（去掉插图占位后为空）的 EPUB 会报“电子书中没有可提取的文字，纯图片或固定版式电子书暂不支持整理导入”并失败退出，**不会创建输出文件**；损坏的 ZIP/EPUB 报 `input.invalid_archive` 等带 `message` 的错误。`inspect` 对 EPUB 只报告提取文本的行形候选（`encoding` 为 `utf8`），整本卷章请以 `structure` 为准。
 - **重导入与批次**：带富样式/插图/脚注的页不依赖逐行 `data-jsg-lines`，净书阁重新导入自己导出的这类 EPUB 时按普通 HTML 恢复段落与富样式。`--out-dir` 批量、`--state-file`/`--resume` 断点续跑对 `.epub` 输入同样可用（状态记录每个输入 `.epub` 文件自身的 SHA-256 与导出参数，换文件或改导出选项后拒绝恢复）。
 
@@ -291,7 +319,7 @@ jingshuge-cli verify --json 带图整理后.epub
   - **富样式与表格**：直接粗体/斜体（含 `val=0` 关闭与段落 `rPr` 默认）、居中、引用块、`numPr` 列表（区分有序/无序与嵌套层级）、表格（`tblHeader` 行作表头 `<th>`，其余 `<td>`）与 `<w:br/>` 软换行 `<br/>`。导出 TXT 时表格单元格间写制表符 Tab，软换行写为换行。
   - **脚注与链接**：标准脚注、尾注输出为 `<aside epub:type="footnote">`，注引用生成 `noteref` 链接跳到注文行；正文中注标记显示为 `〔注id〕`（脚注正文行也以 `〔注id〕` 开头）。`bookmarkStart` 书签与 `w:hyperlink w:anchor` 内部链接重写到新页锚点；外部 URL 与失效书签只保留文字，不生成死链。
   - **书目**：未在 `--plan` 或 `--title` 中改写的书名、作者、译者、出版社、ISBN、主题、简介与语言继承 `docProps/core.xml`（无 `dc:language` 时默认 `zh`）。
-- **封面与目录**：DOCX 不继承原封面。`--plan` 的 `cover` 指定 PNG 封面时生成封面页；桌面与 Android 界面同样可在“书籍信息 / 封面”选择封面。目录按导入文本的章标题生成（`Heading 1–3` / `标题 1–3` / `outlineLvl 0–2` 识别为章标题，未自带章号时加合成“第N章 ”前缀），支持 `--rename-heading`、`--split`、`--volume-start` 和 `--plan` 的 `volume_starts` / `chapters`（`chapters` 锁清单按清单生成目录）。不沿用原 Word 的导航窗格目录树。
+- **封面与目录**：DOCX 不继承原封面。`--plan` 的 `cover` 指定 PNG/JPEG/WebP 封面时生成封面页（非 PNG 自动转 PNG）；桌面与 Android 界面同样可在“书籍信息 / 封面”选择封面。目录按导入文本的章标题生成（`Heading 1–3` / `标题 1–3` / `outlineLvl 0–2` 识别为章标题，未自带章号时加合成“第N章 ”前缀），支持 `--rename-heading`、`--split`、`--volume-start` 和 `--plan` 的 `volume_starts` / `chapters`（`chapters` 锁清单按清单生成目录）。不沿用原 Word 的导航窗格目录树。
 - **合并与原书 CSS**：默认 `merge_lines=false`；`--plan` 的 `layout.merge_lines` 或 `reader_profile` 预设开启合并时，插图行、行内图所在行、表格行、软换行与富样式行仍不会被合并。`layout.preserve_source_css` 对 DOCX 无原书样式表可继承（仅 EPUB 有），设为 `true` 不影响 DOCX 直接格式保留。
 - **保护行与失败边界**：
   - `lines` 把图片锚点显示为 `[插图]`；含插图锚点的行（包括行内图所在行）受清理与手工修订保护，不能 `--replace`、`--join` 或作为 `--insert-before` 插入点，也不会出现在 `review` 的清理建议行中。
@@ -317,7 +345,7 @@ jingshuge-cli export --json --state-file batch-state.json --resume --out-dir out
 
 ## 脚本接口（`--json`）
 
-`--json` 在标准输出写入一个紧凑的单行 JSON 对象（换行结尾）。结构报告为 `schema_version: 2`，其余命令为 `1`，`stage` 表明处理阶段，`results` 按输入顺序逐本返回。其他命令每项都有 `path`，成功时有 `result`，失败时有 `error`，两者互斥。普通批次报告只包含本次执行结果；带状态恢复且成功完成的报告包含状态中全部历史与本次结果。带状态批次若被取消，stdout 为空，退出码为 130，已完成项可从状态文件恢复。
+`--json` 在标准输出写入一个紧凑的单行 JSON 对象（换行结尾）。结构报告为 `schema_version: 2`，其余命令为 `1`，`stage` 表明处理阶段，`results` 按输入顺序逐本返回。除 `verify`/`audit` 外（其 `results[]` 每项是带 `path` 的平铺校验报告，不包 `result` 层），其他命令每项都有 `path`，成功时有 `result`，失败时有 `error`，两者互斥。普通批次报告只包含本次执行结果；带状态恢复且成功完成的报告包含状态中全部历史与本次结果。带状态批次若被取消，stdout 为空，退出码为 130，已完成项可从状态文件恢复。
 
 | `stage` | 关键结果字段 |
 | --- | --- |
@@ -328,7 +356,7 @@ jingshuge-cli export --json --state-file batch-state.json --resume --out-dir out
 | `split_plan` | `chapter_index`、`mode`、`reason`、`cuts[]`（`line`、`heading`、`preview`、`natural`、`units`）、`segments`、`natural_candidates`、`natural_residual_over_20k`、`natural_cuts`、`paragraph_cuts`、`batch_valid` |
 | `book_verify` | 每个文件返回 `checks`（14 项明细）、`valid`、`chapters`、`volumes`、`leftovers`、`numbering_missing`、`numbering_duplicates`、`warnings`、`errors`、`elapsed_ms` |
 | `cleanup_review` | `fingerprint`、`volumes`、`chapters`、`total`、`rows[].line/reason/delete_line`，指定 `--text` 后还含非空的 `original`、`replacement` |
-| `book_export` | `output`、`applied`、`output_bytes`、`volumes`、`chapters`、`source_hash`、`output_hash`（实际输出文件字节的 SHA-256）；有提示时还有 `warnings[]`（例如存在超大章，并指向 `structure` / `split-plan`），导出 EPUB 时还有 `epub_check: {valid, errors[]}`（对成品重新做一次与 `verify` 相同的检查） |
+| `book_export` | `output`、`applied`（本次应用的修订总行数，恒等于 `cleanup_applied + manual_applied`）、`cleanup_applied`（实际采纳的清理建议条数）、`manual_applied`（`--replace`/`--join`/`--rename-heading`/`--insert-before`/`--split` 等手动修订应用处数）、`oversized_chapter_count`（超过 20,000 UTF-16 单元的超大章数，无超大章时为 `0`）、`output_bytes`、`volumes`、`chapters`、`source_hash`、`output_hash`（实际输出文件字节的 SHA-256）；使用 `--sanitize-xml-controls` 时另有 `xml_sanitization`；有提示时还有 `warnings[]`（例如超大章文本提示，仍保留以兼容旧脚本），导出 EPUB 时还有 `epub_check: {valid, errors[]}`（对成品重新做一次与 `verify` 相同的检查） |
 | `arguments` | 仅参数错误：顶层 `error: {code: "invalid_arguments", message}`，无 `results` |
 
 出错时 `error` 至少含 `code` 与 `message`：`invalid_arguments`（参数错误退出码 2）、`read_failed`（附 `operation`、`kind`，不存在的 `.epub` 或 `.docx` 同样报此码）、`not_a_regular_file`、`decode_failed`（TXT 编码）、`unsupported_extension`（非 TXT/EPUB/DOCX 扩展名）、`too_many_lines`、`file_too_large`、`review_failed`、`export_failed`、`cancelled`（退出码 130），以及 `lines`、`split-plan`、`inspect`、`structure`、`headings` 在读取电子书失败时返回的引擎错误码（如 `input.invalid_archive`、`input.limit_exceeded`、`input.changed`、`engine.failed`），均带中文 `message`。`structure` 将工作长度（`body_units`，UTF-16 单元，含行内空白和标点）严格大于 20,000 的章节列入 `oversized_chapters`，人类可读输出同时打印警告和起止行；该字段只做诊断，不改变分章。`structure` 仅只读告警，`export` 不会因超大章强制拦截，但会在导出结果的 `warnings` 里提示。

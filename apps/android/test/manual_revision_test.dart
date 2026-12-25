@@ -5,9 +5,7 @@ void main() {
   test('rejects line numbers below one', () {
     final store = ManualRevisionStore();
     expect(
-      store.add(
-        const ManualRevision(line: 0, kind: ManualRevisionKind.join),
-      ),
+      store.add(const ManualRevision(line: 0, kind: ManualRevisionKind.join)),
       '行号从 1 开始。',
     );
   });

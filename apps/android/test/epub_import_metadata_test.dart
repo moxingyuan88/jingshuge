@@ -135,6 +135,17 @@ void main() {
       expect(find.byKey(const ValueKey('simple-source-cover')), findsOneWidget);
       expect(find.textContaining('默认沿用原书封面'), findsOneWidget);
 
+      final simpleList = find.byKey(const ValueKey('simple-workspace'));
+      for (var i = 0; i < 6; i++) {
+        if (find
+            .byKey(const ValueKey('simple-export-button'))
+            .evaluate()
+            .isNotEmpty) {
+          break;
+        }
+        await tester.drag(simpleList, const Offset(0, -1400));
+        await tester.pumpAndSettle();
+      }
       await _tapVisible(
         tester,
         find.byKey(const ValueKey('simple-export-button')),

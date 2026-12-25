@@ -12,7 +12,7 @@ class BookLayoutInput {
     this.firstLineIndentTenths = 0,
     this.readerLayout = standard,
     this.readerProfile = ReaderProfile.generic,
-    this.tocPage = true,
+    this.tocPage = false,
     this.mergeLines = false,
     this.refreshIdentifier = true,
     this.preserveSourceCss = false,

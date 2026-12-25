@@ -1,3 +1,4 @@
+import 'package:jingshuge_cover_art/choice_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'dart:typed_data';
@@ -70,36 +71,34 @@ class CoverEditorModule extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
+          ExpandableSelect<String>(
             key: const ValueKey('cover-template-style'),
-            initialValue: controller.template.styleKey,
-            decoration: const InputDecoration(labelText: '模板样式'),
-            items: [
+            label: '模板样式',
+            value: controller.template.styleKey,
+            options: [
               for (final entry in coverTemplateStyles.entries)
-                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                ChoiceOption<String>(value: entry.key, label: entry.value),
             ],
             onChanged: busy
                 ? null
                 : (value) {
-                    if (value == null) return;
                     controller.selectTemplate(
                       controller.template.copyWith(styleKey: value),
                     );
                   },
           ),
           const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
+          ExpandableSelect<String>(
             key: const ValueKey('cover-template-palette'),
-            initialValue: controller.template.paletteKey,
-            decoration: const InputDecoration(labelText: '模板配色'),
-            items: [
+            label: '模板配色',
+            value: controller.template.paletteKey,
+            options: [
               for (final entry in coverTemplatePalettes.entries)
-                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                ChoiceOption<String>(value: entry.key, label: entry.value),
             ],
             onChanged: busy
                 ? null
                 : (value) {
-                    if (value == null) return;
                     controller.selectTemplate(
                       controller.template.copyWith(paletteKey: value),
                     );

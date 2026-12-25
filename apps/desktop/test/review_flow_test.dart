@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey, TextInputAction;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jingshuge_cover_art/workflow_module.dart';
 import 'package:jingshuge_desktop/src/rust/api.dart' as api;
 import 'package:jingshuge_desktop/workspace/book_inspection.dart';
 import 'package:jingshuge_desktop/workspace/desk_theme.dart';
@@ -858,9 +859,9 @@ void main() {
     final fake = _Fake();
     await fake.open(tester, size: const Size(1180, 900));
     await tap(tester, '排版');
-    expect(find.textContaining('不做任何预设调整'), findsOneWidget);
+    expect(find.textContaining('标准段落、逐行分段'), findsOneWidget);
     await tap(tester, '微信读书');
-    expect(find.textContaining('微信读书会重排正文'), findsOneWidget);
+    expect(find.textContaining('边距交给微信读书'), findsOneWidget);
     await tap(tester, '导出');
     await tap(tester, '开始导出');
     final layout = fake.lastPlan!.layout!;
@@ -869,6 +870,18 @@ void main() {
     expect(layout.readerLayout, 'indent-css');
     expect(layout.customCss, contains('body{margin:0;padding:0}'));
     expect(layout.customCss, contains('p{margin:0;text-align:justify}'));
+
+    // Going back to 通用 must not leave 微信读书's switches or CSS behind.
+    await tap(tester, '排版');
+    await tap(tester, '通用');
+    await tap(tester, '导出');
+    await tap(tester, '开始导出');
+    final genericLayout = fake.lastPlan!.layout!;
+    expect(genericLayout.mergeLines, isFalse);
+    expect(genericLayout.tocPage, isFalse);
+    expect(genericLayout.readerLayout, 'standard');
+    expect(genericLayout.customCss, isNot(contains('margin:0')));
+    expect(genericLayout.customCss, isNot(contains('text-indent')));
   });
 
   testWidgets('preserve source CSS switch defaults off', (tester) async {
@@ -1530,6 +1543,18 @@ void main() {
     await pumpTab(1);
     final info = tester.getSize(find.byKey(const ValueKey('book-info-card')));
     final cover = tester.getSize(find.byKey(const ValueKey('cover-edit-card')));
+    expect(
+      tester
+          .widget<WorkflowModule>(find.byKey(const ValueKey('book-info-card')))
+          .title,
+      '书目信息',
+    );
+    expect(
+      tester
+          .widget<WorkflowModule>(find.byKey(const ValueKey('cover-edit-card')))
+          .title,
+      '封面',
+    );
     expect(info.height, closeTo(700, 0.1));
     expect(cover.height, closeTo(info.height, 0.1));
     await tester.enterText(

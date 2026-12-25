@@ -1,52 +1,79 @@
 /// Reader-specific typography presets shared by the desktop and Android apps.
 ///
-/// Every value is a recommendation that is copied into the normal layout
-/// controls, so the user can keep adjusting afterwards. EPUB readers differ a
-/// lot: some rewrite the book into their own format and only respect structure,
-/// others merge the book stylesheet with their own. The CSS below therefore
-/// only removes what the reader app already controls (page margins, paragraph
-/// spacing, first-line indent) and never forces fonts or sizes.
+/// Each preset is a complete snapshot of the layout controls it touches, not a
+/// partial override: selecting a preset always writes the same values whether
+/// the previous selection was another reader or a manual tweak. Presets only
+/// remove presentation that the reader app already controls (page margins,
+/// paragraph spacing, first-line indent) and never force fonts.
 library;
 
 /// A reader app whose layout recommendations JingShuGe can apply in one tap.
 enum ReaderProfile {
-  generic(id: 'generic', label: '通用', hint: '不做任何预设调整，排版保持当前设置。'),
+  generic(
+    id: 'generic',
+    label: '通用',
+    hint: '标准段落、逐行分段、无目录页、默认间距，不加预设样式。',
+    mergeLines: false,
+    readerLayout: 'standard',
+    tocPage: false,
+    fontSizePercent: 100,
+    lineHeightPercent: 180,
+    pageMarginTenths: 11,
+    firstLineIndentTenths: 20,
+    css: '',
+  ),
   wechat(
     id: 'wechat',
     label: '微信读书',
-    hint: '微信读书会重排正文并丢掉行首空白：合并软换行、改用书内首行缩进、不生成目录页，段间距与页边距交给 App 控制。',
+    hint: '书内缩进、合并软换行、无目录页，边距交给微信读书。',
     mergeLines: true,
     readerLayout: 'indent-css',
     tocPage: false,
+    fontSizePercent: 100,
+    lineHeightPercent: 180,
+    pageMarginTenths: 0,
+    firstLineIndentTenths: 20,
     css: 'body{margin:0;padding:0}\np{margin:0;text-align:justify}',
   ),
   duokan(
     id: 'duokan',
     label: '多看阅读',
-    hint: '多看阅读会接管首行缩进：书内不写缩进，避免与「多看」的缩进设置叠加。',
+    hint: '不写缩进与页边距、合并软换行、无目录页，交给多看设置。',
     mergeLines: true,
-    readerLayout: 'standard',
+    readerLayout: 'no-indent',
     tocPage: false,
-    css: 'body{margin:0;padding:0}\np{text-indent:0}',
+    fontSizePercent: 100,
+    lineHeightPercent: 180,
+    pageMarginTenths: 0,
+    firstLineIndentTenths: 20,
+    css: 'body{margin:0;padding:0}',
   ),
   readest(
     id: 'readest',
     label: 'Readest',
-    hint: 'Readest 默认尊重书内样式：去掉页边距与首行缩进，正文边距由阅读器对称控制。',
+    hint: '不写缩进与页边距、合并软换行，段距交给 Readest。',
     mergeLines: true,
-    readerLayout: 'standard',
+    readerLayout: 'no-indent',
     tocPage: false,
-    css: 'body{margin:0;padding:0}\np{text-indent:0}',
+    fontSizePercent: 100,
+    lineHeightPercent: 180,
+    pageMarginTenths: 0,
+    firstLineIndentTenths: 20,
+    css: 'body{margin:0;padding:0}',
   );
 
   const ReaderProfile({
     required this.id,
     required this.label,
     required this.hint,
-    this.mergeLines,
-    this.readerLayout,
-    this.tocPage,
-    this.css = '',
+    required this.mergeLines,
+    required this.readerLayout,
+    required this.tocPage,
+    required this.fontSizePercent,
+    required this.lineHeightPercent,
+    required this.pageMarginTenths,
+    required this.firstLineIndentTenths,
+    required this.css,
   });
 
   /// Stable identifier persisted in preferences, sessions and review plans.
@@ -58,14 +85,30 @@ enum ReaderProfile {
   /// One-line explanation of what the preset does and why.
   final String hint;
 
-  /// Recommended paragraph merging; null means "leave the current value".
-  final bool? mergeLines;
+  /// Recommended paragraph merging.
+  final bool mergeLines;
 
-  /// Recommended paragraph mode; null means "leave the current value".
-  final String? readerLayout;
+  /// Recommended paragraph mode.
+  final String readerLayout;
 
-  /// Recommended table-of-contents page; null means "leave the current value".
-  final bool? tocPage;
+  /// Recommended table-of-contents page.
+  final bool tocPage;
+
+  /// Recommended body font size percent for the desktop sliders.
+  final int fontSizePercent;
+
+  /// Recommended line height percent for the desktop sliders.
+  final int lineHeightPercent;
+
+  /// Recommended margin in tenths of an em for the desktop sliders.
+  final int pageMarginTenths;
+
+  /// Recommended first-line indent in tenths of an em for the sliders.
+  final int firstLineIndentTenths;
+
+  /// Android default-metrics switch recommendation; presets hand sizing to
+  /// the reader app instead of pinning values.
+  bool get useDefaultMetrics => true;
 
   /// Stylesheet appended after the engine defaults.
   final String css;

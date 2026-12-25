@@ -66,35 +66,38 @@ void main() {
     expect(controller.cover, isNull);
   });
 
-  test('renders a template cover with the selected style and palette', () async {
-    String? style;
-    String? palette;
-    final controller = CoverController(
-      templateRenderer:
-          ({
-            required String title,
-            required String author,
-            required String styleKey,
-            required String paletteKey,
-          }) async {
-            style = styleKey;
-            palette = paletteKey;
-            return Uint8List.fromList(const [137, 80, 78, 71]);
-          },
-    );
-    addTearDown(controller.dispose);
+  test(
+    'renders a template cover with the selected style and palette',
+    () async {
+      String? style;
+      String? palette;
+      final controller = CoverController(
+        templateRenderer:
+            ({
+              required String title,
+              required String author,
+              required String styleKey,
+              required String paletteKey,
+            }) async {
+              style = styleKey;
+              palette = paletteKey;
+              return Uint8List.fromList(const [137, 80, 78, 71]);
+            },
+      );
+      addTearDown(controller.dispose);
 
-    controller.selectTemplate(
-      const CoverTemplate(styleKey: 'jian', paletteKey: 'zhu'),
-    );
-    await controller.generateFromTemplate(title: ' 样书 ', author: '测试作者');
+      controller.selectTemplate(
+        const CoverTemplate(styleKey: 'jian', paletteKey: 'zhu'),
+      );
+      await controller.generateFromTemplate(title: ' 样书 ', author: '测试作者');
 
-    expect(style, 'jian');
-    expect(palette, 'zhu');
-    expect(controller.cover?.name, '样书-封面.png');
-    expect(controller.cover?.width, 900);
-    expect(controller.error, isNull);
-  });
+      expect(style, 'jian');
+      expect(palette, 'zhu');
+      expect(controller.cover?.name, '样书-封面.png');
+      expect(controller.cover?.width, 900);
+      expect(controller.error, isNull);
+    },
+  );
 
   test(
     'all six illustrations generate offline through the Android controller',
@@ -129,9 +132,12 @@ void main() {
 
   test('template generation needs a title', () async {
     final controller = CoverController(
-      templateRenderer:
-          ({required String title, required String author, required String styleKey, required String paletteKey}) async =>
-              Uint8List(0),
+      templateRenderer: ({
+        required String title,
+        required String author,
+        required String styleKey,
+        required String paletteKey,
+      }) async => Uint8List(0),
     );
     addTearDown(controller.dispose);
 

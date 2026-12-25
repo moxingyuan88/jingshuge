@@ -13,6 +13,7 @@ class AppSettings {
     this.autoCheckUpdates = true,
     this.lastUpdateCheckAt = '',
     this.simpleMode = true,
+    this.fontKey = 'round',
   });
 
   final AppThemeStyle themeStyle;
@@ -27,18 +28,23 @@ class AppSettings {
   /// 常驻快速模式：放入书稿，自动清理后直接导出。
   final bool simpleMode;
 
+  /// 软件界面字体键：round / kai / sans / serif。
+  final String fontKey;
+
   AppSettings copyWith({
     AppThemeStyle? themeStyle,
     ThemeMode? themeMode,
     bool? autoCheckUpdates,
     String? lastUpdateCheckAt,
     bool? simpleMode,
+    String? fontKey,
   }) => AppSettings(
     themeStyle: themeStyle ?? this.themeStyle,
     themeMode: themeMode ?? this.themeMode,
     autoCheckUpdates: autoCheckUpdates ?? this.autoCheckUpdates,
     lastUpdateCheckAt: lastUpdateCheckAt ?? this.lastUpdateCheckAt,
     simpleMode: simpleMode ?? this.simpleMode,
+    fontKey: normalizeAppFontKey(fontKey ?? this.fontKey),
   );
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -59,6 +65,7 @@ class AppSettings {
           ? lastCheck
           : '',
       simpleMode: simple is bool ? simple : true,
+      fontKey: normalizeAppFontKey(json['fontKey']),
     );
   }
 
@@ -70,6 +77,7 @@ class AppSettings {
     'autoCheckUpdates': autoCheckUpdates,
     'lastUpdateCheckAt': lastUpdateCheckAt,
     'simpleMode': simpleMode,
+    'fontKey': normalizeAppFontKey(fontKey),
   };
 }
 

@@ -742,6 +742,101 @@ pub(crate) fn export_checked(
     export_edition(path, output, options, &Edition::default(), progress)
 }
 
+/// How to handle XML 1.0 control characters decoded from the manuscript.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum XmlSanitizeMode {
+    Remove,
+    Replace,
+    Report,
+}
+
+impl XmlSanitizeMode {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Remove => "remove",
+            Self::Replace => "replace",
+            Self::Report => "report",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct XmlSanitizeStats {
+    pub mode: &'static str,
+    pub total: usize,
+    pub modified: usize,
+    pub by_codepoint: std::collections::BTreeMap<String, usize>,
+    pub sample_lines: Vec<usize>,
+}
+
+fn is_xml_invalid_char(c: char) -> bool {
+    (!matches!(c, '\t' | '\n' | '\r') && c < '\u{20}') || matches!(c, '\u{fffe}' | '\u{ffff}')
+}
+
+/// Scan or sanitize XML 1.0 control characters. Removing or replacing never
+/// touches line breaks, so 1-based source line numbers stay unchanged.
+#[must_use]
+pub fn sanitize_xml_controls(text: &str, mode: XmlSanitizeMode) -> (String, XmlSanitizeStats) {
+    let mut by_codepoint = std::collections::BTreeMap::new();
+    let mut sample_lines = Vec::new();
+    let mut total = 0usize;
+    let mut line = 1usize;
+    for c in text.chars() {
+        if c == '\n' {
+            line += 1;
+        }
+        if is_xml_invalid_char(c) {
+            total += 1;
+            *by_codepoint
+                .entry(format!("U+{:04X}", u32::from(c)))
+                .or_insert(0) += 1;
+            if sample_lines.len() < 20 && sample_lines.last() != Some(&line) {
+                sample_lines.push(line);
+            }
+        }
+    }
+    let modified = if matches!(mode, XmlSanitizeMode::Report) {
+        0
+    } else {
+        total
+    };
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if is_xml_invalid_char(c) {
+            match mode {
+                XmlSanitizeMode::Remove => {}
+                XmlSanitizeMode::Replace => out.push('\u{fffd}'),
+                XmlSanitizeMode::Report => out.push(c),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    (
+        out,
+        XmlSanitizeStats {
+            mode: mode.label(),
+            total,
+            modified,
+            by_codepoint,
+            sample_lines,
+        },
+    )
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ExportTuning {
+    pub xml_sanitize: Option<XmlSanitizeMode>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ExportDetails {
+    pub cleanup_applied: usize,
+    pub manual_applied: usize,
+    pub xml_sanitization: Option<XmlSanitizeStats>,
+}
+
 /// Export with an optional externally confirmed outline and publication metadata.
 /// # Errors
 /// Rejects invalid plans, mismatched manuscripts and existing destinations.
@@ -750,8 +845,32 @@ pub fn export_edition(
     output: &Path,
     options: &ExportOptions<'_>,
     edition: &Edition,
-    mut progress: impl FnMut(&str) -> Result<(), String>,
+    progress: impl FnMut(&str) -> Result<(), String>,
 ) -> Result<ExportReceipt, EngineError> {
+    export_edition_with(
+        path,
+        output,
+        options,
+        edition,
+        ExportTuning::default(),
+        progress,
+    )
+    .map(|(receipt, _)| receipt)
+}
+
+/// Same as [`export_edition`], with optional XML control sanitization and a
+/// breakdown of cleanup versus manual changes.
+/// # Errors
+/// Rejects invalid plans, mismatched manuscripts and existing destinations.
+#[allow(clippy::too_many_lines)]
+pub fn export_edition_with(
+    path: &Path,
+    output: &Path,
+    options: &ExportOptions<'_>,
+    edition: &Edition,
+    tuning: ExportTuning,
+    mut progress: impl FnMut(&str) -> Result<(), String>,
+) -> Result<(ExportReceipt, ExportDetails), EngineError> {
     progress("读取书稿")?;
     let ext = output
         .extension()
@@ -763,6 +882,15 @@ pub fn export_edition(
     }
     validate_output_path(output, &ext)?;
     with_source(path, |text, _, _, format, info| {
+        let source_hash = checked(text, options.expected)?;
+        let (cleaned, xml_stats) = match tuning.xml_sanitize {
+            Some(mode) => {
+                let (out, stats) = sanitize_xml_controls(text, mode);
+                (std::borrow::Cow::Owned(out), Some(stats))
+            }
+            None => (std::borrow::Cow::Borrowed(text), None),
+        };
+        let effective_text = cleaned.as_ref();
         let mut inherited = None;
         if format != "txt" && ext != "txt" {
             let mut plan = match options.selection {
@@ -811,9 +939,9 @@ pub fn export_edition(
         } else {
             options.title
         };
-        export_document(
+        let result = export_document(
             path,
-            text,
+            effective_text,
             format,
             &info,
             output,
@@ -822,8 +950,43 @@ pub fn export_edition(
             &ext,
             edition,
             inherited.as_ref(),
+            source_hash,
             &mut progress,
-        )
+        );
+        match result {
+            Ok((receipt, cleanup_applied, manual_applied)) => {
+                let details = ExportDetails {
+                    cleanup_applied,
+                    manual_applied,
+                    xml_sanitization: xml_stats,
+                };
+                Ok((receipt, details))
+            }
+            Err(mut error) => {
+                if let Some(stats) = xml_stats
+                    && stats.total > 0
+                {
+                    error.message = format!(
+                        "{}（XML 非法字符统计：共 {} 个，码点 {}，样例行号 {}；如需自动清除请用 --sanitize-xml-controls=remove，替换为 U+FFFD 用 =replace。）",
+                        error.message,
+                        stats.total,
+                        stats
+                            .by_codepoint
+                            .iter()
+                            .map(|(k, v)| format!("{k}×{v}"))
+                            .collect::<Vec<_>>()
+                            .join("、"),
+                        stats
+                            .sample_lines
+                            .iter()
+                            .map(usize::to_string)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    );
+                }
+                Err(error)
+            }
+        }
     })
 }
 
@@ -985,10 +1148,10 @@ fn export_document(
     ext: &str,
     edition: &Edition,
     inherited: Option<&crate::api::DesktopPlan>,
+    source_hash: String,
     progress: &mut impl FnMut(&str) -> Result<(), String>,
-) -> Result<ExportReceipt, EngineError> {
+) -> Result<(ExportReceipt, usize, usize), EngineError> {
     progress("核对指纹")?;
-    let source_hash = checked(text, options.expected)?;
     crate::cleanup::validate_custom(options.allow).map_err(EngineError::cleanup)?;
     let exclusions = cleanup::exclusions(options.allow).map_err(EngineError::cleanup)?;
     let toc_locked =
@@ -998,7 +1161,10 @@ fn export_document(
     let line_origin_map: Vec<Option<usize>>;
     let mut effective_toc = false;
     let mut renamed_source_lines: Vec<usize> = Vec::new();
-    let (mut book, content, split_mapping, applied) = if edition.chapters.is_empty() {
+    let (mut book, content, split_mapping, applied, cleanup_applied, manual_applied) = if edition
+        .chapters
+        .is_empty()
+    {
         let outline_book = if toc_locked {
             info.outline
                 .as_ref()
@@ -1036,7 +1202,16 @@ fn export_document(
             &plan.selected,
             options.selection.permits_multiline(),
         );
-        (book, content, mapping, plan.selected.len())
+        let manual_applied = plan.selected.intersection(&plan.manual_lines).count();
+        let cleanup_applied = plan.selected.len() - manual_applied;
+        (
+            book,
+            content,
+            mapping,
+            plan.selected.len(),
+            cleanup_applied,
+            manual_applied,
+        )
     } else {
         if options.expected.is_none() || !matches!(options.selection, Selection::Desktop([], [], _))
         {
@@ -1057,7 +1232,8 @@ fn export_document(
             h.line -= removed.partition_point(|&line| line < h.line);
         }
         let after = edition::locked(&content, &headings)?;
-        (after, content, None, selected.len())
+        let selected_count = selected.len();
+        (after, content, None, selected_count, selected_count, 0)
     };
     progress("生成文件")?;
     let desktop_plan =
@@ -1171,7 +1347,7 @@ fn export_document(
         output_hash: format!("{:x}", Sha256::digest(&data)),
     };
     publish(output, &data, progress)?;
-    Ok(receipt)
+    Ok((receipt, cleanup_applied, manual_applied))
 }
 
 #[cfg(test)]

@@ -333,10 +333,12 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
         fontName: fontName,
         fontBytes: fontBytes,
         fontExtension: fontExtension,
-        tocPage: profile.tocPage ?? prefs.tocPage,
+        tocPage: profile == ReaderProfile.generic
+            ? prefs.tocPage
+            : profile.tocPage,
         customCss: profile.composeCss(prefs.customCss),
-        readerLayout: profile.readerLayout ?? 'standard',
-        mergeLines: result.isEpubSource ? false : (profile.mergeLines ?? false),
+        readerLayout: profile.readerLayout,
+        mergeLines: result.isEpubSource ? false : profile.mergeLines,
         refreshIdentifier: false,
         preserveSourceCss: false,
       );
@@ -698,23 +700,20 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
   }
 
   Widget _infoCard(BuildContext context) {
-    return DeskCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const DeskSectionTitle('作品信息', note: '书名会作为导出文件名', compact: true),
-          const SizedBox(height: 10),
-          _simpleField(
-            label: '作品名',
-            controller: _title,
-            hint: '导出的书名',
-            key: const ValueKey('simple-title'),
-          ),
-          const SizedBox(height: 10),
-          _simpleField(label: '作者', controller: _author, hint: '可留空'),
-        ],
-      ),
+    return WorkflowModule(
+      margin: EdgeInsets.zero,
+      icon: Icons.drive_file_rename_outline_rounded,
+      title: '作品信息',
+      children: [
+        _simpleField(
+          label: '作品名',
+          controller: _title,
+          hint: '导出的书名',
+          key: const ValueKey('simple-title'),
+        ),
+        const SizedBox(height: 10),
+        _simpleField(label: '作者', controller: _author, hint: '可留空'),
+      ],
     );
   }
 
@@ -1082,55 +1081,17 @@ class _SimpleChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final shape = BorderRadius.circular(6);
-    return Semantics(
+    return ChoiceButton(
+      label: label,
       selected: selected,
-      button: true,
-      child: Material(
-        color: selected ? palette.cinnabarWash : palette.cardRaised,
-        borderRadius: shape,
-        child: InkWell(
-          borderRadius: shape,
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-            decoration: BoxDecoration(
-              borderRadius: shape,
-              border: Border.all(
-                color: selected ? palette.cinnabar : palette.line,
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (swatch != null) ...[
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: swatch,
-                      border: Border.all(color: palette.line),
-                    ),
-                    child: const SizedBox.square(dimension: 11),
-                  ),
-                  const SizedBox(width: 5),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: DeskType.label,
-                      height: 1.2,
-                      color: selected ? palette.cinnabar : palette.inkSoft,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      onTap: onTap,
+      swatch: swatch,
+      compact: true,
+      radius: 8,
+      horizontalPadding: 4,
+      fontSize: DeskType.label,
+      unselectedColor: palette.cardRaised,
+      minHeight: 28,
     );
   }
 }

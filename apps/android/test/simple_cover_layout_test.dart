@@ -6,6 +6,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jingshuge_cover_art/choice_controls.dart';
 import 'package:jingshuge_android/app/app_theme.dart';
 import 'package:jingshuge_android/core/engine/book_probe.dart';
 import 'package:jingshuge_android/core/engine/cover_image.dart';
@@ -91,7 +92,7 @@ void main() {
     final preview = find.byKey(const ValueKey('simple-cover-preview'));
     final style = find.byKey(const ValueKey('simple-cover-style'));
     final palette = find.byKey(const ValueKey('simple-cover-palette'));
-    final pick = find.text('选择图片');
+    final pick = find.byKey(const ValueKey('simple-cover-pick'));
     final generate = find.text('生成封面');
     void checkLayout(String state) {
       final image = tester.getRect(preview);
@@ -107,9 +108,13 @@ void main() {
       expect(styleBox.right, paletteBox.right);
       expect(left.width, right.width);
       expect(right.right, paletteBox.right);
+      expect(
+        tester.getTopLeft(palette).dy,
+        greaterThanOrEqualTo(styleBox.bottom),
+      );
+      expect(left.top, greaterThanOrEqualTo(paletteBox.bottom));
       if (styleBox.left > image.left) {
         expect(image.top, styleBox.top);
-        expect(image.bottom, paletteBox.bottom);
         expect(left.left, image.left);
         expect(left.top, right.top);
         expect(left.bottom, right.bottom);
@@ -118,10 +123,6 @@ void main() {
         expect(left.left, right.left);
         expect(left.bottom, lessThan(right.top));
       }
-      expect(
-        tester.getBottomLeft(style).dy,
-        lessThan(tester.getTopLeft(palette).dy),
-      );
       final label = find.descendant(
         of: find.byKey(const ValueKey('simple-cover-card')),
         matching: find.text(state),
@@ -181,6 +182,23 @@ void main() {
       tester.getTopLeft(style).dy,
       greaterThan(tester.getBottomLeft(preview).dy),
     );
+    await tester.tap(style);
+    await tester.pumpAndSettle();
+    final expandedOptions = find.descendant(
+      of: style,
+      matching: find.byType(ChoiceButton),
+    );
+    expect(expandedOptions, findsWidgets);
+    expect(tester.takeException(), isNull);
+    await tester.tap(expandedOptions.at(1));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: style, matching: find.byType(ChoiceButton)),
+      findsNothing,
+    );
+    await tester.ensureVisible(pick);
+    await tester.pumpAndSettle();
+    checkLayout('移除');
     await tester.ensureVisible(find.text('移除'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('移除'));

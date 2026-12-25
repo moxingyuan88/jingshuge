@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:jingshuge_cover_art/outline_folding.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'book_inspection.dart';
@@ -158,14 +159,6 @@ class _VolumeSlice {
   }
 }
 
-class _VisibleOutlineRow {
-  const _VisibleOutlineRow.volume(this.value) : chapter = null;
-  const _VisibleOutlineRow.chapter(this.value, this.chapter);
-
-  final _VolumeSlice value;
-  final _FlatChapter? chapter;
-}
-
 /// Chapter table and volume editor for step two.
 class OutlineWorkspace extends StatefulWidget {
   const OutlineWorkspace({
@@ -196,7 +189,7 @@ class _OutlineWorkspaceState extends State<OutlineWorkspace> {
   String _query = '';
   bool _searchTruncated = false;
   int? _selected;
-  final Set<int> _expandedVolumes = <int>{};
+  final _outlineFoldController = CollapsibleOutlineController();
 
   BookOutline get outline => widget.inspection.outline!;
 
@@ -276,45 +269,12 @@ class _OutlineWorkspaceState extends State<OutlineWorkspace> {
   }
 
   void _goToChapter(int chapterIndex) {
-    final volume = _volumes
-        .where(
-          (slice) =>
-              slice.chapters.any((chapter) => chapter.index == chapterIndex),
-        )
-        .firstOrNull;
-    if (volume == null) return;
-    setState(() {
-      _selected = chapterIndex;
-      _expandedVolumes.add(volume.startIndex ?? -1);
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_chapterScroll.hasClients) return;
-      final chapterHeight = _rowHeight(context);
-      var offset = 0.0;
-      for (final item in _visibleRows()) {
-        if (item.chapter?.index == chapterIndex) break;
-        offset += item.chapter == null ? 42 : chapterHeight;
-      }
-      final target = offset.clamp(0.0, _chapterScroll.position.maxScrollExtent);
-      _chapterScroll.animateTo(
-        target,
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-      );
-    });
-  }
-
-  List<_VisibleOutlineRow> _visibleRows() {
-    final rows = <_VisibleOutlineRow>[];
-    for (final volume in _volumes) {
-      rows.add(_VisibleOutlineRow.volume(volume));
-      if (_expandedVolumes.contains(volume.startIndex ?? -1)) {
-        for (final chapter in volume.chapters) {
-          rows.add(_VisibleOutlineRow.chapter(volume, chapter));
-        }
-      }
-    }
-    return rows;
+    final exists = _flat.any((chapter) => chapter.index == chapterIndex);
+    if (!exists) return;
+    setState(() => _selected = chapterIndex);
+    _outlineFoldController.revealWhere(
+      (item) => item is _FlatChapter && item.index == chapterIndex,
+    );
   }
 
   int? _queryNumber(String query) {

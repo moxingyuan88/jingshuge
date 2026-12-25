@@ -43,10 +43,10 @@ impl ReaderProfile {
                 css: "body{margin:0;padding:0}\np{margin:0;text-align:justify}",
             },
             Self::Duokan | Self::Readest => Recommendation {
-                reader_layout: "standard",
+                reader_layout: "no-indent",
                 merge_lines: true,
                 toc_page: false,
-                css: "body{margin:0;padding:0}\np{text-indent:0}",
+                css: "body{margin:0;padding:0}",
             },
         })
     }
@@ -101,5 +101,12 @@ mod tests {
         assert!(css.starts_with("body{margin:0;padding:0}"));
         assert!(css.ends_with("p{color:red}"));
         assert!(ReaderProfile::Generic.recommendation().is_none());
+        for profile in [ReaderProfile::Duokan, ReaderProfile::Readest] {
+            let rec = profile.recommendation().unwrap();
+            assert_eq!(rec.reader_layout, "no-indent");
+            assert!(rec.merge_lines);
+            assert!(!rec.toc_page);
+            assert!(!rec.css.contains("text-indent"));
+        }
     }
 }

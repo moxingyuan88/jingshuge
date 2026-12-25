@@ -24,13 +24,12 @@ const Map<String, String> coverTemplateStyles = art.deskCoverStyles;
 const Map<String, String> coverTemplatePalettes = art.deskCoverPalettes;
 
 /// Draws a 900×1200 template cover and returns PNG bytes.
-typedef CoverTemplateRenderer =
-    Future<Uint8List> Function({
-      required String title,
-      required String author,
-      required String styleKey,
-      required String paletteKey,
-    });
+typedef CoverTemplateRenderer = Future<Uint8List> Function({
+  required String title,
+  required String author,
+  required String styleKey,
+  required String paletteKey,
+});
 
 /// Default renderer backed by the shared `packages/cover_art` package.
 ///

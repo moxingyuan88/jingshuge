@@ -1,6 +1,7 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_desktop/src/rust/api.dart' as api;
+import 'package:jingshuge_cover_art/workflow_module.dart';
 import 'package:jingshuge_desktop/workspace/book_inspection.dart';
 import 'package:jingshuge_desktop/workspace/desk_chrome.dart';
 import 'package:jingshuge_desktop/workspace/desk_home.dart';
@@ -86,7 +87,9 @@ void main() {
         expect(find.text('第 $step 步 / 共 6 步'), findsOneWidget);
         expect(tester.getRect(footer), bounds);
         final panels = find
-            .byType(DeskCard)
+            .byWidgetPredicate(
+              (widget) => widget is DeskCard || widget is WorkflowModule,
+            )
             .evaluate()
             .where((e) => e.widget.key != const ValueKey('workflow-actions'))
             .toList();

@@ -7,7 +7,9 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:jingshuge_cover_art/book_arrival.dart';
+import 'package:jingshuge_cover_art/choice_controls.dart';
 import 'package:jingshuge_cover_art/mode_switch_slider.dart';
+import 'package:jingshuge_cover_art/workflow_module.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api.dart' as bridge;
@@ -120,6 +122,7 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
   /// and spring settles), so bars, frame and pages all move in lockstep and
   /// can be reversed mid-motion by simply moving the thumb back.
   late final AnimationController _modeProgress;
+  double _modeAnimationTarget = 1;
   bool _modeDragging = false;
   bool _settingsMounted = false;
 
@@ -132,6 +135,7 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
       vsync: this,
       value: _prefs.simpleMode ? 0 : 1,
     );
+    _modeAnimationTarget = _modeProgress.value;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (widget.store?.recoveredCorruptData == true) {
@@ -185,13 +189,9 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
   void didUpdateWidget(covariant DeskHome oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.preferences != widget.preferences) {
-      final prevMode =
-          _localPreferences?.simpleMode ?? oldWidget.preferences.simpleMode;
       _localPreferences = null;
-      if (prevMode != _prefs.simpleMode && !_modeDragging) {
-        _animateModeProgressTo(_prefs.simpleMode ? 0.0 : 1.0);
-      }
     }
+    _ensureModeProgressTarget();
   }
 
   @override
@@ -218,16 +218,29 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
       _modeProgress.stop();
     } else {
       // Let the gesture handler finish dispatching any final live change first.
-      Future<void>.microtask(() {
-        if (!mounted || _modeDragging) return;
-        _animateModeProgressTo(_prefs.simpleMode ? 0.0 : 1.0);
-      });
+      Future<void>.microtask(() => _ensureModeProgressTarget());
+    }
+  }
+
+  /// Keeps the body progress converged to [_prefs.simpleMode] so the mode
+  /// button, bars and page can never settle on different modes.
+  void _ensureModeProgressTarget() {
+    if (!mounted || _modeDragging) return;
+    final target = _prefs.simpleMode ? 0.0 : 1.0;
+    if ((_modeProgress.value - target).abs() < 0.001) {
+      if (_modeProgress.isAnimating) _modeProgress.stop();
+      if (_modeProgress.value != target) _modeProgress.value = target;
+      return;
+    }
+    if (!_modeProgress.isAnimating || _modeAnimationTarget != target) {
+      _animateModeProgressTo(target);
     }
   }
 
   /// Smoothly finishes the transition from the *current* progress value to
   /// [target] (interruptible by a new drag or tap at any moment).
   void _animateModeProgressTo(double target) {
+    _modeAnimationTarget = target;
     final distance = (target - _modeProgress.value).abs();
     if (MediaQuery.disableAnimationsOf(context) || distance < 0.001) {
       _modeProgress.stop();
@@ -244,10 +257,17 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
   }
 
   void _setPreferences(DesktopPreferences next) {
-    if (next.simpleMode == _prefs.simpleMode && next != _prefs) {
+    final previous = _prefs;
+    if (next.simpleMode == previous.simpleMode && next != previous) {
       _reviewContentRevision++;
     }
     setState(() => _localPreferences = next);
+    if (next.simpleMode != previous.simpleMode) {
+      _ensureModeProgressTarget();
+    }
+    if (next.readerProfile != previous.readerProfile) {
+      _review.currentState?.applyReaderProfile(next.readerProfile);
+    }
     widget.onPreferencesChanged?.call(next);
   }
 
@@ -927,7 +947,8 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
     }
     if (simple) {
       _seedSimpleFromReview();
-    } else {
+    } else if (_review.currentState?.usesReaderProfile(_prefs.readerProfile) !=
+        true) {
       _review.currentState?.applyReaderProfile(_prefs.readerProfile);
     }
     _setPreferences(_prefs.copyWith(simpleMode: simple));
