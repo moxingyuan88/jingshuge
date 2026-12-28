@@ -1,6 +1,6 @@
 {
   "version": "1.7.2",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.2",
-  "notes": "1.7.2：阅读器预设回切通用固定恢复默认，排版卡去掉多余副标题并上移段落样式；书籍页改用统一圆角模块框并去掉书名上方重复摘要；单选按钮、封面与字号选择器、长目录折叠优化。",
-  "date": "2026-12-25"
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.3",
+  "notes": "Android 1.7.2 应用本体本次未变，与 Windows 桌面 2.5.3 合并发布在同一页面；本次更新为 Windows 命令行 PATH 隔离迁移、安装器清理与命令行易用性增强。",
+  "date": "2026-12-28"
 }

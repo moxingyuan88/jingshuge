@@ -114,6 +114,14 @@ class InstallerScriptTests(unittest.TestCase):
         self.assertEqual(uninstall.count('${If} $0 != "0"'), 1)
         self.assertIn("将继续卸载", uninstall)
 
+    def test_installer_removes_legacy_boko_binary_and_uses_shim_path_setup(self):
+        install, uninstall = self.script().split('Section "Uninstall"', 1)
+        self.assertIn('Delete "$INSTDIR\\boko.exe"', install)
+        self.assertIn('Delete "$INSTDIR\\boko.exe"', uninstall)
+        self.assertIn("自动清理旧安装目录的 PATH 项", install)
+        # Legacy cleanup happens before ai-setup runs on the newly placed CLI.
+        self.assertLess(install.index('Delete "$INSTDIR\\boko.exe"'), install.index("ai-setup'"))
+
     def test_architecture_and_uninstall_key_cleanup(self):
         script = self.script()
         self.assertIn("${IfNot} ${RunningX64}", script)

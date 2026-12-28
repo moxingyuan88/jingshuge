@@ -18,7 +18,8 @@ use crate::verify::EpubCheck;
 mod args;
 mod plan;
 mod reader;
-pub(crate) use args::{parse, parse_cleanup_option};
+pub(crate) use args::{parse, parse_cleanup_option, rules_pack_json_schema};
+pub(crate) use plan::json_schema as plan_json_schema;
 
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct Options {

@@ -1,27 +1,28 @@
 # 净书阁命令行
 
-`jingshuge-cli` 与桌面端共用同一套 Rust 引擎，输入支持 TXT、EPUB、DOCX（仅 `verify`/`audit` 只收 `.epub`），可批量整理、修订并导出 EPUB 3、AZW3、KFX 或 UTF-8 TXT，全程非交互、支持 `--json`。EPUB 作为输入时，导出电子书默认保留原封面、插图、多级目录、常用富样式、脚注与内部链接；DOCX 作为输入时，默认保留支持的插图原位、常用富样式、表格、脚注与书签内部链接（不继承封面与原书样式表）。安装包与免安装包里同时带有 `txt2epub.cmd` 别名（`txt2epub export …` 与 `jingshuge-cli export …` 完全等价）；安装版同目录的 `jingshuge.exe` 是图形界面，命令行请用 `jingshuge-cli` 或 `txt2epub`。
+`jingshuge-cli` 与桌面端共用同一套 Rust 引擎，输入支持 TXT、EPUB、DOCX（仅 `verify`/`audit` 只收 `.epub`），可批量整理、修订并导出 EPUB 3、AZW3、KFX 或 UTF-8 TXT，全程非交互、支持 `--json` 与纯 ASCII 的 `--json-ascii`。EPUB 作为输入时，导出电子书默认保留原封面、插图、多级目录、常用富样式、脚注与内部链接；DOCX 作为输入时，默认保留支持的插图原位、常用富样式、表格、脚注与书签内部链接（不继承封面与原书样式表）。免安装包根目录带有 `txt2epub.cmd` 别名，安装后 PATH 中提供 `jingshuge-cli`、`jsg` 和 `txt2epub` 三个等价入口（`jsg export …`、`txt2epub export …` 与 `jingshuge-cli export …` 完全等价）；安装版同目录的 `jingshuge.exe` 是图形界面，命令行请用上述三个名字之一。
 
 - 完整的命令行文字说明是本文件，随包放在程序目录的 `docs/CLI.md`；面向 AI 助手的精简说明在 `docs/AI_GUIDE.md`，随包 `docs/` 目录还同时附有[正文清理规则](CLEANUP_RULES.md)与[电子书格式说明](EBOOK_FORMATS.md)，四份也随版本发布在仓库的 `docs/` 目录。
 - 在命令行程序所在目录可直接运行 `.\jingshuge-cli.exe --help`；源码仓库里可把下文命令中的 `jingshuge-cli` 换为 `cargo run -q -p jingshuge-cli --`，或构建后使用 `target\release\jingshuge.exe`（源码构建的命令行可执行文件与 `jingshuge-cli.exe` 是同一程序）。
-- 安装版会把命令行目录加入用户 PATH 并注册 App Paths，安装后可直接输入 `jingshuge-cli` 或 `txt2epub`；免安装版可手动运行 `jingshuge-cli ai-setup`（`--remove` 撤回）。
+- 安装版会把专用 shim 目录（`%LOCALAPPDATA%\JingShuGe\cli`）加入用户 PATH 并注册 App Paths，安装后可直接输入 `jingshuge-cli`、`jsg` 或 `txt2epub`；升级安装会自动清理旧版写入用户 PATH 的安装根目录。免安装版可手动运行 `jingshuge-cli ai-setup` 完成同样接入（`--remove` 撤回）。
 
 ## 先让工具自我介绍
 
 ```powershell
-jingshuge-cli capabilities --json        # 机器可读工具名片：命令、格式、退出码、JSON 约定、计划与规则包字段
+jingshuge-cli capabilities --json        # 机器可读工具名片：命令、格式、退出码、JSON 约定、标准 JSON Schema 与字段说明
+jingshuge-cli capabilities --json-ascii  # 同上，但非 ASCII 字符转义为 \uXXXX，输出纯 ASCII
 jingshuge-cli --help                     # 总用法（也可放在任何命令后：jingshuge-cli export --help）
 jingshuge-cli --version
 ```
 
-`capabilities --json` 包含全部命令与示例、各命令的 `input_formats`、`input_notes`（输入格式说明，含 `epub_preservation`/`epub_defaults`/`epub_limits` 与 `docx_preservation`/`docx_defaults`/`docx_limits` 保留规则和边界）、`exit_codes`、`json_envelope`、`export_revision_options`、`plan_schema`、`rules_pack_schema` 与 `docs` 链接，AI 助手或脚本读完这一条即可开始调用，不必猜参数。`--json` 可放在命令前或命令后；每条命令都有独立的分命令帮助（`jingshuge-cli <命令> --help`）。
+`capabilities --json` 包含全部命令与示例、各命令的 `input_formats`、`input_notes`（输入格式说明，含 `epub_preservation`/`epub_defaults`/`epub_limits` 与 `docx_preservation`/`docx_defaults`/`docx_limits` 保留规则和边界）、`exit_codes`、`json_envelope`、`export_revision_options`、中文说明键 `plan_schema`/`rules_pack_schema`、标准 JSON Schema（Draft 2020-12）键 `plan_json_schema`/`rules_pack_json_schema`（`additionalProperties: false`，可直接用于校验器或生成参数）以及 `docs` 链接，AI 助手或脚本读完这一条即可开始调用，不必猜参数。名片中的 `stdout_encoding` 固定为 `utf-8`，`aliases` 列出 `jingshuge-cli`、`jsg`、`txt2epub`。`--json` 与 `--json-ascii` 都可放在命令前或命令后；每条命令都有独立的分命令帮助（`jingshuge-cli <命令> --help`）。
 
 ## 命令一览
 
 | 命令 | 输入 | 作用 |
 | --- | --- | --- |
 | `capabilities` | 无 | 输出机器可读或中文能力清单，供 AI 助手识别命令、格式、示例与退出码 |
-| `ai-setup` | 无 | Windows 下把命令行加入当前用户 PATH 并注册 App Paths；`--remove` 撤回 |
+| `ai-setup` | 无 | Windows 下在专用 shim 目录生成 `jingshuge-cli`/`jsg`/`txt2epub` 转发脚本，加入当前用户 PATH、注册 App Paths 并清理旧安装目录 PATH；`--remove` 撤回 |
 | `inspect` | TXT、EPUB、DOCX | 检查行数和行级候选；TXT 另报文件编码，EPUB/DOCX 只统计提取文本的行形候选（`encoding` 为 `utf8`，不解析原书样式与附件） |
 | `structure` | TXT、EPUB、DOCX | 基于整本上下文生成卷、章和原文范围（EPUB 优先沿用原书导航目录）；`--titles` 显示标题，`--summary` 只输出精简 JSON |
 | `headings` | TXT、EPUB、DOCX | 只读列出非标准章首和缺号区间复核候选，不改变默认分章分卷 |
@@ -35,18 +36,34 @@ jingshuge-cli --version
 
 每条命令均支持多个输入文件（`lines`、`split-plan`、`--plan`、修订选项除外，只接受一个文件）、`--json` 和 `--`。文件名以连字符开头时放在 `--` 后。输出包含用户指定的路径，向外分享报告前请检查文件名和路径。`inspect` 的宽松候选数包含严格候选，候选数、分章数和清理建议数都不能代替人工准确率评估。
 
-`ai-setup` 只改当前用户自己的设置：把命令行程序所在目录加入用户 PATH（已有则去重后置末）、写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\jingshuge-cli.exe`，并广播环境变量变更。它不修改其他工具的配置文件。安装版每次安装都会自动执行它，卸载时自动执行 `ai-setup --remove` 撤回这些设置；免安装版可手动运行。非 Windows 平台直接报错退出。
+`ai-setup` 只改当前用户自己的设置，不修改其他工具的配置文件：
+
+- **shim 目录与 PATH**：用户 PATH 只加入 `%LOCALAPPDATA%\JingShuGe\cli`（去重后置于末尾），不再把安装根目录放进 PATH。该目录里生成 `jingshuge-cli.cmd`、`jsg.cmd` 和 `txt2epub.cmd` 三个 ANSI 编码转发脚本，内容是用完整路径调用原 `jingshuge-cli.exe` 并透传 `%*`（不用符号链接，避免 Windows 下加载同目录 `jingshuge_engine.dll` 失败）。安装根目录因此不会把卸载程序或其他内部文件暴露到全局命令搜索中。
+- **旧 PATH 自动迁移**：每次运行 `ai-setup`（包括安装器每次安装时自动执行）都会从用户 PATH 中移除旧安装根目录。清理目标来自当前程序所在目录、App Paths 原默认目标所在目录以及上次 `CliSetup` 状态记录的目录，按不区分大小写的完整路径比对，不会误删子目录或其他软件目录。
+- **App Paths 与状态**：写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\jingshuge-cli.exe`（默认值为当前 `jingshuge-cli.exe` 完整路径）；在 `HKCU\Software\JingShuGe\CliSetup` 记录 `PathAdded`（本次是否新追加 shim 目录到 PATH）、`Directory` 与 `ShimDirectory`。读写 PATH 保留原值的 `ExpandString` 类型及其中未展开的 `%...%` 变量，完成后广播环境变量变更（已打开的终端需重开才会看到新 PATH）。
+- **卸载与撤回**：安装版卸载时自动执行 `ai-setup --remove`，便携版可手动运行。撤回时删除上述三个 `.cmd` 文件并尝试删除空的 shim 目录（目录非空时保留其他文件）；当 `PathAdded` 为 `1` 时从用户 PATH 移除 shim 目录，安装根目录的 PATH 项一并移除；App Paths 仅在其默认注册值精确等于当前 `jingshuge-cli.exe` 路径时删除。
+
+非 Windows 平台运行 `ai-setup` 直接报错退出。
+
+## 通用输出与参数文件：`--json`、`--json-ascii`、`--args-file`
+
+- **`--json`**：标准输出写入 UTF-8 编码的单行紧凑 JSON（末尾一个换行），可放在子命令前或后。不带 `--json` 的文本输出也是 UTF-8（名片中 `stdout_encoding` 即 `"utf-8"`）。
+- **`--json-ascii`**：隐含 `--json`，把输出中所有非 ASCII 字符转义为 `\uXXXX`（补充平面字符按 UTF-16 代理对写成两个 `\uXXXX`），最终输出为纯 ASCII，JSON 解析后中文原文不变。参数错误（退出码 2）的 JSON 错误体同样按 ASCII 转义输出。与 `--json` 一样可放在子命令前后；重复指定或用于不支持 `--json` 的命令（如 `ai-setup`、`--help`）会报参数错误。
+  - **Windows PowerShell 5.1 特别说明**：Windows PowerShell 5.1 默认用系统代码页（简体中文系统为 GBK）解码原生子进程的标准输出，直接管道 `jingshuge-cli ... --json | ConvertFrom-Json` 可能把 UTF-8 中文解成乱码，甚至破坏 JSON 引号导致转换报错。改用 `jingshuge-cli ... --json-ascii | ConvertFrom-Json` 可彻底避免（纯 ASCII 在 GBK 与 UTF-8 下字节完全相同）。也可以改用 PowerShell 7（默认 UTF-8），或先执行 `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8`。Python 脚本读取时建议 `subprocess.run(..., capture_output=True)` 后 `stdout.decode('utf-8')` 再 `json.loads`，不依赖控制台代码页。
+- **`--args-file 参数.json`**：从 UTF-8 JSON 文件（允许 UTF-8 BOM）读取一个**字符串数组**作为完整参数列表展开到 `--args-file` 所在位置。数组元素就是独立的 argv 项，**第一个元素应是子命令名**（例如 `["review", "--json", "--text", "我的书稿.txt"]`），不需要也不应再写程序名。
+  - 文件大小上限 4 MiB；数组内每个元素必须是字符串（数字、对象等会被拒绝）；不支持在参数文件内再写 `--args-file` 嵌套；命令行上 `--args-file` 也不能重复指定，其后必须紧跟非空、且不以 `-` 开头的文件路径（因此如果路径以 `-` 开头，请改用 `./-名称.json` 形式）。`--` 之后的 `--args-file` 不展开，只当普通文件路径。
+  - 数组内的相对路径（书稿、`--plan`、`--rules-file`、封面等）按**当前工作目录**解析，与直接写在命令行上完全一致；参数文件本身则按命令行给出的路径读取。若要把 `--args-file` 与 `--json`/`--json-ascii` 混用，直接放在命令行上即可；读取或解析参数文件失败的参数错误，只有在原始命令行（`--` 前）已带 `--json` 或 `--json-ascii` 时才输出 JSON 错误对象。
 
 ## 退出码与参数错误
 
 - 退出码 `0` 表示全部成功；`1` 表示至少一本失败或输出写入失败；`2` 表示参数错误；`130` 表示取消。
-- 参数错误在读取书稿前报告，不会创建任何输出。**带 `--json` 时**标准输出写入一条 JSON 错误对象，标准错误为空：
+- 参数错误在读取书稿前报告，不会创建任何输出。**带 `--json` 或 `--json-ascii` 时**标准输出写入一条 JSON 错误对象（`--json-ascii` 时非 ASCII 转义为 `\uXXXX`），标准错误为空：
 
 ```json
 {"schema_version":1,"stage":"arguments","error":{"code":"invalid_arguments","message":"未知选项：--bogus。以连字符开头的文件名请放在 -- 后。"}}
 ```
 
-- 不带 `--json` 时标准输出为空，标准错误第一行是“参数错误。”加具体原因（未知选项、重复或冲突的选项会点名选项本身），并提示用 `--help` 查看用法；不再打印整段帮助。
+- 不带 `--json` / `--json-ascii` 时标准输出为空，标准错误第一行是“参数错误。”加具体原因（未知选项、重复或冲突的选项会点名选项本身），并提示用 `--help` 查看用法；不再打印整段帮助。
 - 退出码为 `1` 时标准输出仍是完整的 JSON 报告，应逐本检查每项的 `error.code` 与 `error.message`；已成功创建的文件会保留。
 
 ## 从诊断到复核
@@ -83,7 +100,7 @@ jingshuge-cli split-plan --json --fingerprint <指纹> --chapter 0 "书稿.txt"
 
 ### JSON 规则包（`--rules-file`）
 
-规则包只追加、不覆盖内置规则。字段全部可选：`version`（出现时必须为 `1`）、`name`（1–60 字，仅供识别）、`cleanup`（同文本规则）、`allowLines`（整行白名单）、`adWords`（自定义广告词）、`exclude`（行级排除正则）。未知字段、拼错字段或类型错误会直接报错，并指出具体字段（例如 `unknown field \`excludes\``）。
+规则包只追加、不覆盖内置规则。字段全部可选：`version`（出现时必须为 `1`）、`name`（1–60 字单行文本，不含换行或 NUL，仅供识别）、`cleanup`（同文本规则）、`allowLines`（整行白名单）、`adWords`（自定义广告词）、`exclude`（行级排除正则）。未知字段、拼错字段或类型错误会直接报错，并指出具体字段（例如 `unknown field \`excludes\``）。标准 JSON Schema（Draft 2020-12）见 `capabilities --json` 的 `rules_pack_json_schema`；导出计划的对应 Schema 见 `plan_json_schema`（含 `font_size_percent` 等范围与 `additionalProperties: false`）。
 
 ```json
 {
@@ -115,7 +132,7 @@ jingshuge-cli split-plan --json --fingerprint <指纹> --chapter 0 "书稿.txt"
 核对指纹的流程：
 
 ```powershell
-$review = jingshuge-cli review --json --text --protect "作者声明" "书稿.txt" | ConvertFrom-Json
+$review = jingshuge-cli review --json-ascii --text --protect "作者声明" "书稿.txt" | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw $review.results[0].error.message }
 $plan = $review.results[0].result
 $plan.rows | Format-List line, reason, delete_line, original, replacement
@@ -345,7 +362,7 @@ jingshuge-cli export --json --state-file batch-state.json --resume --out-dir out
 
 ## 脚本接口（`--json`）
 
-`--json` 在标准输出写入一个紧凑的单行 JSON 对象（换行结尾）。结构报告为 `schema_version: 2`，其余命令为 `1`，`stage` 表明处理阶段，`results` 按输入顺序逐本返回。除 `verify`/`audit` 外（其 `results[]` 每项是带 `path` 的平铺校验报告，不包 `result` 层），其他命令每项都有 `path`，成功时有 `result`，失败时有 `error`，两者互斥。普通批次报告只包含本次执行结果；带状态恢复且成功完成的报告包含状态中全部历史与本次结果。带状态批次若被取消，stdout 为空，退出码为 130，已完成项可从状态文件恢复。
+`--json`（以及纯 ASCII 转义变体 `--json-ascii`）在标准输出写入一个紧凑的单行 JSON 对象（换行结尾）。结构报告为 `schema_version: 2`，其余命令为 `1`，`stage` 表明处理阶段，`results` 按输入顺序逐本返回。除 `verify`/`audit` 外（其 `results[]` 每项是带 `path` 的平铺校验报告，不包 `result` 层），其他命令每项都有 `path`，成功时有 `result`，失败时有 `error`，两者互斥。普通批次报告只包含本次执行结果；带状态恢复且成功完成的报告包含状态中全部历史与本次结果。带状态批次若被取消，stdout 为空，退出码为 130，已完成项可从状态文件恢复。
 
 | `stage` | 关键结果字段 |
 | --- | --- |
@@ -361,7 +378,9 @@ jingshuge-cli export --json --state-file batch-state.json --resume --out-dir out
 
 出错时 `error` 至少含 `code` 与 `message`：`invalid_arguments`（参数错误退出码 2）、`read_failed`（附 `operation`、`kind`，不存在的 `.epub` 或 `.docx` 同样报此码）、`not_a_regular_file`、`decode_failed`（TXT 编码）、`unsupported_extension`（非 TXT/EPUB/DOCX 扩展名）、`too_many_lines`、`file_too_large`、`review_failed`、`export_failed`、`cancelled`（退出码 130），以及 `lines`、`split-plan`、`inspect`、`structure`、`headings` 在读取电子书失败时返回的引擎错误码（如 `input.invalid_archive`、`input.limit_exceeded`、`input.changed`、`engine.failed`），均带中文 `message`。`structure` 将工作长度（`body_units`，UTF-16 单元，含行内空白和标点）严格大于 20,000 的章节列入 `oversized_chapters`，人类可读输出同时打印警告和起止行；该字段只做诊断，不改变分章。`structure` 仅只读告警，`export` 不会因超大章强制拦截，但会在导出结果的 `warnings` 里提示。
 
-## 辅助脚本（仓库 `tool/` 目录）
+## 辅助脚本（仅源码仓库 `tool/` 目录）
+
+以下脚本只存在于源码仓库的 `tool/` 目录，**安装版与免安装版发行包都不包含 `tool/` 目录**。已安装或解压发行包的用户如需调用，把命令里的 `--cli` 指向已安装的 `jingshuge-cli.exe`（或解压目录中的完整路径）即可；`epub_mobile_preview.py` 等不调用 CLI 的脚本可直接从仓库取来使用。
 
 - `python -B tool/epub_mobile_preview.py "成品.epub" --output "成品-手机预览.html"`：生成手机尺寸的预览页。
 - `python -B tool/manuscript.py 稿件.txt --cli target/release/jingshuge.exe --catalogue 目录.txt`：读取本机 UTF-8 目录（每行一个章名），统一中文数字、全角数字及前导零，按目录顺序消耗同名同号章节，报告 `missing_indices`、`extra_lines`、`different_title_indices`；`--endnotes --script traditional --out 新稿.txt` 可把无歧义的 `①（注文）` 等移到各章末尾并转繁体/简体（`--script simplified`）。不会连接网站或自动改稿。

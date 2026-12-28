@@ -1,5 +1,19 @@
 # 更新日志
 
+## [2.5.3] - 2026-12-28（Windows 桌面与 CLI 更新；Android 1.7.2 版本号不变，合并同一发布）
+
+### Windows 桌面与命令行
+
+
+- 命令行 PATH 改为专用 shim 目录隔离：`ai-setup`（安装器每次安装自动调用）在 `%LOCALAPPDATA%\JingShuGe\cli` 生成 `jingshuge-cli.cmd`、`jsg.cmd`、`txt2epub.cmd`（ANSI 编码、完整路径转发），只把该目录加入用户 PATH 与 App Paths，同时自动清理旧版写入用户 PATH 的安装根目录并保留原 `%...%` 变量展开形式；卸载时按记录撤回并删除 shim，目录非空不强行删除。
+- 新增 `jsg` 短别名（`jingshuge-cli`、`jsg`、`txt2epub` 三者等价，`capabilities` 的 `aliases` 同步更新）。
+- 安装器安装与卸载阶段均清理早期版本遗留的安装目录 `boko.exe`（boko 已编入引擎，无独立可执行文件）。
+- 新增 `--json-ascii`：隐含 `--json`，把非 ASCII 字符转义为 `\uXXXX`（含 UTF-16 代理对），输出纯 ASCII 单行 JSON，避免 Windows PowerShell 5.1 默认 GBK 解码 UTF-8 中文输出时乱码或 `ConvertFrom-Json` 失败；参数错误 JSON 同样支持。`capabilities` 新增 `stdout_encoding: "utf-8"`。
+- 新增 `--args-file 参数.json`：从 UTF-8 JSON 字符串数组原地展开完整 argv（含子命令名），上限 4 MiB、不嵌套，相对路径按当前工作目录解析；支持结合 `--json` / `--json-ascii` 返回结构化参数错误。
+- `capabilities --json` 新增 Draft 2020-12 标准 JSON Schema 字段 `plan_json_schema` 与 `rules_pack_json_schema`，可直接供校验器或 AI 助手生成参数；原 `plan_schema` 与 `rules_pack_schema` 说明键保留兼容。
+- 文档明确 `tool/batch_export.py` 等辅助脚本仅随源码仓库提供，不随安装包或免安装包分发。
+- Android 端应用代码无变化，保持 Android 1.7.2（versionCode 15）并合并到同一标签发布；`android-version.json` 的发布链接与日期同步更新。
+
 ## [2.5.2] - 2026-12-25（与 Android 1.7.2 合并为同一个发布）
 
 ### 两端共用

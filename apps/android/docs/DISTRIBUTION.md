@@ -27,7 +27,7 @@ Android 应用与 Windows 桌面端共享仓库的 Rust 引擎，版本号独立
 | 1.6.1 | 11 | [v2.4.1](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.1) | 2026-12-24 | 简单模式导入时墨迹从选书触点晕开，只显示固定题字和「净书阁」朱印，不再从书稿或简介摘句。详见[已归档的合并发布说明](../../../release-notes/RELEASE_NOTES_2.4.1.md) |
 | 1.7.0 | 13 | [v2.5.0](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.0) | 2026-12-24 | 简单模式更名快速模式；导入页收起底栏并在墨迹导入动画后浮现；主题深浅切换平滑过渡；共享滑块文字过渡优化；修复分享默认文件名与导入边界。详见[合并发布说明](../../../release-notes/RELEASE_NOTES_2.5.0.md) |
 | 1.7.1 | 14 | [v2.5.1](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.1) | 2026-12-25 | 设置页深浅色选择改为小书页预览卡（浅色、深色、跟随系统），半明半暗分割预览一目了然，与桌面端共用同一组件、和主题色卡风格统一。详见[已归档的合并发布说明](../../../release-notes/RELEASE_NOTES_2.5.1.md) |
-| 1.7.2 | 15 | [v2.5.2](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.2) | 2026-12-25 | 阅读器预设回切通用固定收敛；书籍页统一圆角模块框并去除重复书名摘要；排版卡调整顺序并精简副标题；单选按钮与封面/字号选择器统一；长目录折叠。详见[合并发布说明](../../../RELEASE_NOTES_2.5.2.md) |
+| 1.7.2 | 15 | [v2.5.2](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.2) | 2026-12-25 | 阅读器预设回切通用固定收敛；书籍页统一圆角模块框并去除重复书名摘要；排版卡调整顺序并精简副标题；单选按钮与封面/字号选择器统一；长目录折叠。详见[合并发布说明](../../../release-notes/RELEASE_NOTES_2.5.2.md) |
 | 1.6.2 | 12 | [v2.4.2](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.4.2) | 2026-12-24 | 可从其他应用分享单本 TXT、EPUB 或 DOCX；顶栏胶囊支持拖动切换模式；明暗默认跟随系统，可手动指定；调整详细模式布局，兼容 EPUB 内同名同内容的文件。详见[合并发布说明](../../../RELEASE_NOTES_2.4.2.md) |
 
 > 2026-12-21 当天曾把 1.0.0、1.1.0、1.2.0 作为独立安卓 Release 发布；同日整理为与桌面端合并发布，三个独立 Release 与 `android-v*` 标签已撤下，内容并入 `v2.0.9` 发布页，对应提交保留在 `main` 历史中。
@@ -93,20 +93,20 @@ aapt2 dump badging jingshuge-android-1.7.2.apk | Select-String 'native-code'
 
 1. 更新 `apps/android/pubspec.yaml` 的版本号与 `versionCode`、`apps/android/lib/core/update/update_check.dart` 的 `kAndroidAppVersion`、仓库根目录 `android-version.json`（`version` 为安卓版本，`url` 与 `version.json` 相同，指向新的合并 Release）、`CHANGELOG.md`、`README.md` 与合并后的 `RELEASE_NOTES_<桌面版本>.md`；运行 `flutter analyze --no-pub`、`flutter test --no-pub` 和 `python -B tool\check_consistency.py`、`python -B tool\check_doc_facts.py`、`python -B tool\check_repository_hygiene.py`。`check_consistency.py` 会校验 `pubspec.yaml`、`kAndroidAppVersion`、`android-version.json` 与 `CHANGELOG.md` 中的安卓版本一致，并要求 `android-version.json` 与 `version.json` 的发布地址相同。
 2. 提交改动并推送 `main`，从该提交构建 Android release APK 并整理附件（Windows 安装程序、免安装包、安装清单、Android APK、合并的 `SHA256SUMS.txt` 与 `RELEASE_NOTES_<桌面版本>.md`）；用 `python -B tool\verify_apk.py <apk> --expect-version <安卓版本> --expect-code <versionCode> --expect-cert <固定指纹>` 核对 APK。
-3. 打附注标签并推送：`git tag -a v2.5.2 -m "净书阁 2.5.2"`，`git push origin main v2.5.2`（新版本替换为对应的桌面版本号）。标签必须指向与发布附件对应的提交；`verify_release.py` 会读取标签树中的 `version.json` 与 `android-version.json`，并确认该提交位于 `main` 历史中。
+3. 打附注标签并推送：`git tag -a v2.5.3 -m "净书阁 2.5.3"`，`git push origin main v2.5.3`（新版本替换为对应的桌面版本号）。标签必须指向与发布附件对应的提交；`verify_release.py` 会读取标签树中的 `version.json` 与 `android-version.json`，并确认该提交位于 `main` 历史中。
 4. 创建合并 Release 并上传六个附件（`--latest` 保持最新发布为当前合并版本）：
 
 ```powershell
-gh release create v2.5.2 --repo moxingyuan88/jingshuge `
-  --title "净书阁 2.5.2（Windows 桌面版 + Android 1.7.2）" `
-  --notes-file RELEASE_NOTES_2.5.2.md `
-  "jingshuge-2.5.2-windows-x64-setup-with-cli.exe#净书阁 2.5.2 图形与命令行版安装程序" `
-  "jingshuge-2.5.2-windows-x64-portable-with-cli.zip#净书阁 2.5.2 图形与命令行版免安装包" `
-  "jingshuge-2.5.2-windows-x64-setup-with-cli.json#净书阁 2.5.2 图形与命令行版安装清单" `
+gh release create v2.5.3 --repo moxingyuan88/jingshuge `
+  --title "净书阁 2.5.3（Windows 桌面版 + Android 1.7.2）" `
+  --notes-file RELEASE_NOTES_2.5.3.md `
+  "jingshuge-2.5.3-windows-x64-setup-with-cli.exe#净书阁 2.5.3 图形与命令行版安装程序" `
+  "jingshuge-2.5.3-windows-x64-portable-with-cli.zip#净书阁 2.5.3 图形与命令行版免安装包" `
+  "jingshuge-2.5.3-windows-x64-setup-with-cli.json#净书阁 2.5.3 图形与命令行版安装清单" `
   "jingshuge-android-1.7.2.apk#净书阁 Android 1.7.2 安装包" `
-  "SHA256SUMS.txt#净书阁 2.5.2 文件校验和" `
-  "RELEASE_NOTES_2.5.2.md#净书阁 2.5.2 发布说明"
-python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.5.2
+  "SHA256SUMS.txt#净书阁 2.5.3 文件校验和" `
+  "RELEASE_NOTES_2.5.3.md#净书阁 2.5.3 发布说明"
+python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.5.3
 ```
 
 5. `verify_release.py` 返回 `"ok": true`（读取 `android-version.json`、`apps/android/pubspec.yaml` 与 `apps/android/release-signing.json`，核对 Android APK 附件、版本与 versionCode、ABI、权限、备份策略、内置许可、证书指纹、合并校验和、发布说明，以及标签源码树与 `main` 包含关系）；再用 `gh release view` 核对附件，重新下载 APK 校验 SHA-256，并在真机确认安装、启动与版本号。

@@ -2,7 +2,7 @@
 
 本仓库是 Windows 桌面与 Android 的本地书稿整理工具：导入 TXT / EPUB / DOCX，分章分卷、复核清理建议、补书目封面与排版，导出 EPUB 3、AZW3、KFX（Windows 桌面与命令行另支持 UTF-8 TXT）。命令行、桌面端与 Android 共用 `crates/engine`。
 
-当前正式版本以 `version.json`（Windows 桌面、CLI 与引擎）和 `android-version.json`（Android）为准，两者指向同一个合并 Release；当前为 Windows / CLI / 引擎 **2.5.2**、Android **1.7.2+15**（标签 `v2.5.2`）。
+当前正式版本以 `version.json`（Windows 桌面、CLI 与引擎）和 `android-version.json`（Android）为准，两者指向同一个合并 Release；当前为 Windows / CLI / 引擎 **2.5.3**、Android **1.7.2+15**（标签 `v2.5.3`）。
 
 ## 先看哪里
 
@@ -31,7 +31,7 @@
 
 ## 找到可执行文件
 
-- 安装版 GUI：`%LOCALAPPDATA%\Programs\jingshuge\jingshuge.exe`；安装版 CLI：`%LOCALAPPDATA%\Programs\jingshuge\jingshuge-cli.exe`。安装时自动运行 `ai-setup` 加入用户 PATH 并注册 `App Paths`；卸载时自动撤回。免安装版可手动运行 `jingshuge-cli.exe ai-setup`（`--remove` 撤回）。同目录 `txt2epub.cmd` 是 CLI 的等价别名。
+- 安装版 GUI：`%LOCALAPPDATA%\Programs\jingshuge\jingshuge.exe`；安装版 CLI：`%LOCALAPPDATA%\Programs\jingshuge\jingshuge-cli.exe`。安装时自动运行 `ai-setup`：在专用 shim 目录 `%LOCALAPPDATA%\JingShuGe\cli` 生成 `jingshuge-cli.cmd`、`jsg.cmd`、`txt2epub.cmd`（完整路径调用原 exe），把该 shim 目录加入用户 PATH、注册 `App Paths`，并清理旧版留在 PATH 中的安装根目录；卸载时自动撤回。免安装版可手动运行 `jingshuge-cli.exe ai-setup`（`--remove` 撤回）；免安装包根目录另附便携别名 `txt2epub.cmd`（不自动改 PATH）。
 - 免安装包：解压目录下 GUI 为 `jingshuge.exe`，CLI 为 `jingshuge-cli.exe`（GUI 与 CLI 同名区分见上节）。
 - 源码运行 CLI：仓库根目录 `cargo run -q -p jingshuge-cli -- --help`，或 `cargo build --release -p jingshuge-cli` 后运行 `target/release/jingshuge.exe`（此路径在源码构建下是 CLI，不是 GUI）。
 
@@ -46,9 +46,10 @@ jingshuge-cli.exe export --json --plan plan.json --out "成品.epub" "书稿.txt
 jingshuge-cli.exe export --apply-all --out-dir out --format epub "书稿.txt"
 ```
 
-- `--json` 输出单行紧凑 JSON；退出码 `0` 成功、`1` 业务或文件失败、`2` 参数错误、`130` 取消。
+- `--json` 输出 UTF-8 单行紧凑 JSON；`--json-ascii` 隐含 `--json` 并把非 ASCII 转义为 `\uXXXX`（纯 ASCII 输出，规避 Windows PowerShell 5.1 默认 GBK 解码把中文 JSON 管道给 `ConvertFrom-Json` 出错的问题）；退出码 `0` 成功、`1` 业务或文件失败、`2` 参数错误、`130` 取消。
+- 长参数列表或转义复杂时可写 UTF-8 JSON 字符串数组文件（含子命令名，如 `["inspect","--json","书稿.txt"]`），用 `--args-file 参数.json` 原地展开（上限 4 MiB、不嵌套，相对路径按当前工作目录解析）。`capabilities --json` 还提供标准 Draft 2020-12 JSON Schema `plan_json_schema` 与 `rules_pack_json_schema`。
 - 批量导出可加 `--state-file` 与 `--resume`，详见 `docs/CLI.md` 的「批次状态与恢复」。
-- 中文路径可直接使用；在 PowerShell 中给路径加引号。
+- 中文路径可直接使用；在 PowerShell 中给路径加引号。`tool/batch_export.py` 只在源码仓库提供，不随发行包分发。
 
 ## 目标阅读器预设
 

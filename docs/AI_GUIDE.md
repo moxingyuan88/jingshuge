@@ -8,7 +8,7 @@
 - 需要复核清理建议（广告、分隔线、水印）、修改章名卷名、设置卷首、切分超大章、插入或替换正文。
 - 需要与桌面端一致的导出计划（书名、作者、封面、版式、阅读器预设、原书 CSS 开关）。
 
-命令名是 `jingshuge-cli`，别名 `txt2epub`；安装版里的 `jingshuge.exe` 是图形界面，不要用它跑命令行。所有命令非交互，`--json` 可放在命令前或命令后；有疑问先看 `jingshuge-cli <命令> --help`（`export_edit` / `export-edit` 是 `export` 的等价别名，也可正常 `--help`）。
+命令名是 `jingshuge-cli`，短别名 `jsg`、长一点的别名 `txt2epub` 与它完全等价；安装版里的 `jingshuge.exe` 是图形界面，不要用它跑命令行。安装版把专用 shim 目录（`%LOCALAPPDATA%\JingShuGe\cli`）加入用户 PATH（内含上述三个名字的 `.cmd` 转发脚本），并自动清理旧版留在 PATH 中的安装根目录。所有命令非交互，`--json`（或纯 ASCII 转义的 `--json-ascii`）可放在命令前或命令后；参数很多或命令行转义麻烦时可用 `--args-file 参数.json`（UTF-8 JSON 字符串数组，首元素为子命令名，上限 4 MiB，不嵌套，数组内相对路径按当前工作目录解析）；有疑问先看 `jingshuge-cli <命令> --help`（`export_edit` / `export-edit` 是 `export` 的等价别名，也可正常 `--help`）。
 
 ## 五步流程
 
@@ -41,7 +41,7 @@
 | 改章节名 | `--rename-heading 8 "新章名"`（自动保留原“第8章 ”前缀；卷名要写完整卷标） |
 | 改卷名 / 定卷首 | `--volume-start 12 下卷`（从全书第 13 章起拆出新卷；`--volume-start 0 第一卷` 给第一卷命名） |
 | 切分超大章 | 先 `split-plan --json --fingerprint <指纹> --chapter 3 书稿.txt` 看 `cuts[]`，再 `export --json --fingerprint <指纹> --split 3 120 "第4章 新章" --out 成品.epub 书稿.txt` |
-| 完整排版导出 | 写 `plan.json`（字段见 `capabilities --json` 的 `plan_schema`），`export --json --plan plan.json --out 成品.epub 书稿.txt`，**默认会采纳未保留的清理建议**，可与修订和 `--volume-start` 同用 |
+| 完整排版导出 | 写 `plan.json`（中文说明见 `capabilities --json` 的 `plan_schema`，标准 Draft 2020-12 JSON Schema 见 `plan_json_schema`），`export --json --plan plan.json --out 成品.epub 书稿.txt`，**默认会采纳未保留的清理建议**，可与修订和 `--volume-start` 同用 |
 | 只改元数据/封面/版式/卷名，不清理正文 | 在上面命令加 `--no-cleanup`（同义 `--metadata-only`）；所有清理建议自动保留，回执 `cleanup_applied` 为 0 |
 | 批量改多卷卷名/定卷首 | `volume-starts.json` 写 `[{"chapter_index":0,"name":"卷一"},{"chapter_index":50,"name":"卷二"}]`（也支持 `"index"` 键或 `[0,"卷名"]`），执行 `export --json --no-cleanup --volume-start-file volume-starts.json --out 成品.epub 书稿.txt`（限单输入） |
 | TXT 含 XML 非法控制符导出失败 | 加 `--sanitize-xml-controls`（默认删除非法字符）或 `--sanitize-xml-controls=replace`（替换 U+FFFD）重试；想先看规模用 `--sanitize-xml-controls=report`（不改字，含非法符时 EPUB 仍拒绝但错误信息附统计与样例行号）。不改原稿、行号不变 |
@@ -68,7 +68,7 @@
 
 | 看到什么 | 含义与做法 |
 | --- | --- |
-| 退出码 2；`error.code` 为 `invalid_arguments`（带 `--json` 时） | 参数写错。`error.message` 会点名出错的选项或字段，例如“未知选项：--bogus”“导出计划无效：unknown field `authors`, expected one of …”。按提示改参数或读 `--help` / `capabilities --json` |
+| 退出码 2；`error.code` 为 `invalid_arguments`（带 `--json` 或 `--json-ascii` 时） | 参数写错（也可能是 `--args-file` 读取或格式问题）。`error.message` 会点名出错的选项、字段或参数文件原因，例如“未知选项：--bogus”“导出计划无效：unknown field `authors`, expected one of …”。按提示改参数或读 `--help` / `capabilities --json` |
 | `results[].error.code` 为 `read_failed` | 文件不存在或无权限；`operation` 与 `kind` 给出细因（`not_found` 等），`message` 为中文原因。TXT 编码错误 `code` 为 `decode_failed` |
 | `unsupported_extension` | 扩展名不在 TXT/EPUB/DOCX 之内（`verify`/`audit` 只收 `.epub`）。改用正确扩展名 |
 | `input.invalid_archive` / `input.limit_exceeded` / `input.unsupported`（在 `inspect`/`structure`/`headings`/`lines` 中） | EPUB/DOCX 包损坏、超过资源限额或不受支持；`message` 有中文说明，不要对同一坏包盲目重试 |
@@ -93,11 +93,11 @@
 
 - 成功：`{"schema_version":1,"stage":"…","results":[{"path":"…","result":{…}}]}`；失败项改为 `"error":{"code","message"}`，两者互斥；`structure` 的 `schema_version` 为 2。**例外**：`verify`/`audit` 的 `results[]` 每项是平铺对象（`path`、`valid`、`checks` 等直接在顶层，不包在 `result` 里）。
 - 导出回执计数：`applied` 是本次应用的修订总行数，恒等于 `cleanup_applied`（采纳的清理建议条数）+ `manual_applied`（手动修订应用处数）。核对清理效果请直接读 `cleanup_applied`；超大章数量直接读 `oversized_chapter_count`。
-- 带 `--json` 的参数错误：`{"schema_version":1,"stage":"arguments","error":{"code":"invalid_arguments","message":"…"}}`，退出码 2，标准错误为空。
-- 全部 `--json` 输出都是单行紧凑 JSON。需要摘要时：`structure --json --summary`，或只取需要的字段。
+- 带 `--json` 或 `--json-ascii` 的参数错误：`{"schema_version":1,"stage":"arguments","error":{"code":"invalid_arguments","message":"…"}}`，退出码 2，标准错误为空。若 `--args-file` 文件本身无法读取或不是合法 JSON 字符串数组，只有原始命令行（`--` 前）已带 `--json` 或 `--json-ascii` 时才输出这个 JSON 错误体，否则输出到标准错误。
+- 全部 `--json` / `--json-ascii` 输出都是单行紧凑 JSON。标准输出编码为 UTF-8（名片 `stdout_encoding: "utf-8"`）。**Windows PowerShell 5.1 下管道接 `ConvertFrom-Json` 时优先用 `--json-ascii`**（非 ASCII 全部转义成 `\uXXXX`，纯 ASCII 不受 GBK 默认解码影响，解析后中文不变）；PowerShell 7 或 Python 直接按 UTF-8 解码时用 `--json` 即可。需要摘要时：`structure --json --summary`，或只取需要的字段。
 - 只读命令都接受多个文件；`lines`、`split-plan`、`--plan` 与修订选项只接受一个文件。
 - `inspect`、`structure`、`headings`、`lines`、`review`、`split-plan`、`export` 都接受 `.txt`、`.epub`、`.docx`（不区分大小写）；只有 `verify`/`audit` 只收 `.epub`。`inspect`/`structure`/`headings` 的 `error` 同样含 `message`。
-- EPUB 输入默认保留封面/插图/原目录/富样式/脚注且不合并段落；DOCX 输入默认保留支持的插图/直接富样式/表格/脚注与书签内部链接（不继承封面，目录按导入文本章标题生成）。两者行号与指纹都针对提取后的文本，段内软换行（`<br/>`）不占新行号。`capabilities --json` 的 `input_notes`（`epub_preservation` 与 `docx_preservation`/`docx_defaults`/`docx_limits`）和 `plan_schema` 已写明这些规则与边界。
+- EPUB 输入默认保留封面/插图/原目录/富样式/脚注且不合并段落；DOCX 输入默认保留支持的插图/直接富样式/表格/脚注与书签内部链接（不继承封面，目录按导入文本章标题生成）。两者行号与指纹都针对提取后的文本，段内软换行（`<br/>`）不占新行号。`capabilities --json` 的 `input_notes`（`epub_preservation` 与 `docx_preservation`/`docx_defaults`/`docx_limits`）、`plan_schema` 与标准 JSON Schema 键 `plan_json_schema` 已写明这些规则与边界；JSON 规则包的标准 Schema 在 `rules_pack_json_schema`。仓库 `tool/batch_export.py` 只随源码仓库提供（发行包不含 `tool/`），调用已安装或解压版的 `jingshuge-cli.exe` 即可。
 
 ## 注意
 

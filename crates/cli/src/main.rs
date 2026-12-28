@@ -3,6 +3,7 @@
 
 use std::env;
 use std::ffi::{OsStr, OsString};
+use std::fs;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -13,6 +14,7 @@ use jingshuge_engine::{ENGINE_API_VERSION, engine_version};
 mod ai_setup;
 mod commands;
 mod edit;
+mod json_ascii;
 mod reports;
 mod verify;
 
@@ -87,15 +89,17 @@ DOCX 输入（.docx）
 通用
   --json 输出结构化 JSON，可放在命令前或命令后。带 --json 的参数错误在标准输出给出
   {\"schema_version\":1,\"stage\":\"arguments\",\"error\":{\"code\":\"invalid_arguments\",\"message\":\"…\"}}。
+  --json-ascii 隐含 --json，并把非 ASCII 字符转义为 \\uXXXX（纯 ASCII 输出，不受 Windows 控制台代码页影响）。
+  --args-file 参数.json 从 UTF-8 JSON 字符串数组读取命令与参数（数组元素即 argv，含子命令名；不嵌套，上限 4 MiB）。
   退出码：0 全部成功；1 文件或输出失败；2 参数错误；130 用户取消。
   -- 之后的参数都作为文件路径。AZW3/KFX 由内置 boko 0.6.0 转换，无需外部程序。
-  安装版里的 jingshuge.exe 是图形界面；命令行请用 jingshuge-cli，或别名 txt2epub。";
+  安装版里的 jingshuge.exe 是图形界面；命令行请用 jingshuge-cli，或别名 jsg、txt2epub。";
 
-const HELP_CAPABILITIES: &str = "jingshuge-cli capabilities [--json]
-输出工具名片：命令、格式、退出码、计划与规则包字段、JSON 约定。--json 为机器可读版本，供 AI 助手直接读取。";
+const HELP_CAPABILITIES: &str = "jingshuge-cli capabilities [--json] [--json-ascii]
+输出工具名片：命令、格式、退出码、标准 JSON Schema（plan_json_schema、rules_pack_json_schema）、计划与规则包说明、JSON 约定。--json-ascii 隐含 --json 并输出纯 ASCII 转义 JSON。";
 
 const HELP_AI_SETUP: &str = "jingshuge-cli ai-setup [--remove]
-仅 Windows：把命令行程序所在目录加入当前用户 PATH，并注册 App Paths。只改当前用户自己的设置，不改其他工具的配置文件；安装版每次安装自动执行，卸载时自动撤回。--remove 撤回这些设置。";
+仅 Windows：在专用 shim 目录（%LOCALAPPDATA%\\JingShuGe\\cli）生成 jingshuge-cli、jsg、txt2epub 转发脚本，把该 shim 目录加入当前用户 PATH，并注册 App Paths；同时清理旧版本留在 PATH 中的安装根目录。只改当前用户自己的设置，不改其他工具的配置文件；安装版每次安装自动执行并迁移旧 PATH，卸载时自动撤回。--remove 撤回这些设置。";
 
 const HELP_INSPECT: &str = "jingshuge-cli inspect [--json] [--preview N] [--] <file>...
 检查 TXT、EPUB、DOCX 的行数与行级章节候选。只读，不改动原文件。
@@ -273,13 +277,88 @@ fn main() -> ExitCode {
     ))
 }
 
-/// True when `--json` appears before a `--` separator, so argument errors can
-/// still be reported as one JSON object on standard output.
+/// True when `--json` (or `--json-ascii`) appears before a `--` separator, so
+/// argument errors can still be reported as one JSON object on standard output.
 fn wants_json(arguments: &[OsString]) -> bool {
     arguments
         .iter()
         .take_while(|argument| *argument != "--")
-        .any(|argument| argument == "--json")
+        .any(|argument| argument == "--json" || argument == "--json-ascii")
+}
+
+const ARGS_FILE_LIMIT: u64 = 4 * 1024 * 1024;
+
+fn read_args_file(path: &OsStr) -> Result<Vec<OsString>, String> {
+    let text_path = path
+        .to_str()
+        .ok_or("--args-file 的参数文件路径必须是有效文本。")?;
+    let metadata = fs::metadata(text_path)
+        .map_err(|error| format!("无法读取 --args-file 参数文件（{text_path}）：{error}。"))?;
+    if !metadata.is_file() || metadata.len() > ARGS_FILE_LIMIT {
+        return Err(format!(
+            "--args-file 参数文件无效或超过 {ARGS_FILE_LIMIT} 字节上限（{text_path}）。"
+        ));
+    }
+    let raw = fs::read_to_string(text_path).map_err(|error| {
+        format!("--args-file 参数文件不是有效 UTF-8 文本（{text_path}）：{error}。")
+    })?;
+    let tokens: Vec<String> =
+        serde_json::from_str(raw.trim_start_matches('\u{feff}')).map_err(|error| {
+            format!("--args-file 参数文件须为 JSON 字符串数组（{text_path}）：{error}。")
+        })?;
+    if tokens.iter().any(|token| token == "--args-file") {
+        return Err("--args-file 不支持在参数文件内嵌套指定。".into());
+    }
+    Ok(tokens.into_iter().map(OsString::from).collect())
+}
+
+/// Expand `--args-file` in place and normalize `--json-ascii` (which implies
+/// `--json`) before the command parser runs. Relative paths inside an args file
+/// resolve against the current working directory, just like inline arguments.
+fn prepare_arguments(arguments: Vec<OsString>) -> Result<(Vec<OsString>, bool), String> {
+    let mut expanded = arguments;
+    let positions: Vec<usize> = expanded
+        .iter()
+        .enumerate()
+        .take_while(|(_, argument)| *argument != "--")
+        .filter(|(_, argument)| *argument == "--args-file")
+        .map(|(index, _)| index)
+        .collect();
+    if positions.len() > 1 {
+        return Err("--args-file 不能重复指定。".into());
+    }
+    if let Some(&position) = positions.first() {
+        let file_arg = expanded
+            .get(position + 1)
+            .cloned()
+            .ok_or("--args-file 后需要参数文件路径。")?;
+        if file_arg.is_empty() || file_arg.to_string_lossy().starts_with('-') {
+            return Err("--args-file 后需要有效的参数文件路径，而不是空值或其他选项。".into());
+        }
+        let tokens = read_args_file(&file_arg)?;
+        expanded.splice(position..position + 2, tokens);
+    }
+
+    let mut ascii = false;
+    let mut result = Vec::with_capacity(expanded.len());
+    let mut paths_only = false;
+    for argument in expanded {
+        if !paths_only && argument == "--" {
+            paths_only = true;
+            result.push(argument);
+        } else if !paths_only && argument == "--json-ascii" {
+            if ascii {
+                return Err("--json-ascii 不能重复指定。".into());
+            }
+            ascii = true;
+        } else {
+            result.push(argument);
+        }
+    }
+    if ascii && !wants_json(&result) {
+        result.insert(0, OsString::from("--json"));
+    }
+    Ok((result, ascii))
 }
 
 #[allow(clippy::too_many_lines)]
@@ -520,14 +599,19 @@ fn capabilities_json() -> String {
     serde_json::json!({
         "tool": "净书阁",
         "binary": "jingshuge-cli.exe",
-        "aliases": ["jingshuge-cli", "txt2epub"],
-        "gui_note": "安装版同目录的 jingshuge.exe 是图形界面，命令行请用 jingshuge-cli 或 txt2epub。",
+        "aliases": ["jingshuge-cli", "jsg", "txt2epub"],
+        "gui_note": "安装版同目录的 jingshuge.exe 是图形界面，命令行请用 jingshuge-cli（短别名 jsg）或 txt2epub。",
         "version": env!("CARGO_PKG_VERSION"),
         "summary": "本机书稿整理与格式转换：TXT、EPUB、DOCX 转为 EPUB 3、AZW3、KFX 或 UTF-8 TXT。",
         "input_formats": ["txt", "epub", "docx"],
         "output_formats": ["epub", "azw3", "kfx", "txt"],
+        "stdout_encoding": "utf-8",
         "json_flag": "--json",
-        "json_flag_position": "可放在命令前或命令后。",
+        "json_ascii_flag": "--json-ascii",
+        "json_ascii_note": "隐含 --json，非 ASCII 字符转义为 \\uXXXX，输出纯 ASCII；适合默认使用 GBK 控制台解码的 Windows PowerShell 5.1。",
+        "args_file": "--args-file 参数.json",
+        "args_file_note": "UTF-8 JSON 字符串数组（含子命令名在内的完整 argv），大小上限 4 MiB，不嵌套；数组内相对路径按当前工作目录解析。",
+        "json_flag_position": "--json 与 --json-ascii 均可放在命令前或命令后（--json-ascii 隐含 --json）。",
         "exit_codes": {
             "0": "全部成功",
             "1": "文件或输出失败",
@@ -546,7 +630,7 @@ fn capabilities_json() -> String {
             {
                 "name": "capabilities",
                 "usage": "jingshuge-cli capabilities --json",
-                "purpose": "输出本能力清单"
+                "purpose": "输出本能力清单（--json-ascii 输出纯 ASCII 转义版本）"
             },
             {
                 "name": "inspect",
@@ -607,13 +691,13 @@ fn capabilities_json() -> String {
             {
                 "name": "ai-setup",
                 "usage": "jingshuge-cli ai-setup",
-                "purpose": "Windows：把命令行加入用户 PATH 与 App Paths；--remove 撤回"
+                "purpose": "Windows：在专用 shim 目录生成 jingshuge-cli/jsg/txt2epub 转发脚本加入用户 PATH，注册 App Paths 并清理旧安装目录 PATH；--remove 撤回"
             }
         ],
         "json_envelope": {
             "success": "inspect/structure/headings/lines/split-plan/review/export：{schema_version, stage, results:[{path, result} 或 {path, error:{code,message}}]}，每项 result 与 error 互斥。例外：verify/audit 每项为平铺对象（含 path、valid、checks 等字段，不包 result 层）。",
             "verify_success": "{schema_version:1, stage:\"book_verify\", results:[{path, format:\"epub\", checks:{...}, valid, chapters, volumes, leftovers, numbering_missing, numbering_duplicates, elapsed_ms, warnings[], errors[]}]}",
-            "argument_error": "{schema_version:1, stage:\"arguments\", error:{code:\"invalid_arguments\", message}}（退出码 2，仅带 --json 时）",
+            "argument_error": "{schema_version:1, stage:\"arguments\", error:{code:\"invalid_arguments\", message}}（退出码 2，带 --json 或 --json-ascii 时）",
             "item_error": "{code, message}，常见 code：review_failed、export_failed、cancelled、read_failed",
             "stages": ["line_candidates_only", "book_structure", "heading_candidates", "body_lines", "split_plan", "book_verify", "cleanup_review", "book_export", "arguments"]
         },
@@ -666,8 +750,10 @@ fn capabilities_json() -> String {
             "allowLines": "字符串数组：整行白名单",
             "adWords": "字符串数组：自定义广告词",
             "exclude": "字符串数组：行级排除正则（命中的行不作章首、卷首）",
-            "rules": "全部可选，只追加不覆盖内置规则；未知字段会被拒绝并指出字段名。"
+            "rules": "全部可选，只追加不覆盖内置规则；未知字段会被拒绝并指出字段名。标准 JSON Schema 见 rules_pack_json_schema。"
         },
+        "plan_json_schema": commands::plan_json_schema(),
+        "rules_pack_json_schema": commands::rules_pack_json_schema(),
         "notes": [
             "导出默认不覆盖已有文件。",
             "--plan 默认采纳未保留的清理建议；只想写元数据/封面/版式/卷名时请加 --no-cleanup（或 --metadata-only）。",
@@ -711,6 +797,7 @@ fn capabilities_text() -> String {
 fn report_argument_error(
     message: &str,
     json: bool,
+    ascii: bool,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> u8 {
@@ -722,7 +809,13 @@ fn report_argument_error(
                 "code": "invalid_arguments",
                 "message": message
             }
-        });
+        })
+        .to_string();
+        let body = if ascii {
+            json_ascii::escape_text(&body)
+        } else {
+            body
+        };
         writeln!(stdout, "{body}").and_then(|()| stdout.flush())
     } else {
         writeln!(
@@ -739,13 +832,29 @@ fn run(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> u8 {
-    let arguments: Vec<OsString> = arguments.into_iter().collect();
+    let raw_arguments: Vec<OsString> = arguments.into_iter().collect();
+    let raw_ascii = raw_arguments
+        .iter()
+        .take_while(|argument| *argument != "--")
+        .any(|argument| argument == "--json-ascii");
+    let raw_json = raw_ascii || wants_json(&raw_arguments);
+    let (arguments, ascii) = match prepare_arguments(raw_arguments) {
+        Ok(prepared) => prepared,
+        Err(message) => {
+            return report_argument_error(&message, raw_json, raw_ascii, stdout, stderr);
+        }
+    };
     let json = wants_json(&arguments);
     let command = match parse_arguments(arguments) {
         Ok(command) => command,
-        Err(message) => return report_argument_error(&message, json, stdout, stderr),
+        Err(message) => return report_argument_error(&message, json, ascii, stdout, stderr),
     };
-    let result = execute(&command, stdout).and_then(|exit_code| stdout.flush().map(|()| exit_code));
+    let result = if ascii {
+        let mut writer = json_ascii::AsciiWriter::new(stdout);
+        execute(&command, &mut writer).and_then(|exit_code| writer.finish().map(|()| exit_code))
+    } else {
+        execute(&command, stdout).and_then(|exit_code| stdout.flush().map(|()| exit_code))
+    };
     match result {
         Ok(exit_code) => exit_code,
         Err(error) => {
@@ -860,6 +969,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn capabilities_json_lists_every_command_formats_and_schemas() {
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
@@ -874,7 +984,7 @@ mod tests {
             serde_json::from_slice(&stdout).expect("valid capabilities JSON");
         assert_eq!(
             value["aliases"],
-            serde_json::json!(["jingshuge-cli", "txt2epub"])
+            serde_json::json!(["jingshuge-cli", "jsg", "txt2epub"])
         );
         assert_eq!(
             value["output_formats"],
@@ -943,6 +1053,24 @@ mod tests {
                 "缺少 input_notes.{key}"
             );
         }
+        assert_eq!(value["stdout_encoding"], "utf-8");
+        assert_eq!(
+            value["plan_json_schema"]["additionalProperties"],
+            serde_json::json!(false)
+        );
+        assert_eq!(
+            value["plan_json_schema"]["properties"]["schema_version"]["const"],
+            serde_json::json!(1)
+        );
+        assert_eq!(
+            value["plan_json_schema"]["properties"]["layout"]["properties"]["preserve_source_css"]
+                ["type"],
+            serde_json::json!("boolean")
+        );
+        assert_eq!(
+            value["rules_pack_json_schema"]["properties"]["allowLines"]["type"],
+            serde_json::json!("array")
+        );
         assert!(
             value["plan_schema"]["fields"]["cover"]
                 .as_str()
@@ -1361,6 +1489,170 @@ mod tests {
         assert!(
             parse_arguments([OsString::from("inspect"), OsString::from("--preview"), path])
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn json_ascii_produces_pure_ascii_for_reports_and_argument_errors() {
+        for arguments in [
+            vec!["capabilities", "--json-ascii"],
+            vec!["--json-ascii", "capabilities"],
+            vec!["--json", "capabilities", "--json-ascii"],
+        ] {
+            let mut stdout = Vec::new();
+            let mut stderr = Vec::new();
+            assert_eq!(
+                run(
+                    arguments.into_iter().map(OsString::from),
+                    &mut stdout,
+                    &mut stderr
+                ),
+                0
+            );
+            assert_eq!(stderr, Vec::<u8>::new());
+            assert!(stdout.is_ascii(), "output must be pure ASCII");
+            let value: serde_json::Value = serde_json::from_slice(&stdout).unwrap();
+            assert_eq!(value["tool"], "净书阁");
+        }
+
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        assert_eq!(
+            run(
+                ["inspect", "--json-ascii", "--未知选项", "合成.txt"]
+                    .into_iter()
+                    .map(OsString::from),
+                &mut stdout,
+                &mut stderr,
+            ),
+            2
+        );
+        assert_eq!(stderr, Vec::<u8>::new());
+        assert!(stdout.is_ascii());
+        let value: serde_json::Value = serde_json::from_slice(&stdout).unwrap();
+        assert_eq!(value["error"]["code"], "invalid_arguments");
+        assert!(
+            value["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("--未知选项")
+        );
+
+        for invalid in [
+            vec!["--json-ascii", "--json-ascii", "capabilities"],
+            vec!["--json-ascii", "ai-setup"],
+        ] {
+            let mut stdout = Vec::new();
+            let mut stderr = Vec::new();
+            assert_eq!(
+                run(
+                    invalid.into_iter().map(OsString::from),
+                    &mut stdout,
+                    &mut stderr
+                ),
+                2
+            );
+            assert!(stdout.is_ascii());
+            assert!(serde_json::from_slice::<serde_json::Value>(&stdout).is_ok());
+        }
+    }
+
+    #[test]
+    fn args_file_expands_tokens_and_reports_errors_in_requested_format() {
+        let dir = std::env::temp_dir().join(format!("jingshuge-args-file-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("参数.json");
+        let flag = path.to_string_lossy().into_owned();
+
+        fs::write(&path, r#"["capabilities", "--json-ascii"]"#).unwrap();
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        assert_eq!(
+            run(
+                [OsString::from("--args-file"), OsString::from(&flag)],
+                &mut stdout,
+                &mut stderr,
+            ),
+            0
+        );
+        assert!(stdout.is_ascii());
+        assert!(serde_json::from_slice::<serde_json::Value>(&stdout).is_ok());
+
+        fs::write(&path, r#"["inspect", "--json", "--bogus", "合成书稿.txt"]"#).unwrap();
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        assert_eq!(
+            run(
+                [OsString::from("--args-file"), OsString::from(&flag)],
+                &mut stdout,
+                &mut stderr,
+            ),
+            2
+        );
+        assert_eq!(stderr, Vec::<u8>::new());
+        let value: serde_json::Value = serde_json::from_slice(&stdout).unwrap();
+        assert_eq!(value["stage"], "arguments");
+        assert!(
+            value["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("--bogus")
+        );
+
+        for bad in [
+            r#"{"command":"capabilities"}"#,
+            r#"["--args-file","other.json"]"#,
+            r"[123]",
+            "not json",
+        ] {
+            fs::write(&path, bad).unwrap();
+            let mut stdout = Vec::new();
+            let mut stderr = Vec::new();
+            assert_eq!(
+                run(
+                    [OsString::from("--args-file"), OsString::from(&flag)],
+                    &mut stdout,
+                    &mut stderr,
+                ),
+                2,
+                "unexpectedly accepted {bad}"
+            );
+        }
+        fs::remove_file(&path).ok();
+        fs::remove_dir(&dir).ok();
+
+        let missing = dir.join("missing.json");
+        for arguments in [
+            vec![OsString::from("--args-file")],
+            vec![OsString::from("--args-file"), missing.into_os_string()],
+            vec![
+                OsString::from("--args-file"),
+                OsString::from("a.json"),
+                OsString::from("--args-file"),
+                OsString::from("b.json"),
+            ],
+            vec![OsString::from("--args-file"), OsString::from("--json")],
+        ] {
+            let mut stdout = Vec::new();
+            let mut stderr = Vec::new();
+            assert_eq!(run(arguments, &mut stdout, &mut stderr), 2);
+        }
+
+        // After `--`, `--args-file` is just a file path.
+        let prepared = prepare_arguments(vec![
+            OsString::from("inspect"),
+            OsString::from("--"),
+            OsString::from("--args-file"),
+        ])
+        .unwrap()
+        .0;
+        assert_eq!(
+            prepared,
+            vec![
+                OsString::from("inspect"),
+                OsString::from("--"),
+                OsString::from("--args-file")
+            ]
         );
     }
 }

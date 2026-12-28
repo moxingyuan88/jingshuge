@@ -97,6 +97,98 @@ fn default_language() -> String {
     "zh-CN".into()
 }
 
+/// Standard JSON Schema (Draft 2020-12) matching `PlanFile` deserialization
+/// and the engine's `LayoutPlan` validation rules.
+#[allow(clippy::too_many_lines)]
+pub(crate) fn json_schema() -> serde_json::Value {
+    serde_json::json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "JingShuGe export plan",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["schema_version"],
+        "properties": {
+            "schema_version": { "type": "integer", "const": 1 },
+            "title": { "type": "string", "description": "书名；省略时 TXT 取输入文件主名，EPUB/DOCX 优先取原书书名。" },
+            "author": { "type": "string", "description": "作者；省略或为空且输入为 EPUB/DOCX 时继承原作者。" },
+            "keep_lines": {
+                "type": "array",
+                "items": { "type": "integer", "minimum": 1 },
+                "description": "在默认采纳建议时保留的 1 起行号；--no-cleanup 时自动保留全部建议行。"
+            },
+            "cover": {
+                "type": "string",
+                "description": "封面路径（相对 --plan 文件所在目录解析）；支持 PNG/JPEG/WebP，不超过 16 MiB。"
+            },
+            "volume_starts": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["chapter_index", "name"],
+                    "properties": {
+                        "chapter_index": { "type": "integer", "minimum": 0 },
+                        "name": { "type": "string", "minLength": 1 }
+                    }
+                }
+            },
+            "chapters": {
+                "type": "array",
+                "maxItems": 20000,
+                "description": "锁定章节清单；行号须递增，使用后导出须带 --fingerprint。",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["line", "title"],
+                    "properties": {
+                        "line": { "type": "integer", "minimum": 1 },
+                        "title": { "type": "string" }
+                    }
+                }
+            },
+            "metadata": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "translator": { "type": "string" },
+                    "publisher": { "type": "string" },
+                    "isbn": { "type": "string" },
+                    "language": { "type": ["string", "null"], "description": "省略或为 null 时继承原书语言，TXT 默认 zh-CN。" },
+                    "subjects": { "type": "array", "items": { "type": "string" } },
+                    "description": { "type": "string" },
+                    "date": { "type": "string", "description": "出版日期，格式 YYYY-MM-DD。" },
+                    "identifier": { "type": "string" },
+                    "series": { "type": "string" },
+                    "series_index": { "type": ["integer", "null"], "minimum": 0 }
+                }
+            },
+            "layout": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "font_size_percent": { "anyOf": [{ "type": "integer", "const": 0 }, { "type": "integer", "minimum": 50, "maximum": 300 }], "description": "0 表示默认字号，或 50–300。" },
+                    "line_height_percent": { "anyOf": [{ "type": "integer", "const": 0 }, { "type": "integer", "minimum": 100, "maximum": 300 }], "description": "0 表示默认行距，或 100–300。" },
+                    "page_margin_tenths": { "type": "integer", "minimum": 0, "maximum": 200 },
+                    "first_line_indent_tenths": { "type": "integer", "minimum": 0, "maximum": 100 },
+                    "font_name": { "type": "string", "description": "指定 font_file 时须填写对应字体名。" },
+                    "font_file": { "type": "string", "description": "TTF/OTF 字体路径，相对 --plan 文件目录解析，不超过 32 MiB。" },
+                    "toc_page": { "type": "boolean" },
+                    "custom_css": { "type": "string", "description": "自定义 CSS，上限 64 KiB。" },
+                    "reader_profile": { "type": "string", "enum": ["", "generic", "wechat", "duokan", "readest"] },
+                    "reader_layout": { "type": "string", "enum": ["standard", "indent-css", "no-indent", "preserve"], "default": "standard" },
+                    "merge_lines": { "type": "boolean" },
+                    "refresh_identifier": { "type": "boolean" },
+                    "chapter_links": { "type": "boolean" },
+                    "group_size": { "type": "integer", "minimum": 0 },
+                    "preserve_source_css": { "type": "boolean", "default": false }
+                },
+                "description": "reader_profile 为 generic（或空串）时保留显式排版字段；其他预设覆盖 reader_layout、merge_lines、toc_page 并追加推荐 CSS。custom_css 始终放在最后。"
+            }
+        },
+        "description": "未知字段与类型错误会被拒绝。未传 --no-cleanup 时 --plan 默认采纳未列入 keep_lines 的清理建议。"
+    })
+}
+
 fn default_reader_layout() -> String {
     "standard".into()
 }

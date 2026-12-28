@@ -286,6 +286,30 @@ struct RulesPack {
     exclude: Vec<String>,
 }
 
+/// Standard JSON Schema (Draft 2020-12) for `--rules-file` JSON rule packs.
+pub(crate) fn rules_pack_json_schema() -> serde_json::Value {
+    serde_json::json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "JingShuGe rules pack",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "version": { "type": "integer", "const": 1 },
+            "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "description": "1–60 个字符的单行识别名称，不含换行或 NUL。"
+            },
+            "cleanup": { "type": "array", "items": { "type": "string" }, "description": "追加的逐行规则。" },
+            "allowLines": { "type": "array", "items": { "type": "string" }, "description": "追加的整行白名单。" },
+            "adWords": { "type": "array", "items": { "type": "string" }, "description": "追加的自定义广告词。" },
+            "exclude": { "type": "array", "items": { "type": "string" }, "description": "追加的行级排除正则（命中的行不作章首、卷首）。" }
+        },
+        "description": "全部字段可选，规则只追加不替换内置规则；出现 version 时必须为 1。"
+    })
+}
+
 fn add_pack(content: &str, protect: &mut Vec<String>) -> Parsed<()> {
     let pack: RulesPack =
         serde_json::from_str(content).map_err(|error| format!("规则包格式无效：{error}"))?;
