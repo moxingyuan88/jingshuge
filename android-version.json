@@ -1,6 +1,6 @@
 {
-  "version": "1.7.2",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.5.3",
-  "notes": "Android 1.7.2 应用本体本次未变，与 Windows 桌面 2.5.3 合并发布在同一页面；本次更新为 Windows 命令行 PATH 隔离迁移、安装器清理与命令行易用性增强。",
-  "date": "2026-12-28"
+  "version": "1.7.3",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.6.0",
+  "notes": "Android 1.7.3（versionCode 16）：主页内直接复核清理建议，广告/分隔线默认采纳且保护明确保留与手工修订，全书/本类批量操作置底与撤销、问题导航、按段落修改正文、无名多卷目录分组修复与主题色高亮；与 Windows 2.6.0 合并发布。",
+  "date": "2026-12-29"
 }
