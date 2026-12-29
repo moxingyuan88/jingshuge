@@ -371,12 +371,12 @@ void main() {
                       offset: 0,
                       rows: [
                         api.ReviewRow(
-                          categoryCode: '',
-                          categoryLabel: '',
+                          categoryCode: 'chapter_end',
+                          categoryLabel: '章尾与网页提示',
                           line: 4,
-                          reason: '整行网址',
+                          reason: '翻页提示',
                           deleteLine: true,
-                          original: 'https://example.com',
+                          original: '本章未完，请点击下一页继续阅读！',
                           replacement: '',
                         ),
                         api.ReviewRow(
@@ -398,12 +398,12 @@ void main() {
                           replacement: '山雨初晴，檐下滴水。',
                         ),
                         api.ReviewRow(
-                          categoryCode: '',
-                          categoryLabel: '',
+                          categoryCode: 'custom',
+                          categoryLabel: '自定义规则',
                           line: 31,
-                          reason: '翻页提示',
+                          reason: '自定义规则',
                           deleteLine: true,
-                          original: '本章未完，请点击下一页继续阅读！',
+                          original: '请收藏本站：example.com',
                           replacement: '',
                         ),
                       ],
@@ -419,7 +419,10 @@ void main() {
     await _saveScreenshot(tester, key, '$outputDir/desktop-pending.png');
     await tester.tap(find.text('保留原文'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('review-category-其他')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('review-category-自定义规则')),
+      findsOneWidget,
+    );
     await tester.tap(find.text('保留原文'));
     await tester.pumpAndSettle();
     expect(
@@ -427,7 +430,9 @@ void main() {
       findsOneWidget,
     );
     await _saveScreenshot(tester, key, '$outputDir/desktop-folded.png');
-    await tester.tap(find.byKey(const ValueKey('review-category-章尾与网址')));
+    await tester.tap(
+      find.byKey(const ValueKey('review-category-章尾与网页提示')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('已保留原文'), findsOneWidget);
     expect(find.text('采纳清理 0 · 保留原文 1'), findsOneWidget);
@@ -879,13 +884,13 @@ void main() {
                     offset: 0,
                     rows: [
                       api.ReviewRow(
-                        line: 14,
-                        reason: '乱码与异常字符',
-                        categoryCode: 'anomaly',
-                        categoryLabel: '乱码与异常字符',
-                        original: '风�吹过树梢。',
-                        replacement: '风吹过树梢。',
-                        deleteLine: false,
+                        line: 31,
+                        reason: '翻页提示',
+                        categoryCode: 'chapter_end',
+                        categoryLabel: '章尾与网页提示',
+                        original: '本章未完，请点击下一页继续阅读！',
+                        replacement: '',
+                        deleteLine: true,
                       ),
                     ],
                   ),
