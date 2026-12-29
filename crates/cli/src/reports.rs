@@ -313,8 +313,9 @@ fn structure_file(
     path: &Path,
     titles: bool,
     summary: bool,
+    protect: &[String],
 ) -> FileReport<StructureReport, SourceError> {
-    let outcome = match workflow::structure_source(path) {
+    let outcome = match workflow::structure_source_with(path, protect) {
         Ok(mut result) => {
             let mut global_chapter = 0usize;
             let volumes = result
@@ -418,7 +419,12 @@ pub(crate) fn structure_files(
     }
     let mut failed = false;
     for (index, path) in options.files.iter().enumerate() {
-        let report = structure_file(path, options.titles, options.summary && options.json);
+        let report = structure_file(
+            path,
+            options.titles,
+            options.summary && options.json,
+            &options.protect,
+        );
         failed |= matches!(report.outcome, FileOutcome::Failure { .. });
         if options.json {
             if index > 0 {
@@ -451,7 +457,7 @@ pub(crate) fn heading_files(options: &HeadingOptions, stdout: &mut impl Write) -
     let mut results = Vec::with_capacity(options.files.len());
     let mut failed = false;
     for path in &options.files {
-        let outcome = match workflow::heading_review_source(path) {
+        let outcome = match workflow::heading_review_source_with(path, &options.protect) {
             Ok(suggestions) => FileOutcome::Success {
                 result: suggestions,
             },

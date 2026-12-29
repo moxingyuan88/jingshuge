@@ -90,3 +90,101 @@ fn malformed_custom_rule_is_a_reader_facing_review_error() {
     );
     assert!(!report.to_string().contains("正文一"));
 }
+
+const EXCLUDED_HEADING_BOOK: &str = "第1章 初见\n　　正文第一段。\n第2章 他说这句话的时候\n　　正文第二段。\n第3章 收束\n　　正文第三段。\n";
+
+#[test]
+fn structure_headings_and_export_share_rules_pack_exclusions() {
+    let mut fixture = Fixture::new();
+    fixture.file("排除.txt", EXCLUDED_HEADING_BOOK);
+    fixture.file(
+        "排除规则.json",
+        r#"{"name":"排除示例","exclude":["^第2章 他说"]}"#,
+    );
+
+    let plain = json(&fixture.run(["structure", "--json", "排除.txt"]), 0);
+    assert_eq!(
+        plain["results"][0]["result"]["volumes"][0]["chapters"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+
+    let structure = json(
+        &fixture.run([
+            "structure",
+            "--json",
+            "--rules-file",
+            "排除规则.json",
+            "排除.txt",
+        ]),
+        0,
+    );
+    let chapters = structure["results"][0]["result"]["volumes"][0]["chapters"]
+        .as_array()
+        .unwrap();
+    assert_eq!(chapters.len(), 2, "{structure}");
+    assert_eq!(chapters[0]["chapter_index"], 0);
+    assert_eq!(chapters[1]["chapter_index"], 1);
+
+    let review = json(
+        &fixture.run([
+            "review",
+            "--json",
+            "--rules-file",
+            "排除规则.json",
+            "排除.txt",
+        ]),
+        0,
+    );
+    assert_eq!(review["results"][0]["result"]["chapters"], 2);
+
+    let headings = json(
+        &fixture.run([
+            "headings",
+            "--json",
+            "--rules-file",
+            "排除规则.json",
+            "排除.txt",
+        ]),
+        0,
+    );
+    assert_eq!(headings["stage"], "heading_candidates");
+
+    // 目录序号与 structure 一致：按 structure 的序号 1 设卷首应当成功。
+    fixture.output("按规则导出.epub");
+    let exported = json(
+        &fixture.run([
+            "export",
+            "--json",
+            "--no-cleanup",
+            "--rules-file",
+            "排除规则.json",
+            "--volume-start",
+            "1",
+            "新卷",
+            "--out",
+            "按规则导出.epub",
+            "排除.txt",
+        ]),
+        0,
+    );
+    assert_eq!(exported["results"][0]["result"]["chapters"], 2);
+    assert_eq!(exported["results"][0]["result"]["volumes"], 2);
+
+    // 无效排除规则在 structure/headings 中同样给出可读的 cleanup.invalid。
+    fixture.file("坏规则.json", r#"{"name":"坏规则","exclude":["("]}"#);
+    for command in ["structure", "headings"] {
+        let failed = json(
+            &fixture.run([command, "--json", "--rules-file", "坏规则.json", "排除.txt"]),
+            1,
+        );
+        let error = &failed["results"][0]["error"];
+        assert_eq!(error["code"], "cleanup.invalid", "{failed}");
+        assert!(
+            error["message"].as_str().unwrap().contains("排除规则"),
+            "{failed}"
+        );
+    }
+}

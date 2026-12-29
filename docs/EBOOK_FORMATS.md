@@ -41,7 +41,7 @@ DOCX 插图仅打包包内未加密 PNG/JPG/GIF/WebP；EMF、WMF、SVG、外链�
 - 封面存在时额外写入 `cover.xhtml` 并置于 spine 首位（`data-jsg-skip="1"`，回读时跳过），OPF 中同时写入 `<meta name="cover" content="cover-image"/>` 与 `cover-image` 清单项；作者写入 `<dc:creator id="creator">` 并附加 `marc:relators` 的 `aut` 角色声明。
 - 卷、章有独立导航目标。初卷之前的材料单列入口。卷章同行时，两级目标指向同页的不同锚点。没有识别出章节但含正文的书稿仍能按全文导出。长段在行间分页，分页不会新增目录章。
 - 正文来自各卷前导区间和每章完整原文范围，按源顺序写入。标题行使用原始文本，导航标签使用结构中的卷名和章名。所有原文只在可见 XHTML 中写入一份。空行、制表符和缩进可保留，行末的 `data-eol` 属性区分 CR、LF、CRLF 和无尾换行。本程序回读自己生成且未被外部工具改写的 EPUB 时，按这些标记恢复换行。
-- XML 特殊符号会转义。书名、卷章名或正文含 NUL 等 XML 1.0 禁止字符时，导出报出首个发现的码位并中止，由用户复核。导出本身不清理或删改正文。空书名、空白书稿、区间断裂或结构与书稿长度不符也会报错。
+- XML 特殊符号会转义。书名、卷章名或正文含 NUL 等 XML 1.0 禁止字符时，导出报出首个发现的码位并中止，由用户复核。导出本身不清理或删改正文。EPUB/DOCX 导入时内部图片锚点自带的 NUL 只用于定位插图，不计入 `inspect`/`structure` 的 `nul_character_count` 诊断，也不影响正常导出。空书名、空白书稿、区间断裂或结构与书稿长度不符也会报错。
 
 ## AZW3 与 KFX 输出
 
@@ -50,7 +50,7 @@ DOCX 插图仅打包包内未加密 PNG/JPG/GIF/WebP；EMF、WMF、SVG、外链�
 - 转换在内存中完成：`boko::Book::from_bytes(epub, Format::Epub)` 之后调用 `book.export(Format::Azw3|Kfx, &mut Cursor)`，不写临时文件、不启动子进程、不创建控制台窗口。boko 的导出是同步调用，因此进度只在开始转换前回报一次，转换期间无法中途取消。
 - 只有以 `BOOKMOBI`（偏移 60）或 `CONT` 开头的非空结果才会被接受，且限制 512 MiB。成功后由现有 `persist_noclobber` 发布，因此最终目标路径只由净书阁写入。已有目标、源稿变化、修订守卫失败或发布冲突都不会留下半成品。
 - 解析或转换失败时返回中文错误，不暴露内部细节；不再需要定位外部可执行文件，也没有 `JINGSHUGE_BOKO` 之类的覆盖入口。
-- boko 0.6.0 为 GPL-3.0-or-later，关闭默认 `cli` 特性、保留 `parallel`；Windows 包在 `licenses/boko` 放入其许可、官方源码归档、固定文件清单、上游说明和依赖许可。boko 的 AZW3 写入时间戳会变化，不能用输出 SHA-256 要求逐字节可复现；KFX 在相同源 EPUB 下字节稳定。
+- boko 0.6.0 为 GPL-3.0-or-later，关闭默认 `cli` 特性、保留 `parallel`；Windows 包在 `licenses/boko` 放入其许可、官方源码归档、固定文件清单、上方说明和依赖许可。EPUB 自身也会把 `dcterms:modified` 写为当前 UTC 时间（秒级），同一书稿在不同秒重复导出时 `output_hash` 与文件 SHA-256 可能不同（ZIP 条目时间戳固定为 1980-01-01），不能要求跨次逐字节可复现；boko 的 AZW3 写入时间戳同样会变化，不能用输出 SHA-256 要求逐字节可复现；KFX 在相同源 EPUB 下字节稳定。
 - 外部格式兼容性仍有限：合成测试验证了文本与目录，未验证实体 Kindle、Fire、移动应用、旧固件和 KFX 长中文书冻结场景。KFX 仍属实验性格式，界面和说明均不应承诺所有设备表现一致；评估背景与待测矩阵见历史归档的 AZW3/KFX 输出评估报告。
 
 ## 资源与路径保护

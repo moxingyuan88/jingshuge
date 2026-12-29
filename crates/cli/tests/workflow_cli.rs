@@ -331,6 +331,21 @@ fn persisted_batch_resumes_without_republishing_and_rejects_changed_state() {
         "b.txt",
     ]);
     assert_ne!(parameter_change.status.code(), Some(0));
+    assert!(
+        String::from_utf8_lossy(&parameter_change.stderr).is_empty(),
+        "state errors under --json must stay JSON on stdout"
+    );
+    let parameter_report: serde_json::Value =
+        serde_json::from_slice(&parameter_change.stdout).unwrap();
+    assert_eq!(parameter_report["stage"], "book_export");
+    assert_eq!(parameter_report["error"]["code"], "state_mismatch");
+    assert_eq!(parameter_report["results"], serde_json::json!([]));
+    assert!(
+        parameter_report["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("不匹配")
+    );
     let reordered = f.run([
         "export",
         "--json",
@@ -345,6 +360,8 @@ fn persisted_batch_resumes_without_republishing_and_rejects_changed_state() {
         "a.txt",
     ]);
     assert_ne!(reordered.status.code(), Some(0));
+    let reordered_report: serde_json::Value = serde_json::from_slice(&reordered.stdout).unwrap();
+    assert_eq!(reordered_report["error"]["code"], "state_mismatch");
 
     let corrupt = f.output("corrupt.json");
     fs::write(&corrupt, "{").unwrap();
@@ -362,6 +379,17 @@ fn persisted_batch_resumes_without_republishing_and_rejects_changed_state() {
         "b.txt",
     ]);
     assert_ne!(bad.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&bad.stderr).is_empty());
+    let bad_report: serde_json::Value = serde_json::from_slice(&bad.stdout).unwrap();
+    assert_eq!(bad_report["stage"], "book_export");
+    assert_eq!(bad_report["error"]["code"], "state_corrupt");
+    assert!(
+        !bad_report["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("EOF while parsing"),
+        "state JSON errors should use a Chinese reason: {bad_report}"
+    );
     fs::write(&a, BOOK.replace("正文", "变化")).unwrap();
     let changed = f.run([
         "export",
@@ -377,6 +405,67 @@ fn persisted_batch_resumes_without_republishing_and_rejects_changed_state() {
         "b.txt",
     ]);
     assert_ne!(changed.status.code(), Some(0));
+    let changed_report: serde_json::Value = serde_json::from_slice(&changed.stdout).unwrap();
+    assert_eq!(changed_report["error"]["code"], "state_mismatch");
+
+    // Missing state file, existing state without --resume and an unwritable
+    // state directory all fail closed with structured state_* errors.
+    let missing_state = f.run([
+        "export",
+        "--json",
+        "--state-file",
+        "nope.json",
+        "--resume",
+        "--out-dir",
+        ".",
+        "--format",
+        "txt",
+        "a.txt",
+        "b.txt",
+    ]);
+    let missing_report = json(&missing_state, 1);
+    assert_eq!(missing_report["error"]["code"], "state_io");
+    assert!(
+        missing_report["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("缺失")
+    );
+    let exists = f.run([
+        "export",
+        "--json",
+        "--state-file",
+        "batch.json",
+        "--out-dir",
+        ".",
+        "--format",
+        "txt",
+        "a.txt",
+        "b.txt",
+    ]);
+    let exists_report = json(&exists, 1);
+    assert_eq!(exists_report["error"]["code"], "state_exists");
+    let missing_dir = f.run([
+        "export",
+        "--json",
+        "--state-file",
+        "no-such-dir/batch.json",
+        "--out-dir",
+        ".",
+        "--format",
+        "txt",
+        "a.txt",
+        "b.txt",
+    ]);
+    let missing_dir_report = json(&missing_dir, 1);
+    assert_eq!(missing_dir_report["error"]["code"], "state_io");
+    assert!(
+        missing_dir_report["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("不存在"),
+        "io errors must be mapped to Chinese: {missing_dir_report}"
+    );
 }
 
 #[test]
@@ -526,7 +615,16 @@ fn resume_is_bound_to_the_working_directory_and_checks_recorded_outputs() {
         ],
     );
     assert_eq!(elsewhere.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&elsewhere.stderr).contains("不匹配"));
+    assert_eq!(elsewhere.stderr.as_slice(), b"");
+    let elsewhere_report = json(&elsewhere, 1);
+    assert_eq!(elsewhere_report["stage"], "book_export");
+    assert_eq!(elsewhere_report["error"]["code"], "state_mismatch");
+    assert!(
+        elsewhere_report["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("不匹配")
+    );
     assert!(!second_dir.join("out/a-整理.txt").exists());
 
     fs::remove_file(first_dir.join("out/a-整理.txt")).unwrap();
@@ -547,10 +645,15 @@ fn resume_is_bound_to_the_working_directory_and_checks_recorded_outputs() {
         ],
     );
     assert_eq!(missing_output.status.code(), Some(1));
+    assert_eq!(missing_output.stderr.as_slice(), b"");
+    let missing_report = json(&missing_output, 1);
+    assert_eq!(missing_report["error"]["code"], "state_mismatch");
     assert!(
-        String::from_utf8_lossy(&missing_output.stderr).contains("缺失"),
-        "stderr: {}",
-        String::from_utf8_lossy(&missing_output.stderr)
+        missing_report["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("缺失"),
+        "report: {missing_report}"
     );
     assert!(state.exists());
     let _ = fs::remove_dir_all(&first_dir);

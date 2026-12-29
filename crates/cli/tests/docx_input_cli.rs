@@ -432,6 +432,10 @@ fn read_only_commands_and_lines_support_rich_docx() {
     );
     let result = &structure["results"][0]["result"];
     assert_eq!(result["encoding"], "utf8");
+    assert_eq!(
+        result["book"]["nul_character_count"], 0,
+        "DOCX 内部图片锚点不得计入 NUL 字符：{result}"
+    );
     let volumes = result["volumes"].as_array().unwrap();
     assert_eq!(volumes.len(), 1, "{result}");
     let chapters = volumes[0]["chapters"].as_array().unwrap();
@@ -489,11 +493,19 @@ fn read_only_commands_and_lines_support_rich_docx() {
     );
     let inspect_result = &inspect["results"][0]["result"];
     assert_eq!(inspect_result["encoding"], "utf8");
+    assert_eq!(inspect_result["nul_character_count"], 0);
     assert_eq!(
         inspect_result["input_bytes"].as_u64().unwrap(),
         original_bytes.len() as u64
     );
     assert!(inspect_result["total_lines"].as_u64().unwrap() >= 20);
+
+    let human_inspect = fixture.run(["inspect", "原书.docx"]);
+    assert_eq!(human_inspect.status.code(), Some(0));
+    assert!(!String::from_utf8_lossy(&human_inspect.stdout).contains("NUL 字符"));
+    let human_structure = fixture.run(["structure", "--titles", "原书.docx"]);
+    assert_eq!(human_structure.status.code(), Some(0));
+    assert!(!String::from_utf8_lossy(&human_structure.stdout).contains("NUL 字符"));
 
     let headings = json(&fixture.run(["headings", "--json", "原书.docx"]), 0);
     assert_eq!(headings["stage"], "heading_candidates");

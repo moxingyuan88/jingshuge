@@ -353,6 +353,7 @@ fn capabilities_and_help_expose_epub_input_contract() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn structure_review_inspect_headings_lines_all_accept_epub() {
     let mut fixture = Fixture::new();
     write_rich_epub(&mut fixture, "原书.epub");
@@ -364,6 +365,10 @@ fn structure_review_inspect_headings_lines_all_accept_epub() {
     assert_eq!(structure["schema_version"], 2);
     let result = &structure["results"][0]["result"];
     assert_eq!(result["encoding"], "utf8");
+    assert_eq!(
+        result["book"]["nul_character_count"], 0,
+        "EPUB 内部图片锚点不得计入 NUL 字符：{result}"
+    );
     let volumes = result["volumes"].as_array().unwrap();
     assert_eq!(volumes.len(), 2, "{result}");
     assert_eq!(volumes[0]["name"], "第一辑");
@@ -435,6 +440,7 @@ fn structure_review_inspect_headings_lines_all_accept_epub() {
     );
     let inspect_result = &inspect["results"][0]["result"];
     assert_eq!(inspect_result["encoding"], "utf8");
+    assert_eq!(inspect_result["nul_character_count"], 0);
     assert_eq!(
         inspect_result["input_bytes"].as_u64().unwrap(),
         fs::metadata(fixture.directory.join("原书.epub"))
@@ -452,6 +458,13 @@ fn structure_review_inspect_headings_lines_all_accept_epub() {
     let text = String::from_utf8(human.stdout).unwrap();
     assert!(text.contains("第一辑"));
     assert!(text.contains("5 章"));
+    assert!(
+        !text.contains("NUL 字符"),
+        "带插图的 EPUB 不应触发 NUL 警告：{text}"
+    );
+    let human_inspect = fixture.run(["inspect", "原书.epub"]);
+    assert_eq!(human_inspect.status.code(), Some(0));
+    assert!(!String::from_utf8_lossy(&human_inspect.stdout).contains("NUL 字符"));
 }
 
 #[test]
@@ -1077,7 +1090,7 @@ fn batch_state_file_with_epub_inputs_saves_and_resumes() {
     assert!(fixture.directory.join("甲-整理.epub").is_file());
     assert!(fixture.directory.join("乙-整理.epub").is_file());
 
-    let mismatch = fixture.run([
+    let mismatch_run = fixture.run([
         "export",
         "--json",
         "--state-file",
@@ -1091,12 +1104,17 @@ fn batch_state_file_with_epub_inputs_saves_and_resumes() {
         "甲.epub",
         "乙.epub",
     ]);
-    assert_eq!(mismatch.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&mismatch_run.stderr), "");
+    let mismatch = json(&mismatch_run, 1);
+    assert_eq!(mismatch["error"]["code"], "state_mismatch", "{mismatch}");
     assert!(
-        String::from_utf8(mismatch.stderr)
+        mismatch["error"]["message"]
+            .as_str()
             .unwrap()
-            .contains("导出参数不匹配")
+            .contains("导出参数不匹配"),
+        "{mismatch}"
     );
+    assert_eq!(mismatch["results"].as_array().unwrap().len(), 0);
 }
 
 #[test]

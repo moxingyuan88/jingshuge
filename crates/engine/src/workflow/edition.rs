@@ -74,7 +74,7 @@ pub(super) fn locked(text: &str, headings: &[Heading]) -> Result<BookStructure, 
     Ok(BookStructure {
         total_lines: lines,
         decoded_utf8_bytes: text.len(),
-        nul_character_count: text.matches('\0').count(),
+        nul_character_count: crate::ebook::nul_character_count(text),
         strict_count: headings.len(),
         segment_loose: false,
         loose: false,

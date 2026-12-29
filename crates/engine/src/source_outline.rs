@@ -58,7 +58,7 @@ fn base_structure(text: &str, volumes: Vec<Volume>) -> BookStructure {
     BookStructure {
         total_lines,
         decoded_utf8_bytes: text.len(),
-        nul_character_count: text.matches('\0').count(),
+        nul_character_count: crate::ebook::nul_character_count(text),
         strict_count: chapter_count,
         segment_loose: false,
         loose: false,

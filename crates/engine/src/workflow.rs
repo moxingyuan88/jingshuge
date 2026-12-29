@@ -256,6 +256,14 @@ pub fn inspect_source(
     .map_err(SourceError::from_engine)
 }
 
+fn cleanup_option_exclusions(allow: &[String]) -> Result<structure::Exclusions, SourceError> {
+    if allow.is_empty() {
+        return Ok(structure::Exclusions::default());
+    }
+    crate::cleanup::exclusions(allow)
+        .map_err(|message| SourceError::Import(EngineError::cleanup(message)))
+}
+
 /// Whole-book structure for TXT, EPUB or DOCX. EPUB books with a usable
 /// navigation outline use that outline's volumes and chapters, so chapter
 /// order and indices match `review` and `export`.
@@ -263,24 +271,35 @@ pub fn inspect_source(
 /// # Errors
 /// Returns an unsupported-extension, unreadable, archive or limit error.
 pub fn structure_source(path: &Path) -> Result<structure::TxtStructure, SourceError> {
+    structure_source_with(path, &[])
+}
+
+/// Same as [`structure_source`] but accepts the shared cleanup options.
+/// Only line-level exclusion rules (`exclude` in JSON rule packs, or the
+/// encoded exclusion entries) change chapter and volume detection; invalid
+/// cleanup entries fail with `cleanup.invalid`.
+///
+/// # Errors
+/// Returns the same errors as [`structure_source`] plus cleanup option errors.
+pub fn structure_source_with(
+    path: &Path,
+    allow: &[String],
+) -> Result<structure::TxtStructure, SourceError> {
     if !supported_source_ext(path) {
         return Err(SourceError::Inspection(
             txt_inspection::TxtInspectionError::UnsupportedExtension,
         ));
     }
+    let exclusions = cleanup_option_exclusions(allow)?;
     let is_txt = path
         .extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"));
     if is_txt {
-        return structure::structure_txt(path).map_err(SourceError::Inspection);
+        return structure::structure_txt_with(path, &exclusions).map_err(SourceError::Inspection);
     }
     with_source(path, |text, encoding, input_bytes, _, info| {
-        let book = source_book(
-            text,
-            info.outline.as_ref(),
-            &structure::Exclusions::default(),
-        );
+        let book = source_book(text, info.outline.as_ref(), &exclusions);
         let oversized = structure::oversized_chapters(&book, structure::OVERSIZED_BODY_UNITS);
         Ok(structure::TxtStructure {
             input_bytes,
@@ -301,24 +320,34 @@ pub fn structure_source(path: &Path) -> Result<structure::TxtStructure, SourceEr
 pub fn heading_review_source(
     path: &Path,
 ) -> Result<Vec<crate::heading_review::HeadingSuggestion>, SourceError> {
+    heading_review_source_with(path, &[])
+}
+
+/// Same as [`heading_review_source`] but accepts the shared cleanup options
+/// so exclusion rules produce the same chapter candidates as `structure`.
+///
+/// # Errors
+/// Returns the same errors as [`heading_review_source`] plus cleanup option errors.
+pub fn heading_review_source_with(
+    path: &Path,
+    allow: &[String],
+) -> Result<Vec<crate::heading_review::HeadingSuggestion>, SourceError> {
     if !supported_source_ext(path) {
         return Err(SourceError::Inspection(
             txt_inspection::TxtInspectionError::UnsupportedExtension,
         ));
     }
+    let exclusions = cleanup_option_exclusions(allow)?;
     let is_txt = path
         .extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"));
     if is_txt {
-        return crate::heading_review::review_txt(path).map_err(SourceError::Inspection);
+        return crate::heading_review::review_txt_with(path, &exclusions)
+            .map_err(SourceError::Inspection);
     }
     with_source(path, |text, _, _, _, info| {
-        let book = source_book(
-            text,
-            info.outline.as_ref(),
-            &structure::Exclusions::default(),
-        );
+        let book = source_book(text, info.outline.as_ref(), &exclusions);
         Ok(crate::heading_review::scan(text, &book))
     })
     .map_err(SourceError::from_engine)
@@ -835,6 +864,17 @@ pub struct ExportDetails {
     pub cleanup_applied: usize,
     pub manual_applied: usize,
     pub xml_sanitization: Option<XmlSanitizeStats>,
+    /// 导出成品（应用清理与修订后）中仍超过阈值的超大章数量。
+    pub oversized_chapter_count: usize,
+    /// 清理与修订前源稿结构中的超大章数量。
+    pub source_oversized_chapter_count: usize,
+}
+
+struct DocumentCounts {
+    cleanup_applied: usize,
+    manual_applied: usize,
+    oversized_chapter_count: usize,
+    source_oversized_chapter_count: usize,
 }
 
 /// Export with an optional externally confirmed outline and publication metadata.
@@ -954,11 +994,13 @@ pub fn export_edition_with(
             &mut progress,
         );
         match result {
-            Ok((receipt, cleanup_applied, manual_applied)) => {
+            Ok((receipt, counts)) => {
                 let details = ExportDetails {
-                    cleanup_applied,
-                    manual_applied,
+                    cleanup_applied: counts.cleanup_applied,
+                    manual_applied: counts.manual_applied,
                     xml_sanitization: xml_stats,
+                    oversized_chapter_count: counts.oversized_chapter_count,
+                    source_oversized_chapter_count: counts.source_oversized_chapter_count,
                 };
                 Ok((receipt, details))
             }
@@ -1150,7 +1192,7 @@ fn export_document(
     inherited: Option<&crate::api::DesktopPlan>,
     source_hash: String,
     progress: &mut impl FnMut(&str) -> Result<(), String>,
-) -> Result<(ExportReceipt, usize, usize), EngineError> {
+) -> Result<(ExportReceipt, DocumentCounts), EngineError> {
     progress("核对指纹")?;
     crate::cleanup::validate_custom(options.allow).map_err(EngineError::cleanup)?;
     let exclusions = cleanup::exclusions(options.allow).map_err(EngineError::cleanup)?;
@@ -1161,10 +1203,15 @@ fn export_document(
     let line_origin_map: Vec<Option<usize>>;
     let mut effective_toc = false;
     let mut renamed_source_lines: Vec<usize> = Vec::new();
-    let (mut book, content, split_mapping, applied, cleanup_applied, manual_applied) = if edition
-        .chapters
-        .is_empty()
-    {
+    let (
+        mut book,
+        content,
+        split_mapping,
+        applied,
+        cleanup_applied,
+        manual_applied,
+        source_oversized_chapter_count,
+    ) = if edition.chapters.is_empty() {
         let outline_book = if toc_locked {
             info.outline
                 .as_ref()
@@ -1178,6 +1225,8 @@ fn export_document(
             Some(b) => b,
             None => structure::parse_with_progress(text, &exclusions, progress)?,
         };
+        let source_oversized_chapter_count =
+            structure::oversized_chapters(&book, structure::OVERSIZED_BODY_UNITS).len();
         progress("检查修订")?;
         let plan = plan_revisions(text, &book, options, effective_toc)?;
         renamed_source_lines = plan
@@ -1211,6 +1260,7 @@ fn export_document(
             plan.selected.len(),
             cleanup_applied,
             manual_applied,
+            source_oversized_chapter_count,
         )
     } else {
         if options.expected.is_none() || !matches!(options.selection, Selection::Desktop([], [], _))
@@ -1218,6 +1268,8 @@ fn export_document(
             return Err("确认章节清单需要 --fingerprint 与导出计划。".into());
         }
         let book = edition::locked(text, &edition.chapters)?;
+        let source_oversized_chapter_count =
+            structure::oversized_chapters(&book, structure::OVERSIZED_BODY_UNITS).len();
         let mut changes = cleanup::suggest(text, &book, options.allow);
         let selected = select(&mut changes, &options.selection)?;
         let content = cleanup::apply(text, &changes, &selected);
@@ -1233,11 +1285,21 @@ fn export_document(
         }
         let after = edition::locked(&content, &headings)?;
         let selected_count = selected.len();
-        (after, content, None, selected_count, selected_count, 0)
+        (
+            after,
+            content,
+            None,
+            selected_count,
+            selected_count,
+            0,
+            source_oversized_chapter_count,
+        )
     };
     progress("生成文件")?;
     let desktop_plan =
         desktop_export_plan(&mut book, &options.selection, split_mapping.as_deref(), ext)?;
+    let oversized_chapter_count =
+        structure::oversized_chapters(&book, structure::OVERSIZED_BODY_UNITS).len();
     let mut rich_storage = None;
     if matches!(source_format, "epub" | "docx") && ext != "txt" {
         let has_volume_starts = matches!(
@@ -1347,7 +1409,15 @@ fn export_document(
         output_hash: format!("{:x}", Sha256::digest(&data)),
     };
     publish(output, &data, progress)?;
-    Ok((receipt, cleanup_applied, manual_applied))
+    Ok((
+        receipt,
+        DocumentCounts {
+            cleanup_applied,
+            manual_applied,
+            oversized_chapter_count,
+            source_oversized_chapter_count,
+        },
+    ))
 }
 
 #[cfg(test)]

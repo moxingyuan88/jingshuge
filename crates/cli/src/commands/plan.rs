@@ -128,7 +128,7 @@ pub(crate) fn json_schema() -> serde_json::Value {
                     "required": ["chapter_index", "name"],
                     "properties": {
                         "chapter_index": { "type": "integer", "minimum": 0 },
-                        "name": { "type": "string", "minLength": 1 }
+                        "name": { "type": "string", "description": "卷名；空串或纯空白时沿用自动命名（第N卷）。" }
                     }
                 }
             },
@@ -152,11 +152,20 @@ pub(crate) fn json_schema() -> serde_json::Value {
                 "properties": {
                     "translator": { "type": "string" },
                     "publisher": { "type": "string" },
-                    "isbn": { "type": "string" },
+                    "isbn": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^(?:\\s*|(?:[-\\s]*[0-9]){9}[-\\s]*[0-9Xx][-\\s]*|(?:[-\\s]*[0-9]){13}[-\\s]*)$",
+                        "description": "ISBN-10 或 ISBN-13，允许空格、连字符与全角空格；仅校验位数形态，校验和以 CLI 运行时为准。"
+                    },
                     "language": { "type": ["string", "null"], "description": "省略或为 null 时继承原书语言，TXT 默认 zh-CN。" },
                     "subjects": { "type": "array", "items": { "type": "string" } },
                     "description": { "type": "string" },
-                    "date": { "type": "string", "description": "出版日期，格式 YYYY-MM-DD。" },
+                    "date": {
+                        "type": "string",
+                        "pattern": "^(?:\\s*|\\s*\\d{4}-\\d{2}-\\d{2}\\s*)$",
+                        "description": "出版日期，格式 YYYY-MM-DD（忽略首尾空白）；真实日历日期与闰年由 CLI 运行时校验。"
+                    },
                     "identifier": { "type": "string" },
                     "series": { "type": "string" },
                     "series_index": { "type": ["integer", "null"], "minimum": 0 }
@@ -182,10 +191,18 @@ pub(crate) fn json_schema() -> serde_json::Value {
                     "group_size": { "type": "integer", "minimum": 0 },
                     "preserve_source_css": { "type": "boolean", "default": false }
                 },
-                "description": "reader_profile 为 generic（或空串）时保留显式排版字段；其他预设覆盖 reader_layout、merge_lines、toc_page 并追加推荐 CSS。custom_css 始终放在最后。"
+                "if": {
+                    "required": ["font_file"],
+                    "properties": { "font_file": { "type": "string", "pattern": "\\S" } }
+                },
+                "then": {
+                    "required": ["font_name"],
+                    "properties": { "font_name": { "type": "string", "pattern": "\\S" } }
+                },
+                "description": "reader_profile 为 generic（或空串）时保留显式排版字段；其他预设覆盖 reader_layout、merge_lines、toc_page 并追加推荐 CSS。custom_css 始终放在最后。写入非空 font_file 时必须同时填写非空 font_name；封面/字体文件是否存在、大小与内容由 CLI 运行时校验。"
             }
         },
-        "description": "未知字段与类型错误会被拒绝。未传 --no-cleanup 时 --plan 默认采纳未列入 keep_lines 的清理建议。"
+        "description": "未知字段与类型错误会被拒绝。Schema 校验结构、类型、范围与基本格式；ISBN 校验和、真实日历日期、封面/字体文件读取与 font_file 内容匹配等语义校验以 CLI 运行时为准。未传 --no-cleanup 时 --plan 默认采纳未列入 keep_lines 的清理建议。"
     })
 }
 

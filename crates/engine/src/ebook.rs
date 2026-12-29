@@ -73,6 +73,19 @@ pub fn import(path: &Path) -> Result<String, String> {
 /// 正文或封面中的行内/独立插图锚点。含 NUL，自动受清理与手动改行保护。
 pub(crate) const IMAGE_TOKEN: &str = "\0\u{FFFC}";
 
+/// 统计书稿文本中的 NUL 字符数。内部图片锚点 `IMAGE_TOKEN` 自带一个 NUL，
+/// 它不是书稿里的非法控制字符，因此先从统计中剔除。
+pub(crate) fn nul_character_count(text: &str) -> usize {
+    if text.contains(IMAGE_TOKEN) {
+        text.replace(IMAGE_TOKEN, "")
+            .bytes()
+            .filter(|&byte| byte == 0)
+            .count()
+    } else {
+        text.bytes().filter(|&byte| byte == 0).count()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ImageKind {
     Png,

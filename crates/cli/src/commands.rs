@@ -99,6 +99,7 @@ enum Report {
         cleanup_applied: usize,
         manual_applied: usize,
         oversized_chapter_count: usize,
+        source_oversized_chapter_count: usize,
         #[serde(skip_serializing_if = "Option::is_none")]
         xml_sanitization: Option<XmlSanitizeStats>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -114,21 +115,15 @@ struct Error {
     message: String,
 }
 
-fn preflight_warnings(path: &Path) -> (Vec<String>, usize) {
-    let Ok(structure) = jingshuge_engine::workflow::structure_source(path) else {
-        return (Vec::new(), 0);
-    };
-    if structure.oversized_chapters.is_empty() {
-        return (Vec::new(), 0);
+fn oversized_warnings(count: usize) -> Vec<String> {
+    if count == 0 {
+        return Vec::new();
     }
-    let count = structure.oversized_chapters.len();
-    (
-        vec![format!(
-            "存在 {} 个超过 {} 个 UTF-16 单元的章节；可用 structure --json 查看，或 split-plan --fingerprint <指纹> --chapter <章节序号> 获取切分建议。",
-            count, structure.oversized_threshold
-        )],
+    vec![format!(
+        "存在 {} 个超过 {} 个 UTF-16 单元的章节；可用 structure --json 查看，或 split-plan --fingerprint <指纹> --chapter <章节序号> 获取切分建议。",
         count,
-    )
+        jingshuge_engine::structure::OVERSIZED_BODY_UNITS
+    )]
 }
 
 fn abs_path(path: &Path) -> PathBuf {
@@ -459,7 +454,6 @@ impl Export {
             selection,
             title,
         };
-        let (warnings, oversized_chapter_count) = preflight_warnings(path);
         let mut previous = String::new();
         let default_edition = workflow::Edition::default();
         let edition = loaded_plan
@@ -495,12 +489,14 @@ impl Export {
         } else {
             None
         };
+        let warnings = oversized_warnings(details.oversized_chapter_count);
         Ok(Report::Export {
             output: output.to_string_lossy().into_owned(),
             receipt,
             cleanup_applied: details.cleanup_applied,
             manual_applied: details.manual_applied,
-            oversized_chapter_count,
+            oversized_chapter_count: details.oversized_chapter_count,
+            source_oversized_chapter_count: details.source_oversized_chapter_count,
             xml_sanitization: details.xml_sanitization,
             warnings,
             epub_check,
@@ -523,29 +519,81 @@ fn digest(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", Sha256::digest(bytes)))
 }
 
-fn verify_recorded_outputs(cwd: &Path, results: &[serde_json::Value]) -> Result<(), String> {
+#[derive(Debug)]
+struct StateFailure {
+    code: &'static str,
+    message: String,
+}
+
+impl StateFailure {
+    fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+fn io_failure_reason(error: &io::Error) -> &'static str {
+    match error.kind() {
+        io::ErrorKind::NotFound => "文件或目录不存在",
+        io::ErrorKind::PermissionDenied => "没有访问权限",
+        io::ErrorKind::AlreadyExists => "文件已存在",
+        io::ErrorKind::InvalidInput => "路径或输入无效",
+        io::ErrorKind::InvalidData => "状态文件内容无效",
+        io::ErrorKind::UnexpectedEof => "内容不完整",
+        io::ErrorKind::WriteZero => "写入失败",
+        _ => "系统文件读写错误",
+    }
+}
+
+fn state_io_message(action: &str, path: &Path, error: &io::Error) -> String {
+    format!(
+        "{action}（路径：{}）：{}。",
+        path.display(),
+        io_failure_reason(error)
+    )
+}
+
+fn state_json_reason(error: &serde_json::Error) -> String {
+    let reason = match error.classify() {
+        serde_json::error::Category::Io => "读取失败",
+        serde_json::error::Category::Syntax => "JSON 语法错误",
+        serde_json::error::Category::Data => "字段或类型不符合状态格式",
+        serde_json::error::Category::Eof => "内容不完整或 JSON 被截断",
+    };
+    format!("{reason}，第 {} 行第 {} 列", error.line(), error.column())
+}
+
+fn verify_recorded_outputs(cwd: &Path, results: &[serde_json::Value]) -> Result<(), StateFailure> {
+    let invalid = || StateFailure::new("state_corrupt", "批次状态记录无效，无法恢复批次。");
     for record in results {
         if record.get("error").is_some() {
             continue;
         }
-        let result = record.get("result").ok_or("批次状态记录无效。")?;
+        let result = record.get("result").ok_or_else(invalid)?;
         let output = result
             .get("output")
             .and_then(serde_json::Value::as_str)
-            .ok_or("批次状态记录无效。")?;
+            .ok_or_else(invalid)?;
         let expected = result
             .get("output_hash")
             .and_then(serde_json::Value::as_str)
-            .ok_or("批次状态记录无效。")?;
+            .ok_or_else(invalid)?;
         let path = Path::new(output);
         let path = if path.is_absolute() {
             path.to_path_buf()
         } else {
             cwd.join(path)
         };
-        let bytes = fs::read(&path).map_err(|_| "状态记录的输出文件缺失，无法恢复批次。")?;
+        let bytes = fs::read(&path).map_err(|_| {
+            StateFailure::new("state_mismatch", "状态记录的输出文件缺失，无法恢复批次。")
+        })?;
         if format!("{:x}", Sha256::digest(&bytes)) != expected {
-            return Err("状态记录的输出文件已变化，无法恢复批次。".into());
+            return Err(StateFailure::new(
+                "state_mismatch",
+                "状态记录的输出文件已变化，无法恢复批次。",
+            ));
         }
     }
     Ok(())
@@ -694,109 +742,167 @@ fn human(report: &FileReport<Report, Error>, out: &mut impl Write) -> io::Result
 }
 
 const CANCELLED: &str = "已取消导出。";
+
+fn report_state_failure(
+    options: &Options,
+    failure: &StateFailure,
+    stdout: &mut impl Write,
+) -> io::Result<u8> {
+    if options.json {
+        let body = serde_json::json!({
+            "schema_version": 1,
+            "stage": "book_export",
+            "results": [],
+            "error": {
+                "code": failure.code,
+                "message": failure.message
+            }
+        })
+        .to_string();
+        writeln!(stdout, "{body}")?;
+        stdout.flush()?;
+        Ok(1)
+    } else {
+        Err(io::Error::other(failure.message.clone()))
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<u8> {
     let state_path = match &options.action {
         Action::Export(export) => export.state_file.as_deref(),
         Action::Review { .. } => None,
     };
-    let mut state = if let Some(path) = state_path {
-        let cwd = std::env::current_dir()
-            .map_err(|_| io::Error::other("无法读取当前工作目录，批次状态未建立。"))?;
-        let cwd_text = cwd.to_string_lossy().into_owned();
-        let parameters = match &options.action {
-            Action::Export(e) => {
-                let mut text = serde_json::to_string(&(
-                    &options.protect,
-                    format!("{:?}", e.destination),
-                    &e.title,
-                    &e.fingerprint,
-                    format!("{:?}", e.mode),
-                ))
-                .map_err(io::Error::other)?;
-                // Keep the historical five-field form when the newer options are
-                // unused so older state files stay resumable.
-                if e.plan.is_some()
-                    || !e.revisions.is_empty()
-                    || !e.keep.is_empty()
-                    || !e.volume_starts.is_empty()
-                    || !e.splits.is_empty()
-                    || !e.inserts.is_empty()
-                {
-                    let _ = write!(
-                        text,
-                        "|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
-                        e.plan, e.revisions, e.keep, e.volume_starts, e.splits, e.inserts
-                    );
-                }
-                if e.no_cleanup || e.xml_sanitize.is_some() {
-                    let mode = e.xml_sanitize.map_or("none", XmlSanitizeMode::label);
-                    let _ = write!(text, "|no_cleanup={}|xml={mode}", e.no_cleanup);
-                }
-                text
+    let state_result: Result<Option<BatchState>, StateFailure> = (|| {
+        let Some(path) = state_path else {
+            if matches!(&options.action, Action::Export(export) if export.resume) {
+                return Err(StateFailure::new(
+                    "state_io",
+                    "--resume 需要 --state-file。",
+                ));
             }
-            Action::Review { .. } => String::new(),
+            return Ok(None);
         };
+        let cwd = std::env::current_dir().map_err(|error| {
+            StateFailure::new(
+                "state_io",
+                format!("无法读取当前工作目录：{}。", io_failure_reason(&error)),
+            )
+        })?;
+        let cwd_text = cwd.to_string_lossy().into_owned();
+        let Action::Export(export) = &options.action else {
+            return Ok(None);
+        };
+        let mut text = serde_json::to_string(&(
+            &options.protect,
+            format!("{:?}", export.destination),
+            &export.title,
+            &export.fingerprint,
+            format!("{:?}", export.mode),
+        ))
+        .map_err(|_| StateFailure::new("state_io", "无法序列化批次参数，批次状态未建立。"))?;
+        // Keep the historical five-field form when the newer options are
+        // unused so older state files stay resumable.
+        if export.plan.is_some()
+            || !export.revisions.is_empty()
+            || !export.keep.is_empty()
+            || !export.volume_starts.is_empty()
+            || !export.splits.is_empty()
+            || !export.inserts.is_empty()
+        {
+            let _ = write!(
+                text,
+                "|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+                export.plan,
+                export.revisions,
+                export.keep,
+                export.volume_starts,
+                export.splits,
+                export.inserts
+            );
+        }
+        if export.no_cleanup || export.xml_sanitize.is_some() {
+            let mode = export.xml_sanitize.map_or("none", XmlSanitizeMode::label);
+            let _ = write!(text, "|no_cleanup={}|xml={mode}", export.no_cleanup);
+        }
+        let parameters = text;
         let inputs = options
             .files
             .iter()
             .map(|path| (path.to_string_lossy().into_owned(), digest(path).ok()))
             .collect::<Vec<_>>();
-        if let Action::Export(export) = &options.action {
-            if export.resume {
-                let loaded: BatchState =
-                    serde_json::from_slice(&fs::read(path).map_err(io::Error::other)?)
-                        .map_err(io::Error::other)?;
-                let mismatch = if loaded.schema_version != 2 || loaded.stage != "book_export" {
-                    Some("批次状态版本或阶段不受支持，无法恢复。")
-                } else if loaded.cwd != cwd_text {
-                    Some("批次状态与本次调用的工作目录不匹配，无法恢复。")
-                } else if loaded.parameters != parameters {
-                    Some(
-                        "批次状态与本次调用的导出参数不匹配（选项、顺序或计划文件有变化），无法恢复。",
+        if export.resume {
+            let raw = fs::read(path).map_err(|error| {
+                if error.kind() == io::ErrorKind::NotFound {
+                    StateFailure::new(
+                        "state_io",
+                        format!(
+                            "批次状态文件缺失（路径：{}），无法恢复批次。",
+                            path.display()
+                        ),
                     )
-                } else if loaded.inputs != inputs {
-                    Some("批次状态与本次调用的输入文件清单或内容哈希不匹配，无法恢复。")
-                } else if loaded.results.len() > inputs.len() {
-                    Some("批次状态记录的结果数量与输入文件数不匹配，无法恢复。")
                 } else {
-                    None
-                };
-                if let Some(message) = mismatch {
-                    return Err(io::Error::new(io::ErrorKind::InvalidData, message));
+                    StateFailure::new(
+                        "state_io",
+                        state_io_message("无法读取批次状态文件", path, &error),
+                    )
                 }
-                verify_recorded_outputs(&cwd, &loaded.results)
-                    .map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;
-                Some(loaded)
+            })?;
+            let loaded: BatchState = serde_json::from_slice(&raw).map_err(|error| {
+                StateFailure::new(
+                    "state_corrupt",
+                    format!(
+                        "批次状态文件内容无效（{}），无法恢复批次。",
+                        state_json_reason(&error)
+                    ),
+                )
+            })?;
+            let mismatch = if loaded.schema_version != 2 || loaded.stage != "book_export" {
+                Some("批次状态版本或阶段不受支持，无法恢复。")
+            } else if loaded.cwd != cwd_text {
+                Some("批次状态与本次调用的工作目录不匹配，无法恢复。")
+            } else if loaded.parameters != parameters {
+                Some("批次状态与本次调用的导出参数不匹配（选项、顺序或计划文件有变化），无法恢复。")
+            } else if loaded.inputs != inputs {
+                Some("批次状态与本次调用的输入文件清单或内容哈希不匹配，无法恢复。")
+            } else if loaded.results.len() > inputs.len() {
+                Some("批次状态记录的结果数量与输入文件数不匹配，无法恢复。")
             } else {
-                if path.exists() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::AlreadyExists,
-                        "状态文件已存在。",
-                    ));
-                }
-                let state = BatchState {
-                    schema_version: 2,
-                    stage: "book_export".into(),
-                    cwd: cwd_text,
-                    parameters,
-                    inputs,
-                    results: Vec::new(),
-                };
-                persist(path, &state)?;
-                Some(state)
+                None
+            };
+            if let Some(message) = mismatch {
+                return Err(StateFailure::new("state_mismatch", message));
             }
+            verify_recorded_outputs(&cwd, &loaded.results)?;
+            Ok(Some(loaded))
         } else {
-            None
+            if path.exists() {
+                return Err(StateFailure::new("state_exists", "状态文件已存在。"));
+            }
+            let state = BatchState {
+                schema_version: 2,
+                stage: "book_export".into(),
+                cwd: cwd_text,
+                parameters,
+                inputs,
+                results: Vec::new(),
+            };
+            persist(path, &state).map_err(|error| {
+                if error.kind() == io::ErrorKind::AlreadyExists {
+                    StateFailure::new("state_exists", "状态文件已存在。")
+                } else {
+                    StateFailure::new(
+                        "state_io",
+                        state_io_message("无法创建批次状态文件", path, &error),
+                    )
+                }
+            })?;
+            Ok(Some(state))
         }
-    } else {
-        if matches!(&options.action, Action::Export(export) if export.resume) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "--resume 需要 --state-file。",
-            ));
-        }
-        None
+    })();
+    let mut state = match state_result {
+        Ok(state) => state,
+        Err(failure) => return report_state_failure(options, &failure, stdout),
     };
     let mut buffered = Vec::new();
     let mut out = io::BufWriter::new(&mut buffered);
@@ -865,11 +971,20 @@ pub(crate) fn execute(options: &Options, stdout: &mut impl Write) -> io::Result<
         if let Some(state) = &mut state
             && !cancelled
         {
-            let value = serde_json::to_value(&report).map_err(io::Error::other)?;
+            let Ok(value) = serde_json::to_value(&report) else {
+                let failure = StateFailure::new("state_io", "无法序列化批次结果，批次状态未更新。");
+                return report_state_failure(options, &failure, stdout);
+            };
             state.results.push(value);
             // Replace atomically after every completed input; resume never republishes a recorded item.
-            let path = state_path.expect("state path");
-            update_state(path, state)?;
+            let state_file = state_path.expect("state path");
+            if let Err(error) = update_state(state_file, state) {
+                let failure = StateFailure::new(
+                    "state_io",
+                    state_io_message("无法写入批次状态文件", state_file, &error),
+                );
+                return report_state_failure(options, &failure, stdout);
+            }
         }
         if options.json && state.is_none() {
             if index != completed {

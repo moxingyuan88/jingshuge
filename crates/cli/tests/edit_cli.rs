@@ -157,6 +157,21 @@ fn split_plan_and_split_chapter_insert_a_new_chapter() {
         0,
     );
     assert_eq!(exported["results"][0]["result"]["chapters"], 3);
+    let receipt = &exported["results"][0]["result"];
+    assert_eq!(receipt["source_oversized_chapter_count"], 1);
+    assert_eq!(receipt["oversized_chapter_count"], 0);
+    assert!(
+        receipt.get("warnings").is_none(),
+        "已切分解决的超大章不应再留在 warnings：{exported}"
+    );
+    let after_split = json(
+        &fixture.run(["structure", "--json", "--summary", "拆分后.txt"]),
+        0,
+    );
+    assert_eq!(
+        after_split["results"][0]["result"]["oversized_chapters"],
+        serde_json::json!([])
+    );
     let text = fs::read_to_string(&out).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines[0], "第一章 长章");
@@ -585,6 +600,8 @@ fn export_reports_oversized_warning_and_checks_the_epub() {
     let result = &report["results"][0]["result"];
     assert_eq!(result["epub_check"]["valid"], true);
     assert_eq!(result["epub_check"]["errors"], serde_json::json!([]));
+    assert_eq!(result["source_oversized_chapter_count"], 1);
+    assert_eq!(result["oversized_chapter_count"], 1);
     let warnings = result["warnings"].as_array().unwrap();
     assert_eq!(warnings.len(), 1);
     assert!(warnings[0].as_str().unwrap().contains("split-plan"));

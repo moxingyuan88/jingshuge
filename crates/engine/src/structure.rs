@@ -667,7 +667,7 @@ pub(crate) fn parse_with_progress<E>(
     let mut result = BookStructure {
         total_lines: book.lines.len(),
         decoded_utf8_bytes: text.len(),
-        nul_character_count: text.bytes().filter(|&b| b == 0).count(),
+        nul_character_count: crate::ebook::nul_character_count(text),
         strict_count,
         segment_loose,
         loose,

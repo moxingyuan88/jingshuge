@@ -299,6 +299,7 @@ pub(crate) fn rules_pack_json_schema() -> serde_json::Value {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 60,
+                "pattern": "^[^\\r\\n\\x00]*$",
                 "description": "1–60 个字符的单行识别名称，不含换行或 NUL。"
             },
             "cleanup": { "type": "array", "items": { "type": "string" }, "description": "追加的逐行规则。" },

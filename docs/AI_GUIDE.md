@@ -8,7 +8,7 @@
 - 需要复核清理建议（广告、分隔线、水印）、修改章名卷名、设置卷首、切分超大章、插入或替换正文。
 - 需要与桌面端一致的导出计划（书名、作者、封面、版式、阅读器预设、原书 CSS 开关）。
 
-命令名是 `jingshuge-cli`，短别名 `jsg`、长一点的别名 `txt2epub` 与它完全等价；安装版里的 `jingshuge.exe` 是图形界面，不要用它跑命令行。安装版把专用 shim 目录（`%LOCALAPPDATA%\JingShuGe\cli`）加入用户 PATH（内含上述三个名字的 `.cmd` 转发脚本），并自动清理旧版留在 PATH 中的安装根目录。所有命令非交互，`--json`（或纯 ASCII 转义的 `--json-ascii`）可放在命令前或命令后；参数很多或命令行转义麻烦时可用 `--args-file 参数.json`（UTF-8 JSON 字符串数组，首元素为子命令名，上限 4 MiB，不嵌套，数组内相对路径按当前工作目录解析）；有疑问先看 `jingshuge-cli <命令> --help`（`export_edit` / `export-edit` 是 `export` 的等价别名，也可正常 `--help`）。
+命令名是 `jingshuge-cli`，短别名 `jsg`、长一点的别名 `txt2epub` 与它完全等价；安装版里的 `jingshuge.exe` 是图形界面，不要用它跑命令行。安装版把专用 shim 目录（`%LOCALAPPDATA%\JingShuGe\cli`）加入用户 PATH（内含上述三个名字的 `.cmd` 转发脚本），并自动清理旧版留在 PATH 中的安装根目录。所有命令非交互，`--json`（或纯 ASCII 转义的 `--json-ascii`）可放在命令前或命令后；参数很多或命令行转义麻烦时可用 `--args-file 参数.json`（UTF-8 JSON 字符串数组，首元素为子命令名，上限 4 MiB，不嵌套，数组内相对路径按当前工作目录解析；`--json` 写在数组内或命令行上均可，两边同时写视为一次，不报重复）；有疑问先看 `jingshuge-cli <命令> --help`（`export_edit` / `export-edit` 是 `export` 的等价别名，也可正常 `--help`）。
 
 ## 五步流程
 
@@ -21,9 +21,9 @@
 3. 看正文：`jingshuge-cli lines --json --fingerprint <指纹> --start 100 --count 30 书稿.txt`
    只读，最多 200 行；任何修订前先用它确认原文与行号（EPUB 与 DOCX 的插图锚点在 `lines` 中都显示为 `[插图]`，含插图锚点的行——包括行内图所在行——受保护不能改）。
 4. 导出：`jingshuge-cli export --json --fingerprint <指纹> --apply-all --out 成品.epub 书稿.txt`
-   不带清理选项时保留每一行；EPUB 输入默认不合并段落并保留插图/封面/目录/富样式/脚注；DOCX 输入默认保留插图/富样式/脚注与书签链接（不继承封面，默认 `merge_lines=false`，导出 TXT 时插图写 `[插图]`、表格格间写 Tab）；导出成功的结果里有 `warnings`（如超大章）与 `epub_check`（成品自检）。
+   不带清理选项时保留每一行；EPUB 输入默认不合并段落并保留插图/封面/目录/富样式/脚注；DOCX 输入默认保留插图/富样式/脚注与书签链接（不继承封面，默认 `merge_lines=false`，导出 TXT 时插图写 `[插图]`、表格格间写 Tab）；导出成功的结果里有 `warnings`（仅当成品仍有超大章时出现）、`oversized_chapter_count`（成品剩余超大章数，`--split` 后按最终结构重算）、`source_oversized_chapter_count`（源稿超大章数）与 `epub_check`（成品自检）。
 5. 验收：`jingshuge-cli verify --json 成品.epub`
-   看 `results[0].valid`、`errors`、`warnings`；`checks` 是 14 项明细（章号缺口/重复只进 warnings，不影响 `valid`）。
+   看 `results[0].valid`、`errors`、`warnings`；`checks` 是 14 项明细（章号缺口/重复只进 warnings，不影响 `valid`）。`verify` 的 `volumes` 是带 `epub:type="part"` 的卷分区页数（无显式卷页为 0），与导出回执 `volumes`（分卷数）口径不同，不要直接比较。
 
 退出码：`0` 全部成功、`1` 文件或输出失败（仍输出 JSON 报告，逐本看 `error`）、`2` 参数错误、`130` 取消。
 
@@ -31,6 +31,7 @@
 
 | 任务 | 写法 |
 | --- | --- |
+| 看结构时使用 `--rules-file`（含 `exclude`） | `structure --json --rules-file 规则.json 书稿.txt`：`structure`、`headings`、`split-plan`、`review`、`export` 都接受同一组清理选项，规则包 `exclude` 同步影响目录与 `chapter_index`；其余清理选项在 `structure`/`headings` 中只校验、不改变结构结果 |
 | 只看不改 | `inspect`、`structure`、`headings`、`lines`、`review`、`split-plan`、`verify` 都是只读 |
 | 采纳全部清理建议 | `export --json --fingerprint <指纹> --apply-all --out 成品.epub 书稿.txt` |
 | 只采纳指定行 | `export --json --accept 3,5 --fingerprint <指纹> --out 成品.txt 书稿.txt`（保护选项需与复核时一致） |
@@ -68,10 +69,11 @@
 
 | 看到什么 | 含义与做法 |
 | --- | --- |
-| 退出码 2；`error.code` 为 `invalid_arguments`（带 `--json` 或 `--json-ascii` 时） | 参数写错（也可能是 `--args-file` 读取或格式问题）。`error.message` 会点名出错的选项、字段或参数文件原因，例如“未知选项：--bogus”“导出计划无效：unknown field `authors`, expected one of …”。按提示改参数或读 `--help` / `capabilities --json` |
-| `results[].error.code` 为 `read_failed` | 文件不存在或无权限；`operation` 与 `kind` 给出细因（`not_found` 等），`message` 为中文原因。TXT 编码错误 `code` 为 `decode_failed` |
+| 退出码 2；`error.code` 为 `invalid_arguments`（带 `--json` 或 `--json-ascii` 时） | 参数写错（也可能是 `--args-file` 读取或格式问题），例如“未知选项：--bogus”“--count 范围是 1 到 200。”“--plan 不能与 --accept 同用。”。`error.message` 会点名出错的选项或原因，按提示改参数或读 `--help` / `capabilities --json`。注意：导出计划或规则包内部的格式错误不是参数错误，而是退出码 1 的 `review_failed`/`export_failed`（见下文） |
+| `results[].error.code` 为 `read_failed` / `decode_failed` / `unsupported_extension` / `not_a_regular_file` / `too_many_lines` / `file_too_large` | 出现在 `inspect`、`structure`、`headings`（对 TXT 直接使用这些码；对 EPUB/DOCX 把 `input.not_found`/`input.permission_denied`/`input.read_failed` 映射为 `read_failed`、`input.not_file` 映射为 `not_a_regular_file`、`input.unsupported` 映射为 `unsupported_extension`）。`read_failed` 附 `operation` 与 `kind`（`not_found` 等），`decode_failed` 附 `encoding`，`message` 为中文原因 |
+| `input.not_found` / `input.permission_denied` / `input.not_file` / `input.read_failed` / `input.decode_failed` / `input.unsupported` / `input.changed` / `input.limit_exceeded` / `input.invalid_archive` / `cleanup.invalid` / `engine.failed` | `lines` 与 `split-plan` 直接返回这些引擎错误码（`structure`/`headings` 的清理选项无效也是 `cleanup.invalid`，EPUB/DOCX 的其余引擎码同样透传）；`message` 有中文说明，不要对同一坏包或过期指纹盲目重试。`input.changed` 表示指纹过期，重新 `review` |
 | `unsupported_extension` | 扩展名不在 TXT/EPUB/DOCX 之内（`verify`/`audit` 只收 `.epub`）。改用正确扩展名 |
-| `input.invalid_archive` / `input.limit_exceeded` / `input.unsupported`（在 `inspect`/`structure`/`headings`/`lines` 中） | EPUB/DOCX 包损坏、超过资源限额或不受支持；`message` 有中文说明，不要对同一坏包盲目重试 |
+| `review_failed` / `export_failed` | `review`/`export` 的每一项失败（文件不存在、TXT 编码错误、坏 EPUB/DOCX 压缩包、导出计划或规则包格式错误、选中行已受保护、`verify` 之外的目标已存在等）都使用这两个码之一，细因在中文 `message` 里（例如“未找到书稿，请重新选择文件。”“无法打开电子书，请检查文件和读取权限。”）。`verify`/`audit` 不使用 `error.code`，失败时看 `valid:false` 与 `errors[]` |
 | message 含“纯图片或固定版式”或“没有可提取的文字” | 这本 EPUB 提取不出正文文字（如纯漫画/扫描图），引擎拒绝导出也不会写出空书；向用户说明不支持纯图 EPUB |
 | `export_failed` 或读取报错且 message 提示“公式”或“改写为普通文本” | DOCX 含分式/上下标/矩阵等复杂 Office Math 公式（或含 `altChunk`）：先在 Word 中把公式改写为普通文本（线性公式如 `x+y=1` 可保留）、把外部嵌入内容合并进正文，再重新导入与 `review` 取新指纹；失败不会创建输出文件 |
 | message 含“无法编辑标题、空行、分隔线、受保护” | 手工修订落在了插图行（`[插图]`）或受保护行上：先用 `lines` 换到正常正文行再改 |
@@ -84,19 +86,21 @@
 | message 含“第 N 行已有明确选择” | 同一行既有采纳/保留又有手工修订：去掉其中一个 |
 | message 含“--split 第 N 章第 M 行：…” | 切分点不满足条件（该章不足 2 万字、行不在正文内、新标题不可识别或切分后为空章），按提示换行或换标题 |
 | message 含“保留行与本次清理不匹配” | `--keep` 的行号不是清理建议行：用 `review` 返回的 `rows[].line` |
-| resume 时 message 含“不匹配” | 状态文件与本次调用的工作目录、参数或输入不一致：恢复原调用参数与文件 |
+| 批处理 `--state-file`/`--resume` 失败（退出码 1，`--json` 下） | 标准输出为 `{schema_version:1, stage:"book_export", results:[], error:{code, message}}`，不再写入标准错误。`error.code`：`state_mismatch`（工作目录/导出参数/输入清单或内容哈希/结果数量不匹配，或已记账输出缺失/被改动）、`state_corrupt`（状态文件 JSON 无效或记录无效）、`state_io`（状态文件缺失/不可读写、状态目录不存在或写入失败）、`state_exists`（未加 `--resume` 但状态文件已存在）。`message` 为中文原因；按提示恢复原调用参数与文件，或换新的状态文件路径 |
 | 退出码 130 或 `cancelled` | 出现取消标记；已完成项保留，换新的标记路径重新运行或用 `--resume` |
-| 导出结果 `warnings` 提到超大章（或 `oversized_chapter_count > 0`） | 先 `structure --json --summary` 找到 `oversized_chapters`，再用 `split-plan` / `--split` 处理或接受现状；批量统计直接读回执数值字段 `oversized_chapter_count` |
+| 导出结果 `warnings` 提到超大章（或 `oversized_chapter_count > 0`） | `oversized_chapter_count` 是**导出成品中剩余**的超大章数量（`--split` 成功后按最终结构重算，已解决时该项为 `0` 且 `warnings` 省略）；`source_oversized_chapter_count` 是清理/修订前源稿的数量。剩余大于 0 时先用 `structure --json --summary` 找 `oversized_chapters`，再用 `split-plan` / `--split` 处理或接受现状 |
 | `epub_check.valid` 为 `false` | 成品自检未通过：看 `epub_check.errors`，并单独运行 `verify --json 成品.epub` 查看 14 项明细 |
 
 ## 输出约定速查
 
 - 成功：`{"schema_version":1,"stage":"…","results":[{"path":"…","result":{…}}]}`；失败项改为 `"error":{"code","message"}`，两者互斥；`structure` 的 `schema_version` 为 2。**例外**：`verify`/`audit` 的 `results[]` 每项是平铺对象（`path`、`valid`、`checks` 等直接在顶层，不包在 `result` 里）。
-- 导出回执计数：`applied` 是本次应用的修订总行数，恒等于 `cleanup_applied`（采纳的清理建议条数）+ `manual_applied`（手动修订应用处数）。核对清理效果请直接读 `cleanup_applied`；超大章数量直接读 `oversized_chapter_count`。
+- 导出回执计数：`applied` 是本次应用的修订总行数，恒等于 `cleanup_applied`（采纳的清理建议条数）+ `manual_applied`（手动修订按受影响原稿行去重的计数：`--join` 合并两行计 2，`--replace`/`--insert-before`/`--rename-heading` 单行计 1，`--replace` 多行文本替换一个原稿行仍计 1）。核对清理效果请直接读 `cleanup_applied`；`oversized_chapter_count` 是导出成品中仍有的超大章数量（`--split` 后重算，已解决为 `0` 且 `warnings` 省略），`source_oversized_chapter_count` 是源稿数量。`output_hash` 是本次输出文件字节的 SHA-256；EPUB 的 `dcterms:modified` 写入当前 UTC 秒，同一书稿跨秒重复导出时 `output_hash` 可能不同，不要跨次比较。
+- 批处理状态/恢复（`--state-file`/`--resume`）在 `--json` 下失败时输出 `{"schema_version":1,"stage":"book_export","results":[],"error":{"code":"state_mismatch|state_corrupt|state_io|state_exists","message":"…"}}`，退出码为 1，标准错误为空。
 - 带 `--json` 或 `--json-ascii` 的参数错误：`{"schema_version":1,"stage":"arguments","error":{"code":"invalid_arguments","message":"…"}}`，退出码 2，标准错误为空。若 `--args-file` 文件本身无法读取或不是合法 JSON 字符串数组，只有原始命令行（`--` 前）已带 `--json` 或 `--json-ascii` 时才输出这个 JSON 错误体，否则输出到标准错误。
 - 全部 `--json` / `--json-ascii` 输出都是单行紧凑 JSON。标准输出编码为 UTF-8（名片 `stdout_encoding: "utf-8"`）。**Windows PowerShell 5.1 下管道接 `ConvertFrom-Json` 时优先用 `--json-ascii`**（非 ASCII 全部转义成 `\uXXXX`，纯 ASCII 不受 GBK 默认解码影响，解析后中文不变）；PowerShell 7 或 Python 直接按 UTF-8 解码时用 `--json` 即可。需要摘要时：`structure --json --summary`，或只取需要的字段。
-- 只读命令都接受多个文件；`lines`、`split-plan`、`--plan` 与修订选项只接受一个文件。
-- `inspect`、`structure`、`headings`、`lines`、`review`、`split-plan`、`export` 都接受 `.txt`、`.epub`、`.docx`（不区分大小写）；只有 `verify`/`audit` 只收 `.epub`。`inspect`/`structure`/`headings` 的 `error` 同样含 `message`。
+- 只读命令都接受多个文件；`lines`、`split-plan`、`--plan` 与修订选项只接受一个文件。`structure` 与 `headings` 也接受与 `review`/`export` 相同的清理选项，其中只有规则包 `exclude` 会改变卷章/候选判定。
+- `inspect`、`structure`、`headings`、`lines`、`review`、`split-plan`、`export` 都接受 `.txt`、`.epub`、`.docx`（不区分大小写）；只有 `verify`/`audit` 只收 `.epub`。`inspect`/`structure`/`headings` 的 `error` 同样含 `message`；`inspect`/`structure` 的 `nul_character_count` 不含 EPUB/DOCX 内部图片锚点（正常带插图电子书为 `0`）。
+- 标准 JSON Schema（`plan_json_schema`/`rules_pack_json_schema`）用于结构、类型、范围与基本格式预检（含 `volume_starts[].name` 允许空串、非空 `font_file` 须配非空 `font_name`、ISBN 位数形态、`YYYY-MM-DD` 形态、规则包 `name` 不含换行/NUL）；ISBN 校验和、真实日历日期、封面/字体文件读取等语义校验以 CLI 运行时中文报错为准。
 - EPUB 输入默认保留封面/插图/原目录/富样式/脚注且不合并段落；DOCX 输入默认保留支持的插图/直接富样式/表格/脚注与书签内部链接（不继承封面，目录按导入文本章标题生成）。两者行号与指纹都针对提取后的文本，段内软换行（`<br/>`）不占新行号。`capabilities --json` 的 `input_notes`（`epub_preservation` 与 `docx_preservation`/`docx_defaults`/`docx_limits`）、`plan_schema` 与标准 JSON Schema 键 `plan_json_schema` 已写明这些规则与边界；JSON 规则包的标准 Schema 在 `rules_pack_json_schema`。仓库 `tool/batch_export.py` 只随源码仓库提供（发行包不含 `tool/`），调用已安装或解压版的 `jingshuge-cli.exe` 即可。
 
 ## 注意

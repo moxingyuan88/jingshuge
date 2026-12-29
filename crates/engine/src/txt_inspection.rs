@@ -394,7 +394,8 @@ pub(crate) fn inspect_decoded(
         encoding,
         input_bytes,
         decoded_characters: u64::try_from(text.chars().count()).unwrap_or(u64::MAX),
-        nul_character_count: text.bytes().map(|byte| u64::from(byte == 0)).sum(),
+        nul_character_count: u64::try_from(crate::ebook::nul_character_count(text))
+            .unwrap_or(u64::MAX),
         total_lines: 0,
         strict_candidate_count: 0,
         loose_candidate_count: 0,

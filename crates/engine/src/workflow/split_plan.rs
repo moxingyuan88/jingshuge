@@ -580,6 +580,7 @@ fn validate_cuts(
     text: &str,
     before: &BookStructure,
     allow: &[String],
+    exclusions: &crate::structure::Exclusions,
     chapter_index: usize,
     cuts: &mut [SplitCut],
     toc_locked: bool,
@@ -612,7 +613,7 @@ fn validate_cuts(
     let after = if toc_locked {
         crate::source_outline::after_edits(&revised, before, &changes, &selected, &selected)
     } else {
-        crate::structure::parse_book(&revised)
+        crate::structure::parse_book_with(&revised, exclusions)
     };
     let manual_lines = selected.clone();
     let inserted = outline_guard::inserted_line_starts(&changes, &selected, &manual_lines);
@@ -662,6 +663,7 @@ fn try_plan(
     text: &str,
     book: &BookStructure,
     allow: &[String],
+    exclusions: &crate::structure::Exclusions,
     chapter_index: usize,
     chapter: &Chapter,
     analysis: &Analysis<'_>,
@@ -676,7 +678,15 @@ fn try_plan(
     );
     let segments = balanced_segments(&atoms)?;
     let mut cuts = cut_for(&analysis.body, &atoms, &segments, chapter, chapter_index);
-    let segments = validate_cuts(text, book, allow, chapter_index, &mut cuts, toc_locked)?;
+    let segments = validate_cuts(
+        text,
+        book,
+        allow,
+        exclusions,
+        chapter_index,
+        &mut cuts,
+        toc_locked,
+    )?;
     Some((cuts, segments))
 }
 
@@ -685,6 +695,7 @@ fn effective_plan(
     text: &str,
     book: &BookStructure,
     allow: &[String],
+    exclusions: &crate::structure::Exclusions,
     chapter_index: usize,
     chapter: &Chapter,
     analysis: &Analysis<'_>,
@@ -714,6 +725,7 @@ fn effective_plan(
                 text,
                 book,
                 allow,
+                exclusions,
                 chapter_index,
                 chapter,
                 analysis,
@@ -725,6 +737,7 @@ fn effective_plan(
                 text,
                 book,
                 allow,
+                exclusions,
                 chapter_index,
                 chapter,
                 analysis,
@@ -737,6 +750,7 @@ fn effective_plan(
             text,
             book,
             allow,
+            exclusions,
             chapter_index,
             chapter,
             analysis,
@@ -748,6 +762,7 @@ fn effective_plan(
                 text,
                 book,
                 allow,
+                exclusions,
                 chapter_index,
                 chapter,
                 analysis,
@@ -798,12 +813,8 @@ pub(super) fn plan(
 ) -> Result<SplitPlan, EngineError> {
     with_document(path, |text, _, _, _, info| {
         checked(text, Some(expected))?;
-        cleanup::validate_custom(allow).map_err(EngineError::cleanup)?;
-        let book = super::source_book(
-            text,
-            info.outline.as_ref(),
-            &crate::structure::Exclusions::default(),
-        );
+        let exclusions = cleanup::exclusions(allow).map_err(EngineError::cleanup)?;
+        let book = super::source_book(text, info.outline.as_ref(), &exclusions);
         let toc_locked = info.outline.is_some() && book.chapter_count() > 0;
         let chapters: Vec<_> = book
             .volumes
@@ -822,6 +833,7 @@ pub(super) fn plan(
             text,
             &book,
             allow,
+            &exclusions,
             chapter_index,
             chapter,
             &analysis,

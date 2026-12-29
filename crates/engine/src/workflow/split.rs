@@ -69,12 +69,8 @@ pub(super) fn preview_chapter_split(
     }
     with_document(path, |text, _, _, _, info| {
         checked(text, Some(expected))?;
-        crate::cleanup::validate_custom(allow).map_err(EngineError::cleanup)?;
-        let book = super::source_book(
-            text,
-            info.outline.as_ref(),
-            &crate::structure::Exclusions::default(),
-        );
+        let exclusions = crate::cleanup::exclusions(allow).map_err(EngineError::cleanup)?;
+        let book = super::source_book(text, info.outline.as_ref(), &exclusions);
         let toc_locked = info.outline.is_some() && book.chapter_count() > 0;
         let chapters: Vec<_> = book
             .volumes
@@ -106,7 +102,7 @@ pub(super) fn preview_chapter_split(
             let manual_lines: HashSet<usize> = HashSet::from([line]);
             crate::source_outline::after_edits(&revised, &book, &changes, &selected, &manual_lines)
         } else {
-            crate::structure::parse_book(&revised)
+            crate::structure::parse_book_with(&revised, &exclusions)
         };
         let manual_lines: HashSet<usize> = HashSet::from([line]);
         let inserted = outline_guard::inserted_line_starts(&changes, &selected, &manual_lines);

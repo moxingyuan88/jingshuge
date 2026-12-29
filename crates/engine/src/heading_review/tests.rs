@@ -1,4 +1,5 @@
 use super::*;
+use crate::structure::parse_book;
 
 const LONG: &str = "修缮员照着纸条走到东墙，砖缝里却只露出一颗木钉。\n木钉后面牵着一根红细线，沿着天花板一直通往北屋。\n两个人搬来了梯子。";
 const SHORT: &str = "开门。\n出去。\n下雨了。";

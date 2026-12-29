@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::chapter_candidate::parse_number;
 use crate::chapter_candidate::utf16_len;
-use crate::structure::{BookStructure, check_line_budget, parse_book};
+use crate::structure::{BookStructure, Exclusions, check_line_budget, parse_book_with};
 use crate::txt_inspection::{TxtInspectionError, logical_lines, with_decoded};
 
 /// Layout names describe the two recurring heading shapes.
@@ -36,9 +36,20 @@ pub struct HeadingSuggestion {
 /// # Errors
 /// Returns an inspection error if reading, decoding or input limits fail.
 pub fn review_txt(path: &Path) -> Result<Vec<HeadingSuggestion>, TxtInspectionError> {
+    review_txt_with(path, &Exclusions::default())
+}
+
+/// [`review_txt`] 的带排除规则版本，章首判定与 `structure` 保持一致。
+///
+/// # Errors
+/// 与 [`review_txt`] 相同：输入非法或读取失败时返回结构化错误。
+pub fn review_txt_with(
+    path: &Path,
+    exclusions: &Exclusions,
+) -> Result<Vec<HeadingSuggestion>, TxtInspectionError> {
     with_decoded(path, |text, _, _| {
         check_line_budget(text)?;
-        Ok(scan(text, &parse_book(text)))
+        Ok(scan(text, &parse_book_with(text, exclusions)))
     })?
 }
 
