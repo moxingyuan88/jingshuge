@@ -115,7 +115,7 @@ class SessionController extends ChangeNotifier {
         return;
       }
       home.privateCopyMessage = '已从私有副本恢复书稿。';
-      home.adoptProbe(book, accepted: snapshot.accepted);
+      home.adoptProbe(book, accepted: snapshot.accepted, kept: snapshot.kept);
       manual.replaceAll(snapshot.revisions);
       cover.adopt(snapshot.cover);
       cover.selectTemplate(snapshot.template);
@@ -235,6 +235,7 @@ class SessionController extends ChangeNotifier {
       template: draft.template,
       cover: cover.cover,
       accepted: {...home.acceptedLines},
+      kept: {...home.keptLines},
       revisions: manual.revisions,
     );
   }

@@ -107,36 +107,13 @@ class _ReviewChoice extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final shape = BorderRadius.circular(4);
-    return Material(
-      color: selected ? color.withValues(alpha: .14) : palette.cardRaised,
-      borderRadius: shape,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          height: 26,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: shape,
-            border: Border.all(color: selected ? color : palette.line),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: DeskType.caption,
-              height: 1.2,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: selected ? color : palette.inkSoft,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ChoiceButton(
+    label: label,
+    selected: selected,
+    onTap: onTap,
+    compact: true,
+    radius: 4,
+  );
 }
 
 class _ReviewNavItem extends StatelessWidget {
@@ -144,6 +121,7 @@ class _ReviewNavItem extends StatelessWidget {
     super.key,
     required this.label,
     required this.count,
+    required this.status,
     required this.selected,
     required this.expanded,
     required this.expandKey,
@@ -155,6 +133,7 @@ class _ReviewNavItem extends StatelessWidget {
 
   final String label;
   final int count;
+  final CleanupCategorySummary status;
   final bool selected;
   final bool expanded;
   final Key expandKey;
@@ -206,7 +185,19 @@ class _ReviewNavItem extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 2),
+              const SizedBox(width: 4),
+              Tooltip(
+                message: status.detail,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 86),
+                  child: ReviewCategoryBadge(
+                    key: ValueKey('review-status-$label'),
+                    label: status.label,
+                    resolved: status.resolved,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
               Text(
                 '$count',
                 style: TextStyle(
@@ -329,53 +320,6 @@ class _ReviewPagerButton extends StatelessWidget {
               color: enabled
                   ? palette.inkSoft
                   : palette.inkFaint.withValues(alpha: .35),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ReviewFootButton extends StatelessWidget {
-  const _ReviewFootButton({
-    super.key,
-    required this.label,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final shape = BorderRadius.circular(5);
-    return Opacity(
-      opacity: enabled ? 1 : .45,
-      child: Material(
-        color: palette.cardRaised,
-        borderRadius: shape,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: enabled ? onTap : null,
-          child: Container(
-            height: 28,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: shape,
-              border: Border.all(color: palette.line),
-            ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: DeskType.caption,
-                color: palette.inkSoft,
-              ),
             ),
           ),
         ),

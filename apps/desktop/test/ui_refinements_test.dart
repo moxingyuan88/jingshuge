@@ -294,6 +294,78 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'eight unnamed volumes stay separated and first-volume tooltip is correct',
+    (tester) async {
+      tester.view.physicalSize = const Size(1180, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final inspection = BookInspection(
+        encoding: 'UTF-8',
+        inputBytes: 4000,
+        characterCount: 1600,
+        lineCount: 160,
+        strictCandidateCount: 16,
+        looseOnlyCandidateCount: 0,
+        previewTruncated: false,
+        candidates: const [],
+        fingerprint: 'unnamed-volumes',
+        outline: BookOutline(
+          volumeCount: 8,
+          chapterCount: 16,
+          loose: false,
+          repeatedHeaders: 0,
+          recoveredNumbers: 0,
+          volumes: [
+            for (var v = 0; v < 8; v++)
+              OutlineVolume(
+                name: v.isEven ? '' : '  ',
+                startLine: v * 20 + 1,
+                chapterCount: 2,
+                chapters: [
+                  for (var c = 0; c < 2; c++)
+                    OutlineChapter(
+                      index: v * 2 + c,
+                      title: '合成章节 ${v * 2 + c + 1}',
+                      number: c + 1,
+                      startLine: v * 20 + c * 10 + 1,
+                      endLineInclusive: v * 20 + c * 10 + 10,
+                      characterCount: 100,
+                    ),
+                ],
+              ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: DeskTheme.light,
+          home: Scaffold(body: OutlineWorkspace(inspection: inspection)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (var v = 0; v < 8; v++) {
+        expect(find.byKey(ValueKey('outline-group-$v')), findsOneWidget);
+        expect(find.text('第 ${v + 1} 卷'), findsWidgets);
+      }
+      expect(find.text('合成章节 1'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('outline-group-0')));
+      await tester.pumpAndSettle();
+      expect(find.text('合成章节 1'), findsOneWidget);
+      expect(find.text('合成章节 3'), findsNothing);
+      expect(find.byTooltip('第 1 卷 · 合成章节 1'), findsOneWidget);
+      expect(find.byTooltip('全书 · 合成章节 1'), findsNothing);
+      await tester.ensureVisible(find.byKey(const ValueKey('outline-group-1')));
+      await tester.tap(find.byKey(const ValueKey('outline-group-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('合成章节 3'), findsOneWidget);
+      expect(find.byTooltip('第 2 卷 · 合成章节 3'), findsOneWidget);
+      expect(inspection.outline!.volumes.first.name, '');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('desktop outline folds named volumes and large chapters', (
     tester,
   ) async {

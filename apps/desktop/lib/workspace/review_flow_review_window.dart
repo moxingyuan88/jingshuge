@@ -24,16 +24,23 @@ extension _FlowWindow on ReviewFlowState {
       final hit =
           item != null &&
           (_reviewCategory == '全部' || _categoryFor(item) == _reviewCategory);
-      final clean = item != null && !_keptLines.contains(line);
+      final clean = item != null && _willClean(item);
       final current = line == currentLine;
+      final pending = item != null && _reviewDecision(item) == null;
       final Color? background = item == null
           ? null
+          : pending
+          ? palette.goldWash
           : clean
           ? (hit ? palette.cinnabarWash : palette.cinnabarFaint)
           : (hit ? palette.jadeWash : palette.jadeWash.withValues(alpha: .08));
       final borderColor = item == null
           ? Colors.transparent
-          : (clean ? palette.cinnabar : palette.jade);
+          : (pending
+                ? palette.gold
+                : clean
+                ? palette.cinnabar
+                : palette.jade);
       final textColor = item == null
           ? palette.inkSoft
           : (hit ? palette.ink : palette.inkFaint);
@@ -69,17 +76,13 @@ extension _FlowWindow on ReviewFlowState {
                 ),
                 const SizedBox(width: 7),
                 Expanded(
-                  child: Text(
+                  child: _reviewDiffText(
                     display,
-                    style: TextStyle(
-                      fontSize: compact ? DeskType.label : DeskType.body,
-                      height: 1.6,
-                      color: textColor,
-                      decoration: clean
-                          ? TextDecoration.lineThrough
-                          : TextDecoration.none,
-                      decorationColor: palette.inkFaint,
-                    ),
+                    item,
+                    clean: clean,
+                    compact: compact,
+                    palette: palette,
+                    fallbackColor: textColor,
                   ),
                 ),
               ],
@@ -98,7 +101,11 @@ extension _FlowWindow on ReviewFlowState {
                   children: [
                     _ReviewLineToggle(
                       key: ValueKey('review-line-toggle-$line'),
-                      label: clean ? '清除' : '保留',
+                      label: _reviewDecision(item) == null
+                          ? '待确认'
+                          : clean
+                          ? '采纳清理'
+                          : '保留原文',
                       clean: clean,
                       onTap: () => _toggleReviewLine(sourceIndex),
                     ),
@@ -214,7 +221,9 @@ extension _FlowWindow on ReviewFlowState {
                 child: InkWell(
                   onTap: () => _toggleReviewLine(sourceIndex),
                   child: Tooltip(
-                    message: clean ? '这一行会清掉，点一下改成保留' : '这一行会留着，点一下改成清除',
+                    message: clean
+                        ? '采用当前清理或修订结果；点一下改为保留原文'
+                        : '保留原文；点一下重新采纳清理建议',
                     waitDuration: const Duration(milliseconds: 600),
                     child: content,
                   ),
@@ -240,6 +249,91 @@ extension _FlowWindow on ReviewFlowState {
     return widgets;
   }
 
+  Widget _reviewDiffText(
+    String original,
+    bridge.ReviewRow? item, {
+    required bool clean,
+    required bool compact,
+    required DeskPalette palette,
+    required Color fallbackColor,
+  }) {
+    final style = TextStyle(
+      fontSize: compact ? DeskType.label : DeskType.body,
+      height: 1.6,
+      color: fallbackColor,
+    );
+    if (item == null) return Text(original, style: style);
+    if (_reviewDecision(item) == null) {
+      final diff = CleanupTextChange.between(
+        item.original,
+        item.deleteLine ? '' : item.replacement,
+      );
+      return ReviewHitText(
+        prefix: diff.prefix,
+        hit: diff.removed,
+        suffix: diff.suffix,
+        label: '规则命中 · 待确认，暂未采纳',
+        compact: true,
+      );
+    }
+    if (!clean) return Text(original, style: style);
+
+    // Diff the complete original against the actual persisted decision.
+    // Never compare a truncated snippet against a full replacement.
+    original = item.original;
+    final joining =
+        _manual.containsKey(item.line) && _manual[item.line] == null;
+    final replacement = joining
+        ? '${item.original}${_reviewWindowLines[item.line + 1] ?? ''}'
+        : _manual[item.line] ??
+              _decisions[item.line] ??
+              (item.deleteLine ? '' : item.replacement);
+    if (replacement.isEmpty) {
+      return Text.rich(
+        TextSpan(
+          text: original,
+          style: style.copyWith(
+            color: palette.inkSoft,
+            backgroundColor: palette.cinnabarWash,
+            decoration: TextDecoration.lineThrough,
+            decorationColor: palette.cinnabar,
+          ),
+        ),
+        key: const ValueKey('review-diff-deleted'),
+      );
+    }
+    if (replacement == original) return Text(original, style: style);
+
+    final change = CleanupTextChange.between(original, replacement);
+    final parts = <InlineSpan>[
+      TextSpan(text: change.prefix),
+      if (change.removed.isNotEmpty)
+        TextSpan(
+          text: change.removed,
+          style: style.copyWith(
+            color: palette.inkSoft,
+            backgroundColor: palette.cinnabarWash,
+            decoration: TextDecoration.lineThrough,
+            decorationColor: palette.cinnabar,
+          ),
+        ),
+      if (change.inserted.isNotEmpty)
+        TextSpan(
+          text: change.inserted,
+          style: style.copyWith(
+            color: palette.jade,
+            backgroundColor: palette.jadeWash,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      TextSpan(text: change.suffix),
+    ];
+    return Text.rich(
+      TextSpan(style: style, children: parts),
+      key: const ValueKey('review-diff-replacement'),
+    );
+  }
+
   List<String> _processedParagraphs(int from, int to) {
     final rowsByLine = <int, bridge.ReviewRow>{
       for (final row in _page?.rows ?? const <bridge.ReviewRow>[])
@@ -259,7 +353,9 @@ extension _FlowWindow on ReviewFlowState {
         line++;
         continue;
       }
-      if (_keptLines.contains(line)) {
+      if (_keptLines.contains(line) ||
+          (rowsByLine[line] != null &&
+              _reviewDecision(rowsByLine[line]!) == null)) {
         result.add(trimmed);
         line++;
         continue;

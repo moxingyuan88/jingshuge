@@ -56,7 +56,15 @@ class BodyLinePreview {
 }
 
 /// Default gateway backed by flutter_rust_bridge and the generated shared API.
-class RustEngineGateway implements EngineGateway {
+abstract interface class SourceContextReader {
+  Future<List<String>> readSourceLines(
+    BookProbeResult book,
+    int start,
+    int count,
+  );
+}
+
+class RustEngineGateway implements EngineGateway, SourceContextReader {
   RustEngineGateway(this._platform);
 
   final AppPlatform _platform;
@@ -110,6 +118,21 @@ class RustEngineGateway implements EngineGateway {
   }
 
   @override
+  Future<List<String>> readSourceLines(
+    BookProbeResult book,
+    int start,
+    int count,
+  ) async {
+    final range = await rust_api.previewLargeLines(
+      path: book.path,
+      fingerprint: book.fingerprint,
+      startLine: start,
+      count: count,
+    );
+    return range.lines;
+  }
+
+  @override
   Future<BodyLinePreview> previewLine(BookProbeResult book, int line) async {
     try {
       final row = await rust_api.previewBodyLine(
@@ -152,7 +175,7 @@ class RustEngineGateway implements EngineGateway {
       chapterIndex += volume.chapters.length;
     }
     final plan = rust_api.DesktopPlan(
-      keepLines: const [],
+      keepLines: request.keptLines,
       author: options.author.trim(),
       coverPng: options.coverPng ?? Uint8List(0),
       volumeStarts: volumeStarts,

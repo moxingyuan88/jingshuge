@@ -19,6 +19,13 @@ class ManualRevisionController extends ChangeNotifier {
   bool loading = false;
   String? lineError;
   String? actionError;
+  int? selectedSourceLine;
+  void selectSourceLine(int line) {
+    if (selectedSourceLine == line) return;
+    selectedSourceLine = line;
+    _notify();
+  }
+
   String lineDraft = '';
   String replacementDraft = '';
 
@@ -36,6 +43,7 @@ class ManualRevisionController extends ChangeNotifier {
     _notify();
     try {
       final preview = await engine.previewLine(book, line);
+      if (!identical(book, currentBook())) return;
       loadedLine = preview.line;
       original = preview.original;
       next = preview.next;
@@ -69,6 +77,21 @@ class ManualRevisionController extends ChangeNotifier {
     _notify();
   }
 
+  bool saveReplacementAt(int line, String text) {
+    final previous = _store[line];
+    _store.remove(line);
+    actionError = _store.add(
+      ManualRevision(
+        line: line,
+        kind: ManualRevisionKind.replace,
+        replacement: text.trim(),
+      ),
+    );
+    if (actionError != null && previous != null) _store.add(previous);
+    _notify();
+    return actionError == null;
+  }
+
   void addJoin() {
     final line = loadedLine;
     if (line == null) return;
@@ -91,6 +114,7 @@ class ManualRevisionController extends ChangeNotifier {
 
   void clearAll() {
     _store.clear();
+    selectedSourceLine = null;
     lineDraft = '';
     replacementDraft = '';
     loadedLine = null;

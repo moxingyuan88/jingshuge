@@ -5,10 +5,11 @@ extension _FlowCleanup on ReviewFlowState {
     final palette = context.palette;
     final count = _page?.total ?? 0;
     final note = switch (_cleanTab) {
-      _CleanTab.review => '共 $count 项 · 先选左侧行，再逐条核对',
+      _CleanTab.review => '杂质清理 / 正文修订 · 共 $count 项',
       _CleanTab.large =>
-        '共 ${_large.length} 个超 2 万字章节 · 待确认 ${_pendingLarge.length} 个',
-      _CleanTab.protect => '命中的整行不参与清理',
+        '结构检查 · 超大章 ${_large.length} 个 · 待确认 ${_pendingLarge.length} 个',
+      _CleanTab.protect => '规则与例外 · 命中的整行不参与清理',
+      _CleanTab.manual => '正文修订 · 按原稿位置改写与接句',
     };
     return DeskCard(
       padding: short ? DeskGrid.compactPanel : DeskGrid.panel,
@@ -20,7 +21,7 @@ extension _FlowCleanup on ReviewFlowState {
             note: note,
             compact: true,
             trailing: Text(
-              '自动清理 $_automatic 条',
+              '默认采纳 $_automatic 条',
               style: TextStyle(
                 fontSize: DeskType.label,
                 fontWeight: FontWeight.w600,
@@ -38,12 +39,18 @@ extension _FlowCleanup on ReviewFlowState {
                 runSpacing: 5,
                 children: [
                   _CleanSectionButton(
-                    label: '清理建议',
+                    label: '杂质清理',
                     selected: _cleanTab == _CleanTab.review,
                     onTap: _busy ? null : () => _switchClean(_CleanTab.review),
                   ),
                   _CleanSectionButton(
-                    label: _pendingLarge.isEmpty ? '超大章' : '超大章',
+                    label: '正文修订',
+                    key: const ValueKey('cleanup-manual-section'),
+                    selected: _cleanTab == _CleanTab.manual,
+                    onTap: _busy ? null : () => _switchClean(_CleanTab.manual),
+                  ),
+                  _CleanSectionButton(
+                    label: '结构检查',
                     key: const ValueKey('cleanup-large-section'),
                     badge: _pendingLarge.isEmpty ? null : _pendingLarge.length,
                     selected: _cleanTab == _CleanTab.large,
@@ -86,11 +93,114 @@ extension _FlowCleanup on ReviewFlowState {
                 _CleanTab.review => _review(wide, short),
                 _CleanTab.large => _largeChapters(wide, short),
                 _CleanTab.protect => _words(),
+                _CleanTab.manual => _bodyRevisionPage(),
               },
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _bodyRevisionPage() {
+    final row = _current;
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        const Text('从杂质复核选中原稿位置后，可在这里改写正文或接上下一行。标题与分隔线受结构保护。'),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.icon(
+            key: const ValueKey('manual-select-paragraph'),
+            onPressed: _previewingLine
+                ? null
+                : () async {
+                    final line = await showDialog<int>(
+                      context: context,
+                      builder: (_) => BodyParagraphPicker(
+                        lineCount:
+                            widget.inspection?.lineCount ??
+                            _reviewTotalLines ??
+                            1,
+                        initialLine: row?.line ?? 1,
+                        read: (start, count) async =>
+                            (await widget.loadLargeLines(
+                              path: widget.path,
+                              fingerprint: widget.fingerprint,
+                              startLine: start,
+                              count: count,
+                            )).lines,
+                        chapters: [
+                          for (final volume
+                              in widget.inspection?.outline?.volumes ??
+                                  <OutlineVolume>[])
+                            for (final chapter in volume.chapters)
+                              (title: chapter.title, line: chapter.startLine),
+                        ],
+                      ),
+                    );
+                    if (!mounted || line == null) return;
+                    _line.text = '$line';
+                    await _previewLine();
+                  },
+            icon: const Icon(Icons.menu_book_outlined),
+            label: const Text('选取正文段落'),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (row != null) ...[
+          Text('当前原稿第 ${row.line} 行 · ${row.reason}'),
+          const SizedBox(height: 8),
+          SelectableText(row.original),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.icon(
+              onPressed: _previewingLine
+                  ? null
+                  : () {
+                      _line.text = '${row.line}';
+                      unawaited(_previewLine());
+                    },
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('修订当前原稿行'),
+            ),
+          ),
+        ],
+        for (final entry in _manual.entries)
+          ListTile(
+            title: Text(
+              '原稿第 ${entry.key} 行 · ${entry.value == null ? '接句' : '改写'}',
+            ),
+            subtitle: Text(
+              entry.value ?? '与下一行接句',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            onTap: () {
+              _line.text = '${entry.key}';
+              unawaited(_previewLine());
+            },
+          ),
+        const SizedBox(height: 16),
+        Text(
+          '已保存 ${_manual.length + _decisions.length} 处正文修订。保存后可返回杂质清理核对实际结果。',
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            onPressed: _previewingLine
+                ? null
+                : () {
+                    _line.clear();
+                    unawaited(_previewLine());
+                  },
+            child: const Text('高级：按其他原稿行号修订'),
+          ),
+        ),
+      ],
     );
   }
 

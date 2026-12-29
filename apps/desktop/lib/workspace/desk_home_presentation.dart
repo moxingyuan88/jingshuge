@@ -45,9 +45,8 @@ extension DeskHomePresentation on DeskHomeState {
             initialAuthor: _simpleDraftAuthor ?? result.suggestedAuthor,
             preferences: _prefs,
             store: widget.store,
-            load: widget.reviewLoader ?? bridge.reviewBook,
-            loadLargeLines:
-                widget.reviewLargeLinesLoader ?? bridge.previewLargeLines,
+            load: _loadPreparedReview,
+            loadLargeLines: _loadPreparedLines,
             write: widget.reviewWriter,
             onRestoreVolumes: _setVolumeStarts,
             volumeStarts: _volumeStarts,
@@ -85,32 +84,58 @@ extension DeskHomePresentation on DeskHomeState {
 
   Widget _pageBody() {
     final margin = MediaQuery.sizeOf(context).width < 620 ? 12.0 : 22.0;
-    if (_view == _DeskView.history) {
-      return Padding(
-        padding: EdgeInsets.fromLTRB(margin, 14, margin, 16),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1040),
-            child: DeskHistoryView(
-              store: widget.store,
-              outputDirectory: _prefs.effectiveOutputDirectory,
-            ),
-          ),
-        ),
-      );
-    }
     return Padding(
-      padding: EdgeInsets.fromLTRB(margin, 14, margin, 16),
-      child: SingleChildScrollView(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960),
-            child: const DeskAboutView(),
+      padding: EdgeInsets.all(margin),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1040),
+          child: DeskHistoryView(
+            store: widget.store,
+            outputDirectory: _prefs.effectiveOutputDirectory,
           ),
         ),
       ),
     );
   }
+
+  Future<void> _showSettingsAbout() => showDialog<void>(
+    context: context,
+    builder: (context) => Dialog(
+      key: const ValueKey('settings-about-dialog'),
+      child: SizedBox(
+        width: 720,
+        height: math.min(740, MediaQuery.sizeOf(context).height - 80),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      '关于与致谢',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('settings-about-close'),
+                    tooltip: '返回设置',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Expanded(child: DeskAboutView()),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _settingsOverlay(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
@@ -149,10 +174,7 @@ extension DeskHomePresentation on DeskHomeState {
                   customCleanupValidator: widget.customCleanupValidator,
                   onChanged: _setPreferences,
                   onClose: _closeSettings,
-                  onAbout: () {
-                    _switchView(_DeskView.about);
-                    unawaited(_closeSettings());
-                  },
+                  onAbout: () => unawaited(_showSettingsAbout()),
                 ),
               ),
             ),

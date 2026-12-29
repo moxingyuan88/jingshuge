@@ -48,7 +48,7 @@ class FakePlatform implements AppPlatform {
 }
 
 /// In-memory engine gateway with configurable responses.
-class FakeEngine implements EngineGateway {
+class FakeEngine implements EngineGateway, SourceContextReader {
   FakeEngine({
     this.message = '净书阁 Rust 引擎已就绪，安卓',
     this.probeResult = const BookProbeResult(
@@ -100,6 +100,16 @@ class FakeEngine implements EngineGateway {
     total: reviewRows.length,
     rows: reviewRows.skip(offset).toList(),
   );
+
+  @override
+  Future<List<String>> readSourceLines(
+    BookProbeResult book,
+    int start,
+    int count,
+  ) async => [
+    for (var i = 0; i < count; i++)
+      i == count - 1 ? (linePreview.next ?? '') : linePreview.original,
+  ];
 
   @override
   Future<BodyLinePreview> previewLine(BookProbeResult book, int line) async =>

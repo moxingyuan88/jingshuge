@@ -48,9 +48,11 @@ class ExportRequest {
     required this.book,
     required this.options,
     required this.accepted,
+    this.keptLines = const [],
   });
 
   final BookProbeResult book;
   final ExportOptions options;
   final List<CleanupSuggestion> accepted;
+  final List<int> keptLines;
 }

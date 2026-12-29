@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:jingshuge_cover_art/choice_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 目录分组：保留原始卷名用于判断是否真有卷名，displayName 用于显示。
+/// 目录分组：卷边界由 groups 保留，name 为原始卷名，displayName 为显示名。
 class OutlineGroup<T> {
   const OutlineGroup({
     required this.name,
@@ -41,8 +41,8 @@ class CollapsibleOutlineController {
 }
 
 /// 章节结构折叠列表（桌面与安卓共用）：
-/// - 多卷且有卷名：默认按卷收起，点击卷名平滑展开该卷；卷内超过 50 章只显示头 20 + 尾 20 章，中间点击展开。
-/// - 只有单卷或无卷名：直接平铺，超过头尾合计数量（默认 40）只显示头 20 + 尾 20 章，中间点击展开。
+/// - 多卷：无论是否有卷名都按卷收起，空名显示第 N 卷；卷内超过 50 章只显示头 20 + 尾 20 章，中间点击展开。
+/// - 只有单卷：直接平铺，超过头尾合计数量（默认 40）只显示头 20 + 尾 20 章，中间点击展开。
 /// 组件自身不滚动（收缩包裹），放在外层 ListView 中统一滚动。
 class CollapsibleOutline<T> extends StatefulWidget {
   const CollapsibleOutline({
@@ -97,9 +97,7 @@ class _CollapsibleOutlineState<T> extends State<CollapsibleOutline<T>> {
   final Set<int> _expandedMiddles = <int>{};
   final Map<int, GlobalKey> _itemKeys = <int, GlobalKey>{};
 
-  bool get _useVolumes =>
-      widget.groups.length > 1 &&
-      widget.groups.any((group) => group.hasRealName);
+  bool get _useVolumes => widget.groups.length > 1;
 
   @override
   void initState() {
@@ -245,9 +243,7 @@ class _CollapsibleOutlineState<T> extends State<CollapsibleOutline<T>> {
     }
 
     if (!_useVolumes) {
-      final all = <T>[
-        for (final group in widget.groups) ...group.chapters,
-      ];
+      final all = <T>[for (final group in widget.groups) ...group.chapters];
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: widget.compact ? 2 : 0),
         child: _foldedChapters(
@@ -285,6 +281,11 @@ class _CollapsibleOutlineState<T> extends State<CollapsibleOutline<T>> {
     ColorScheme colors,
   ) {
     final expanded = _expandedGroups.contains(index);
+    final displayName = group.displayName.trim().isNotEmpty
+        ? group.displayName.trim()
+        : group.hasRealName
+        ? group.name.trim()
+        : '第 ${index + 1} 卷';
     final radius = BorderRadius.circular(widget.compact ? 7 : 14);
     return Padding(
       padding: EdgeInsets.only(bottom: widget.compact ? 6 : 10),
@@ -325,9 +326,9 @@ class _CollapsibleOutlineState<T> extends State<CollapsibleOutline<T>> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Tooltip(
-                          message: group.displayName,
+                          message: displayName,
                           child: Text(
-                            group.displayName,
+                            displayName,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -401,11 +402,7 @@ class _CollapsibleOutlineState<T> extends State<CollapsibleOutline<T>> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < items.length; i++)
-            _chapterEntry(
-              items[i],
-              globalStart + i,
-              indented: indented,
-            ),
+            _chapterEntry(items[i], globalStart + i, indented: indented),
         ],
       );
     }
@@ -425,11 +422,7 @@ class _CollapsibleOutlineState<T> extends State<CollapsibleOutline<T>> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = plan.head; i < tailStart; i++)
-                _chapterEntry(
-                  items[i],
-                  globalStart + i,
-                  indented: indented,
-                ),
+                _chapterEntry(items[i], globalStart + i, indented: indented),
             ],
           ),
         ),
@@ -480,11 +473,7 @@ class _CollapsibleOutlineState<T> extends State<CollapsibleOutline<T>> {
     );
   }
 
-  Widget _chapterEntry(
-    T item,
-    int globalIndex, {
-    required bool indented,
-  }) {
+  Widget _chapterEntry(T item, int globalIndex, {required bool indented}) {
     final key = _itemKeys.putIfAbsent(globalIndex, GlobalKey.new);
     final selected = widget.isSelected?.call(item) ?? false;
     final onTap = widget.onChapterTap == null

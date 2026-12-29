@@ -23,6 +23,7 @@ class SessionSnapshot {
     this.template = const CoverTemplate(),
     this.cover,
     this.accepted = const <int>{},
+    this.kept,
     this.revisions = const <ManualRevision>[],
   });
 
@@ -39,6 +40,7 @@ class SessionSnapshot {
   final CoverTemplate template;
   final CoverImage? cover;
   final Set<int> accepted;
+  final Set<int>? kept;
   final List<ManualRevision> revisions;
 
   Map<String, Object?> encode() {
@@ -84,6 +86,7 @@ class SessionSnapshot {
           'height': image.height,
         },
       'accepted': accepted.toList()..sort(),
+      if (kept != null) 'kept': kept!.toList()..sort(),
       'revisions': [
         for (final revision in revisions)
           {
@@ -138,6 +141,7 @@ class SessionSnapshot {
       template: _template(templateJson is Map ? templateJson : const {}),
       cover: cover,
       accepted: _accepted(acceptedJson),
+      kept: json.containsKey('kept') ? _accepted(json['kept']) : null,
       revisions: _revisions(revisionsJson),
     );
   }

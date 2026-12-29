@@ -11,6 +11,7 @@ import 'package:jingshuge_desktop/workspace/desk_home.dart';
 import 'package:jingshuge_desktop/workspace/desk_theme.dart';
 import 'package:jingshuge_desktop/workspace/desktop_data.dart';
 import 'package:jingshuge_desktop/workspace/review_flow.dart';
+import 'package:jingshuge_desktop/workspace/outline_workspace.dart';
 import 'package:jingshuge_desktop/workspace/update_check.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -112,8 +113,8 @@ class _LatestUpdateChecker extends UpdateChecker {
   @override
   Future<UpdateCheckResult> check() async => const UpdateCheckResult(
     state: UpdateCheckState.latest,
-    current: '2.5.3',
-    latest: '2.5.3',
+    current: '2.6.0',
+    latest: '2.6.0',
   );
 }
 
@@ -406,24 +407,225 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final outputDir = File(reviewOutput!).parent.path;
+    await _saveScreenshot(tester, key, '$outputDir/desktop-pending.png');
     await tester.tap(find.text('保留原文'));
     await tester.pumpAndSettle();
-    expect(find.text('已保留'), findsOneWidget);
-    expect(find.text('清除 0 · 保留 1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('review-category-其他')), findsOneWidget);
+    await tester.tap(find.text('保留原文'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('review-completed-collapsed')),
+      findsOneWidget,
+    );
+    await _saveScreenshot(tester, key, '$outputDir/desktop-folded.png');
+    await tester.tap(find.byKey(const ValueKey('review-category-章尾与网址')));
+    await tester.pumpAndSettle();
+    expect(find.text('已保留原文'), findsOneWidget);
+    expect(find.text('采纳清理 0 · 保留原文 1'), findsOneWidget);
     await tester.tap(find.text('广告类'));
     await tester.pumpAndSettle();
     expect(find.textContaining('定位 19'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('review-toggle-inline-editor')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('revision')),
       '山雨初晴，檐下已放晴。',
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('采纳修订'));
+    await tester.tap(find.text('保存修订'));
     await tester.pumpAndSettle();
-    expect(find.text('已采纳'), findsOneWidget);
+    expect(find.text('已自定义修订'), findsOneWidget);
     expect(find.textContaining('未加载分组暂按原文显示'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await _saveScreenshot(tester, key, reviewOutput!);
+    await _saveScreenshot(tester, key, reviewOutput);
+  }, skip: reviewOutput == null || !Platform.isWindows);
+
+  testWidgets('renders all five cross-group issues expanded', (tester) async {
+    _setWindow(tester);
+    await _loadFonts(tester);
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: DeskTheme.light,
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(18),
+              child: ReviewFlow(
+                path: 'synthetic-five.txt',
+                fingerprint: 'test',
+                inspection: _inspection,
+                onStepChanged: (_) {},
+                loadLargeLines:
+                    ({
+                      required path,
+                      required fingerprint,
+                      required startLine,
+                      required count,
+                    }) async => api.BodyRange(
+                      startLine: startLine,
+                      lines: [
+                        for (var i = 0; i < count; i++)
+                          '合成正文第 ${startLine + i} 行',
+                      ],
+                    ),
+                load:
+                    ({
+                      required path,
+                      required fingerprint,
+                      required allowlist,
+                      required offset,
+                    }) async => api.ReviewPage(
+                      total: 287,
+                      offset: offset,
+                      rows: [
+                        for (var i = offset; i < offset + 128 && i < 287; i++)
+                          api.ReviewRow(
+                            line: i + 10,
+                            reason: const [0, 128, 129, 256, 286].contains(i)
+                                ? '多余话术排行'
+                                : '广告',
+                            deleteLine: true,
+                            original: '合成建议 ${i + 1}',
+                            replacement: '',
+                          ),
+                      ],
+                    ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final line in [10, 138, 139, 266, 296]) {
+      expect(
+        find.byKey(ValueKey('review-category-item-$line')),
+        findsOneWidget,
+      );
+    }
+    expect(find.text('待确认 5'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _saveScreenshot(
+      tester,
+      key,
+      '${File(reviewOutput!).parent.path}/desktop-five-issues.png',
+    );
+  }, skip: reviewOutput == null || !Platform.isWindows);
+
+  testWidgets('renders about inside settings with no home about entry', (
+    tester,
+  ) async {
+    _setWindow(tester);
+    await _loadFonts(tester);
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: DeskTheme.light,
+          home: const DeskHome(
+            preferences: DesktopPreferences(autoCheckUpdates: false),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('关于'), findsNothing);
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('关于与致谢'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-about-dialog')), findsOneWidget);
+    expect(find.text('查看应用内开源许可'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _saveScreenshot(
+      tester,
+      key,
+      '${File(reviewOutput!).parent.path}/desktop-settings-about.png',
+    );
+  }, skip: reviewOutput == null || !Platform.isWindows);
+
+  testWidgets('renders eight unnamed volumes with matching chapter groups', (
+    tester,
+  ) async {
+    _setWindow(tester);
+    await _loadFonts(tester);
+    final key = GlobalKey();
+    final inspection = BookInspection(
+      encoding: 'UTF-8',
+      inputBytes: 24000,
+      characterCount: 48000,
+      lineCount: 480,
+      strictCandidateCount: 24,
+      looseOnlyCandidateCount: 0,
+      previewTruncated: false,
+      candidates: const [],
+      fingerprint: 'synthetic-unnamed-volumes',
+      outline: BookOutline(
+        volumeCount: 8,
+        chapterCount: 24,
+        loose: false,
+        repeatedHeaders: 0,
+        recoveredNumbers: 0,
+        volumes: [
+          for (var v = 0; v < 8; v++)
+            OutlineVolume(
+              name: '',
+              startLine: v * 60 + 1,
+              chapterCount: 3,
+              chapters: [
+                for (var c = 0; c < 3; c++)
+                  OutlineChapter(
+                    index: v * 3 + c,
+                    title: '合成章节 ${v * 3 + c + 1}',
+                    number: c + 1,
+                    startLine: v * 60 + c * 20 + 1,
+                    endLineInclusive: v * 60 + c * 20 + 20,
+                    characterCount: 2000,
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: DeskTheme.light,
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(18),
+              child: OutlineWorkspace(inspection: inspection),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (var v = 0; v < 8; v++) {
+      expect(find.byKey(ValueKey('outline-group-$v')), findsOneWidget);
+    }
+    await _saveScreenshot(
+      tester,
+      key,
+      '${File(reviewOutput!).parent.path}/desktop-unnamed-volumes.png',
+    );
+    await tester.tap(find.byKey(const ValueKey('outline-group-0')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('第 1 卷 · 合成章节 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _saveScreenshot(
+      tester,
+      key,
+      '${File(reviewOutput).parent.path}/desktop-first-volume.png',
+    );
   }, skip: reviewOutput == null || !Platform.isWindows);
 
   final docsDir = Platform.environment['JINGSHUGE_DOCS_SHOTS_DIR'];
@@ -608,7 +810,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('check-update')));
     await tester.pumpAndSettle();
-    expect(find.text('已是最新版 v2.5.3。'), findsOneWidget);
+    expect(find.text('已是最新版 v2.6.0。'), findsOneWidget);
     await save(lightKey, '07-settings-update.png');
 
     await tester.pumpWidget(const SizedBox.shrink());

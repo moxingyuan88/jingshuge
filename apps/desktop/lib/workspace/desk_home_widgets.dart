@@ -312,12 +312,6 @@ class _DeskTopBar extends StatelessWidget {
             selected: view == _DeskView.history,
             onTap: () => onView(_DeskView.history),
           ),
-          const SizedBox(width: 4),
-          _NavButton(
-            label: '关于',
-            selected: view == _DeskView.about,
-            onTap: () => onView(_DeskView.about),
-          ),
         ],
       ),
     );

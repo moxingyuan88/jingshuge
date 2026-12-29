@@ -1,7 +1,7 @@
 name: jingshuge_desktop
 description: "Windows desktop workspace for JingShuGe."
 publish_to: 'none'
-version: 2.5.3
+version: 2.6.0
 
 environment:
   sdk: ^3.14.3
@@ -15,6 +15,8 @@ dependencies:
     path: ../../packages/cover_art
   jingshuge_reader_profile:
     path: ../../packages/reader_profile
+  jingshuge_cleanup_review:
+    path: ../../packages/cleanup_review
   flutter:
     sdk: flutter
 

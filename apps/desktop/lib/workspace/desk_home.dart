@@ -1,4 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:jingshuge_cleanup_review/review_page_cache.dart';
+import 'package:jingshuge_cleanup_review/cleanup_review.dart';
+
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -38,7 +43,7 @@ const _bookTypes = XTypeGroup(
 
 const _stepLabels = DeskStepBar.defaultLabels;
 
-enum _DeskView { convert, history, about }
+enum _DeskView { convert, history }
 
 class DeskHome extends StatefulWidget {
   const DeskHome({
@@ -94,6 +99,138 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
   Map<int, String> _volumeStarts = <int, String>{};
   int _step = 0;
   bool _reviewStarted = false;
+  String? _reviewCacheKey;
+  ReviewPageCache<bridge.ReviewPage, bridge.ReviewRow>? _reviewCache;
+
+  ReviewPageCache<bridge.ReviewPage, bridge.ReviewRow> _preparedReview(
+    String path,
+    String fingerprint,
+    List<String> allowlist,
+  ) {
+    final key = jsonEncode([path, fingerprint, allowlist]);
+    if (_reviewCacheKey != key) {
+      _reviewCache?.dispose();
+      _reviewCacheKey = key;
+      final words = List<String>.of(allowlist);
+      _reviewCache = ReviewPageCache(
+        read: (offset) => (widget.reviewLoader ?? bridge.reviewBook)(
+          path: path,
+          fingerprint: fingerprint,
+          allowlist: words,
+          offset: offset,
+        ),
+        rowsOf: (page) => page.rows,
+        totalOf: (page) => page.total,
+        lineOf: (row) => row.line,
+      );
+    }
+    return _reviewCache!;
+  }
+
+  Future<bridge.ReviewPage> _loadPreparedReview({
+    required String path,
+    required String fingerprint,
+    required List<String> allowlist,
+    required int offset,
+  }) => _preparedReview(path, fingerprint, allowlist).load(offset);
+
+  final Map<(String, String, int, int), Future<bridge.BodyRange>>
+  _preparedSource = {};
+
+  Future<bridge.BodyRange> _loadPreparedLines({
+    required String path,
+    required String fingerprint,
+    required int startLine,
+    required int count,
+  }) {
+    final key = (path, fingerprint, startLine, count);
+    final cached = _preparedSource[key];
+    if (cached != null) return cached;
+    if (_preparedSource.length >= 4) {
+      _preparedSource.remove(_preparedSource.keys.first);
+    }
+    late final Future<bridge.BodyRange> request;
+    request =
+        Future<bridge.BodyRange>.sync(
+          () => (widget.reviewLargeLinesLoader ?? bridge.previewLargeLines)(
+            path: path,
+            fingerprint: fingerprint,
+            startLine: startLine,
+            count: count,
+          ),
+        ).catchError((Object error, StackTrace stack) {
+          if (identical(_preparedSource[key], request)) {
+            _preparedSource.remove(key);
+          }
+          Error.throwWithStackTrace(error, stack);
+        });
+    _preparedSource[key] = request;
+    return request;
+  }
+
+  Future<void> _warmReviewSource(
+    String path,
+    String fingerprint,
+    int line,
+  ) async {
+    try {
+      await _loadPreparedLines(
+        path: path,
+        fingerprint: fingerprint,
+        startLine: math.max(1, line - 4),
+        count: desktopReviewWindowSpan,
+      );
+    } on Object {
+      // Reading a first-screen window is optional; foreground can retry.
+    }
+  }
+
+  void _preloadReview() {
+    final book = _book;
+    final result = _inspection.inspection;
+    if (book == null ||
+        result == null ||
+        (!widget.engineConnected && widget.reviewLoader == null)) {
+      return;
+    }
+    final cache = _preparedReview(book.path, result.fingerprint, [
+      ..._prefs.protectedWords,
+      ..._prefs.customCleanupEntries,
+    ]);
+    // Background only: the arrival animation never waits for a long book.
+    unawaited(() async {
+      try {
+        await cache.preload();
+        if (!mounted || !identical(cache, _reviewCache)) return;
+        final rows = cache.cachedRows;
+        final first = rows.firstOrNull;
+        final pending = rows
+            .where(
+              (row) =>
+                  CleanupReviewCategory.defaultDecisionForReason(row.reason) ==
+                  null,
+            )
+            .firstOrNull;
+        // At most two first-screen windows, never the complete book body.
+        await Future.wait([
+          if (first != null)
+            _warmReviewSource(book.path, result.fingerprint, first.line),
+          if (pending != null)
+            _warmReviewSource(book.path, result.fingerprint, pending.line),
+        ]);
+      } on Object {
+        // Failed pages are evicted; foreground/retry can load them again.
+      }
+    }());
+  }
+
+  void _clearPreparedReview() {
+    _reviewCache?.dispose();
+    _reviewCache = null;
+    _reviewCacheKey = null;
+    _preparedSource.clear();
+  }
+
   GlobalKey<ReviewFlowState> _review = GlobalKey<ReviewFlowState>();
   _DeskView _view = _DeskView.convert;
   DesktopPreferences? _localPreferences;
@@ -198,6 +335,7 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
   void dispose() {
     _toastTimer?.cancel();
     _sessionController.dispose();
+    _clearPreparedReview();
     _settingsController.dispose();
     _modeProgress.dispose();
     super.dispose();
@@ -267,6 +405,13 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
     }
     if (next.readerProfile != previous.readerProfile) {
       _review.currentState?.applyReaderProfile(next.readerProfile);
+    }
+    if (_step < 2 &&
+        (jsonEncode(previous.protectedWords) !=
+                jsonEncode(next.protectedWords) ||
+            jsonEncode(previous.customCleanupEntries) !=
+                jsonEncode(next.customCleanupEntries))) {
+      _preloadReview();
     }
     widget.onPreferencesChanged?.call(next);
   }
@@ -375,6 +520,7 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
   void _resetWorkbench() {
     _sessionController.cancel();
     ++_inspectionRequest;
+    _clearPreparedReview();
     _reviewContentRevision++;
     setState(() {
       _book = null;
@@ -468,6 +614,7 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
       if (!mounted || replace != true) return;
     }
     final request = ++_inspectionRequest;
+    _clearPreparedReview();
     _reviewContentRevision++;
     final service = widget.inspectionService;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
@@ -505,6 +652,7 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
       final result = await service(selected.path);
       if (!mounted || request != _inspectionRequest) return;
       setState(() => _inspection = BookInspectionState.ready(result));
+      _preloadReview();
       _scheduleSessionSave();
     } on Object catch (error) {
       if (!mounted || request != _inspectionRequest) return;
@@ -1084,6 +1232,7 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
         : null;
     final service = widget.inspectionService;
     final request = ++_inspectionRequest;
+    _clearPreparedReview();
     _reviewContentRevision++;
     _sessionRestoring = true;
     setState(() {

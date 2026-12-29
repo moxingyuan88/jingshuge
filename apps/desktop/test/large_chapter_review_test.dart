@@ -383,7 +383,7 @@ void main() {
     final fake = _Fake();
     await _open(tester, fake);
     expect(find.byKey(const ValueKey('cleanup-large-section')), findsOneWidget);
-    await _tap(tester, '超大章');
+    await _tap(tester, '结构检查');
     expect(find.textContaining('卷 1 · 第 1 章 · 长章'), findsOneWidget);
     expect(find.text('待确认'), findsOneWidget);
     expect(find.text('约 3万字 · 第 1–20 行'), findsOneWidget);
@@ -420,7 +420,7 @@ void main() {
   ) async {
     final fake = _Fake();
     await _open(tester, fake);
-    await _tap(tester, '超大章');
+    await _tap(tester, '结构检查');
     await _tap(tester, '人工切分');
     expect(find.textContaining('人工切分 · 卷 1 · 第 1 章'), findsOneWidget);
     await tester.pumpAndSettle();
@@ -446,7 +446,7 @@ void main() {
     (tester) async {
       final fake = _Fake();
       await _open(tester, fake);
-      await _tap(tester, '超大章');
+      await _tap(tester, '结构检查');
       await _tap(tester, '人工切分');
       await tester.pumpAndSettle();
       final heading = find.byKey(const ValueKey('split-heading'));
@@ -467,7 +467,7 @@ void main() {
   ) async {
     final fake = _Fake();
     await _open(tester, fake, size: const Size(940, 640));
-    await _tap(tester, '超大章');
+    await _tap(tester, '结构检查');
     expect(find.textContaining('卷 1 · 第 1 章 · 长章'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -478,7 +478,7 @@ void main() {
     final store = _PlanStore();
     final fake = _Fake();
     await _open(tester, fake, store: store, inspection: _twoLargeInspection());
-    await _tap(tester, '超大章');
+    await _tap(tester, '结构检查');
     await tester.ensureVisible(find.byKey(const ValueKey('large-confirm-1')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('large-confirm-1')));
@@ -526,7 +526,7 @@ void main() {
       volumeCount: 1,
       chapterCount: 2,
     );
-    await _tap(tester, '超大章');
+    await _tap(tester, '结构检查');
     expect(find.text('建议切分'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('large-split-0')));
     await tester.pumpAndSettle();
@@ -553,7 +553,7 @@ void main() {
   ) async {
     final fake = _Fake()..planOverride = _twoCutPlan(mode: 'both');
     await _open(tester, fake, inspection: _batchInspection(mode: 'both'));
-    await _tap(tester, '超大章');
+    await _tap(tester, '结构检查');
     expect(find.text('可切，建议保留'), findsOneWidget);
     expect(find.text('确认保留原文'), findsOneWidget);
     await _tap(tester, '查看切分方案');
@@ -572,7 +572,7 @@ void main() {
     (tester) async {
       final fake = _Fake()..planOverride = _keepPlan();
       await _open(tester, fake, inspection: _batchInspection(mode: 'keep'));
-      await _tap(tester, '超大章');
+      await _tap(tester, '结构检查');
       expect(find.text('建议确认保留'), findsOneWidget);
       expect(find.textContaining('终章、合定或合集类章节'), findsOneWidget);
       expect(find.text('仍要人工切分'), findsOneWidget);

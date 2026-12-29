@@ -14,27 +14,33 @@ extension _FlowReviewPage on ReviewFlowState {
         ),
       ]);
     }
+    _observeCategoryCompletion();
+    final inventoryState = _inventoryState;
     final compact = !wide || short;
     final category = _reviewCategory;
     final categoryRows = _categoryRows;
-    final visible = _reviewIndices;
+    final cursor = inventoryState.positionIn(category, line: row.line);
     final position = page.offset + _index;
     final kept = _keptLines.contains(row.line);
-    final active = _decisions.containsKey(row.line);
+    final active = _reviewDecision(row) == CleanupReviewDecision.edited;
+    final accepted =
+        _reviewDecision(row) == CleanupReviewDecision.acceptCleanup;
     final editing = _editing;
     final grouped = page.total > ReviewFlowState._groupSize;
     final groupNumber = page.offset ~/ ReviewFlowState._groupSize + 1;
     final groupCount =
         (page.total + ReviewFlowState._groupSize - 1) ~/
         ReviewFlowState._groupSize;
-    final cleanCount = categoryRows
-        .where((item) => !_keptLines.contains(item.line))
-        .length;
+    final cleanCount = categoryRows.where(_willClean).length;
     final classAllClean =
         categoryRows.isNotEmpty && cleanCount == categoryRows.length;
-    final classAllKeep = categoryRows.isNotEmpty && cleanCount == 0;
+    final classAllKeep =
+        categoryRows.isNotEmpty &&
+        categoryRows.every(
+          (item) => _reviewDecision(item) == CleanupReviewDecision.keepOriginal,
+        );
     final categoryCounts = <String, int>{};
-    for (final item in rows) {
+    for (final item in _inventoryComplete ? _reviewInventory : rows) {
       final name = _categoryFor(item);
       categoryCounts[name] = (categoryCounts[name] ?? 0) + 1;
     }
@@ -65,6 +71,8 @@ extension _FlowReviewPage on ReviewFlowState {
     final chapters = windowStart == null || windowEnd == null
         ? const <_PreviewChapter>[]
         : _previewChaptersForRange(windowStart, windowEnd);
+    final currentChapterRows = _currentChapterRows();
+    final unconfirmedCount = _cleanupReviewState(page).progress.pending;
 
     void changeGroup(int direction) {
       final offset = page.offset + direction * ReviewFlowState._groupSize;
@@ -109,6 +117,19 @@ extension _FlowReviewPage on ReviewFlowState {
       ),
     );
 
+    Widget undoButton() => OutlinedButton.icon(
+      key: const ValueKey('review-undo-decision'),
+      onPressed: _undoLastReviewDecision,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 28),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+      ),
+      icon: const Icon(Icons.undo_rounded, size: 14),
+      label: const Text('撤销决定', style: TextStyle(fontSize: DeskType.caption)),
+    );
+
     final splitBar = Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 8 : 10,
@@ -137,7 +158,7 @@ extension _FlowReviewPage on ReviewFlowState {
               ),
               const SizedBox(width: 10),
               Text(
-                '清除 $cleanCount · 保留 ${categoryRows.length - cleanCount}',
+                '采纳清理 $cleanCount · 保留原文 ${categoryRows.where((r) => _reviewDecision(r) == CleanupReviewDecision.keepOriginal).length}',
                 style: TextStyle(
                   fontSize: DeskType.label,
                   color: palette.inkSoft,
@@ -151,7 +172,7 @@ extension _FlowReviewPage on ReviewFlowState {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '本类全部',
+                  '本组本类',
                   style: TextStyle(
                     fontSize: DeskType.caption,
                     color: palette.inkFaint,
@@ -160,7 +181,7 @@ extension _FlowReviewPage on ReviewFlowState {
                 const SizedBox(width: 6),
                 _ReviewChoice(
                   key: const ValueKey('review-class-clear'),
-                  label: '清除',
+                  label: '采纳清理',
                   selected: classAllClean,
                   color: palette.cinnabar,
                   onTap: () => _setCategoryClean(false),
@@ -288,7 +309,7 @@ extension _FlowReviewPage on ReviewFlowState {
     };
 
     final nav = Container(
-      width: compact ? 126 : 150,
+      width: compact ? 216 : 232,
       color: palette.cardSoft,
       padding: EdgeInsets.fromLTRB(6, 6, 6, compact ? 0 : 6),
       child: Column(
@@ -310,7 +331,7 @@ extension _FlowReviewPage on ReviewFlowState {
                 final labelSize = MediaQuery.textScalerOf(context)
                     .scale(DeskType.label);
                 final categoryExtent =
-                    12 + math.max(18, (labelSize * 1.5).ceil());
+                    12 + math.max(20, (labelSize * 1.5).ceil());
                 const panelExtent = 9.0;
                 const itemExtent = 23.0;
                 const pagerExtent = 18.0;
@@ -321,10 +342,15 @@ extension _FlowReviewPage on ReviewFlowState {
                     box.maxHeight -
                     categories.length * categoryExtent -
                     (expanded ? panelExtent + pagerExtent : 0);
-                final slots = (free / itemExtent).floor().clamp(
-                  1,
-                  ReviewFlowState._categoryItemPageSize,
-                );
+                final expandedCount =
+                    categoryCounts[_expandedReviewCategory] ?? 0;
+                final slots = (free / itemExtent)
+                    .floor()
+                    .clamp(
+                      math.min(5, math.max(1, expandedCount)),
+                      ReviewFlowState._categoryItemPageSize,
+                    )
+                    .toInt();
                 final list = Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -335,24 +361,46 @@ extension _FlowReviewPage on ReviewFlowState {
                           key: ValueKey('review-category-$name'),
                           label: name,
                           count: categoryCounts[name] ?? 0,
-                          selected: name == category,
+                          selected: !_reviewCollapsed && name == category,
+                          status: inventoryState.categorySummary(
+                            name,
+                            complete: _inventoryComplete,
+                          ),
                           expanded: _expandedReviewCategory == name,
                           expandKey: ValueKey('review-category-toggle-$name'),
                           expandTooltip: _expandedReviewCategory == name
                               ? '收起 $name 的问题项目'
                               : '展开 $name 的问题项目',
                           dotColor: dotColor(name),
-                          onTap: () => _switchReviewCategory(name),
-                          onToggleExpand: () => _toggleReviewCategory(name),
+                          onTap: () => unawaited(_openInventoryCategory(name)),
+                          onToggleExpand: () {
+                            if (_expandedReviewCategory == name) {
+                              _toggleReviewCategory(name);
+                            } else {
+                              unawaited(
+                                _openInventoryCategory(name, expand: true),
+                              );
+                            }
+                          },
                         ),
                       ),
                       if (_expandedReviewCategory == name)
-                        _categoryItemPanel(name, rows, slots),
+                        _categoryItemPanel(
+                          name,
+                          _inventoryComplete ? _reviewInventory : rows,
+                          slots,
+                        ),
                     ],
                   ],
                 );
-                return free < (expanded ? itemExtent : 0)
-                    ? SingleChildScrollView(child: list)
+                return free <
+                        (expanded
+                            ? math.min(slots, expandedCount) * itemExtent
+                            : 0)
+                    ? SingleChildScrollView(
+                        key: const ValueKey('review-category-scroll'),
+                        child: list,
+                      )
                     : list;
               },
             ),
@@ -361,8 +409,8 @@ extension _FlowReviewPage on ReviewFlowState {
             padding: EdgeInsets.fromLTRB(4, 2, 4, compact ? 0 : 6),
             child: Text(
               grouped
-                  ? '本组 ${page.offset + 1}–${page.offset + rows.length} · 共 ${page.total} 条待处理问题'
-                  : '共 ${rows.length} 条待处理问题',
+                  ? '本组 ${page.offset + 1}–${page.offset + rows.length} · 本组未处理 $unconfirmedCount / 共 ${page.total} 条'
+                  : '共 ${rows.length} 条 · 未处理 $unconfirmedCount',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -372,18 +420,22 @@ extension _FlowReviewPage on ReviewFlowState {
               ),
             ),
           ),
-          _ReviewFootButton(
-            key: const ValueKey('review-window-prev'),
-            label: '↑ 上翻 ${ReviewFlowState._reviewSpan} 行原文',
-            enabled: _canPageWindowBack,
-            onTap: () => _pageReviewWindow(-1),
-          ),
-          SizedBox(height: compact ? 1 : 4),
-          _ReviewFootButton(
-            key: const ValueKey('review-window-next'),
-            label: '↓ 下翻 ${ReviewFlowState._reviewSpan} 行原文',
-            enabled: _canPageWindowForward,
-            onTap: () => _pageReviewWindow(1),
+          ReviewIssueNavigation(
+            compact: true,
+            onPrevious:
+                _busy ||
+                    !_inventoryComplete ||
+                    _reviewCollapsed ||
+                    cursor.previous == null
+                ? null
+                : () => _stepReview(-1),
+            onNext:
+                _busy ||
+                    !_inventoryComplete ||
+                    _reviewCollapsed ||
+                    cursor.next == null
+                ? null
+                : () => _stepReview(1),
           ),
         ],
       ),
@@ -631,11 +683,17 @@ extension _FlowReviewPage on ReviewFlowState {
 
     Widget editor() {
       final status = kept
-          ? '已保留'
+          ? '已保留原文'
           : active
-          ? '已采纳'
-          : '将自动清理';
-      final statusColor = active ? palette.cinnabar : palette.jade;
+          ? '已自定义修订'
+          : accepted
+          ? (_decisions.containsKey(row.line) ? '已确认采纳' : '默认采纳建议')
+          : '待确认 · 暂未采纳';
+      final statusColor = _reviewDecision(row) == null
+          ? palette.gold
+          : active
+          ? palette.cinnabar
+          : palette.jade;
       final field = TextField(
         key: const ValueKey('revision'),
         controller: _edit,
@@ -651,51 +709,44 @@ extension _FlowReviewPage on ReviewFlowState {
             horizontal: 8,
             vertical: 8,
           ),
+          labelText: '本条替换文字',
           hintText: row.deleteLine ? '留空表示删除此行' : '输入替换内容',
           hintStyle: const TextStyle(fontSize: DeskType.label),
         ),
       );
-      final keepButton = OutlinedButton(
+      final keepButton = ChoiceButton(
         key: const ValueKey('review-keep-original'),
-        onPressed: () => setState(() {
+        label: '保留原文',
+        selected: kept,
+        compact: true,
+        minHeight: 32,
+        onTap: () => setState(() {
+          _captureReviewUndo([row], '保留本条原文');
           _keepLine(row.line);
           _edit.text = row.original;
           _draftLine = null;
         }),
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 32),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          visualDensity: VisualDensity.compact,
-        ),
-        child: const Text('保留原文', style: TextStyle(fontSize: DeskType.label)),
       );
-      final applyButton = FilledButton(
+      final applyButton = ChoiceButton(
         key: const ValueKey('review-apply-revision'),
-        onPressed: () => setState(() {
+        label: editing ? '保存修订' : '采纳清理',
+        selected: accepted || active,
+        compact: true,
+        minHeight: 32,
+        onTap: () => setState(() {
           if (!editing) {
             _edit.text = row.replacement;
             _draftLine = null;
           }
           _accept(row);
         }),
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, 32),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          visualDensity: VisualDensity.compact,
-        ),
-        child: Text(
-          editing ? '采纳修订' : '恢复清理',
-          style: const TextStyle(fontSize: DeskType.label),
-        ),
       );
       return Container(
         padding: EdgeInsets.fromLTRB(
           compact ? 6 : 8,
-          compact ? 4 : 6,
+          compact ? 2 : 6,
           compact ? 6 : 8,
-          compact ? 5 : 7,
+          compact ? 2 : 7,
         ),
         decoration: BoxDecoration(
           color: palette.cardSoft,
@@ -705,6 +756,19 @@ extension _FlowReviewPage on ReviewFlowState {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
+            ReviewBatchActions(
+              category: category,
+              compact: true,
+              busy: _busy || _inventoryLoading,
+              onCategory: () => _acceptReviewBatch(category),
+              onBook: () => _acceptReviewBatch(CleanupReviewCategory.all),
+              onChapter: currentChapterRows.isEmpty
+                  ? null
+                  : _acceptCurrentChapter,
+            ),
+            const SizedBox(height: 4),
+            if (_lastReviewUndo != null)
+              Align(alignment: Alignment.centerRight, child: undoButton()),
             Row(
               children: [
                 Expanded(
@@ -773,35 +837,35 @@ extension _FlowReviewPage on ReviewFlowState {
               ],
             ),
             SizedBox(height: compact ? 3 : 5),
-            LayoutBuilder(
-              builder: (context, box) {
-                if (box.maxWidth < 300) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      field,
-                      const SizedBox(height: 4),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          keepButton,
-                          const SizedBox(width: 6),
-                          applyButton,
-                        ],
-                      ),
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: field),
-                    const SizedBox(width: 6),
-                    keepButton,
-                    const SizedBox(width: 6),
-                    applyButton,
-                  ],
-                );
-              },
+            if (_inlineRevisionOpen || editing) ...[
+              field,
+              const SizedBox(height: 5),
+            ],
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                keepButton,
+                applyButton,
+                OutlinedButton(
+                  key: const ValueKey('review-toggle-inline-editor'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: () => _beforeLeaving(
+                    () => setState(
+                      () => _inlineRevisionOpen = !_inlineRevisionOpen,
+                    ),
+                  ),
+                  child: Text(
+                    _inlineRevisionOpen ? '收起编辑' : '编辑本条',
+                    style: const TextStyle(fontSize: DeskType.label),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -825,27 +889,14 @@ extension _FlowReviewPage on ReviewFlowState {
                     child: CircularProgressIndicator(strokeWidth: 1.5),
                   ),
                 ),
-              IconButton(
-                tooltip: '上一条',
-                onPressed: visible.isEmpty ? null : () => _stepReview(-1),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                visualDensity: VisualDensity.compact,
-                iconSize: 18,
-                icon: const Icon(Icons.chevron_left_rounded),
-              ),
-              IconButton(
-                tooltip: '下一条',
-                onPressed: visible.isEmpty ? null : () => _stepReview(1),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                visualDensity: VisualDensity.compact,
-                iconSize: 18,
-                icon: const Icon(Icons.chevron_right_rounded),
-              ),
             ],
           ),
-          Expanded(child: centerBody()),
+          Expanded(
+            child: Listener(
+              onPointerSignal: _scrollReviewSource,
+              child: centerBody(),
+            ),
+          ),
           editor(),
         ],
       ),
@@ -878,9 +929,48 @@ extension _FlowReviewPage on ReviewFlowState {
         children: [
           nav,
           Container(width: 1, color: palette.line),
-          Expanded(flex: 5, child: centerPane),
-          Container(width: 1, color: palette.line),
-          Expanded(flex: 4, child: rightPane),
+          if (_reviewCollapsed)
+            Expanded(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    key: const ValueKey('review-completed-collapsed'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.task_alt_rounded, size: 30),
+                      const SizedBox(height: 12),
+                      Text(
+                        _inventoryComplete
+                            ? '所有类别已处理，明细已折叠'
+                            : '正在读取清理建议 $_inventoryReadCount / ${page.total}…',
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        '清理决定在导出时生效，原稿未改。点击左侧类别可重新查看或修改。',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 12),
+                      const Text('下一步：书籍信息 → 排版 → 导出'),
+                      if (_lastReviewUndo != null) ...[
+                        const SizedBox(height: 12),
+                        undoButton(),
+                      ],
+                      if (_inventoryError != null)
+                        TextButton(
+                          onPressed: _loadCategoryInventory,
+                          child: Text(_inventoryError!),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else ...[
+            Expanded(flex: 5, child: centerPane),
+            Container(width: 1, color: palette.line),
+            Expanded(flex: 4, child: rightPane),
+          ],
         ],
       ),
     );
@@ -889,7 +979,12 @@ extension _FlowReviewPage on ReviewFlowState {
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          splitBar,
+          if (!_reviewCollapsed) splitBar,
+          if (_inventoryError != null && !_reviewCollapsed)
+            TextButton(
+              onPressed: _loadCategoryInventory,
+              child: Text(_inventoryError!),
+            ),
           SizedBox(height: compact ? 5 : 7),
           Expanded(child: split),
         ],

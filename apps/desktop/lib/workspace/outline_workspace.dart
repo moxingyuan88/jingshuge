@@ -254,9 +254,13 @@ class _OutlineWorkspaceState extends State<OutlineWorkspace> {
         );
       }
       volumes.last.chapters.add(flat);
-      volumeNameByChapter[flat.index] = volumes.last.displayName(
-        volumes.length,
-      );
+    }
+    // Resolve fallback labels after the total is known, including the first
+    // unnamed volume; otherwise its chapter tooltips incorrectly say 全书.
+    for (final volume in volumes) {
+      for (final chapter in volume.chapters) {
+        volumeNameByChapter[chapter.index] = volume.displayName(volumes.length);
+      }
     }
     // Keep an explicitly edited empty boundary visible if the outline has no
     // chapters at all, but never fabricate chapter rows.

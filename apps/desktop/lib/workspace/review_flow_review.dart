@@ -4,27 +4,266 @@ extension ReviewFlowReview on ReviewFlowState {
   bridge.ReviewRow? get _current =>
       (_page?.rows.isEmpty ?? true) ? null : _page!.rows[_index];
 
-  String _categoryFor(bridge.ReviewRow row) {
-    final reason = row.reason;
-    if (reason.contains('分隔线')) return '分隔线';
-    if (reason.contains('网址') ||
-        reason.contains('站点') ||
-        reason.contains('阅读站名') ||
-        reason == '行首站名') {
-      return '章尾与网址';
+  String _categoryFor(bridge.ReviewRow row) =>
+      CleanupReviewCategory.forReason(row.reason);
+
+  CleanupReviewDecision? _reviewDecision(bridge.ReviewRow row) {
+    if (_splits.containsKey(row.line) ||
+        _manual.containsKey(row.line) ||
+        (_manual.containsKey(row.line - 1) && _manual[row.line - 1] == null)) {
+      return CleanupReviewDecision.edited;
     }
-    if (reason.contains('广告') ||
-        reason.contains('推广') ||
-        reason.contains('水印') ||
-        reason.contains('推广账号')) {
-      return '广告类';
+    if (_keptLines.contains(row.line)) {
+      return CleanupReviewDecision.keepOriginal;
     }
-    return '其他';
+    if (_decisions.containsKey(row.line)) {
+      return _decisions[row.line] == row.replacement
+          ? CleanupReviewDecision.acceptCleanup
+          : CleanupReviewDecision.edited;
+    }
+    return CleanupReviewCategory.defaultDecisionForReason(row.reason);
+  }
+
+  bool _willClean(bridge.ReviewRow row) => switch (_reviewDecision(row)) {
+    CleanupReviewDecision.acceptCleanup || CleanupReviewDecision.edited => true,
+    _ => false,
+  };
+
+  CleanupReviewState<bridge.ReviewRow> _cleanupReviewState(
+    bridge.ReviewPage page,
+  ) => CleanupReviewState(
+    items: [
+      for (final row in page.rows)
+        CleanupReviewItem(line: row.line, reason: row.reason, value: row),
+    ],
+    decisions: {
+      for (final row in page.rows)
+        if (_reviewDecision(row) != null) row.line: _reviewDecision(row)!,
+    },
+    defaultDecisionFor: (item) =>
+        CleanupReviewCategory.defaultDecisionForReason(item.reason),
+  );
+
+  CleanupReviewState<bridge.ReviewRow> get _inventoryState =>
+      _cleanupReviewState(
+        bridge.ReviewPage(
+          total: _page?.total ?? 0,
+          offset: 0,
+          rows: _inventoryComplete ? _reviewInventory : _page?.rows ?? const [],
+        ),
+      );
+
+  void _invalidateCategoryInventory() {
+    _inventoryRequest++;
+    _inventoryLoading = false;
+    _inventoryComplete = false;
+    _inventoryAttempted = false;
+    _inventoryError = null;
+    _inventoryReadCount = 0;
+    _reviewInventory = const [];
+    _categoryFocusInitialized = false;
+    _lastCategoryPending.clear();
+  }
+
+  Future<void> _loadCategoryInventory() async {
+    if (_inventoryLoading || _page == null) return;
+    final request = ++_inventoryRequest;
+    final first = _page!;
+    final allow = [..._protected, ..._customEntries];
+    setState(() {
+      _inventoryAttempted = true;
+      _inventoryLoading = true;
+      _inventoryError = null;
+    });
+    try {
+      final rows = <bridge.ReviewRow>[];
+      final seen = <int>{};
+      var offset = 0;
+      while (true) {
+        final page = offset == 0 && first.offset == 0
+            ? first
+            : await widget.load(
+                path: widget.path,
+                fingerprint: widget.fingerprint,
+                allowlist: allow,
+                offset: offset,
+              );
+        if (!mounted || request != _inventoryRequest) return;
+        if (page.rows.isEmpty && offset < page.total) {
+          throw StateError('Incomplete category inventory');
+        }
+        for (final row in page.rows) {
+          if (!seen.add(row.line)) {
+            throw StateError('Duplicate category inventory page');
+          }
+          rows.add(row);
+        }
+        offset += page.rows.length;
+        setState(() => _inventoryReadCount = offset);
+        if (offset >= page.total) break;
+      }
+      setState(() {
+        _reviewInventory = rows;
+        _inventoryComplete = true;
+      });
+    } on Object catch (_) {
+      if (mounted && request == _inventoryRequest) {
+        setState(() => _inventoryError = '类别状态尚未完整核对，请重试。');
+      }
+    } finally {
+      if (mounted && request == _inventoryRequest) {
+        setState(() => _inventoryLoading = false);
+      }
+    }
+  }
+
+  void _observeCategoryCompletion() {
+    if (!_inventoryComplete && !_inventoryAttempted && !_inventoryLoading) {
+      _inventoryAttempted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadCategoryInventory());
+      });
+    }
+    if (!_inventoryComplete || _busy || _editing || _categoryFocusScheduled) {
+      return;
+    }
+    final state = _inventoryState;
+    final pending = {
+      for (final name in CleanupReviewCategory.values)
+        name: state.categorySummary(name, complete: true).progress.pending,
+    };
+    String? revived;
+    for (final name in CleanupReviewCategory.values.skip(1)) {
+      if (_lastCategoryPending[name] == 0 && pending[name]! > 0) {
+        revived = name;
+        break;
+      }
+    }
+    final finished =
+        !_reviewCollapsed &&
+        (_lastCategoryPending[_reviewCategory] ?? 0) > 0 &&
+        pending[_reviewCategory] == 0;
+    final focus =
+        !_categoryFocusInitialized ||
+        finished ||
+        revived != null ||
+        (_reviewCollapsed && state.progress.pending > 0);
+    _lastCategoryPending = pending;
+    if (!focus) return;
+    _categoryFocusScheduled = true;
+    final inventoryRequest = _inventoryRequest;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _categoryFocusScheduled = false;
+      if (!mounted) return;
+      if (_busy ||
+          _editing ||
+          !_inventoryComplete ||
+          inventoryRequest != _inventoryRequest) {
+        _categoryFocusInitialized = false;
+        return;
+      }
+      final currentState = _inventoryState;
+      final next =
+          revived != null &&
+              currentState
+                      .categorySummary(revived, complete: true)
+                      .progress
+                      .pending >
+                  0
+          ? revived
+          : currentState.firstPendingCategory;
+      setState(() {
+        _categoryFocusInitialized = true;
+        _reviewCollapsed = next == null;
+        _expandedReviewCategory = null;
+      });
+      if (next == null) return;
+      final item = _inventoryState
+          .visible(next)
+          .firstWhere((item) => _reviewDecision(item.value) == null);
+      final index = _reviewInventory.indexWhere((row) => row.line == item.line);
+      final offset =
+          (index ~/ ReviewFlowState._groupSize) * ReviewFlowState._groupSize;
+      if (_page?.offset != offset) await _load(offset, category: next);
+      if (!mounted || _page == null) return;
+      final selected = _page!.rows.indexWhere((row) => row.line == item.line);
+      if (selected < 0) return;
+      setState(() {
+        _reviewCategory = next;
+        _reviewCollapsed = false;
+        _expandedReviewCategory = next;
+        _select(selected);
+      });
+      _recenterReviewWindow(item.line);
+    });
+  }
+
+  Future<void> _openInventoryCategory(
+    String category, {
+    bool expand = false,
+  }) async {
+    if (_page == null) return;
+    if (_editing) {
+      _beforeLeaving(
+        () => unawaited(_openInventoryCategory(category, expand: expand)),
+      );
+      return;
+    }
+
+    final currentRows = _indicesFor(_page!, category);
+    if (currentRows.isEmpty && _inventoryComplete) {
+      final position = _reviewInventory.indexWhere(
+        (row) => _categoryFor(row) == category,
+      );
+      if (position < 0) return;
+      await _load(
+        (position ~/ ReviewFlowState._groupSize) * ReviewFlowState._groupSize,
+        category: category,
+      );
+      if (!mounted) return;
+    }
+    _beforeLeaving(() {
+      _switchReviewCategory(category);
+      setState(() {
+        _reviewCollapsed = false;
+        _categoryFocusInitialized = true;
+        if (expand) _expandedReviewCategory = category;
+      });
+    });
+  }
+
+  Future<void> _confirmCleanupBeforeExport() async {
+    var offset = 0;
+    var pending = 0;
+    final seen = <int>{};
+    while (true) {
+      final page = await widget.load(
+        path: widget.path,
+        fingerprint: widget.fingerprint,
+        allowlist: [..._protected, ..._customEntries],
+        offset: offset,
+      );
+      if (!mounted) throw StateError('Review closed');
+      if (page.rows.isEmpty && offset < page.total) {
+        throw StateError('未完整读取清理建议，导出已停止。');
+      }
+      for (final row in page.rows) {
+        if (!seen.add(row.line)) throw StateError('清理分页重复，导出已停止。');
+        if (_reviewDecision(row) == null && !_splits.containsKey(row.line)) {
+          pending++;
+        }
+      }
+      offset += page.rows.length;
+      if (offset >= page.total) break;
+    }
+    if (pending > 0) throw '还有 $pending 条清理建议待确认，请返回杂质清理，采纳或保留后再导出。';
   }
 
   List<int> _indicesFor(bridge.ReviewPage page, String category) => [
     for (final (index, row) in page.rows.indexed)
-      if (category == '全部' || _categoryFor(row) == category) index,
+      if (category == CleanupReviewCategory.all ||
+          CleanupReviewCategory.forReason(row.reason) == category)
+        index,
   ];
 
   String _defaultCategory(bridge.ReviewPage page, {String? prefer}) {
@@ -35,12 +274,6 @@ extension ReviewFlowReview on ReviewFlowState {
       return prefer;
     }
     return _categoryFor(page.rows.first);
-  }
-
-  List<int> get _reviewIndices {
-    final page = _page;
-    if (page == null) return const <int>[];
-    return _indicesFor(page, _reviewCategory);
   }
 
   List<bridge.ReviewRow> get _categoryRows => [
@@ -55,14 +288,18 @@ extension ReviewFlowReview on ReviewFlowState {
 
   bool get _canPageWindowForward {
     if (_reviewWindowLoading || _reviewWindowLines.isEmpty) return false;
-    if (_reviewWindowLines.length < ReviewFlowState._reviewSpan) return false;
     final total = _reviewTotalLines;
     if (total == null) return true;
     final start = _reviewWindowLoadedStart ?? _reviewWindowStart;
     return start + _reviewWindowLines.length - 1 < total;
   }
 
-  Future<void> _loadReviewWindow(int start) async {
+  Future<void> _loadReviewWindow(
+    int start, {
+    int count = ReviewFlowState._reviewSpan,
+    bool focusIssue = true,
+    bool alignEnd = false,
+  }) async {
     final total = _reviewTotalLines;
     var target = math.max(1, start);
     if (total != null && total > 0 && target > total) target = total;
@@ -79,7 +316,7 @@ extension ReviewFlowReview on ReviewFlowState {
         path: widget.path,
         fingerprint: widget.fingerprint,
         startLine: target,
-        count: ReviewFlowState._reviewSpan,
+        count: count,
       );
       if (!mounted || request != _reviewWindowRequest) return;
       final mapped = <int, String>{
@@ -87,7 +324,7 @@ extension ReviewFlowReview on ReviewFlowState {
           range.startLine + i: range.lines[i],
       };
       int? inferred;
-      if (range.lines.length < ReviewFlowState._reviewSpan) {
+      if (range.lines.length < count) {
         inferred = range.lines.isEmpty
             ? range.startLine - 1
             : range.startLine + range.lines.length - 1;
@@ -101,7 +338,21 @@ extension ReviewFlowReview on ReviewFlowState {
         if (inferred != null) _reviewTotalLines = inferred;
         _reviewWindowLoading = false;
       });
-      _scheduleReviewFocusScroll();
+      if (focusIssue) {
+        _scheduleReviewFocusScroll();
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted ||
+              request != _reviewWindowRequest ||
+              !_reviewWindowScroll.hasClients) {
+            return;
+          }
+          final position = _reviewWindowScroll.position;
+          position.jumpTo(
+            alignEnd ? position.maxScrollExtent : position.minScrollExtent,
+          );
+        });
+      }
     } on Object catch (error) {
       if (!mounted || request != _reviewWindowRequest) return;
       setState(() {
@@ -119,7 +370,7 @@ extension ReviewFlowReview on ReviewFlowState {
       unawaited(
         Scrollable.ensureVisible(
           target,
-          alignment: .3,
+          alignment: .5,
           duration: Duration.zero,
         ),
       );
@@ -154,19 +405,47 @@ extension ReviewFlowReview on ReviewFlowState {
   }
 
   void _pageReviewWindow(int direction) {
-    if (direction < 0 ? !_canPageWindowBack : !_canPageWindowForward) return;
-    final loaded = _reviewWindowLoadedStart ?? _reviewWindowStart;
-    var target = loaded + direction * ReviewFlowState._reviewSpan;
-    if (direction > 0) {
-      final total = _reviewTotalLines;
-      if (total != null && total >= ReviewFlowState._reviewSpan) {
-        target = math.min(total - ReviewFlowState._reviewSpan + 1, target);
-      }
-      if (target <= loaded) target = loaded + ReviewFlowState._reviewSpan;
-    } else {
-      target = math.max(1, target);
+    if (_busy ||
+        (direction < 0 ? !_canPageWindowBack : !_canPageWindowForward)) {
+      return;
     }
-    _beforeLeaving(() => unawaited(_loadReviewWindow(target)));
+    final loaded = _reviewWindowLoadedStart ?? _reviewWindowStart;
+    final target = direction > 0
+        ? loaded + _reviewWindowLines.length
+        : math.max(1, loaded - ReviewFlowState._reviewSpan);
+    final count = direction > 0 ? ReviewFlowState._reviewSpan : loaded - target;
+    // Reading adjacent source text must never commit/discard the current draft.
+    unawaited(
+      _loadReviewWindow(
+        target,
+        count: count,
+        focusIssue: false,
+        alignEnd: direction < 0,
+      ),
+    );
+  }
+
+  void _scrollReviewSource(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent ||
+        !_reviewWindowScroll.hasClients ||
+        _reviewWindowLoading ||
+        _busy) {
+      return;
+    }
+    final position = _reviewWindowScroll.position;
+    final backwards = event.scrollDelta.dy < 0;
+    final forwards = event.scrollDelta.dy > 0;
+    if ((backwards &&
+            position.pixels <= position.minScrollExtent + .5 &&
+            _canPageWindowBack) ||
+        (forwards &&
+            position.pixels >= position.maxScrollExtent - .5 &&
+            _canPageWindowForward)) {
+      GestureBinding.instance.pointerSignalResolver.register(
+        event,
+        (_) => _pageReviewWindow(backwards ? -1 : 1),
+      );
+    }
   }
 
   void _jumpReviewLine() {
@@ -186,12 +465,18 @@ extension ReviewFlowReview on ReviewFlowState {
     }
     final row = page.rows[sourceIndex];
     _beforeLeaving(() {
+      _captureReviewUndo([row], '决定第 ${row.line} 行');
       setState(() {
-        final clean = !_keptLines.contains(row.line);
+        _reviewedLines.add(row.line);
+        final clean = _willClean(row);
         if (clean) {
           _keepLine(row.line);
         } else {
           _keptLines.remove(row.line);
+          if (CleanupReviewCategory.defaultDecisionForReason(row.reason) ==
+              null) {
+            _decisions[row.line] = row.replacement;
+          }
         }
         _select(sourceIndex);
       });
@@ -206,23 +491,113 @@ extension ReviewFlowReview on ReviewFlowState {
 
   /// Keep one row original and drop any conflicting per-line override.
   void _keepLine(int line) {
+    _reviewedLines.add(line);
     _keptLines.add(line);
     _decisions.remove(line);
     _clearManualAt(line);
     _splits.remove(line);
   }
 
-  void _setCategoryClean(bool keep) {
-    final rows = _categoryRows;
-    if (rows.isEmpty) return;
+  void _captureReviewUndo(List<bridge.ReviewRow> rows, String label) {
+    _lastReviewedUndo = Set.of(_reviewedLines);
+    _lastReviewUndo = {
+      for (final row in rows)
+        row.line: _ReviewDecisionSnapshot(
+          kept: _keptLines.contains(row.line),
+          decision: _decisions[row.line],
+          hasManual: _manual.containsKey(row.line),
+          manual: _manual[row.line],
+          hasPreviousManual: _manual.containsKey(row.line - 1),
+          previousManual: _manual[row.line - 1],
+          split: _splits[row.line],
+        ),
+    };
+  }
+
+  void _undoLastReviewDecision() {
+    final snapshots = _lastReviewUndo;
+    if (snapshots == null || snapshots.isEmpty) return;
     _beforeLeaving(() {
       setState(() {
-        for (final row in rows) {
-          if (keep) {
+        // Clear the complete touched set first: adjacent snapshot restoration
+        // must not erase a manual edit restored by the preceding iteration.
+        for (final line in snapshots.keys) {
+          _manual.remove(line);
+          _manual.remove(line - 1);
+        }
+        if (_lastReviewedUndo != null) {
+          _reviewedLines
+            ..clear()
+            ..addAll(_lastReviewedUndo!);
+        }
+        for (final entry in snapshots.entries) {
+          final line = entry.key;
+          final snapshot = entry.value;
+          snapshot.kept ? _keptLines.add(line) : _keptLines.remove(line);
+          if (snapshot.decision == null) {
+            _decisions.remove(line);
+          } else {
+            _decisions[line] = snapshot.decision!;
+          }
+          if (snapshot.hasManual) _manual[line] = snapshot.manual;
+          if (snapshot.hasPreviousManual) {
+            _manual[line - 1] = snapshot.previousManual;
+          }
+          if (snapshot.split == null) {
+            _splits.remove(line);
+          } else {
+            _splits[line] = snapshot.split!;
+          }
+        }
+        _lastReviewUndo = null;
+        _lastReviewedUndo = null;
+        final row = _current;
+        if (row != null) {
+          _edit.text = _chosen(row);
+          _draftLine = null;
+        }
+      });
+    });
+  }
+
+  void _setCategoryClean(bool keep) {
+    _setReviewRowsClean(_categoryRows, keep);
+  }
+
+  void _setReviewRowsClean(List<bridge.ReviewRow> rows, bool keep) {
+    final page = _page;
+    if (page == null || rows.isEmpty) return;
+    final current = _cleanupReviewState(page);
+    final target =
+        CleanupReviewState<bridge.ReviewRow>(
+          items: [
+            for (final row in rows)
+              CleanupReviewItem(line: row.line, reason: row.reason, value: row),
+          ],
+          decisions: current.decisions,
+          defaultDecisionFor: current.defaultDecisionFor,
+        ).decideVisible(
+          CleanupReviewCategory.all,
+          keep
+              ? CleanupReviewDecision.keepOriginal
+              : CleanupReviewDecision.acceptCleanup,
+        );
+    _beforeLeaving(() {
+      _captureReviewUndo(rows, keep ? '保留本批建议' : '采纳本批清理');
+      setState(() {
+        for (final item in target.items) {
+          final row = item.value;
+          _reviewedLines.add(row.line);
+          if (target.decisionFor(item) == CleanupReviewDecision.keepOriginal) {
             _keepLine(row.line);
           } else {
             _keptLines.remove(row.line);
-            _decisions.remove(row.line);
+            if (CleanupReviewCategory.defaultDecisionForReason(row.reason) ==
+                null) {
+              _decisions[row.line] = row.replacement;
+            } else {
+              _decisions.remove(row.line);
+            }
             _clearManualAt(row.line);
             _splits.remove(row.line);
           }
@@ -233,6 +608,68 @@ extension ReviewFlowReview on ReviewFlowState {
           _draftLine = null;
         }
       });
+    });
+  }
+
+  OutlineChapter? _chapterForReviewLine(int line) {
+    final outline = widget.inspection?.outline;
+    if (outline == null) return null;
+    for (final volume in outline.volumes) {
+      for (final chapter in volume.chapters) {
+        if (line >= chapter.startLine && line <= chapter.endLineInclusive) {
+          return chapter;
+        }
+      }
+    }
+    return null;
+  }
+
+  List<bridge.ReviewRow> _currentChapterRows() {
+    final line = _current?.line;
+    final page = _page;
+    if (line == null || page == null) return const [];
+    final chapter = _chapterForReviewLine(line);
+    if (chapter == null) return const [];
+    return [
+      for (final row in page.rows)
+        if (row.line >= chapter.startLine &&
+            row.line <= chapter.endLineInclusive)
+          row,
+    ];
+  }
+
+  void _acceptCurrentChapter() {
+    final line = _current?.line;
+    final chapter = line == null ? null : _chapterForReviewLine(line);
+    if (chapter == null) return;
+    _acceptReviewBatch(CleanupReviewCategory.all, chapter: chapter);
+  }
+
+  void _acceptReviewBatch(String category, {OutlineChapter? chapter}) {
+    if (_busy || _inventoryLoading) return;
+    _beforeLeaving(
+      () => unawaited(_applyReviewBatch(category, chapter: chapter)),
+    );
+  }
+
+  Future<void> _applyReviewBatch(
+    String category, {
+    OutlineChapter? chapter,
+  }) async {
+    if (!_inventoryComplete) await _loadCategoryInventory();
+    if (!mounted || !_inventoryComplete) return;
+    _beforeLeaving(() {
+      final rows = _inventoryState
+          .cleanupCandidates(category)
+          .where(
+            (item) =>
+                chapter == null ||
+                (item.line >= chapter.startLine &&
+                    item.line <= chapter.endLineInclusive),
+          )
+          .map((item) => item.value)
+          .toList();
+      _setReviewRowsClean(rows, false);
     });
   }
 
@@ -277,7 +714,26 @@ extension ReviewFlowReview on ReviewFlowState {
     final page = _page;
     if (page == null) return;
     final index = page.rows.indexWhere((row) => row.line == target.line);
-    if (index < 0) return;
+    if (index < 0) {
+      if (!_inventoryComplete || _busy) return;
+      final position = _reviewInventory.indexWhere(
+        (row) => row.line == target.line,
+      );
+      if (position < 0) return;
+      final offset =
+          (position ~/ ReviewFlowState._groupSize) * ReviewFlowState._groupSize;
+      _beforeLeaving(
+        () => unawaited(
+          _load(
+            offset,
+            category: category,
+            selectedLine: target.line,
+            preserveCategoryPanel: true,
+          ),
+        ),
+      );
+      return;
+    }
     if (index == _index && _reviewCategory == category) {
       _recenterReviewWindow(target.line);
       return;
@@ -291,43 +747,15 @@ extension ReviewFlowReview on ReviewFlowState {
     });
   }
 
-  void _goToReviewRow(int index, {bool recenter = true}) {
-    if (index == _index && !recenter) return;
-    _beforeLeaving(() {
-      setState(() => _select(index));
-      final row = _current;
-      if (row == null) return;
-      if (recenter) {
-        _recenterReviewWindow(row.line);
-      } else {
-        _scheduleReviewFocusScroll();
-      }
-    });
-  }
-
   void _stepReview(int direction) {
-    final page = _page;
-    if (page == null || page.rows.isEmpty) return;
-    final visible = _reviewIndices;
-    if (visible.isEmpty) return;
-    final currentPosition = visible.indexOf(_index);
-    if (currentPosition >= 0) {
-      final next = currentPosition + direction;
-      if (next >= 0 && next < visible.length) {
-        _goToReviewRow(visible[next]);
-        return;
-      }
-    }
-    final grouped = page.total > ReviewFlowState._groupSize;
-    final nextOffset = page.offset + direction * ReviewFlowState._groupSize;
-    if (grouped && nextOffset >= 0 && nextOffset < page.total) {
-      _beforeLeaving(
-        () => _load(nextOffset, last: direction < 0, category: _reviewCategory),
-      );
-      return;
-    }
-    final wrap = direction > 0 ? visible.first : visible.last;
-    _goToReviewRow(wrap);
+    if (_busy || !_inventoryComplete || _reviewCollapsed) return;
+    final cursor = _inventoryState.positionIn(
+      _reviewCategory,
+      line: _current?.line,
+    );
+    final target = direction < 0 ? cursor.previous : cursor.next;
+    if (target == null) return;
+    _goToCategoryRow(_reviewCategory, target.value);
   }
 
   Future<void> _loadLargeChapterPreview(_LargeChapter chapter) async {
@@ -367,9 +795,8 @@ extension ReviewFlowReview on ReviewFlowState {
     return row != null && _draftLine == row.line;
   }
 
-  String _chosen(bridge.ReviewRow row) => _keptLines.contains(row.line)
-      ? row.original
-      : _decisions[row.line] ?? row.replacement;
+  String _chosen(bridge.ReviewRow row) =>
+      !_willClean(row) ? row.original : _decisions[row.line] ?? row.replacement;
 
   Future<void> _previewLine() async {
     if (_line.text.trim().isEmpty) {
@@ -410,8 +837,6 @@ extension ReviewFlowReview on ReviewFlowState {
     }
     final hasManual = _manual.containsKey(line);
     final conflict =
-        _keptLines.contains(line) ||
-        _decisions.containsKey(line) ||
         _splits.containsKey(line) ||
         (_manual.containsKey(line - 1) && _manual[line - 1] == null);
     if (conflict) {
@@ -441,7 +866,7 @@ extension ReviewFlowReview on ReviewFlowState {
           original: body.original,
           next: nextFree ? body.next : null,
           canRemove: hasManual,
-          initialReplacement: hasManual ? _manual[line] : null,
+          initialReplacement: hasManual ? _manual[line] : _decisions[line],
         ),
       );
       if (mounted && result != null) {
@@ -449,6 +874,8 @@ extension ReviewFlowReview on ReviewFlowState {
           if (result.remove) {
             _manual.remove(line);
           } else {
+            _keptLines.remove(line);
+            _decisions.remove(line);
             _manual[line] = result.replacement;
           }
           _line.clear();
@@ -462,10 +889,13 @@ extension ReviewFlowReview on ReviewFlowState {
   }
 
   void _accept(bridge.ReviewRow row) {
+    _captureReviewUndo([row], '修改本条决定');
+    _reviewedLines.add(row.line);
     _keptLines.remove(row.line);
     _clearManualAt(row.line);
     _splits.remove(row.line);
-    if (_edit.text == row.replacement) {
+    if (_edit.text == row.replacement &&
+        CleanupReviewCategory.defaultDecisionForReason(row.reason) != null) {
       _decisions.remove(row.line);
     } else {
       _decisions[row.line] = _edit.text;
@@ -514,6 +944,8 @@ extension ReviewFlowReview on ReviewFlowState {
     bool applyWords = false,
     bool last = false,
     String? category,
+    int? selectedLine,
+    bool preserveCategoryPanel = false,
   }) async {
     setState(() {
       _busy = true;
@@ -531,6 +963,10 @@ extension ReviewFlowReview on ReviewFlowState {
       if (!mounted) return;
       setState(() {
         if (applyWords) {
+          _invalidateCategoryInventory();
+          _lastReviewUndo = null;
+          _lastReviewedUndo = null;
+          _reviewedLines.clear();
           _protected
             ..clear()
             ..addAll(_draft);
@@ -541,8 +977,10 @@ extension ReviewFlowReview on ReviewFlowState {
         }
         _page = result;
         _draftLine = null;
-        _expandedReviewCategory = null;
-        _categoryItemPage = 0;
+        if (!preserveCategoryPanel) {
+          _expandedReviewCategory = null;
+          _categoryItemPage = 0;
+        }
         if (result.rows.isEmpty) {
           _reviewCategory = '全部';
           _select(0);
@@ -554,7 +992,12 @@ extension ReviewFlowReview on ReviewFlowState {
           final targetCategory = _defaultCategory(result, prefer: category);
           final indices = _indicesFor(result, targetCategory);
           _reviewCategory = targetCategory;
-          _select(last ? indices.last : indices.first);
+          final selected = result.rows.indexWhere(
+            (row) => row.line == selectedLine,
+          );
+          _select(
+            selected >= 0 ? selected : (last ? indices.last : indices.first),
+          );
         }
         if (showTab != null) {
           _tab = showTab;

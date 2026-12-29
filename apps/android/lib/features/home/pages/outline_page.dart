@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/book_probe.dart';
 
-/// 章节结构页：多卷有卷名时按卷折叠；单卷或无卷名只显示头尾各 20 章，
+/// 章节结构页：多卷按卷折叠（空名显示第 N 卷）；单卷只显示头尾各 20 章，
 /// 中间点击展开；卷内超过 50 章同样按头尾折叠。
 class OutlinePage extends StatelessWidget {
   const OutlinePage({super.key, required this.book});

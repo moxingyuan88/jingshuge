@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
+import 'package:jingshuge_cover_art/review_issue_navigation.dart';
+
 import 'package:flutter/services.dart' show LogicalKeyboardKey, TextInputAction;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_cover_art/workflow_module.dart';
@@ -10,6 +13,10 @@ import 'package:jingshuge_desktop/workspace/desk_theme.dart';
 import 'package:jingshuge_desktop/workspace/desktop_data.dart';
 import 'package:jingshuge_desktop/workspace/review_flow.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:jingshuge_cover_art/choice_controls.dart';
+import 'package:jingshuge_cover_art/review_hit_text.dart';
+import 'package:jingshuge_cleanup_review/cleanup_review.dart';
+import 'package:jingshuge_cover_art/review_category_badge.dart';
 
 String _destination(String base, String ext) =>
     '${r'C:\示例'}${Platform.pathSeparator}$base.$ext';
@@ -78,6 +85,7 @@ class _Fake {
   bool collision = false;
   bool long = false;
   bool failReview = false;
+  bool failLaterPage = false;
   int saves = 0;
   String? destination;
   String? name;
@@ -130,6 +138,7 @@ class _Fake {
   }) async {
     expect(fingerprint, 'fixed-hash');
     if (failReview) throw '书稿已变化';
+    if (failLaterPage && offset > 0) throw '后页暂时无法读取';
     offsets.add(offset);
     protected = allowlist;
     final n = allowlist.isEmpty ? total : 0;
@@ -202,6 +211,7 @@ class _Fake {
     ValueChanged<Map<int, String>>? restore,
     DesktopPreferences? preferences,
     BookInspection? inspection,
+    bool revealCompleted = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -240,6 +250,7 @@ class _Fake {
       ),
     );
     await tap(tester, '复核');
+    if (revealCompleted) await revealFirstCategory(tester);
   }
 
   Future<void> openEmbedded(
@@ -247,6 +258,7 @@ class _Fake {
     Size size = const Size(940, 640),
     BookInspection? inspection,
     int initialTabIndex = 0,
+    bool revealCompleted = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -289,12 +301,25 @@ class _Fake {
       ),
     );
     await tester.pumpAndSettle();
+    if (revealCompleted) await revealFirstCategory(tester);
+  }
+
+  Future<void> revealFirstCategory(WidgetTester tester) async {
+    final name = CleanupReviewCategory.forReason(
+      reasonOverrides[10] ?? '独立分隔线',
+    );
+    final category = find.byKey(ValueKey('review-category-$name'));
+    if (category.evaluate().isNotEmpty) {
+      await tester.ensureVisible(category);
+      await tester.tap(category);
+      await tester.pumpAndSettle();
+    }
   }
 }
 
 Future<void> tap(WidgetTester tester, String text) async {
   await tester.pump();
-  final finder = find.text(text).last;
+  final finder = find.text(text, findRichText: true).last;
   if (find
       .ancestor(of: finder, matching: find.byType(Scrollable))
       .evaluate()
@@ -311,6 +336,36 @@ Future<void> icon(WidgetTester tester, String tip) async {
   await tester.tap(find.byTooltip(tip).last);
   await tester.pumpAndSettle();
   expect(tester.takeException(), isNull);
+}
+
+Future<void> showRevision(WidgetTester tester) async {
+  if (find.byKey(const ValueKey('revision')).evaluate().isEmpty) {
+    await tester.tap(find.byKey(const ValueKey('review-toggle-inline-editor')));
+    await tester.pumpAndSettle();
+  }
+}
+
+Future<void> enterRevision(WidgetTester tester, String text) async {
+  await showRevision(tester);
+  await tester.enterText(find.byKey(const ValueKey('revision')), text);
+}
+
+Future<void> wheelSource(WidgetTester tester, int direction) async {
+  final scroll = find.byKey(const ValueKey('review-window-scroll'));
+  final controller = tester.widget<SingleChildScrollView>(scroll).controller!;
+  controller.jumpTo(
+    direction > 0
+        ? controller.position.maxScrollExtent
+        : controller.position.minScrollExtent,
+  );
+  await tester.pump();
+  await tester.sendEventToBinding(
+    PointerScrollEvent(
+      position: tester.getCenter(scroll),
+      scrollDelta: Offset(0, direction * 100.0),
+    ),
+  );
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -458,9 +513,7 @@ void main() {
       await _Fake().open(tester, size: size);
       await tap(tester, '广告类');
       expect(find.text('2 / 3'), findsOneWidget);
-      final next = find.byWidgetPredicate(
-        (widget) => widget is IconButton && widget.tooltip == '下一条',
-      );
+      final next = find.byKey(const ValueKey('review-issue-next'));
       Focus.of(
         tester.element(find.descendant(of: next, matching: find.byType(Icon))),
       ).requestFocus();
@@ -468,7 +521,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pumpAndSettle();
       expect(find.text('3 / 3'), findsOneWidget);
-      await tester.enterText(revision, '中文草稿');
+      await enterRevision(tester, '中文草稿');
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.pumpAndSettle();
@@ -486,7 +539,7 @@ void main() {
     expect(find.text('上一组'), findsNothing);
     expect(find.text('下一组'), findsNothing);
     expect(find.text('1 / 128'), findsOneWidget);
-    expect(find.text('自动清理 128 条'), findsOneWidget);
+    expect(find.text('默认采纳 128 条'), findsOneWidget);
     expect(fake.offsets, [0]);
   });
 
@@ -513,21 +566,21 @@ void main() {
               .onPressed,
           isNull,
         );
-        await tester.enterText(revision, '第二组已确认');
-        await tap(tester, '采纳修订');
-        await icon(tester, '上一条');
+        await enterRevision(tester, '第二组已确认');
+        await tap(tester, '保存修订');
+        await icon(tester, '上一个问题');
         expect(find.text('128 / 129'), findsOneWidget);
-        expect(find.text('原文第137行'), findsOneWidget);
-        await tester.enterText(revision, '第一组末条');
-        await tap(tester, '采纳修订');
-        await icon(tester, '下一条');
+        expect(find.byKey(const ValueKey('review-line-137')), findsOneWidget);
+        await enterRevision(tester, '第一组末条');
+        await tap(tester, '保存修订');
+        await icon(tester, '下一个问题');
         expect(find.text('129 / 129'), findsOneWidget);
         expect(currentText(tester), '第二组已确认');
-        expect(find.text('已采纳'), findsOneWidget);
+        expect(find.text('已自定义修订'), findsOneWidget);
         await tap(tester, '上一组');
         expect(find.text('1 / 129'), findsOneWidget);
         expect(currentText(tester), '原文第10行');
-        expect(fake.offsets, [0, 128, 0, 128, 0]);
+        expect(fake.offsets, [0, 128, 128, 0, 128, 0]);
         await tap(tester, '导出');
         await tap(tester, '开始导出');
         expect(
@@ -544,9 +597,13 @@ void main() {
     (tester) async {
       final fake = _Fake()..total = 257;
       await fake.open(tester, size: const Size(940, 640));
-      await tester.enterText(revision, '未完成草稿');
+      await enterRevision(tester, '未完成草稿');
       await tap(tester, '下一组');
-      expect(fake.offsets, [0]);
+      expect(fake.offsets, [
+        0,
+        128,
+        256,
+      ]); // Includes the read-only category inventory.
       expect(find.textContaining('尚未采纳'), findsOneWidget);
       await tap(tester, '继续编辑');
       expect(currentText(tester), '未完成草稿');
@@ -558,11 +615,11 @@ void main() {
       await tap(tester, '上一组');
       await tap(tester, '上一组');
       expect(currentText(tester), '未完成草稿');
-      await tester.enterText(revision, '不想保留的第二稿');
-      await icon(tester, '下一条');
+      await enterRevision(tester, '不想保留的第二稿');
+      await tap(tester, '广告类');
       await tap(tester, '放弃修改');
-      expect(find.text('129 / 257'), findsOneWidget);
-      await tap(tester, '上一组');
+      expect(find.text('2 / 257'), findsOneWidget);
+      await tap(tester, '分隔线');
       expect(currentText(tester), '未完成草稿');
       await tap(tester, '导出');
       await tap(tester, '开始导出');
@@ -602,6 +659,207 @@ void main() {
     },
   );
 
+  testWidgets(
+    'manual join diff matches the processed text rather than the deletion suggestion',
+    (tester) async {
+      final fake = _Fake();
+      await fake.open(tester, size: const Size(1280, 860));
+      await tap(tester, '按行号修订');
+      await tester.enterText(find.byKey(const ValueKey('body-line')), '10');
+      await tap(tester, '预览原文');
+      await tap(tester, '与下一行接句');
+      final row = find.byKey(const ValueKey('review-line-10'));
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byKey(const ValueKey('review-diff-deleted')),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.text('原文第10行原文第11行', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      await tap(tester, '导出');
+      await tap(tester, '开始导出');
+      expect(fake.lastJoins, [10]);
+    },
+  );
+
+  testWidgets(
+    'other-category suggestions are unselected, marked, and block export across pages',
+    (tester) async {
+      final fake = _Fake()
+        ..total = 129
+        ..reasonOverrides[138] = '章节尾标记';
+      await fake.open(tester);
+      expect(
+        tester
+            .widget<ChoiceButton>(
+              find.byKey(const ValueKey('review-apply-revision')),
+            )
+            .selected,
+        isTrue,
+      );
+      await tap(tester, '导出');
+      await tap(tester, '开始导出');
+      expect(fake.saves, 0);
+      expect(find.textContaining('待确认'), findsOneWidget);
+      await tap(tester, '返回');
+      await tap(tester, '清理正文');
+      await tap(tester, '下一组');
+      expect(find.byType(ReviewHitText), findsOneWidget);
+      expect(
+        tester
+            .widget<ChoiceButton>(
+              find.byKey(const ValueKey('review-apply-revision')),
+            )
+            .selected,
+        isFalse,
+      );
+      expect(
+        tester
+            .widget<ChoiceButton>(
+              find.byKey(const ValueKey('review-keep-original')),
+            )
+            .selected,
+        isFalse,
+      );
+      await tap(tester, '保留原文');
+      expect(
+        find.byKey(const ValueKey('review-completed-collapsed')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('review-category-其他')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ChoiceButton>(
+              find.byKey(const ValueKey('review-keep-original')),
+            )
+            .selected,
+        isTrue,
+      );
+      await tap(tester, '导出');
+      await tap(tester, '开始导出');
+      expect(fake.saves, 1);
+      expect(fake.lastPlan!.keepLines, [138]);
+    },
+  );
+
+  testWidgets(
+    'category buttons carry completion and pending work opens across page boundaries',
+    (tester) async {
+      final fake = _Fake()
+        ..total = 129
+        ..reasonOverrides[138] = '章节尾标记';
+      await fake.open(tester, revealCompleted: false);
+      String status(String name) => tester
+          .widget<ReviewCategoryBadge>(
+            find.byKey(ValueKey('review-status-$name')),
+          )
+          .label;
+      expect(status('广告类'), '已清理');
+      expect(status('其他'), '待确认 1');
+      expect(find.text('129 / 129'), findsOneWidget);
+      await tap(tester, '保留原文');
+      expect(status('其他'), '已确认');
+      expect(
+        find.byKey(const ValueKey('review-completed-collapsed')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('revision')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('review-category-其他')));
+      await tester.pumpAndSettle();
+      expect(find.text('已保留原文'), findsOneWidget);
+      await tap(tester, '导出');
+      await tap(tester, '开始导出');
+      expect(fake.lastPlan!.keepLines, [138]);
+    },
+  );
+
+  testWidgets(
+    'incomplete category inventory retries without false completion',
+    (tester) async {
+      final fake = _Fake()
+        ..total = 129
+        ..failLaterPage = true
+        ..reasonOverrides[138] = '章节尾标记';
+      await fake.open(tester, revealCompleted: false);
+      expect(find.text('已清理'), findsNothing);
+      expect(find.text('核对中'), findsNWidgets(2));
+      expect(find.text('类别状态尚未完整核对，请重试。'), findsOneWidget);
+      fake.failLaterPage = false;
+      await tap(tester, '类别状态尚未完整核对，请重试。');
+      expect(find.text('129 / 129'), findsOneWidget);
+      expect(find.text('待确认 1'), findsOneWidget);
+      await tap(tester, '保留原文');
+      expect(
+        find.byKey(const ValueKey('review-completed-collapsed')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('review-undo-decision')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('review-completed-collapsed')),
+        findsNothing,
+      );
+      expect(find.text('待确认 1'), findsOneWidget);
+      expect(find.text('129 / 129'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'shared issue navigation skips unrelated groups and never changes decisions',
+    (tester) async {
+      final fake = _Fake()
+        ..total = 287
+        ..reasonOverrides[10] = '章节尾标记'
+        ..reasonOverrides[296] = '章节尾标记';
+      await fake.open(tester, revealCompleted: false);
+      expect(find.byType(ReviewIssueNavigation), findsOneWidget);
+      expect(find.byKey(const ValueKey('review-window-next')), findsNothing);
+      expect(find.byTooltip('下一条'), findsNothing);
+      expect(find.text('1 / 287'), findsOneWidget);
+      await enterRevision(tester, '草稿须保护');
+      await icon(tester, '下一个问题');
+      expect(find.textContaining('尚未采纳'), findsOneWidget);
+      await tap(tester, '继续编辑');
+      expect(currentText(tester), '草稿须保护');
+      await icon(tester, '下一个问题');
+      await tap(tester, '放弃修改');
+      expect(find.text('287 / 287'), findsOneWidget);
+      expect(find.text('待确认 2'), findsOneWidget);
+      expect(fake.offsets.last, 256);
+      await icon(tester, '上一个问题');
+      expect(find.text('1 / 287'), findsOneWidget);
+      expect(find.text('待确认 2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('all automatic categories start folded and can be reopened', (
+    tester,
+  ) async {
+    await _Fake().open(tester, revealCompleted: false);
+    expect(
+      find.byKey(const ValueKey('review-completed-collapsed')),
+      findsOneWidget,
+    );
+    expect(find.text('已清理'), findsNWidgets(2));
+    await tester.tap(find.byKey(const ValueKey('review-category-分隔线')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('revision')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('review-toggle-inline-editor')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('manual edit dialog accepts multiple lines', (tester) async {
     final fake = _Fake();
     await fake.open(tester);
@@ -640,6 +898,10 @@ void main() {
 
       await addManual();
       expect(find.byKey(const ValueKey('review-undo-manual-10')), findsWidgets);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('review-undo-manual-10')).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey('review-undo-manual-10')).first,
       );
@@ -647,9 +909,9 @@ void main() {
       expect(find.byKey(const ValueKey('review-undo-manual-10')), findsNothing);
 
       await addManual();
-      await tester.enterText(find.byKey(const ValueKey('revision')), '改写10');
+      await enterRevision(tester, '改写10');
       await tester.pump();
-      await tap(tester, '采纳修订');
+      await tap(tester, '保存修订');
       await tap(tester, '导出');
       await tap(tester, '开始导出');
       expect(fake.lastEdits.single.line, 10);
@@ -688,14 +950,14 @@ void main() {
   ) async {
     final fake = _Fake()..total = 129;
     await fake.open(tester);
-    await tester.enterText(revision, '保留手工改写');
+    await enterRevision(tester, '保留手工改写');
     await tap(tester, '广告类');
     expect(find.textContaining('尚未采纳'), findsOneWidget);
     await tap(tester, '继续编辑');
-    await tester.tap(find.byKey(const ValueKey('review-window-next')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('尚未采纳'), findsOneWidget);
-    await tap(tester, '继续编辑');
+    await wheelSource(tester, 1);
+    expect(find.textContaining('尚未采纳'), findsNothing);
+    expect(currentText(tester), '保留手工改写');
+    expect(fake.windowStarts.last, 206);
     await tester.enterText(find.byKey(const ValueKey('review-go')), '120');
     await tester.tap(find.byKey(const ValueKey('review-go-button')));
     await tester.pumpAndSettle();
@@ -730,12 +992,12 @@ void main() {
       expect(find.text('书稿已变化'), findsOneWidget);
       await tap(tester, '返回');
       expect(find.text('1 / 129'), findsOneWidget);
-      expect(find.text('已保留'), findsOneWidget);
+      expect(find.text('已保留原文'), findsOneWidget);
       fake.failReview = false;
       await tap(tester, '下一组');
       expect(find.text('129 / 129'), findsOneWidget);
       await tap(tester, '上一组');
-      expect(find.text('已保留'), findsOneWidget);
+      expect(find.text('已保留原文'), findsOneWidget);
     },
   );
 
@@ -745,12 +1007,12 @@ void main() {
       final fake = _Fake();
       await fake.open(tester);
       expect(find.text('原文第10行'), findsOneWidget);
-      expect(find.text('将自动清理'), findsOneWidget);
+      expect(find.text('默认采纳建议'), findsOneWidget);
       await tap(tester, '保留原文');
       await tap(tester, '广告类');
       expect(find.text('2 / 3'), findsOneWidget);
-      await tester.enterText(find.byKey(const ValueKey('revision')), '手工修订');
-      await tap(tester, '采纳修订');
+      await enterRevision(tester, '手工修订');
+      await tap(tester, '保存修订');
       await tap(tester, '书籍信息');
       await tester.enterText(find.byKey(const ValueKey('epub-title')), '山河');
       await tester.enterText(find.byKey(const ValueKey('epub-author')), '佚名');
@@ -774,8 +1036,8 @@ void main() {
     (tester) async {
       final fake = _Fake();
       await fake.open(tester);
-      await tester.enterText(revision, '未采纳改写');
-      await tap(tester, '采纳修订');
+      await enterRevision(tester, '未采纳改写');
+      await tap(tester, '保存修订');
       await tap(tester, '保护词');
       await tester.enterText(find.byType(TextField), '原文');
       await tap(tester, '应用保护词');
@@ -944,9 +1206,9 @@ void main() {
     (tester) async {
       final fake = _Fake();
       await fake.open(tester);
-      await tester.enterText(find.byKey(const ValueKey('revision')), '留下这一行');
+      await enterRevision(tester, '留下这一行');
       await tap(tester, '保留原文');
-      await tap(tester, '恢复清理');
+      await tap(tester, '采纳清理');
       expect(currentText(tester), '');
       await tap(tester, '导出');
       await tap(tester, '开始导出');
@@ -963,6 +1225,8 @@ void main() {
       expect(find.text('书稿已变化'), findsOneWidget);
       fake.failReview = false;
       await tap(tester, '重新检查');
+      await tester.tap(find.byKey(const ValueKey('review-category-广告类')));
+      await tester.pumpAndSettle();
       await tap(tester, '保留原文');
       await icon(tester, '关闭复核');
       await tap(tester, '继续复核');
@@ -1010,13 +1274,19 @@ void main() {
       expect(fake.windowStarts, [6]);
       expect(fake.windowRequests, [200]);
       expect(find.text('原文 6–205 · 本屏 1 处 · 定位 10'), findsOneWidget);
-      expect(find.text('清除 1 · 保留 0'), findsOneWidget);
+      expect(find.text('采纳清理 1 · 保留原文 0'), findsOneWidget);
+      await wheelSource(tester, -1);
+      expect(fake.windowStarts.last, 1);
+      expect(fake.windowRequests.last, 5);
+      await wheelSource(tester, 1);
+      expect(fake.windowStarts.last, 6);
+      expect(find.text('1 / 3'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('review-window-next')));
+      await wheelSource(tester, 1);
       await tester.pumpAndSettle();
       expect(fake.windowStarts.last, 206);
       expect(find.text('原文 206–300 · 本屏 0 处'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('review-window-prev')));
+      await wheelSource(tester, -1);
       await tester.pumpAndSettle();
       expect(fake.windowStarts.last, 6);
 
@@ -1024,15 +1294,30 @@ void main() {
       expect(find.text('2 / 3'), findsOneWidget);
       expect(fake.windowStarts.last, 7);
       expect(find.textContaining('定位 11'), findsOneWidget);
-      await icon(tester, '下一条');
+      await icon(tester, '下一个问题');
       expect(find.text('3 / 3'), findsOneWidget);
       expect(fake.windowStarts.last, 8);
-      await icon(tester, '下一条');
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('review-issue-next')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await icon(tester, '下一个问题');
+      expect(find.text('3 / 3'), findsOneWidget);
+      await icon(tester, '上一个问题');
       expect(find.text('2 / 3'), findsOneWidget);
       expect(fake.windowStarts.last, 7);
-      await icon(tester, '上一条');
-      expect(find.text('3 / 3'), findsOneWidget);
-      expect(fake.windowStarts.last, 8);
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(const ValueKey('review-issue-previous')),
+            )
+            .onPressed,
+        isNull,
+      );
 
       await tester.enterText(find.byKey(const ValueKey('review-go')), '120');
       await tester.tap(find.byKey(const ValueKey('review-go-button')));
@@ -1049,42 +1334,137 @@ void main() {
     },
   );
 
-  testWidgets('window skips blank lines, truncates long text and shows rules', (
-    tester,
-  ) async {
-    final fake = _Fake()
-      ..long = true
-      ..overrides[13] = ''
-      ..overrides[14] = '普通正文14';
-    await fake.open(tester, size: const Size(940, 640));
-    expect(find.byKey(const ValueKey('review-line-12')), findsOneWidget);
-    expect(find.byKey(const ValueKey('review-line-13')), findsNothing);
-    expect(find.byKey(const ValueKey('review-line-14')), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('review-line-14')),
-        matching: find.text('14'),
-      ),
-      findsOneWidget,
-    );
-    final truncated = '${'在远方等候。' * 50}…';
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('review-line-10')),
-        matching: find.text(truncated),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('review-line-10')),
-        matching: find.text('独立分隔线'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.byTooltip('命中规则：独立分隔线'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'book and category batches cover all pages, preserve manual choices, and undo',
+    (tester) async {
+      final fake = _Fake()..total = 260;
+      for (var line = 10; line <= 269; line++) {
+        fake.reasonOverrides[line] = line == 269 ? '整行网址' : '章节尾标记';
+      }
+      await fake.open(
+        tester,
+        revealCompleted: false,
+        size: const Size(1280, 860),
+      );
+      expect(find.byKey(const ValueKey('revision')), findsNothing);
+      expect(find.text('本章全部采纳'), findsNothing);
+      await tap(tester, '其他');
+      await tester.tap(find.byKey(const ValueKey('review-category-toggle-其他')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('review-category-item-10')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 260'), findsOneWidget);
+      await tap(tester, '保留原文');
+      await icon(tester, '下一个问题');
+      await enterRevision(tester, '人工改写保留');
+      await tap(tester, '保存修订');
+      await tester.tap(find.byKey(const ValueKey('review-batch-category')));
+      await tester.pumpAndSettle();
+      expect(find.text('260 / 260'), findsOneWidget);
+      expect(find.text('待确认 1'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('review-batch-book')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('review-completed-collapsed')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('review-undo-decision')));
+      await tester.pumpAndSettle();
+      expect(find.text('待确认 1'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('review-batch-book')));
+      await tester.pumpAndSettle();
+      await tap(tester, '导出');
+      await tap(tester, '开始导出');
+      expect(fake.lastPlan!.keepLines, [10]);
+      expect(
+        fake.lastEdits.firstWhere((edit) => edit.line == 11).replacement,
+        '人工改写保留',
+      );
+      expect(fake.lastEdits.any((edit) => edit.line == 269), isTrue);
+      expect(fake.lastEdits.length, 259);
+    },
+  );
+
+  testWidgets(
+    'inline field is opt-in and hiding an unsaved draft is protected',
+    (tester) async {
+      await _Fake().open(tester);
+      expect(find.byKey(const ValueKey('revision')), findsNothing);
+      await enterRevision(tester, '草稿不能丢');
+      await tap(tester, '收起编辑');
+      expect(find.textContaining('尚未采纳'), findsOneWidget);
+      await tap(tester, '继续编辑');
+      expect(currentText(tester), '草稿不能丢');
+      await tap(tester, '收起编辑');
+      await tap(tester, '放弃修改');
+      expect(find.byKey(const ValueKey('revision')), findsNothing);
+      expect(find.text('编辑本条'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'chapter batch covers all pages while preserving explicit keep and undo',
+    (tester) async {
+      final fake = _Fake()..total = 129;
+      await fake.open(
+        tester,
+        size: const Size(1280, 860),
+        inspection: _previewInspection,
+      );
+      await tap(tester, '下一组');
+      await tap(tester, '保留原文');
+      expect(fake.offsets, contains(128));
+      await tester.tap(find.byKey(const ValueKey('review-chapter-accept')));
+      await tester.pumpAndSettle();
+      expect(fake.offsets, contains(128));
+      expect(find.text('已保留原文'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('review-undo-decision')));
+      await tester.pumpAndSettle();
+      expect(find.text('已保留原文'), findsOneWidget);
+      await tap(tester, '导出');
+      await tap(tester, '开始导出');
+      expect(fake.lastPlan!.keepLines, [138]);
+    },
+  );
+
+  testWidgets(
+    'window skips blank lines and diffs complete original text with rules',
+    (tester) async {
+      final fake = _Fake()
+        ..long = true
+        ..overrides[13] = ''
+        ..overrides[14] = '普通正文14';
+      await fake.open(tester, size: const Size(940, 640));
+      expect(find.byKey(const ValueKey('review-line-12')), findsOneWidget);
+      expect(find.byKey(const ValueKey('review-line-13')), findsNothing);
+      expect(find.byKey(const ValueKey('review-line-14')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('review-line-14')),
+          matching: find.text('14'),
+        ),
+        findsOneWidget,
+      );
+      final original = '在远方等候。' * 200;
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('review-line-10')),
+          matching: find.text(original, findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('review-line-10')),
+          matching: find.text('独立分隔线'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('命中规则：独立分隔线'), findsOneWidget);
+      expect(find.byKey(const ValueKey('review-diff-deleted')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'category controls keep and clear every row in the active class only',
@@ -1093,38 +1473,57 @@ void main() {
       await fake.open(tester, size: const Size(940, 640));
       await tester.tap(find.byKey(const ValueKey('review-class-keep')));
       await tester.pumpAndSettle();
-      expect(find.text('清除 0 · 保留 1'), findsOneWidget);
-      expect(find.text('已保留'), findsOneWidget);
+      expect(find.text('采纳清理 0 · 保留原文 1'), findsOneWidget);
+      expect(find.text('已保留原文'), findsOneWidget);
       expect(choiceSelected(tester, 'review-class-keep'), isTrue);
+      expect(
+        find.byKey(const ValueKey('review-undo-decision')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('review-undo-decision')));
+      await tester.pumpAndSettle();
+      expect(find.text('采纳清理 1 · 保留原文 0'), findsOneWidget);
+      expect(choiceSelected(tester, 'review-class-keep'), isFalse);
 
       await tap(tester, '广告类');
       await tester.tap(find.byKey(const ValueKey('review-class-keep')));
       await tester.pumpAndSettle();
-      expect(find.text('清除 0 · 保留 3'), findsOneWidget);
+      expect(find.text('采纳清理 0 · 保留原文 3'), findsOneWidget);
       expect(choiceSelected(tester, 'review-class-keep'), isTrue);
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('review-line-toggle-12')),
+      );
+
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('review-line-toggle-12')));
       await tester.pumpAndSettle();
-      expect(find.text('清除 1 · 保留 2'), findsOneWidget);
+      expect(find.text('采纳清理 1 · 保留原文 2'), findsOneWidget);
       expect(choiceSelected(tester, 'review-class-clear'), isFalse);
       expect(choiceSelected(tester, 'review-class-keep'), isFalse);
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('review-line-toggle-12')),
+      );
+
+      await tester.pumpAndSettle();
+
       await tester.tap(find.byKey(const ValueKey('review-line-toggle-12')));
       await tester.pumpAndSettle();
-      expect(find.text('清除 0 · 保留 3'), findsOneWidget);
+      expect(find.text('采纳清理 0 · 保留原文 3'), findsOneWidget);
       expect(choiceSelected(tester, 'review-class-keep'), isTrue);
 
       await tester.tap(find.byKey(const ValueKey('review-class-clear')));
       await tester.pumpAndSettle();
-      expect(find.text('清除 3 · 保留 0'), findsOneWidget);
+      expect(find.text('采纳清理 3 · 保留原文 0'), findsOneWidget);
       expect(choiceSelected(tester, 'review-class-clear'), isTrue);
       expect(choiceSelected(tester, 'review-class-keep'), isFalse);
-
       await tap(tester, '分隔线');
-      expect(find.text('清除 0 · 保留 1'), findsOneWidget);
+      expect(find.text('采纳清理 1 · 保留原文 0'), findsOneWidget);
       await tap(tester, '导出');
       await tap(tester, '开始导出');
-      expect(fake.lastPlan!.keepLines, [10]);
+      expect(fake.lastPlan!.keepLines, isEmpty);
       expect(fake.lastEdits, isEmpty);
     },
   );
@@ -1135,19 +1534,18 @@ void main() {
       final fake = _Fake()..total = 4;
       await fake.open(tester);
       await tap(tester, '广告类');
-      await tester.enterText(find.byKey(const ValueKey('revision')), '自定义替换');
-      await tap(tester, '采纳修订');
-      expect(find.text('已采纳'), findsOneWidget);
+      await enterRevision(tester, '自定义替换');
+      await tap(tester, '保存修订');
+      expect(find.text('已自定义修订'), findsOneWidget);
       expect(currentText(tester), '自定义替换');
 
       await tester.tap(find.byKey(const ValueKey('review-class-clear')));
       await tester.pumpAndSettle();
-      expect(find.text('将自动清理'), findsOneWidget);
-      expect(currentText(tester), '保留的正文1');
-
-      await tester.tap(find.byKey(const ValueKey('review-line-toggle-13')));
+      final keepLine13 = find.byKey(const ValueKey('review-line-toggle-13'));
+      await tester.ensureVisible(keepLine13);
+      await tester.tap(keepLine13);
       await tester.pumpAndSettle();
-      expect(find.text('清除 2 · 保留 1'), findsOneWidget);
+      expect(find.text('采纳清理 2 · 保留原文 1'), findsOneWidget);
       await tap(tester, '导出');
       await tap(tester, '开始导出');
       expect(fake.lastEdits, isEmpty);
@@ -1205,6 +1603,12 @@ void main() {
       expect(find.textContaining('这一章还有'), findsOneWidget);
       expect(find.textContaining('未加载分组暂按原文显示'), findsOneWidget);
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('review-line-toggle-10')),
+      );
+
+      await tester.pumpAndSettle();
+
       await tester.tap(find.byKey(const ValueKey('review-line-toggle-10')));
       await tester.pumpAndSettle();
       expect(
@@ -1213,9 +1617,9 @@ void main() {
       );
 
       await tap(tester, '广告类');
-      await tester.enterText(find.byKey(const ValueKey('revision')), '定制后的正文');
-      await tap(tester, '采纳修订');
-      expect(find.text('清除 2 · 保留 0'), findsOneWidget);
+      await enterRevision(tester, '定制后的正文');
+      await tap(tester, '保存修订');
+      expect(find.text('采纳清理 2 · 保留原文 0'), findsOneWidget);
       expect(
         find.descendant(of: output, matching: find.text('定制后的正文')),
         findsOneWidget,
@@ -1247,7 +1651,7 @@ void main() {
     await tap(tester, '重新读取');
     expect(find.text('原文第10行'), findsOneWidget);
     expect(fake.windowStarts, [6, 6]);
-    expect(find.text('清除 1 · 保留 0'), findsOneWidget);
+    expect(find.text('采纳清理 1 · 保留原文 0'), findsOneWidget);
   });
 
   testWidgets(
@@ -1322,7 +1726,7 @@ void main() {
       expect(fake.windowStarts.last, 8);
       expect(find.textContaining('定位 12'), findsOneWidget);
 
-      await tester.enterText(revision, '未采纳草稿');
+      await enterRevision(tester, '未采纳草稿');
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('review-category-item-11')));
       await tester.pumpAndSettle();
@@ -1344,6 +1748,56 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final size in [const Size(940, 640), const Size(1180, 860)]) {
+    testWidgets(
+      'five category hits across groups all expand and navigate at $size',
+      (tester) async {
+        final fake = _Fake()..total = 287;
+        const lines = [10, 138, 139, 266, 296];
+        for (final line in lines) {
+          fake.reasonOverrides[line] = '多余话术排行';
+        }
+        await fake.openEmbedded(tester, size: size, revealCompleted: false);
+        for (final line in lines) {
+          expect(
+            find.byKey(ValueKey('review-category-item-$line')),
+            findsOneWidget,
+          );
+        }
+        expect(find.text('待确认 5'), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('review-category-item-296')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('review-category-item-296')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('287 / 287'), findsOneWidget);
+        for (final line in lines) {
+          expect(
+            find.byKey(ValueKey('review-category-item-$line')),
+            findsOneWidget,
+          );
+        }
+        await enterRevision(tester, '跨组草稿');
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('review-category-item-10')),
+        );
+        await tester.tap(find.byKey(const ValueKey('review-category-item-10')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('尚未采纳'), findsOneWidget);
+        await tap(tester, '继续编辑');
+        expect(currentText(tester), '跨组草稿');
+        await tester.tap(find.byKey(const ValueKey('review-category-item-10')));
+        await tester.pumpAndSettle();
+        await tap(tester, '放弃修改');
+        expect(find.text('1 / 287'), findsOneWidget);
+        expect(find.text('待确认 5'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('expanded category items fill the panel and page when needed', (
     tester,
@@ -1437,24 +1891,52 @@ void main() {
       await tap(tester, '广告类');
       expect(find.text('2 / 4'), findsOneWidget);
 
-      await tap(tester, '原文第13行');
-      expect(find.text('清除 2 · 保留 1'), findsOneWidget);
-      expect(find.text('已保留'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('review-line-toggle-13')),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('review-line-toggle-13')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('review-line-toggle-13')));
+      await tester.pumpAndSettle();
+      expect(find.text('采纳清理 2 · 保留原文 1'), findsOneWidget);
+      expect(find.text('已保留原文'), findsOneWidget);
       expect(find.text('4 / 4'), findsOneWidget);
+      await showRevision(tester);
       expect(currentText(tester), '原文第13行');
 
-      await tester.enterText(revision, '未采纳草稿');
+      await enterRevision(tester, '未采纳草稿');
       await tester.pump();
-      await tap(tester, '原文第11行');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('review-line-toggle-11')),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('review-line-toggle-11')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('review-line-toggle-11')));
+      await tester.pumpAndSettle();
       expect(find.textContaining('尚未采纳'), findsOneWidget);
       await tap(tester, '继续编辑');
       expect(find.text('4 / 4'), findsOneWidget);
       expect(currentText(tester), '未采纳草稿');
 
-      await tap(tester, '原文第12行');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('review-line-toggle-12')),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('review-line-toggle-12')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('review-line-toggle-12')));
+      await tester.pumpAndSettle();
       expect(find.textContaining('尚未采纳'), findsOneWidget);
       await tap(tester, '放弃修改');
-      expect(find.text('清除 1 · 保留 2'), findsOneWidget);
+      expect(find.text('采纳清理 1 · 保留原文 2'), findsOneWidget);
       expect(find.text('3 / 4'), findsOneWidget);
       expect(currentText(tester), '原文第12行');
       expect(tester.takeException(), isNull);
@@ -1489,13 +1971,16 @@ void main() {
     expect(tester.takeException(), isNull);
     await tap(tester, '广告类');
     expect(find.text('2 / 4'), findsOneWidget);
-    await tap(tester, '原文第12行');
-    expect(find.text('清除 2 · 保留 1'), findsOneWidget);
-    expect(find.text('已保留'), findsOneWidget);
-    await tester.enterText(revision, '窄窗修订');
+    await tester.ensureVisible(find.byKey(const ValueKey('review-line-12')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('review-line-12')));
+    await tester.pumpAndSettle();
+    expect(find.text('采纳清理 2 · 保留原文 1'), findsOneWidget);
+    expect(find.text('已保留原文'), findsOneWidget);
+    await enterRevision(tester, '窄窗修订');
     await tester.pump();
-    await tap(tester, '采纳修订');
-    expect(find.text('已采纳'), findsOneWidget);
+    await tap(tester, '保存修订');
+    expect(find.text('已自定义修订'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1680,13 +2165,13 @@ void main() {
           ),
         );
       }
-      await tester.tap(find.byKey(const ValueKey('review-window-next')));
+      await wheelSource(tester, 1);
       await tester.pumpAndSettle();
       expect(fake.windowStarts, contains(206));
       await tester.drag(find.byType(ReviewFlow), const Offset(0, -300));
       await tester.pumpAndSettle();
       expect(find.text('1 / 130'), findsOneWidget);
-      await icon(tester, '下一条');
+      await icon(tester, '下一个问题');
       await tap(tester, '保护词');
       await tester.enterText(find.byType(TextField), '保留这行');
       await tap(tester, '添加');

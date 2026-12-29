@@ -6,9 +6,16 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
+import 'package:jingshuge_cover_art/review_issue_navigation.dart';
+import 'package:jingshuge_cover_art/review_batch_actions.dart';
+import 'package:jingshuge_cleanup_review/cleanup_review.dart';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:jingshuge_cover_art/choice_controls.dart';
+import 'package:jingshuge_cover_art/review_hit_text.dart';
+import 'package:jingshuge_cover_art/review_category_badge.dart';
+import 'package:jingshuge_cover_art/body_paragraph_picker.dart';
 import 'package:jingshuge_cover_art/workflow_module.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -169,9 +176,11 @@ class ReviewFlow extends StatefulWidget {
   State<ReviewFlow> createState() => ReviewFlowState();
 }
 
+const desktopReviewWindowSpan = 200;
+
 enum _Tab { cleanup, info, layout, save }
 
-enum _CleanTab { review, large, protect }
+enum _CleanTab { review, large, protect, manual }
 
 const _layoutPresets =
     <String, ({int fontSize, int lineHeight, int margin, int indent})>{
@@ -209,6 +218,26 @@ class _LargeChapter {
     'suggest' => '建议切分',
     _ => '',
   };
+}
+
+class _ReviewDecisionSnapshot {
+  const _ReviewDecisionSnapshot({
+    required this.kept,
+    required this.decision,
+    required this.hasManual,
+    required this.manual,
+    required this.hasPreviousManual,
+    required this.previousManual,
+    required this.split,
+  });
+
+  final bool kept;
+  final String? decision;
+  final bool hasManual;
+  final String? manual;
+  final bool hasPreviousManual;
+  final String? previousManual;
+  final _SplitEntry? split;
 }
 
 class _SplitEntry {
@@ -318,12 +347,15 @@ class ReviewFlowState extends State<ReviewFlow> {
   final _decisions = <int, String>{};
   final _manual = <int, String?>{};
   final _splits = <int, _SplitEntry>{};
+  Map<int, _ReviewDecisionSnapshot>? _lastReviewUndo;
+  final Set<int> _reviewedLines = {};
+  Set<int>? _lastReviewedUndo;
   final _largeConfirmed = <int>{};
   late List<_LargeChapter> _large;
   int get _count =>
       _decisions.length + _manual.length + _keptLines.length + _splits.length;
   int get _automatic =>
-      (_page?.total ?? 0) - _keptLines.length - _decisions.length;
+      _page == null ? 0 : _cleanupReviewState(_page!).progress.acceptedCleanup;
   final _protected = <String>[];
   final _draft = <String>[];
   late final List<String> _customEntries;
@@ -352,10 +384,22 @@ class ReviewFlowState extends State<ReviewFlow> {
   bool _customCssOpen = false;
   bridge.ReviewPage? _page;
   int _index = 0;
-  static const _reviewSpan = 200;
+  static const _reviewSpan = desktopReviewWindowSpan;
   static const _reviewCategories = ['广告类', '分隔线', '章尾与网址', '其他'];
   static final _illustrationPattern = RegExp(r'^\uE100[0-9]+\uE101$');
   String _reviewCategory = '全部';
+  List<bridge.ReviewRow> _reviewInventory = const [];
+  bool _inventoryComplete = false;
+  bool _inventoryAttempted = false;
+  bool _inventoryLoading = false;
+  String? _inventoryError;
+  int _inventoryRequest = 0;
+  int _inventoryReadCount = 0;
+  bool _reviewCollapsed = true;
+  bool _categoryFocusInitialized = false;
+  bool _categoryFocusScheduled = false;
+  Map<String, int> _lastCategoryPending = {};
+
   String? _expandedReviewCategory;
   static const _categoryItemPageSize = 24;
   int _categoryItemPage = 0;
@@ -404,6 +448,7 @@ class ReviewFlowState extends State<ReviewFlow> {
   Uint8List? _coverSessionSource;
   String _coverSessionBase64 = '';
   int? _draftLine;
+  bool _inlineRevisionOpen = false;
 
   @override
   void initState() {

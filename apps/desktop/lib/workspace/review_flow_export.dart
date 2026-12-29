@@ -35,6 +35,7 @@ extension ReviewFlowExport on ReviewFlowState {
     String? completionNotice;
     String? completedOutput;
     try {
+      await _confirmCleanupBeforeExport();
       final base = _safeFileBase(title.isEmpty ? _name : title);
       final separator = directory.endsWith(r'\') || directory.endsWith('/')
           ? ''
@@ -593,6 +594,7 @@ extension ReviewFlowExport on ReviewFlowState {
         _reviewCategory = _defaultCategory(page);
         _expandedReviewCategory = null;
         _categoryItemPage = 0;
+        _invalidateCategoryInventory();
         _page = page;
         _select(0);
       });

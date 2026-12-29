@@ -2,12 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/engine/manual_revision.dart';
 import '../manual_revision_controller.dart';
+import '../home_controller.dart';
+
+import 'package:jingshuge_cover_art/body_paragraph_picker.dart';
 
 /// Line correction workflow displayed directly in the cleanup step.
 class ManualRevisionModule extends StatefulWidget {
-  const ManualRevisionModule({super.key, required this.controller});
+  const ManualRevisionModule({super.key, required this.controller, this.home});
 
   final ManualRevisionController controller;
+  final HomeController? home;
 
   @override
   State<ManualRevisionModule> createState() => _ManualRevisionModuleState();
@@ -35,17 +39,76 @@ class _ManualRevisionModuleState extends State<ManualRevisionModule> {
   }
 
   Future<void> _load() async {
-    widget.controller.lineDraft = _lineController.text;
+    if (widget.controller.loading) return;
     final line = int.tryParse(_lineController.text.trim());
     if (line == null || line < 1) {
       setState(() => _inputError = '请输入从 1 开始的行号。');
       return;
     }
+    final oldLine = widget.controller.loadedLine;
+    final saved = oldLine == null
+        ? null
+        : widget.controller.revisionFor(oldLine);
+    final baseline = saved?.kind == ManualRevisionKind.replace
+        ? saved!.replacement
+        : widget.controller.original ?? '';
+    if (oldLine != null &&
+        oldLine != line &&
+        _replacementController.text != baseline) {
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('当前修订尚未保存'),
+          content: const Text('切换段落会放弃编辑框中的草稿，已保存的修订不受影响。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('继续编辑'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('放弃草稿并切换'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (discard != true) {
+        _lineController.text = '$oldLine';
+        return;
+      }
+    }
+    widget.controller.lineDraft = '$line';
     setState(() => _inputError = null);
     await widget.controller.loadLine(line);
     if (!mounted) return;
-    _replacementController.text = widget.controller.original ?? '';
+    final revision = widget.controller.revisionFor(line);
+    _replacementController.text = revision?.kind == ManualRevisionKind.replace
+        ? revision!.replacement
+        : widget.controller.original ?? '';
     widget.controller.replacementDraft = _replacementController.text;
+  }
+
+  Future<void> _choose() async {
+    final home = widget.home;
+    final book = home?.probe;
+    if (home == null || book == null) return;
+    final chosen = await showDialog<int>(
+      context: context,
+      builder: (_) => BodyParagraphPicker(
+        lineCount: book.lineCount,
+        initialLine: widget.controller.selectedSourceLine ?? 1,
+        read: home.sourceContext,
+        chapters: [
+          for (final volume in book.volumes)
+            for (final chapter in volume.chapters)
+              (title: chapter.displayTitle, line: chapter.startLine),
+        ],
+      ),
+    );
+    if (!mounted || chosen == null) return;
+    _lineController.text = '$chosen';
+    await _load();
   }
 
   @override
@@ -60,34 +123,64 @@ class _ManualRevisionModuleState extends State<ManualRevisionModule> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '输入行号后就能改写或接句，修订会随书稿保存。',
+            '选中正文后改写或接句；保存只用于导出，不修改原稿。',
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 10),
-          TextField(
-            key: const ValueKey('manual-inline-line'),
-            controller: _lineController,
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.done,
-            decoration: const InputDecoration(labelText: '原文行号'),
-            onChanged: (value) => widget.controller.lineDraft = value,
-            onSubmitted: (_) => _load(),
-          ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
-              onPressed: controller.loading ? null : _load,
-              icon: controller.loading
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.find_in_page_outlined),
-              label: Text(controller.loading ? '正在读取…' : '读取原文'),
+          if (widget.home != null)
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                FilledButton.tonalIcon(
+                  key: const ValueKey('manual-select-paragraph'),
+                  onPressed: controller.loading ? null : _choose,
+                  icon: const Icon(Icons.menu_book_outlined),
+                  label: const Text('选取正文段落'),
+                ),
+                if (controller.selectedSourceLine != null)
+                  OutlinedButton(
+                    onPressed: controller.loading
+                        ? null
+                        : () {
+                            _lineController.text =
+                                '${controller.selectedSourceLine}';
+                            _load();
+                          },
+                    child: const Text('修订当前选中原文'),
+                  ),
+              ],
             ),
+          ExpansionTile(
+            key: const ValueKey('manual-advanced'),
+            title: const Text('高级：按原稿行号定位'),
+            children: [
+              TextField(
+                key: const ValueKey('manual-inline-line'),
+                controller: _lineController,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(labelText: '原文行号'),
+                onChanged: (value) => widget.controller.lineDraft = value,
+                onSubmitted: (_) => _load(),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.tonalIcon(
+                  onPressed: controller.loading ? null : _load,
+                  icon: controller.loading
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.find_in_page_outlined),
+                  label: Text(controller.loading ? '正在读取…' : '读取原文'),
+                ),
+              ),
+            ],
           ),
           if (_inputError != null) _InlineErrorText(_inputError!),
           if (controller.lineError != null)
@@ -101,21 +194,33 @@ class _ManualRevisionModuleState extends State<ManualRevisionModule> {
             TextField(
               key: const ValueKey('manual-inline-replacement'),
               controller: _replacementController,
-              onChanged: (value) => widget.controller.replacementDraft = value,
+              onChanged: (value) =>
+                  setState(() => widget.controller.replacementDraft = value),
               minLines: 2,
               maxLines: 5,
               decoration: const InputDecoration(labelText: '改写后的整行内容'),
             ),
             const SizedBox(height: 8),
+            _SourceLine(label: '保存后的正文预览', text: _replacementController.text),
             Wrap(
               spacing: 8,
               runSpacing: 4,
               children: [
                 FilledButton.tonalIcon(
-                  onPressed: () =>
-                      controller.addReplacement(_replacementController.text),
+                  onPressed: () {
+                    if (controller.saveReplacementAt(
+                      loaded,
+                      _replacementController.text,
+                    )) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('修订已保存，可继续选择其他段落。')),
+                      );
+                    }
+                  },
                   icon: const Icon(Icons.check_rounded),
-                  label: const Text('保存改行'),
+                  label: Text(
+                    controller.revisionFor(loaded) == null ? '保存改行' : '更新修订',
+                  ),
                 ),
                 OutlinedButton.icon(
                   onPressed: controller.canJoin ? controller.addJoin : null,
@@ -136,6 +241,10 @@ class _ManualRevisionModuleState extends State<ManualRevisionModule> {
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 title: Text('第 ${revision.line} 行 · ${revision.label}'),
+                onTap: () {
+                  _lineController.text = '${revision.line}';
+                  _load();
+                },
                 subtitle: revision.kind == ManualRevisionKind.replace
                     ? Text(
                         revision.replacement,

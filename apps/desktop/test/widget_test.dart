@@ -145,7 +145,7 @@ void main() {
   });
 
   testWidgets(
-    'top navigation reaches history and about without losing convert',
+    'about is only in settings and closing it preserves the workspace',
     (tester) async {
       tester.view.physicalSize = const Size(1440, 1000);
       tester.view.devicePixelRatio = 1;
@@ -158,7 +158,10 @@ void main() {
       expect(find.text('还没有转换记录'), findsOneWidget);
       expect(find.text('第 1 步 / 共 6 步'), findsNothing);
 
-      await tester.tap(find.text('关于').first);
+      expect(find.text('关于'), findsNothing);
+      await tester.tap(find.byTooltip('设置'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('关于与致谢'));
       await tester.pumpAndSettle();
       expect(
         find.text('整理本地书稿，校对章节与清理建议，再保存为适合阅读的文件；附对 AI 友好的命令行工具。'),
@@ -174,6 +177,16 @@ void main() {
       );
       expect(find.text('宋体、黑体、楷体、仿宋、圆体'), findsOneWidget);
       expect(find.text('查看应用内开源许可'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('settings-about-dialog')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('settings-about-close')));
+      await tester.pumpAndSettle();
+      expect(find.text('设置'), findsOneWidget);
+      await tester.tap(find.byTooltip('关闭设置'));
+      await tester.pumpAndSettle();
+      expect(find.text('还没有转换记录'), findsOneWidget);
 
       await tester.tap(find.text('转换').first);
       await tester.pumpAndSettle();
@@ -671,10 +684,20 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      JingShuGeApp(
-        bookPicker: () async =>
-            XFile('single-surface.txt', name: 'single-surface.txt'),
-        inspectionService: (_) async => _simpleInspection(),
+      MaterialApp(
+        theme: DeskTheme.light,
+        home: DeskHome(
+          bookPicker: () async =>
+              XFile('single-surface.txt', name: 'single-surface.txt'),
+          inspectionService: (_) async => _simpleInspection(),
+          // This is a paint/state test, not a request to an uninitialized native engine.
+          reviewLoader: ({
+            required path,
+            required fingerprint,
+            required allowlist,
+            required offset,
+          }) async => const api.ReviewPage(total: 0, offset: 0, rows: []),
+        ),
       ),
     );
     await tester.pumpAndSettle();

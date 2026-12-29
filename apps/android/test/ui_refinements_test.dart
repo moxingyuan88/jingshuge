@@ -485,6 +485,80 @@ void main() {
     expect(find.text('第 21 章 青溪拾光'), findsNothing);
   });
 
+  testWidgets(
+    'unnamed volumes stay separate and search reveal opens the correct folded middle',
+    (tester) async {
+      final controller = CollapsibleOutlineController();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(Brightness.light),
+          home: Scaffold(
+            body: ListView(
+              children: [
+                CollapsibleOutline<String>(
+                  controller: controller,
+                  groups: [
+                    OutlineGroup(
+                      name: '',
+                      displayName: '',
+                      chapters: [for (var i = 1; i <= 60; i++) '首卷章 $i'],
+                    ),
+                    OutlineGroup(
+                      name: '  ',
+                      displayName: '  ',
+                      chapters: [for (var i = 1; i <= 60; i++) '次卷章 $i'],
+                    ),
+                  ],
+                  titleOf: (c) => c,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('第 1 卷'), findsOneWidget);
+      expect(find.text('第 2 卷'), findsOneWidget);
+      expect(find.text('首卷章 1'), findsNothing);
+      expect(find.text('次卷章 30'), findsNothing);
+      controller.revealWhere((item) => item == '次卷章 30');
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(find.text('次卷章 30'), findsOneWidget);
+      expect(find.text('首卷章 1'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('outline-middle-toggle-1')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Android outline page displays unnamed multi-volume boundaries', (
+    tester,
+  ) async {
+    final book = _bookWithVolumes([
+      BookVolume(name: '', chapters: _chapters(2)),
+      BookVolume(name: '  ', chapters: _chapters(2, 3)),
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(Brightness.light),
+        home: OutlinePage(book: book),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('第 1 卷'), findsOneWidget);
+    expect(find.text('第 2 卷'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('outline-group-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('第 3 章 青溪拾光'), findsOneWidget);
+    expect(find.text('第 1 章 青溪拾光'), findsNothing);
+    expect(book.volumes.first.name, '');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('single unnamed volume shows head and tail 20 chapters', (
     tester,
   ) async {

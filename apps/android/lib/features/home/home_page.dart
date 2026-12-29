@@ -30,7 +30,6 @@ import 'home_controller.dart';
 import 'home_layout.dart';
 import 'manual_revision_controller.dart';
 import 'pages/outline_page.dart';
-import 'pages/review_page.dart';
 import 'session_controller.dart';
 import 'settings_page.dart';
 import 'widgets/empty_book_card.dart';
@@ -377,9 +376,9 @@ class _HomePageState extends State<HomePage>
       _manual.clearAll();
       _cover.clear();
     }
-    await _controller.loadReview();
+    if (mounted && !widget.simpleMode) _goToPage(0);
+    await _controller.loadCompleteReview();
     _scheduleSave();
-    if (mounted && !widget.simpleMode) _goToPage(1);
   }
 
   Future<void> _export() async {
@@ -546,18 +545,6 @@ class _HomePageState extends State<HomePage>
     if (book == null) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => OutlinePage(book: book)),
-    );
-  }
-
-  Future<void> _openReviewPage() async {
-    if (_controller.probe == null) return;
-    if (!_controller.reviewLoaded && !_controller.reviewing) {
-      unawaited(_controller.loadReview());
-    }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => ReviewPage(controller: _controller),
-      ),
     );
   }
 
@@ -1042,10 +1029,10 @@ class _HomePageState extends State<HomePage>
       WorkflowModule(
         key: const ValueKey('module-cleanup-review'),
         icon: Icons.cleaning_services_rounded,
-        title: '清理建议',
+        title: '杂质清理',
         summary: _controller.reviewLoaded
             ? '共 ${_controller.reviewTotal} 条 · 已采纳 ${_controller.acceptedLines.length} 条'
-            : '默认保留原文',
+            : '仅广告类与分隔线默认清理',
         status: _controller.reviewing
             ? '分析中'
             : _controller.reviewLoaded
@@ -1056,23 +1043,32 @@ class _HomePageState extends State<HomePage>
             : colors.onSurfaceVariant,
         children: [
           CleanupReviewModule(
+            key: ValueKey(
+              'cleanup-${_controller.probe!.path}-${_controller.probe!.fingerprint}',
+            ),
             controller: _controller,
-            onOpenFullReview: _openReviewPage,
+            manual: _manual,
           ),
         ],
       ),
       WorkflowModule(
         key: const ValueKey('module-cleanup-manual'),
         icon: Icons.edit_note_rounded,
-        title: '手工修订',
+        title: '正文修订',
         summary: _manual.count == 0
-            ? '按行号改写或接上下一行'
+            ? '选取正文段落，或编辑当前选中原文'
             : '已添加 ${_manual.count} 条修订',
         status: _manual.count == 0 ? '就地编辑' : '${_manual.count} 处',
         statusColor: _manual.count == 0
             ? colors.onSurfaceVariant
             : colors.primary,
-        children: [ManualRevisionModule(controller: _manual)],
+        children: [
+          ManualRevisionModule(
+            key: ValueKey('manual-${_controller.probe!.fingerprint}'),
+            controller: _manual,
+            home: _controller,
+          ),
+        ],
       ),
     ];
   }

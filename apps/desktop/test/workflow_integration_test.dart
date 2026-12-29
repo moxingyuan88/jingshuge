@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,6 +112,91 @@ const _inspection = BookInspection(
 );
 
 void main() {
+  testWidgets(
+    'import preloads every review page before step three and reuses in-flight work',
+    (tester) async {
+      tester.view.physicalSize = const Size(1180, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final later = Completer<void>();
+      final offsets = <int>[];
+      final sourceStarts = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: DeskTheme.light,
+          home: DeskHome(
+            engineConnected: true,
+            bookPicker: () async => XFile('synthetic.txt'),
+            inspectionService: (_) async => _inspection,
+            reviewLargeLinesLoader:
+                ({
+                  required path,
+                  required fingerprint,
+                  required startLine,
+                  required count,
+                }) async {
+                  sourceStarts.add(startLine);
+                  return api.BodyRange(
+                    startLine: startLine,
+                    lines: List.filled(count, '合成正文'),
+                  );
+                },
+            reviewLoader:
+                ({
+                  required path,
+                  required fingerprint,
+                  required allowlist,
+                  required offset,
+                }) async {
+                  offsets.add(offset);
+                  if (offset == 128) await later.future;
+                  return api.ReviewPage(
+                    total: 287,
+                    offset: offset,
+                    rows: [
+                      for (var i = offset; i < offset + 128 && i < 287; i++)
+                        api.ReviewRow(
+                          line: i + 4,
+                          reason: '广告',
+                          deleteLine: true,
+                          original: '合成建议',
+                          replacement: '',
+                        ),
+                    ],
+                  );
+                },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
+      await _pumpUntilInspectionReady(tester);
+      expect(offsets, [0, 128]);
+      expect(find.text('第 1 步 / 共 6 步'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, '下一步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '下一步'));
+      await tester.pumpAndSettle();
+      expect(find.text('第 3 步 / 共 6 步'), findsOneWidget);
+      expect(offsets, [0, 128]);
+      later.complete();
+      await tester.pumpAndSettle();
+      expect(offsets, [0, 128, 256]);
+      expect(sourceStarts.where((start) => start == 1), hasLength(1));
+      expect(
+        find.byKey(const ValueKey('review-completed-collapsed')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('review-category-广告类')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下一组'));
+      await tester.pumpAndSettle();
+      expect(offsets, [0, 128, 256]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('large synthetic outline can open the cleanup step', (
     tester,
   ) async {

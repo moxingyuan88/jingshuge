@@ -39,8 +39,10 @@ class ChoiceButton extends StatelessWidget {
     this.textStyle,
     this.horizontalPadding,
     this.minHeight,
+    this.trailing,
   });
 
+  final Widget? trailing;
   final String label;
   final bool selected;
   final VoidCallback? onTap;
@@ -116,6 +118,7 @@ class ChoiceButton extends StatelessWidget {
             style: effectiveStyle,
           ),
         ),
+        if (trailing != null) ...[const SizedBox(width: 6), trailing!],
       ],
     );
 
@@ -136,10 +139,7 @@ class ChoiceButton extends StatelessWidget {
           decoration: BoxDecoration(
             color: background,
             borderRadius: borderRadius,
-            border: Border.all(
-              color: borderColor,
-              width: selected ? 1.4 : 1,
-            ),
+            border: Border.all(color: borderColor, width: selected ? 1.4 : 1),
           ),
           child: Material(
             type: MaterialType.transparency,
@@ -152,8 +152,7 @@ class ChoiceButton extends StatelessWidget {
                 ),
                 child: Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal:
-                        horizontalPadding ?? (compact ? 8 : 12),
+                    horizontal: horizontalPadding ?? (compact ? 8 : 12),
                     vertical: compact ? 5 : 9,
                   ),
                   child: Center(widthFactor: 1, child: content),
@@ -286,8 +285,7 @@ class ChoiceButtonGroup<T> extends StatelessWidget {
             }
           }
         }
-        final itemWidth =
-            (maxW - spacing * (columns - 1)) / columns;
+        final itemWidth = (maxW - spacing * (columns - 1)) / columns;
         return Wrap(
           spacing: spacing,
           runSpacing: runSpacing ?? spacing,

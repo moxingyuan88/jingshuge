@@ -321,6 +321,10 @@ extension ReviewFlowSession on ReviewFlowState {
             : -1;
         _expandedReviewCategory = null;
         _categoryItemPage = 0;
+        _lastReviewUndo = null;
+        _lastReviewedUndo = null;
+        _reviewedLines.clear();
+        _invalidateCategoryInventory();
         _page = page;
         _select(target >= 0 ? target : 0);
         _tab = showTab;
@@ -328,6 +332,8 @@ extension ReviewFlowSession on ReviewFlowState {
             ? _CleanTab.large
             : cleanTabName == 'protect'
             ? _CleanTab.protect
+            : cleanTabName == 'manual'
+            ? _CleanTab.manual
             : _CleanTab.review;
         _busy = false;
         _error = null;

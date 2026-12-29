@@ -244,6 +244,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('workflow-book-summary')), findsOneWidget);
+    expect(find.byKey(const ValueKey('module-manuscript')), findsOneWidget);
+    expect(find.text('更换书稿'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-1')));
+    await tester.pumpAndSettle();
     expect(find.text('清理正文'), findsOneWidget);
     expect(find.byKey(const ValueKey('module-cleanup-review')), findsOneWidget);
     expect(find.byKey(const ValueKey('module-cleanup-manual')), findsOneWidget);
@@ -386,6 +390,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('选择书稿'));
     await tester.pumpAndSettle();
+    expect(find.text('选择文件'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-1')));
+    await tester.pumpAndSettle();
 
     expect(find.text('清理正文'), findsOneWidget);
     expect(find.byKey(const ValueKey('workflow-dock-1')), findsOneWidget);
@@ -455,6 +462,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('选择书稿'));
+    await tester.pumpAndSettle();
+    expect(find.text('选择文件'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('workflow-dock-1')));
     await tester.pumpAndSettle();
 
     final indicator = find.byKey(const ValueKey('workflow-dock-indicator'));
@@ -685,7 +695,14 @@ void main() {
         findsOneWidget,
         reason: 'dock floats in after import animation ends',
       );
-      expect(find.text('清理正文'), findsOneWidget);
+      expect(find.text('选择文件'), findsOneWidget);
+      expect(
+        tester
+            .widget<PageView>(find.byKey(const ValueKey('home-pages')))
+            .controller!
+            .page,
+        0,
+      );
     },
   );
 
@@ -722,13 +739,29 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('workflow-dock-1')));
     await tester.pumpAndSettle();
 
-    final suggestion = find.byKey(const ValueKey('cleanup-quick-11'));
-    expect(tester.widget<CheckboxListTile>(suggestion).value, isFalse);
-    await tester.tap(suggestion);
+    expect(find.byKey(const ValueKey('cleanup-inline-review')), findsOneWidget);
+    expect(find.byKey(const ValueKey('module-structure-check')), findsNothing);
+    expect(find.text('查看完整复核'), findsNothing);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('review-keep-original')),
+    );
+    await tester.tap(find.byKey(const ValueKey('review-keep-original')));
     await tester.pumpAndSettle();
-    expect(tester.widget<CheckboxListTile>(suggestion).value, isTrue);
     expect(find.byKey(const ValueKey('review-page')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('cleanup-completed-collapsed')),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('cleanup-category-全部')),
+    );
+    await tester.tap(find.byKey(const ValueKey('cleanup-category-全部')));
+    await tester.pumpAndSettle();
+    expect(find.text('实际采用结果'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const ValueKey('manual-advanced')));
+    await tester.tap(find.text('高级：按原稿行号定位'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(
       find.byKey(const ValueKey('manual-inline-line')),
     );
@@ -756,10 +789,8 @@ void main() {
       '合成候选修订',
     );
 
-    await tester.ensureVisible(find.text('查看完整复核'));
-    await tester.tap(find.text('查看完整复核'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('review-page')), findsOneWidget);
+    expect(find.byKey(const ValueKey('cleanup-inline-review')), findsOneWidget);
+    expect(find.byKey(const ValueKey('review-page')), findsNothing);
   });
 
   testWidgets('book metadata and cover controls are directly available', (

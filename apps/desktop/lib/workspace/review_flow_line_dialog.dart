@@ -126,6 +126,12 @@ class _LineDialogState extends State<_LineDialog> {
                 helperText: '每行需为正文，原稿章节标题和分隔线不可编辑。',
               ),
             ),
+            const SizedBox(height: 10),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _replacement,
+              builder: (context, value, _) =>
+                  Text('保存后：${value.text.isEmpty ? '删除此行' : value.text}'),
+            ),
             if (widget.next != null)
               Padding(
                 padding: const EdgeInsets.only(top: 14),
