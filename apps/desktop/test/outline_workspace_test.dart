@@ -122,6 +122,37 @@ Future<void> _show(
 }
 
 void main() {
+  testWidgets('structure entry uses shared pending state after returning', (
+    tester,
+  ) async {
+    var opened = false;
+    var pending = 1;
+    late StateSetter update;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DeskTheme.light,
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, set) {
+              update = set;
+              return OutlineWorkspace(
+                inspection: _inspection(largeChapterBodyUnits: 30000),
+                pendingLargeCount: pending,
+                onStructureCheck: () => opened = true,
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('超大章未确认 1 个'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('outline-open-structure')));
+    expect(opened, isTrue);
+    update(() => pending = 0);
+    await tester.pumpAndSettle();
+    expect(find.text('超大章未确认 0 个'), findsOneWidget);
+  });
   testWidgets('shows chapters, word counts and zero-chapter diagnostics', (
     tester,
   ) async {
@@ -139,7 +170,7 @@ void main() {
 
   testWidgets('warns about oversized chapters', (tester) async {
     await _show(tester, largeChapterCharacters: 20001);
-    expect(find.textContaining('超过 2 万字的章节'), findsOneWidget);
+    expect(find.text('超大章未确认 1 个'), findsOneWidget);
     expect(find.textContaining('最长约 2万字'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -152,7 +183,7 @@ void main() {
       largeChapterCharacters: 3680,
       largeChapterBodyUnits: 20001,
     );
-    expect(find.textContaining('超过 2 万字的章节'), findsOneWidget);
+    expect(find.text('超大章未确认 1 个'), findsOneWidget);
     expect(find.textContaining('最长约 2万字'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

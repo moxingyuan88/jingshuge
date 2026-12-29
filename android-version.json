@@ -1,6 +1,6 @@
 {
-  "version": "1.7.3",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.6.0",
-  "notes": "Android 1.7.3（versionCode 16）：主页内直接复核清理建议，广告/分隔线默认采纳且保护明确保留与手工修订，全书/本类批量操作置底与撤销、问题导航、按段落修改正文、无名多卷目录分组修复与主题色高亮；与 Windows 2.6.0 合并发布。",
-  "date": "2026-12-29"
+  "version": "1.7.4",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.7.0",
+  "notes": "Android 1.7.4（versionCode 17）：杂质清理加入结构化类别与乱码异常识别，广告、网址与站点、重复水印、分隔线、乱码异常默认清理；导出页新增检查清单与先选策略再确认的汇总面板；文件页目录与结构原位展开；目标阅读器文字预览与导出段落一致。与 Windows 2.7.0 合并发布。",
+  "date": "2026-12-30"
 }

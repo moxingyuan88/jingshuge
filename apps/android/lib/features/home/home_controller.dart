@@ -90,7 +90,10 @@ class HomeController extends ChangeNotifier {
       if (_seenSuggestions.add(row.line) &&
           !_restoredSelection &&
           !_keptSuggestions.contains(row.line) &&
-          CleanupReviewCategory.defaultDecisionForReason(row.reason) ==
+          CleanupReviewCategory.defaultDecisionForReason(
+                row.reason,
+                categoryCode: row.categoryCode,
+              ) ==
               CleanupReviewDecision.acceptCleanup) {
         acceptedLines.add(row.line);
       }
@@ -346,6 +349,46 @@ class HomeController extends ChangeNotifier {
         .length;
   }
 
+  void resolvePendingForExport(
+    Iterable<ManualRevision> manual, {
+    required bool keep,
+  }) {
+    if (!reviewLoaded || reviewRows.length != reviewTotal) {
+      throw StateError('清理建议尚未完整载入');
+    }
+    final occupied = {
+      for (final edit in manual) ...[
+        edit.line,
+        if (edit.kind == ManualRevisionKind.join) edit.line + 1,
+      ],
+    };
+    final targets = reviewRows
+        .where(
+          (row) =>
+              !acceptedLines.contains(row.line) &&
+              !_keptSuggestions.contains(row.line) &&
+              !occupied.contains(row.line),
+        )
+        .toList();
+    _batchUndo = {
+      for (final row in targets)
+        row.line: (
+          accepted: false,
+          kept: false,
+          reviewed: reviewedLines.contains(row.line),
+        ),
+    };
+    for (final row in targets) {
+      reviewedLines.add(row.line);
+      if (keep) {
+        _keptSuggestions.add(row.line);
+      } else {
+        acceptedLines.add(row.line);
+      }
+    }
+    _notify();
+  }
+
   /// Read all pages before publishing a batch; failed/stale requests leave
   /// existing decisions intact. Skipped manual/kept lines are never overwritten.
   Future<int?> acceptCategory(
@@ -378,7 +421,12 @@ class HomeController extends ChangeNotifier {
       final queue = CleanupReviewState<CleanupSuggestion>(
         items: [
           for (final row in loaded)
-            CleanupReviewItem(line: row.line, reason: row.reason, value: row),
+            CleanupReviewItem(
+              line: row.line,
+              reason: row.reason,
+              categoryCode: row.categoryCode,
+              value: row,
+            ),
         ],
         decisions: {
           for (final line in _keptSuggestions)
@@ -386,7 +434,10 @@ class HomeController extends ChangeNotifier {
           for (final line in protected) line: CleanupReviewDecision.edited,
         },
         defaultDecisionFor: (item) =>
-            CleanupReviewCategory.defaultDecisionForReason(item.reason),
+            CleanupReviewCategory.defaultDecisionForReason(
+              item.reason,
+              categoryCode: item.categoryCode,
+            ),
       );
       final targets = queue.cleanupCandidates(category);
       reviewRows = loaded;

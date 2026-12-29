@@ -284,6 +284,9 @@ pub fn analyze_txt_book(path: String) -> Result<TxtWorkspace, EngineError> {
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct ReviewRow {
     pub line: usize,
+    /// Stable category code; clients must not infer policy from display prose.
+    pub category_code: String,
+    pub category_label: String,
     pub reason: String,
     pub delete_line: bool,
     #[serde(skip_serializing_if = "String::is_empty")]

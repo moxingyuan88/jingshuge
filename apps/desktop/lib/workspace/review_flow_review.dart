@@ -4,8 +4,10 @@ extension ReviewFlowReview on ReviewFlowState {
   bridge.ReviewRow? get _current =>
       (_page?.rows.isEmpty ?? true) ? null : _page!.rows[_index];
 
-  String _categoryFor(bridge.ReviewRow row) =>
-      CleanupReviewCategory.forReason(row.reason);
+  String _categoryFor(bridge.ReviewRow row) => CleanupReviewCategory.forReason(
+    row.reason,
+    categoryCode: row.categoryCode,
+  );
 
   CleanupReviewDecision? _reviewDecision(bridge.ReviewRow row) {
     if (_splits.containsKey(row.line) ||
@@ -21,7 +23,10 @@ extension ReviewFlowReview on ReviewFlowState {
           ? CleanupReviewDecision.acceptCleanup
           : CleanupReviewDecision.edited;
     }
-    return CleanupReviewCategory.defaultDecisionForReason(row.reason);
+    return CleanupReviewCategory.defaultDecisionForReason(
+      row.reason,
+      categoryCode: row.categoryCode,
+    );
   }
 
   bool _willClean(bridge.ReviewRow row) => switch (_reviewDecision(row)) {
@@ -34,14 +39,22 @@ extension ReviewFlowReview on ReviewFlowState {
   ) => CleanupReviewState(
     items: [
       for (final row in page.rows)
-        CleanupReviewItem(line: row.line, reason: row.reason, value: row),
+        CleanupReviewItem(
+          line: row.line,
+          reason: row.reason,
+          categoryCode: row.categoryCode,
+          value: row,
+        ),
     ],
     decisions: {
       for (final row in page.rows)
         if (_reviewDecision(row) != null) row.line: _reviewDecision(row)!,
     },
     defaultDecisionFor: (item) =>
-        CleanupReviewCategory.defaultDecisionForReason(item.reason),
+        CleanupReviewCategory.defaultDecisionForReason(
+          item.reason,
+          categoryCode: item.categoryCode,
+        ),
   );
 
   CleanupReviewState<bridge.ReviewRow> get _inventoryState =>
@@ -232,10 +245,12 @@ extension ReviewFlowReview on ReviewFlowState {
     });
   }
 
-  Future<void> _confirmCleanupBeforeExport() async {
+  Future<bool> _confirmCleanupBeforeExport() async {
     var offset = 0;
-    var pending = 0;
+    final pending = <bridge.ReviewRow>[];
+    final all = <bridge.ReviewRow>[];
     final seen = <int>{};
+    int? total;
     while (true) {
       final page = await widget.load(
         path: widget.path,
@@ -243,26 +258,79 @@ extension ReviewFlowReview on ReviewFlowState {
         allowlist: [..._protected, ..._customEntries],
         offset: offset,
       );
-      if (!mounted) throw StateError('Review closed');
-      if (page.rows.isEmpty && offset < page.total) {
+      if (!mounted) return false;
+      total ??= page.total;
+      if (total != page.total ||
+          page.offset != offset ||
+          (page.rows.isEmpty && offset < page.total)) {
         throw StateError('未完整读取清理建议，导出已停止。');
       }
       for (final row in page.rows) {
         if (!seen.add(row.line)) throw StateError('清理分页重复，导出已停止。');
-        if (_reviewDecision(row) == null && !_splits.containsKey(row.line)) {
-          pending++;
-        }
+        all.add(row);
+        if (_reviewDecision(row) == null) pending.add(row);
       }
       offset += page.rows.length;
       if (offset >= page.total) break;
     }
-    if (pending > 0) throw '还有 $pending 条清理建议待确认，请返回杂质清理，采纳或保留后再导出。';
+    if (offset != total) throw StateError('清理建议数量不一致，请重试。');
+    setState(() {
+      _reviewInventory = all;
+      _inventoryComplete = true;
+      _inventoryError = null;
+    });
+    final large = _pendingLarge;
+    if (pending.isEmpty && large.isEmpty) return true;
+    setState(() => _waitingExportConfirmation = true);
+    final choice = await confirmExportPreflight(
+      context,
+      pendingCleanup: pending.length,
+      pendingLarge: large.length,
+    );
+    if (!mounted) return false;
+    setState(() => _waitingExportConfirmation = false);
+    if (choice == ExportPreflightChoice.reviewStructure &&
+        widget.onOpenStructureWorkspace != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onOpenStructureWorkspace!();
+      });
+      return false;
+    }
+    if (choice == ExportPreflightChoice.reviewCleanup ||
+        choice == ExportPreflightChoice.reviewStructure) {
+      setState(() {
+        _tab = _Tab.cleanup;
+        _cleanTab = choice == ExportPreflightChoice.reviewStructure
+            ? _CleanTab.large
+            : _CleanTab.review;
+      });
+      if (widget.embedded) widget.onStepChanged?.call(2);
+      return false;
+    }
+    if (choice == null) return false;
+    setState(() {
+      _captureReviewUndo(pending, '导出前批量确认');
+      for (final row in pending) {
+        if (choice == ExportPreflightChoice.keepPending) {
+          _keepLine(row.line);
+        } else {
+          _keptLines.remove(row.line);
+          _decisions[row.line] = row.replacement;
+        }
+      }
+      _largeConfirmed.addAll(large.map((chapter) => chapter.chapterIndex));
+    });
+    return true;
   }
 
   List<int> _indicesFor(bridge.ReviewPage page, String category) => [
     for (final (index, row) in page.rows.indexed)
       if (category == CleanupReviewCategory.all ||
-          CleanupReviewCategory.forReason(row.reason) == category)
+          CleanupReviewCategory.forReason(
+                row.reason,
+                categoryCode: row.categoryCode,
+              ) ==
+              category)
         index,
   ];
 
@@ -473,7 +541,10 @@ extension ReviewFlowReview on ReviewFlowState {
           _keepLine(row.line);
         } else {
           _keptLines.remove(row.line);
-          if (CleanupReviewCategory.defaultDecisionForReason(row.reason) ==
+          if (CleanupReviewCategory.defaultDecisionForReason(
+                row.reason,
+                categoryCode: row.categoryCode,
+              ) ==
               null) {
             _decisions[row.line] = row.replacement;
           }
@@ -572,7 +643,12 @@ extension ReviewFlowReview on ReviewFlowState {
         CleanupReviewState<bridge.ReviewRow>(
           items: [
             for (final row in rows)
-              CleanupReviewItem(line: row.line, reason: row.reason, value: row),
+              CleanupReviewItem(
+                line: row.line,
+                reason: row.reason,
+                categoryCode: row.categoryCode,
+                value: row,
+              ),
           ],
           decisions: current.decisions,
           defaultDecisionFor: current.defaultDecisionFor,
@@ -592,7 +668,10 @@ extension ReviewFlowReview on ReviewFlowState {
             _keepLine(row.line);
           } else {
             _keptLines.remove(row.line);
-            if (CleanupReviewCategory.defaultDecisionForReason(row.reason) ==
+            if (CleanupReviewCategory.defaultDecisionForReason(
+                  row.reason,
+                  categoryCode: row.categoryCode,
+                ) ==
                 null) {
               _decisions[row.line] = row.replacement;
             } else {
@@ -895,7 +974,11 @@ extension ReviewFlowReview on ReviewFlowState {
     _clearManualAt(row.line);
     _splits.remove(row.line);
     if (_edit.text == row.replacement &&
-        CleanupReviewCategory.defaultDecisionForReason(row.reason) != null) {
+        CleanupReviewCategory.defaultDecisionForReason(
+              row.reason,
+              categoryCode: row.categoryCode,
+            ) !=
+            null) {
       _decisions.remove(row.line);
     } else {
       _decisions[row.line] = _edit.text;
@@ -1014,7 +1097,10 @@ extension ReviewFlowReview on ReviewFlowState {
     } on Object catch (e) {
       if (mounted) setState(() => _notice(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        if (_openStructureAfterLoad && _error == null) openStructureCheck();
+      }
     }
   }
 }

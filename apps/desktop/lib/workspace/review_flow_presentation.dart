@@ -23,6 +23,9 @@ extension _FlowShell on ReviewFlowState {
         ),
       );
     }
+    if (_waitingExportConfirmation) {
+      return const Center(child: Text('等待确认导出选项'));
+    }
     if (_busy) return _statusCard(context);
     if (_error != null) {
       return Center(
@@ -47,6 +50,7 @@ extension _FlowShell on ReviewFlowState {
       builder: (context, box) {
         final wide = box.maxWidth >= 880;
         final short = box.maxHeight < 520;
+        if (widget.structureWorkspace) return _structureWorkspace(wide, short);
         return _tabContent(_tab, wide, short);
       },
     );
@@ -201,7 +205,9 @@ extension _FlowShell on ReviewFlowState {
                   ),
                 Divider(height: 18, color: context.palette.line),
                 Expanded(
-                  child: _busy
+                  child: _waitingExportConfirmation
+                      ? const Center(child: Text('等待确认导出选项'))
+                      : _busy
                       ? Semantics(
                           liveRegion: true,
                           label: _saving ? '正在导出' : '正在检查书稿',

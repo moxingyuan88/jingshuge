@@ -128,6 +128,8 @@ Future<api.ReviewPage> _load({
   offset: 0,
   rows: <api.ReviewRow>[
     api.ReviewRow(
+      categoryCode: '',
+      categoryLabel: '',
       line: 11,
       reason: '独立分隔线',
       deleteLine: true,

@@ -7,6 +7,8 @@ import '../../../core/engine/export_options.dart';
 class BookExportCard extends StatelessWidget {
   const BookExportCard({
     super.key,
+    this.preflight,
+    this.working,
     required this.title,
     required this.author,
     required this.reviewLoaded,
@@ -21,6 +23,8 @@ class BookExportCard extends StatelessWidget {
     required this.onExport,
   });
 
+  final Widget? preflight;
+  final bool? working;
   final String title;
   final String author;
   final bool reviewLoaded;
@@ -128,15 +132,22 @@ class BookExportCard extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 14),
+        if (preflight != null) ...[preflight!, const SizedBox(height: 12)],
         FilledButton.icon(
           onPressed: busy ? null : onExport,
-          icon: busy
+          icon: (working ?? busy)
               ? const SizedBox.square(
                   dimension: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.ios_share_outlined),
-          label: Text(busy ? '正在生成 $label…' : '导出 $label 并打开应用'),
+          label: Text(
+            (working ?? busy)
+                ? '正在生成 $label…'
+                : busy
+                ? '等待导出确认'
+                : '导出 $label 并打开应用',
+          ),
         ),
       ],
     );

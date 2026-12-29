@@ -2,7 +2,7 @@
 
 本仓库是 Windows 桌面与 Android 的本地书稿整理工具：导入 TXT / EPUB / DOCX，分章分卷、复核清理建议、补书目封面与排版，导出 EPUB 3、AZW3、KFX（Windows 桌面与命令行另支持 UTF-8 TXT）。命令行、桌面端与 Android 共用 `crates/engine`。
 
-当前正式版本以 `version.json`（Windows 桌面、CLI 与引擎）和 `android-version.json`（Android）为准，两者指向同一个合并 Release；当前为 Windows / CLI / 引擎 **2.6.0**、Android **1.7.3+16**（标签 `v2.6.0`）。
+当前正式版本以 `version.json`（Windows 桌面、CLI 与引擎）和 `android-version.json`（Android）为准，两者指向同一个合并 Release；当前为 Windows / CLI / 引擎 **2.7.0**、Android **1.7.4+17**（标签 `v2.7.0`）。
 
 ## 先看哪里
 
@@ -31,7 +31,7 @@
   - `review_category_badge.dart`：类别按钮内的主题色状态标签；完成/保留/混合处理/待确认语义由共享清理包提供，未读完分页不得误标完成。完成自动折叠，允许用户重开复查与撤销。
   - `choice_controls.dart` / `outline_folding.dart`：双端高对比实心单选按钮与展开式选择器；多卷与长目录头尾 20 折叠。
 - `packages/reader_profile`：4 个目标阅读器预设，界面端为完整快照（含段落模式、合段、目录页、字号/行距/边距/缩进与 CSS），重复点击当前预设恢复推荐值；通用固定收敛为基础设置（目录页在桌面沿用用户偏好）。CLI 对应实现在 `crates/cli/src/commands/reader.rs`，修改时保持两端各自约定的映射一致。
-- `packages/cleanup_review`：纯 Dart、无 Flutter UI 依赖的双端清理复核领域逻辑，集中建议类别归并、队列筛选、原稿行号、决定状态、批量决定和进度统计。桌面与 Android 可保留不同布局，但不得各自复制类别或决定语义；更新此包时运行包内 `dart test` 及双端完整测试。详细模式仅广告类与分隔线默认采纳（仍受引擎结构保护），其他类别需明确采纳或保留；导出前核对全部分页，手工保留通过导出 keepLines 撤回；新增功能必须同时验证队列与真实导出结果。
+- `packages/cleanup_review`：纯 Dart、无 Flutter UI 依赖的双端清理复核领域逻辑，集中建议类别归并、队列筛选、原稿行号、决定状态、批量决定和进度统计。桌面与 Android 可保留不同布局，但不得各自复制类别或决定语义；更新此包时运行包内 `dart test` 及双端完整测试。详细模式默认采纳广告、网址与站点、重复水印、分隔线和乱码异常（仍受引擎结构保护），章尾提示、自定义规则和未知类别需明确采纳或保留；导出前核对全部分页，手工保留通过导出 keepLines 撤回；新增功能必须同时验证队列与真实导出结果。
 
 桌面类别展开列表与计数必须同为全书范围，跨组定位不能丢展开或未保存草稿。导入预读使用共享 `packages/cleanup_review/lib/review_page_cache.dart`：缓存作用域为书稿和规则，前后台同页请求合并；失败页可重试、换书释放，不能绕过原生导出指纹校验。正文缓存必须有界，不将整书正文保存在界面状态中。
 

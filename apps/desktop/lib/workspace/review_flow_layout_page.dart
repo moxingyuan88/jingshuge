@@ -41,31 +41,14 @@ extension _FlowLayout on ReviewFlowState {
         .expand((volume) => volume.chapters)
         .firstOrNull
         ?.title;
-    final paragraphs = _chapterPreview
-        .split(_mergeLines ? RegExp(r'\n\s*\n+') : RegExp(r'\n'))
-        .map(
-          (text) => _mergeLines
-              ? text
-                    .replaceAllMapped(
-                      RegExp(r'([A-Za-z0-9])\n(?=[A-Za-z0-9])'),
-                      (match) => '${match[1]} ',
-                    )
-                    .replaceAll('\n', '')
-                    .trim()
-              : _readerLayout == 'preserve'
-              ? text
-              : text.trim(),
-        )
-        .where((text) => text.isNotEmpty)
-        .take(28);
+    final paragraphs = readerPreviewParagraphs(
+      _chapterPreview,
+      mergeLines: _mergeLines,
+      readerLayout: _readerLayout,
+    );
     final size = 15.5 * _fontSize / 100;
     final height = _lineHeight / 100;
-    final indentUnits = _readerLayout == 'indent-css'
-        ? 2
-        : _readerLayout == 'standard'
-        ? (_indent == 0 ? 2 : (_indent / 10).ceil())
-        : 0;
-    final indent = size * indentUnits;
+    final indent = readerPreviewIndent(_readerLayout, _indent);
     final bodyStyle = TextStyle(
       fontFamily: family,
       fontFamilyFallback: const ['净书阁宋体', 'SimSun'],
@@ -73,26 +56,6 @@ extension _FlowLayout on ReviewFlowState {
       height: height,
       color: palette.ink,
       decoration: TextDecoration.none,
-    );
-    Widget paragraph(String text, {bool indentFirst = true}) => Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            if (indentFirst && indent > 0)
-              WidgetSpan(
-                alignment: PlaceholderAlignment.baseline,
-                baseline: TextBaseline.alphabetic,
-                child: SizedBox(width: indent),
-              ),
-            TextSpan(text: text),
-          ],
-        ),
-        textAlign: _readerLayout == "preserve"
-            ? TextAlign.start
-            : TextAlign.justify,
-        style: bodyStyle,
-      ),
     );
     return DeskCard(
       padding: DeskGrid.panel,
@@ -134,9 +97,9 @@ extension _FlowLayout on ReviewFlowState {
                     clipBehavior: Clip.antiAlias,
                     child: SingleChildScrollView(
                       padding: EdgeInsets.fromLTRB(
-                        18 + _margin * 1.4,
+                        18 + size * _margin / 10,
                         22,
-                        18 + _margin * 1.4,
+                        18 + size * _margin / 10,
                         22,
                       ),
                       child: Column(
@@ -165,7 +128,16 @@ extension _FlowLayout on ReviewFlowState {
                           else if (_chapterPreview.isEmpty)
                             Text('本章暂无正文预览。', style: bodyStyle)
                           else
-                            for (final text in paragraphs) paragraph(text),
+                            ReaderPreviewBody(
+                              paragraphs: paragraphs,
+                              indentEm: indent,
+                              style: bodyStyle,
+                              preserveWhitespace: _readerLayout == 'preserve',
+                              paragraphGapEm:
+                                  _readerProfile == ReaderProfile.wechat
+                                  ? 0
+                                  : .2,
+                            ),
                         ],
                       ),
                     ),
@@ -176,7 +148,9 @@ extension _FlowLayout on ReviewFlowState {
           ),
           const SizedBox(height: 7),
           Text(
-            _phonePreview ? '375 逻辑像素预览，实际效果取决于阅读器。' : '用第一章预览字体、行高、页边距和缩进。',
+            _phonePreview
+                ? '375 逻辑像素预览，实际效果取决于阅读器。'
+                : '预览正文的分段与缩进；阅读器字体、原书富样式和自定义 CSS 以成品为准。',
             style: TextStyle(
               fontSize: DeskType.caption,
               height: 1.5,
@@ -260,15 +234,15 @@ extension _FlowLayout on ReviewFlowState {
       children: [
         heading('目标阅读器'),
         const SizedBox(height: 6),
-        DeskSegmented<ReaderProfile>(
+        ChoiceButtonGroup<ReaderProfile>(
           value: _readerProfile,
+          keyPrefix: 'layout-reader',
+          compact: true,
+          minHeight: 36,
           options: [
             for (final profile in ReaderProfile.values)
-              (profile, profile.label),
+              ChoiceOption(value: profile, label: profile.label),
           ],
-          compact: true,
-          expand: true,
-          allowReselect: true,
           onChanged: _selectReaderProfile,
         ),
         const SizedBox(height: 5),
@@ -280,7 +254,7 @@ extension _FlowLayout on ReviewFlowState {
             color: palette.inkFaint,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         inlineHeading(
           '排版预设',
           DeskSegmented<String>(
@@ -323,7 +297,7 @@ extension _FlowLayout on ReviewFlowState {
             onChanged: (value) => setState(() => _readerLayout = value),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         heading('字体', value: _fontLabel),
         const SizedBox(height: 6),
         LayoutBuilder(
@@ -385,7 +359,7 @@ extension _FlowLayout on ReviewFlowState {
             }),
           ),
           Tooltip(
-            message: '合并段内断行，保留空行分段。',
+            message: '只合并段内软换行，句末、缩进和空行仍保留段落边界。',
             child: DeskCheck(
               value: _mergeLines,
               label: '合并软换行',
@@ -418,18 +392,26 @@ extension _FlowLayout on ReviewFlowState {
         paired(
           DeskLabeledSlider(
             label: '首行缩进',
-            valueLabel: '${(_indent / 10).toStringAsFixed(1)}em',
+            valueLabel:
+                '${readerPreviewIndent(_readerLayout, _indent).toStringAsFixed(1)}em',
             value: _indent.toDouble(),
             min: 0,
             max: 40,
             divisions: 8,
-            onChanged: (value) => setState(() {
-              _indent = value.round();
-              _layoutPreset = '自定义';
-            }),
+            onChanged:
+                (_readerLayout == 'indent-css' || _readerLayout == 'no-indent')
+                ? null
+                : (value) => setState(() {
+                    _indent = value.round();
+                    _layoutPreset = '自定义';
+                  }),
           ),
           Text(
-            '点预设可恢复推荐值。',
+            _readerLayout == 'indent-css'
+                ? '书内缩进固定 2em。'
+                : _readerLayout == 'no-indent'
+                ? '缩进由阅读器控制。'
+                : '点预设可恢复推荐值。',
             style: TextStyle(
               fontSize: DeskType.caption,
               height: 1.4,
@@ -514,17 +496,7 @@ extension _FlowLayout on ReviewFlowState {
   }
 
   void _selectReaderProfile(ReaderProfile profile) {
-    setState(() {
-      _readerProfile = profile;
-      _mergeLines = profile.mergeLines;
-      _readerLayout = profile.readerLayout;
-      _tocPage = profile.tocPage;
-      _fontSize = profile.fontSizePercent;
-      _lineHeight = profile.lineHeightPercent;
-      _margin = profile.pageMarginTenths;
-      _indent = profile.firstLineIndentTenths;
-      _layoutPreset = _matchingLayoutPreset();
-    });
+    setState(() => _applyProfileFields(profile));
     widget.onPreferencesChanged?.call(
       widget.preferences.copyWith(readerProfile: profile),
     );

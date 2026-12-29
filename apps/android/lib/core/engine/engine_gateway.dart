@@ -105,6 +105,8 @@ class RustEngineGateway implements EngineGateway, SourceContextReader {
               (row) => CleanupSuggestion(
                 line: row.line,
                 reason: row.reason,
+                categoryCode: row.categoryCode,
+                categoryLabel: row.categoryLabel,
                 original: row.original,
                 replacement: row.replacement,
                 deleteLine: row.deleteLine,
@@ -219,7 +221,8 @@ class RustEngineGateway implements EngineGateway, SourceContextReader {
         ],
         manualEdits: [
           for (final revision in options.manualRevisions)
-            if (revision.kind == ManualRevisionKind.replace)
+            if (revision.kind == ManualRevisionKind.replace ||
+                revision.kind == ManualRevisionKind.deleteLine)
               rust_api.ReviewEdit(
                 line: revision.line,
                 replacement: revision.replacement,

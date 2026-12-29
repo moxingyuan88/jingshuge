@@ -9,6 +9,15 @@ extension _FlowExportPage on ReviewFlowState {
   String get _exportFormat => _format;
 
   Widget _exportPage(bool wide, bool short) {
+    if (!_inventoryComplete &&
+        !_inventoryAttempted &&
+        !_inventoryLoading &&
+        _page != null) {
+      _inventoryAttempted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadCategoryInventory());
+      });
+    }
     if (_saved != null) {
       final actions = <Widget>[
         OutlinedButton(
@@ -382,6 +391,28 @@ extension _FlowExportPage on ReviewFlowState {
             height: 1.5,
             color: palette.inkFaint,
           ),
+        ),
+        const SizedBox(height: 10),
+        ExportPreflightCard(
+          hasTitle: _title.text.trim().isNotEmpty,
+          hasCover: _coverPng.isNotEmpty,
+          pendingCleanup: _inventoryState.progress.pending,
+          pendingLarge: _pendingLarge.length,
+          complete: _inventoryComplete,
+          busy: _busy,
+          error: _inventoryError,
+          onMetadata: () => _switch(_Tab.info),
+          onCleanup: () {
+            _switch(_Tab.cleanup);
+            setState(() => _cleanTab = _CleanTab.review);
+            if (_inventoryError != null) unawaited(_loadCategoryInventory());
+          },
+          onStructure:
+              widget.onOpenStructureWorkspace ??
+              () {
+                _switch(_Tab.cleanup);
+                setState(() => _cleanTab = _CleanTab.large);
+              },
         ),
         if (!widget.embedded) ...[
           const SizedBox(height: 10),

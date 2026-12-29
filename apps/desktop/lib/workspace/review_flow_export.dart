@@ -14,14 +14,10 @@ extension ReviewFlowExport on ReviewFlowState {
       setState(() => _error = '请选择输出文件夹。');
       return;
     }
-    final pendingLarge = _pendingLarge;
-    if (pendingLarge.isNotEmpty) {
-      final proceed = await _confirmLargeBeforeExport(pendingLarge);
-      if (!mounted || !proceed) return;
-    }
     setState(() {
       _error = _saved = null;
-      _saving = _busy = true;
+      _busy = true;
+      _saving = false;
     });
     if (widget.embedded) widget.onStepChanged?.call(5);
     final conflicts = _decisions.keys.toSet().intersection(_keptLines);
@@ -35,7 +31,8 @@ extension ReviewFlowExport on ReviewFlowState {
     String? completionNotice;
     String? completedOutput;
     try {
-      await _confirmCleanupBeforeExport();
+      if (!await _confirmCleanupBeforeExport()) return;
+      setState(() => _saving = true);
       final base = _safeFileBase(title.isEmpty ? _name : title);
       final separator = directory.endsWith(r'\') || directory.endsWith('/')
           ? ''
@@ -192,8 +189,11 @@ extension ReviewFlowExport on ReviewFlowState {
       _task?.dispose();
       _task = null;
       if (mounted) {
-        setState(() => _busy = _saving = false);
-        if (widget.embedded) widget.onStepChanged?.call(5);
+        setState(() {
+          _busy = _saving = false;
+          _waitingExportConfirmation = false;
+        });
+        if (widget.embedded && _tab == _Tab.save) widget.onStepChanged?.call(5);
       }
     }
     if (mounted && completionNotice != null) {
@@ -865,56 +865,6 @@ extension ReviewFlowExport on ReviewFlowState {
     setState(() {
       _largeConfirmed.addAll(_large.map((chapter) => chapter.chapterIndex));
     });
-  }
-
-  Future<bool> _confirmLargeBeforeExport(List<_LargeChapter> pending) async {
-    final keepCount = pending
-        .where((chapter) => chapter.keepRecommended)
-        .length;
-    final splitCount = pending.length - keepCount;
-    final breakdown = keepCount == 0
-        ? '建议先复核切分方案。'
-        : '其中 $keepCount 个建议确认保留'
-              '${splitCount > 0 ? '，$splitCount 个建议切分' : ''}。';
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('仍有 ${pending.length} 个超大章节未确认'),
-        content: Text('这些章节超过 2 万字。$breakdown\n可在「清理正文 → 超大章」逐章处理，或全部保留并导出。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop('cancel'),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop('go'),
-            child: const Text('去处理'),
-          ),
-          FilledButton(
-            key: const ValueKey('confirm-large-export'),
-            onPressed: () => Navigator.of(context).pop('confirm'),
-            child: const Text('全部确认保留并继续'),
-          ),
-        ],
-      ),
-    );
-    if (!mounted) return false;
-    if (choice == 'confirm') {
-      setState(() {
-        _largeConfirmed.addAll(pending.map((chapter) => chapter.chapterIndex));
-        _error = null;
-      });
-      return true;
-    }
-    if (choice == 'go') {
-      setState(() {
-        _tab = _Tab.cleanup;
-        _cleanTab = _CleanTab.large;
-        _saved = _error = null;
-      });
-      if (widget.embedded) widget.onStepChanged?.call(2);
-    }
-    return false;
   }
 
   void _removeSplit(_SplitEntry split) {

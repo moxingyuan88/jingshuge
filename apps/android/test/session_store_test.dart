@@ -65,6 +65,26 @@ void main() {
     ],
   );
 
+  test('whole-line cleanup survives session round trip without changing old fields', () async {
+    final json = snapshot().encode();
+    (json['revisions']! as List).add({
+      'line': 15,
+      'kind': 'deleteLine',
+      'replacement': '',
+    });
+    final store = SessionStore(data);
+    await store.write(SessionSnapshot.decode(Map<String, dynamic>.from(json)));
+    final restored = (await store.read())!;
+    expect(restored.revisions.last.kind, ManualRevisionKind.deleteLine);
+    expect(restored.revisions.first.kind, ManualRevisionKind.replace);
+    expect(restored.revisions.last.replacement, '');
+    final revisions = ManualRevisionStore();
+    for (final row in restored.revisions) {
+      expect(revisions.add(row), isNull);
+    }
+    expect(revisions.length, 3);
+  });
+
   test('round-trips a snapshot including cover bytes', () async {
     final cover = CoverImage(
       name: '合成封面.png',

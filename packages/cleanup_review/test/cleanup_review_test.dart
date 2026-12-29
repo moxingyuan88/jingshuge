@@ -2,6 +2,38 @@ import 'package:jingshuge_cleanup_review/cleanup_review.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('structured codes override translated reasons and unknown codes stay pending', () {
+    expect(
+      CleanupReviewCategory.forReason('推广语与网址', categoryCode: 'advertising'),
+      CleanupReviewCategory.advertising,
+    );
+    expect(
+      CleanupReviewCategory.defaultDecisionForReason(
+        '广告',
+        categoryCode: 'anomaly',
+      ),
+      CleanupReviewDecision.acceptCleanup,
+    );
+    expect(
+      CleanupReviewCategory.defaultDecisionForReason(
+        '广告',
+        categoryCode: 'future_rule',
+      ),
+      isNull,
+    );
+    expect(
+      CleanupReviewCategory.defaultDecisionForReason('推广语与网址'),
+      CleanupReviewDecision.acceptCleanup,
+    );
+    expect(
+      CleanupReviewCategory.forReason('任意文案', categoryCode: 'website'),
+      CleanupReviewCategory.website,
+    );
+    expect(
+      CleanupReviewCategory.description(CleanupReviewCategory.other),
+      contains('原因'),
+    );
+  });
   test(
     'batch candidates preserve keeps and manual edits across category scopes',
     () {
@@ -83,16 +115,22 @@ void main() {
     },
   );
 
-  test('only advertising and separators opt into default cleanup', () {
-    expect(
-      CleanupReviewCategory.defaultDecisionForReason('广告标题'),
-      CleanupReviewDecision.acceptCleanup,
-    );
-    expect(
-      CleanupReviewCategory.defaultDecisionForReason('独立分隔线'),
-      CleanupReviewDecision.acceptCleanup,
-    );
-    expect(CleanupReviewCategory.defaultDecisionForReason('段尾站点网址'), isNull);
+  test('advertising, websites and anomalies opt into default cleanup', () {
+    for (final item in [
+      ('广告标题', 'advertising'),
+      ('独立分隔线', 'separator'),
+      ('段尾站点网址', 'website'),
+      ('网址水印', 'website'),
+      ('乱码与异常字符', 'anomaly'),
+    ]) {
+      expect(
+        CleanupReviewCategory.defaultDecisionForReason(
+          item.$1,
+          categoryCode: item.$2,
+        ),
+        CleanupReviewDecision.acceptCleanup,
+      );
+    }
     expect(CleanupReviewCategory.defaultDecisionForReason('章节尾标记'), isNull);
   });
   test(

@@ -41,7 +41,8 @@ void main() {
           ),
           CleanupSuggestion(
             line: 11,
-            reason: '整行网址',
+            reason: '自定义规则',
+            categoryCode: 'custom',
             original: '丁',
             replacement: '',
             deleteLine: true,

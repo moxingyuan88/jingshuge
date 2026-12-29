@@ -1,15 +1,44 @@
 part of 'review_flow.dart';
 
 extension _FlowCleanup on ReviewFlowState {
+  Widget _structureWorkspace(bool wide, bool short) => DeskCard(
+    key: const ValueKey('structure-workspace'),
+    padding: short ? DeskGrid.compactPanel : DeskGrid.panel,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DeskSectionTitle(
+          '结构检查',
+          note: '超大章 ${_large.length} 个 · 待确认 ${_pendingLarge.length} 个',
+          compact: true,
+          trailing: ChoiceButton(
+            key: const ValueKey('structure-return-outline'),
+            label: '返回章节目录',
+            icon: Icons.arrow_back_rounded,
+            selected: false,
+            compact: true,
+            minHeight: 40,
+            onTap: widget.onReturnToOutline,
+          ),
+        ),
+        DeskGrid.titleGap,
+        const Text('在本步骤检查、确认或切分超大章，完成后继续清理正文。'),
+        const SizedBox(height: 8),
+        Expanded(child: _largeChapters(wide, short)),
+      ],
+    ),
+  );
+
   Widget _cleanupPage(bool wide, bool short) {
     final palette = context.palette;
-    final count = _page?.total ?? 0;
+    final pending = _inventoryState.progress.pending;
     final note = switch (_cleanTab) {
-      _CleanTab.review => '杂质清理 / 正文修订 · 共 $count 项',
+      _CleanTab.review =>
+        '杂质清理 · 待确认 $pending 条${_inventoryComplete ? "" : "（尚在核对全书）"}',
       _CleanTab.large =>
         '结构检查 · 超大章 ${_large.length} 个 · 待确认 ${_pendingLarge.length} 个',
       _CleanTab.protect => '规则与例外 · 命中的整行不参与清理',
-      _CleanTab.manual => '正文修订 · 按原稿位置改写与接句',
+      _CleanTab.manual => '正文修订 · 已修订 ${_manual.length} 处',
     };
     return DeskCard(
       padding: short ? DeskGrid.compactPanel : DeskGrid.panel,
@@ -21,7 +50,7 @@ extension _FlowCleanup on ReviewFlowState {
             note: note,
             compact: true,
             trailing: Text(
-              '默认采纳 $_automatic 条',
+              _cleanTab == _CleanTab.review ? '默认采纳 $_automatic 条' : '',
               style: TextStyle(
                 fontSize: DeskType.label,
                 fontWeight: FontWeight.w600,

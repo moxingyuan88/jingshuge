@@ -157,6 +157,8 @@ void main() {
                     rows: [
                       for (var i = offset; i < offset + 128 && i < 287; i++)
                         api.ReviewRow(
+                          categoryCode: '',
+                          categoryLabel: '',
                           line: i + 4,
                           reason: '广告',
                           deleteLine: true,
@@ -261,6 +263,8 @@ void main() {
                 offset: 0,
                 rows: [
                   api.ReviewRow(
+                    categoryCode: '',
+                    categoryLabel: '',
                     line: 1,
                     reason: 'synthetic review row',
                     deleteLine: true,
@@ -308,6 +312,8 @@ void main() {
         offset: 0,
         rows: [
           api.ReviewRow(
+            categoryCode: '',
+            categoryLabel: '',
             line: 11,
             reason: '独立分隔线',
             deleteLine: true,

@@ -729,7 +729,11 @@ extension _FlowReviewPage on ReviewFlowState {
       );
       final applyButton = ChoiceButton(
         key: const ValueKey('review-apply-revision'),
-        label: editing ? '保存修订' : '采纳清理',
+        label: editing
+            ? '保存修订'
+            : row.categoryCode == 'anomaly' && !row.deleteLine
+            ? '仅清理乱码字符'
+            : '采纳清理',
         selected: accepted || active,
         compact: true,
         minHeight: 32,
@@ -773,7 +777,7 @@ extension _FlowReviewPage on ReviewFlowState {
               children: [
                 Expanded(
                   child: Text(
-                    '第 ${row.line} 行 · ${row.reason}',
+                    '第 ${row.line} 行 · ${row.categoryLabel.isEmpty ? row.reason : '${row.categoryLabel} · ${row.reason}'}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -847,6 +851,38 @@ extension _FlowReviewPage on ReviewFlowState {
               children: [
                 keepButton,
                 applyButton,
+                if (row.categoryCode == 'anomaly')
+                  OutlinedButton(
+                    key: const ValueKey('review-delete-anomaly-line'),
+                    onPressed: () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: const Text('清理整行？'),
+                          content: const Text(
+                            '这一行中的正常文字也会被删除。仅想去掉乱码时，请选择「仅清理乱码字符」。',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context, false),
+                              child: const Text('取消'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(context, true),
+                              child: const Text('确认整行清理'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (ok == true && mounted) {
+                        setState(() {
+                          _edit.text = '';
+                          _accept(row);
+                        });
+                      }
+                    },
+                    child: const Text('整行清理'),
+                  ),
                 OutlinedButton(
                   key: const ValueKey('review-toggle-inline-editor'),
                   style: OutlinedButton.styleFrom(

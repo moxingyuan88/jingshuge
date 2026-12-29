@@ -92,6 +92,27 @@ class ManualRevisionController extends ChangeNotifier {
     return actionError == null;
   }
 
+  Future<bool> deleteSuggestionLine(int line) async {
+    final book = currentBook();
+    if (book == null) return false;
+    try {
+      await engine.previewLine(book, line);
+      if (!identical(book, currentBook())) return false;
+      final previous = _store[line];
+      _store.remove(line);
+      actionError = _store.add(
+        ManualRevision(line: line, kind: ManualRevisionKind.deleteLine),
+      );
+      if (actionError != null && previous != null) _store.add(previous);
+      _notify();
+      return actionError == null;
+    } catch (_) {
+      actionError = '此行受保护或原稿已变化，未执行整行清理。';
+      _notify();
+      return false;
+    }
+  }
+
   void addJoin() {
     final line = loadedLine;
     if (line == null) return;

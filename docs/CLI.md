@@ -420,3 +420,7 @@ jingshuge-cli export --json --state-file batch-state.json --resume --out-dir out
 ## 给 AI 助手
 
 `docs/AI_GUIDE.md` 用更短篇幅给出五步流程、常见任务配方和“错误 → 对策”速查表；机器可读入口始终是 `jingshuge-cli capabilities --json`。命令行对 AI 友好的约定：可预期的退出码、单行 JSON 报告、带字段名的参数/计划/规则包报错、指纹防呆、只读诊断命令不少于修复所需信息、导出后自检与提示字段。
+
+### 清理建议的结构化类别
+
+`review` 的每个建议行新增 `category_code` 和 `category_label`，即使不传 `--text` 也会返回；原 `reason`、`line`、`delete_line` 及隐私省略原文规则保持兼容。类别代码与乱码建议的处理边界见 [正文清理与复核](CLEANUP_RULES.md)。未知类别应交人工复核；不要从中文原因文本猜测采纳策略。

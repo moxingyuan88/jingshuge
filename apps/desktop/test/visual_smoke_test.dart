@@ -113,8 +113,8 @@ class _LatestUpdateChecker extends UpdateChecker {
   @override
   Future<UpdateCheckResult> check() async => const UpdateCheckResult(
     state: UpdateCheckState.latest,
-    current: '2.6.0',
-    latest: '2.6.0',
+    current: '2.7.0',
+    latest: '2.7.0',
   );
 }
 
@@ -371,6 +371,8 @@ void main() {
                       offset: 0,
                       rows: [
                         api.ReviewRow(
+                          categoryCode: '',
+                          categoryLabel: '',
                           line: 4,
                           reason: '整行网址',
                           deleteLine: true,
@@ -378,6 +380,8 @@ void main() {
                           replacement: '',
                         ),
                         api.ReviewRow(
+                          categoryCode: '',
+                          categoryLabel: '',
                           line: 11,
                           reason: '独立分隔线',
                           deleteLine: true,
@@ -385,6 +389,8 @@ void main() {
                           replacement: '',
                         ),
                         api.ReviewRow(
+                          categoryCode: '',
+                          categoryLabel: '',
                           line: 19,
                           reason: '段尾推广水印',
                           deleteLine: false,
@@ -392,6 +398,8 @@ void main() {
                           replacement: '山雨初晴，檐下滴水。',
                         ),
                         api.ReviewRow(
+                          categoryCode: '',
+                          categoryLabel: '',
                           line: 31,
                           reason: '翻页提示',
                           deleteLine: true,
@@ -484,6 +492,8 @@ void main() {
                       rows: [
                         for (var i = offset; i < offset + 128 && i < 287; i++)
                           api.ReviewRow(
+                            categoryCode: '',
+                            categoryLabel: '',
                             line: i + 10,
                             reason: const [0, 128, 129, 256, 286].contains(i)
                                 ? '多余话术排行'
@@ -669,6 +679,8 @@ void main() {
       offset: 0,
       rows: <api.ReviewRow>[
         api.ReviewRow(
+          categoryCode: '',
+          categoryLabel: '',
           line: 4,
           reason: '整行网址',
           deleteLine: true,
@@ -676,6 +688,8 @@ void main() {
           replacement: '',
         ),
         api.ReviewRow(
+          categoryCode: '',
+          categoryLabel: '',
           line: 11,
           reason: '独立分隔线',
           deleteLine: true,
@@ -683,6 +697,8 @@ void main() {
           replacement: '',
         ),
         api.ReviewRow(
+          categoryCode: '',
+          categoryLabel: '',
           line: 19,
           reason: '段尾推广水印',
           deleteLine: false,
@@ -690,6 +706,8 @@ void main() {
           replacement: '山雨初晴，檐下滴水。',
         ),
         api.ReviewRow(
+          categoryCode: '',
+          categoryLabel: '',
           line: 31,
           reason: '翻页提示',
           deleteLine: true,
@@ -810,7 +828,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('check-update')));
     await tester.pumpAndSettle();
-    expect(find.text('已是最新版 v2.6.0。'), findsOneWidget);
+    expect(find.text('已是最新版 v2.7.0。'), findsOneWidget);
     await save(lightKey, '07-settings-update.png');
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -825,4 +843,130 @@ void main() {
     await save(darkKey, '08-dark-cleanup.png');
     expect(tester.takeException(), isNull);
   }, skip: docsDir == null || !Platform.isWindows);
+  testWidgets('renders export preflight and structure entry preview', (
+    tester,
+  ) async {
+    _setWindow(tester);
+    await _loadFonts(tester);
+    final boundary = GlobalKey();
+    final flow = GlobalKey<ReviewFlowState>();
+    final folder = File(reviewOutput!).parent.path;
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundary,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: DeskTheme.light,
+          home: Scaffold(
+            body: ReviewFlow(
+              key: flow,
+              path: 'synthetic.txt',
+              fingerprint: 'preview',
+              onStepChanged: (_) {},
+              initialTitle: '灯影渡',
+              initialAuthor: '示例作者',
+              inspection: _shotInspection,
+              startOnExport: true,
+              preferences: const DesktopPreferences(outputDirectory: 'preview'),
+              load:
+                  ({
+                    required path,
+                    required fingerprint,
+                    required allowlist,
+                    required offset,
+                  }) async => const api.ReviewPage(
+                    total: 1,
+                    offset: 0,
+                    rows: [
+                      api.ReviewRow(
+                        line: 14,
+                        reason: '乱码与异常字符',
+                        categoryCode: 'anomaly',
+                        categoryLabel: '乱码与异常字符',
+                        original: '风�吹过树梢。',
+                        replacement: '风吹过树梢。',
+                        deleteLine: false,
+                      ),
+                    ],
+                  ),
+              loadLargeLines:
+                  ({
+                    required path,
+                    required fingerprint,
+                    required startLine,
+                    required count,
+                  }) async => api.BodyRange(
+                    startLine: startLine,
+                    lines: List.filled(count, '合成正文。'),
+                  ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('export-preflight')), findsOneWidget);
+    await _saveScreenshot(
+      tester,
+      boundary,
+      '$folder/desktop-export-preflight.png',
+    );
+    flow.currentState!.exportNow();
+    await tester.pumpAndSettle();
+    expect(find.text('导出前确认'), findsOneWidget);
+    await _saveScreenshot(
+      tester,
+      boundary,
+      '$folder/desktop-export-confirmation.png',
+    );
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    flow.currentState!.selectWorkflowStep(4);
+    await tester.pumpAndSettle();
+    for (final item in [
+      ('通用', 'generic'),
+      ('微信读书', 'wechat'),
+      ('多看阅读', 'duokan'),
+      ('Readest', 'readest'),
+    ]) {
+      await tester.ensureVisible(find.text(item.$1));
+      await tester.tap(find.text(item.$1));
+      await tester.pumpAndSettle();
+      await _saveScreenshot(
+        tester,
+        boundary,
+        '$folder/desktop-reader-${item.$2}.png',
+      );
+    }
+
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundary,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: DeskTheme.light,
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(18),
+              child: OutlineWorkspace(
+                inspection: _shotInspection,
+                onStructureCheck: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('outline-structure-check')),
+      findsOneWidget,
+    );
+    await _saveScreenshot(
+      tester,
+      boundary,
+      '$folder/desktop-structure-entry.png',
+    );
+    expect(tester.takeException(), isNull);
+  }, skip: reviewOutput == null || !Platform.isWindows);
 }

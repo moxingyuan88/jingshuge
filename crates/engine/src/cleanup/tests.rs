@@ -652,3 +652,19 @@ fn exclusion_entries_do_not_disturb_other_custom_entries() {
     assert!(!rules.is_empty());
     assert!(validate_custom(&entries).is_ok());
 }
+
+#[test]
+fn anomaly_detection_keeps_headings_allowlists_and_picture_markers() {
+    let text = "第一章 晨光\u{fffd}\n正常正文。\n保护这行\u{fffd}。\n\0\u{fffc}图片\u{fffd}\n普通正文\u{fffd}仍在。\n第二章 晚灯\n结尾正文。\n";
+    let book = crate::structure::parse_book(text);
+    let plan = suggest(text, &book, &["保护这行".into()]);
+    assert_eq!(plan.iter().map(|s| s.line).collect::<Vec<_>>(), vec![5]);
+    assert_eq!(plan[0].replacement, "普通正文仍在。");
+}
+
+#[test]
+fn fenced_code_is_not_interpreted_as_symbol_noise() {
+    let text = "第一章 引用\n正文保持不变。\n```text\nq7#Z2!m9@R4%t8&K1*p6?V3+q7#Z2!m9@R4%t8&K1*p6?V3+q7#Z2!\n```\n第二章 结尾\n后文仍在。\n";
+    let book = crate::structure::parse_book(text);
+    assert_eq!(suggest(text, &book, &[]), [] as [Suggestion; 0]);
+}

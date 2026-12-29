@@ -1,4 +1,9 @@
+import 'package:jingshuge_cleanup_review/cleanup_review.dart'
+    show oversizedChapterUnits;
+
 import 'dart:math' as math;
+
+import 'package:jingshuge_cover_art/choice_controls.dart';
 
 import 'package:jingshuge_cover_art/outline_folding.dart';
 import 'package:material_ui/material_ui.dart';
@@ -166,9 +171,13 @@ class OutlineWorkspace extends StatefulWidget {
     required this.inspection,
     this.volumeStarts = const <int, String>{},
     this.onVolumeStartsChanged,
+    this.pendingLargeCount,
+    this.onStructureCheck,
   });
 
   final BookInspection inspection;
+  final int? pendingLargeCount;
+  final VoidCallback? onStructureCheck;
   final Map<int, String> volumeStarts;
   final ValueChanged<Map<int, String>>? onVolumeStartsChanged;
 
@@ -374,13 +383,64 @@ class _OutlineWorkspaceState extends State<OutlineWorkspace> {
     ),
   );
 
+  void _showNumberingIssues() {
+    final issues = <(int, String)>[];
+    for (final volume in outline.volumes) {
+      final seen = <int>{};
+      int? previous;
+      for (final chapter in volume.chapters) {
+        final number = chapter.number;
+        if (number == null) continue;
+        final duplicate = !seen.add(number);
+        final gap = previous != null && number > previous + 1;
+        if (duplicate || gap) {
+          issues.add((
+            chapter.index,
+            '${chapter.heading.isEmpty ? chapter.title : chapter.heading} · ${duplicate ? "章号重复" : "前方章号有缺口"}',
+          ));
+        }
+        previous = number;
+      }
+    }
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('章号检查（只提示，不改原文）'),
+        content: SizedBox(
+          width: 480,
+          height: 320,
+          child: ListView(
+            children: [
+              for (final issue in issues)
+                ListTile(
+                  title: Text(issue.$2),
+                  trailing: const Icon(Icons.my_location_rounded),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _goToChapter(issue.$1);
+                  },
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final small = MediaQuery.sizeOf(context).width < 800;
     final oversized = <int>[
       for (final volume in outline.volumes)
         for (final chapter in volume.chapters)
-          if (chapter.effectiveBodyUnits > 20000) chapter.effectiveBodyUnits,
+          if (chapter.effectiveBodyUnits > oversizedChapterUnits)
+            chapter.effectiveBodyUnits,
     ];
     final largestChapter = oversized.isEmpty ? 0 : oversized.reduce(math.max);
     return Column(
@@ -401,13 +461,48 @@ class _OutlineWorkspaceState extends State<OutlineWorkspace> {
             kind: DeskNoticeKind.warning,
           ),
         ],
-        if (oversized.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          DeskNotice(
-            '当前目录中发现 ${oversized.length} 个超过 2 万字的章节（最长约 ${_groupCount(largestChapter)}），建议复核分章；超大单章可能影响排版与阅读。',
-            kind: DeskNoticeKind.warning,
+        const SizedBox(height: 8),
+        Container(
+          key: const ValueKey('outline-structure-check'),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: context.palette.cardSoft,
+            borderRadius: BorderRadius.circular(8),
           ),
-        ],
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '章号检查 · 缺号 ${outline.numbering.missing} · 重号 ${outline.numbering.duplicates}',
+              ),
+              if (!outline.numbering.isEmpty)
+                ChoiceButton(
+                  key: const ValueKey('outline-numbering-check'),
+                  label: '查看章号异常',
+                  icon: Icons.manage_search_rounded,
+                  selected: false,
+                  compact: true,
+                  minHeight: 40,
+                  onTap: _showNumberingIssues,
+                ),
+              Text('超大章未确认 ${widget.pendingLargeCount ?? oversized.length} 个'),
+              if (oversized.isNotEmpty)
+                ChoiceButton(
+                  key: const ValueKey('outline-open-structure'),
+                  label: '检查超大章',
+                  icon: Icons.account_tree_outlined,
+                  selected: false,
+                  compact: true,
+                  minHeight: 40,
+                  onTap: widget.onStructureCheck,
+                ),
+              if (oversized.isNotEmpty)
+                Text('最长约 ${_groupCount(largestChapter)} 字'),
+            ],
+          ),
+        ),
         DeskGrid.rowGap,
         Expanded(
           child: small

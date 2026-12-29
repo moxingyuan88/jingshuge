@@ -1,3 +1,5 @@
+import 'package:jingshuge_reader_profile/paragraph_preview.dart';
+import 'package:jingshuge_cover_art/reader_preview_body.dart';
 import 'package:jingshuge_cover_art/choice_controls.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:jingshuge_reader_profile/reader_profile.dart';
@@ -26,12 +28,14 @@ class LayoutCard extends StatefulWidget {
     super.key,
     required this.onChanged,
     this.initial = const BookLayoutInput(),
+    this.previewText,
   });
 
   final ValueChanged<BookLayoutInput> onChanged;
 
   /// Values applied when the card is created, used when a session is restored.
   final BookLayoutInput initial;
+  final String? previewText;
 
   @override
   State<LayoutCard> createState() => _LayoutCardState();
@@ -192,6 +196,59 @@ class _LayoutCardState extends State<LayoutCard> {
             ),
           ),
         ),
+        if (widget.previewText != null) ...[
+          const SizedBox(height: 8),
+          Container(
+            key: const ValueKey('layout-text-preview'),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '正文预览 · ${_readerProfile.label}',
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 180,
+                  child: SingleChildScrollView(
+                    child: ReaderPreviewBody(
+                      paragraphs: readerPreviewParagraphs(
+                        widget.previewText!,
+                        mergeLines: _mergeLines,
+                        readerLayout: _readerLayout,
+                      ),
+                      indentEm: readerPreviewIndent(
+                        _readerLayout,
+                        _defaultMetrics ? 0 : _indent.round(),
+                      ),
+                      preserveWhitespace: _readerLayout == 'preserve',
+                      paragraphGapEm: _readerProfile == ReaderProfile.wechat
+                          ? 0
+                          : .2,
+                      style: (theme.textTheme.bodyMedium ?? const TextStyle())
+                          .copyWith(
+                            fontSize:
+                                14 * (_defaultMetrics ? 1 : _fontSize / 100),
+                            height: _defaultMetrics ? 1.75 : _lineHeight / 100,
+                          ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  '预览分段与缩进；阅读器字体、原书富样式以成品为准。',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 6),
         Text(
           '段落样式',
@@ -305,13 +362,20 @@ class _LayoutCardState extends State<LayoutCard> {
                 },
               ),
               _MetricSlider(
-                label: '首行缩进',
-                value: _indent,
+                label: _readerLayout == 'indent-css'
+                    ? '首行缩进（书内固定 2em）'
+                    : _readerLayout == 'no-indent'
+                    ? '首行缩进（由阅读器控制）'
+                    : '首行缩进',
+                value: readerPreviewIndent(_readerLayout, _indent.round()) * 10,
                 suffix: '/10 em',
                 min: BookLayoutInput.minIndentTenths.toDouble(),
                 max: BookLayoutInput.maxIndentTenths.toDouble(),
                 divisions: 10,
-                enabled: !_defaultMetrics,
+                enabled:
+                    !_defaultMetrics &&
+                    _readerLayout != 'indent-css' &&
+                    _readerLayout != 'no-indent',
                 onChanged: (value) {
                   setState(() => _indent = value);
                   _emit();
@@ -332,7 +396,7 @@ class _LayoutCardState extends State<LayoutCard> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('合并连续行成段'),
-          subtitle: const Text('按空行分段，关闭时保持逐行段落'),
+          subtitle: const Text('保留句末、缩进和空行形成的段落边界'),
           value: _mergeLines,
           onChanged: (value) {
             setState(() => _mergeLines = value);

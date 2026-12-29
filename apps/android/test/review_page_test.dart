@@ -43,7 +43,7 @@ void main() {
         reviewRows: const [
           CleanupSuggestion(
             line: 3,
-            reason: '网址水印',
+            reason: '章节尾标记',
             original: '本书来自 example.invalid',
             replacement: '',
             deleteLine: true,
@@ -166,7 +166,7 @@ void main() {
       reviewRows: const [
         CleanupSuggestion(
           line: 3,
-          reason: '网址水印',
+          reason: '章节尾标记',
           original: '建议命中的合成原文',
           replacement: '',
           deleteLine: true,
@@ -330,7 +330,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(home.reviewRows.length, 2);
-      expect(find.byKey(const ValueKey('cleanup-completed-collapsed')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('cleanup-completed-collapsed')),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('cleanup-category-全部')));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(

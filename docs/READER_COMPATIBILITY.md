@@ -53,3 +53,9 @@
 - **Readest**：Readest 官方默认 `textIndent: 0`、`paragraphMargin: 0.6em`（靠段距分段），默认不强制覆盖书内布局（`overrideLayout: false`），且页边距由 App 控制。书内不写 `text-indent:0` 或内联缩进，既能与默认样式对齐，又不会拦住用户在 Readest 里调整缩进/段距/边距滑杆；关闭多余正文目录页，由 Readest 侧边栏直接解析 EPUB 3 目录。
 
 CLI 的 `--plan` 是无状态 JSON 文件，不存在「先点哪个按钮」的历史残留：`generic`（含默认空值）在 CLI 中不覆盖计划里显式给出的 `reader_layout`、`merge_lines`、`toc_page`，只在使用 `wechat`、`duokan`、`readest` 时按上表覆盖并追加对应 CSS；计划里的 `custom_css` 始终排在预设 CSS 之后。
+
+## 文字预览与预设一致性
+
+双端文字预览共用 `packages/reader_profile/lib/paragraph_preview.dart`：仅连接段内软换行，保留句末、缩进与空行边界，英文断行之间保留空格。预览缩进随段落模式计算：标准段落按整字空格、书内缩进固定 2em、不缩进模式为零；保留原样时同时反映已有空白和显式缩进。只预览有界正文片段，不模拟阅读器自己的字体、富内容样式或任意自定义 CSS。四种预设的合成段落结果与真实 EPUB 输出逐段核对。
+
+桌面快速模式对非通用阅读器应用相同的字号、行高、边距与缩进推荐快照；通用模式继续使用保存的排版偏好。

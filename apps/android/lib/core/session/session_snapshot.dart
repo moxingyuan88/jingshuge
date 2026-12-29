@@ -226,6 +226,11 @@ class SessionSnapshot {
       if (line is! num || line < 1) continue;
       final revision = kind == ManualRevisionKind.join.name
           ? ManualRevision(line: line.toInt(), kind: ManualRevisionKind.join)
+          : kind == ManualRevisionKind.deleteLine.name
+          ? ManualRevision(
+              line: line.toInt(),
+              kind: ManualRevisionKind.deleteLine,
+            )
           : kind == ManualRevisionKind.replace.name
           ? ManualRevision(
               line: line.toInt(),

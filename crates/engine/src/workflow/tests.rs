@@ -1498,3 +1498,55 @@ fn desktop_epub_rejects_invalid_plan_without_publishing() {
     assert!(error.contains("ISBN"));
     assert!(!bad_meta_out.exists());
 }
+
+#[test]
+fn anomaly_review_defaults_to_cleanup_and_preserves_source_structure() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("synthetic-anomaly.txt");
+    let text = "第一章 晨光\n窗外传来轻轻的鸟鸣。\n风\u{fffd}吹过\u{e001}\u{e002}树梢。\nThis is ordinary English with punctuation, 42 apples!\n第二章 暮色\n灯火渐渐亮起。\n";
+    fs::write(&path, text).unwrap();
+    let hash = fingerprint(text);
+    let review = review(&path, Some(&hash), &[], true, 0, 128).unwrap();
+    let anomaly = review
+        .rows
+        .iter()
+        .find(|r| r.category_code == "anomaly")
+        .unwrap();
+    assert_eq!(anomaly.line, 3);
+    assert_eq!(anomaly.replacement, "风吹过树梢。");
+    assert!(!anomaly.delete_line);
+    for mode in ["implicit", "keep", "clean", "delete"] {
+        let out = dir.path().join(format!("{mode}.epub"));
+        let plan = crate::api::DesktopPlan {
+            keep_lines: if mode == "keep" { vec![3] } else { vec![] },
+            ..Default::default()
+        };
+        let edits = match mode {
+            "clean" => vec![edit(3, &anomaly.replacement)],
+            "delete" => vec![edit(3, "")],
+            _ => vec![],
+        };
+        let receipt = export(
+            &path,
+            &out,
+            &ExportOptions {
+                expected: Some(&hash),
+                allow: &[],
+                title: "合成样书",
+                selection: Selection::Desktop(&edits, &[], &plan),
+            },
+        )
+        .unwrap();
+        assert_eq!(receipt.chapters, 2);
+        let imported = crate::ebook::import(&out).unwrap();
+        assert!(imported.contains("This is ordinary English"));
+        match mode {
+            "keep" => {
+                assert!(imported.contains("风\u{fffd}吹过\u{e001}\u{e002}树梢。"));
+            }
+            "implicit" | "clean" => assert!(imported.contains("风吹过树梢。")),
+            _ => assert!(!imported.contains("树梢")),
+        }
+    }
+    assert_eq!(fs::read_to_string(path).unwrap(), text);
+}

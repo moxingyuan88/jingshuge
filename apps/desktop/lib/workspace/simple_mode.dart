@@ -326,10 +326,18 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
       }
       final profile = prefs.readerProfile;
       final layout = bridge.LayoutPlan(
-        fontSizePercent: prefs.layoutFontSize,
-        lineHeightPercent: prefs.layoutLineHeight,
-        pageMarginTenths: prefs.layoutMargin,
-        firstLineIndentTenths: prefs.layoutIndent,
+        fontSizePercent: profile == ReaderProfile.generic
+            ? prefs.layoutFontSize
+            : profile.fontSizePercent,
+        lineHeightPercent: profile == ReaderProfile.generic
+            ? prefs.layoutLineHeight
+            : profile.lineHeightPercent,
+        pageMarginTenths: profile == ReaderProfile.generic
+            ? prefs.layoutMargin
+            : profile.pageMarginTenths,
+        firstLineIndentTenths: profile == ReaderProfile.generic
+            ? prefs.layoutIndent
+            : profile.firstLineIndentTenths,
         fontName: fontName,
         fontBytes: fontBytes,
         fontExtension: fontExtension,

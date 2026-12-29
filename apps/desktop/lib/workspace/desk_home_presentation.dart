@@ -30,6 +30,8 @@ extension DeskHomePresentation on DeskHomeState {
           inspection: result!,
           volumeStarts: _volumeStarts,
           onVolumeStartsChanged: _setVolumeStarts,
+          pendingLargeCount: _review.currentState?.pendingLargeCount,
+          onStructureCheck: _openStructureWorkspace,
         )
       else
         const SizedBox.shrink(),
@@ -41,6 +43,9 @@ extension DeskHomePresentation on DeskHomeState {
             path: book.path,
             fingerprint: result.fingerprint,
             inspection: result,
+            structureWorkspace: _structureWorkspaceOpen && _step == 1,
+            onReturnToOutline: _returnToOutline,
+            onOpenStructureWorkspace: _openStructureWorkspace,
             initialTitle: _simpleDraftTitle ?? result.suggestedTitle,
             initialAuthor: _simpleDraftAuthor ?? result.suggestedAuthor,
             preferences: _prefs,
@@ -73,7 +78,9 @@ extension DeskHomePresentation on DeskHomeState {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: DeskGrid.width),
           child: IndexedStack(
-            index: _step <= 1 ? _step : 2,
+            index: _step == 1 && _structureWorkspaceOpen
+                ? 2
+                : (_step <= 1 ? _step : 2),
             sizing: StackFit.expand,
             children: children,
           ),

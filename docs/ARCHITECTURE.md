@@ -2,7 +2,7 @@
 
 ## 业务与平台边界
 
-`2.6.0` 的 Flutter 桌面端负责单本书的选书、章节分卷、清理正文、书目信息、排版和导出；设置抽屉、历史记录与关于页围绕同一工作流组织。独立 CLI 负责批量与脚本化处理，同样可做修订（`lines`、`split-plan` 与 `export` 的 `--replace`、`--insert-before`、`--join`、`--rename-heading`、`--split`、`--volume-start`；`--split` 复用桌面端同一个 `preview_chapter_split` 校验），`--json` 输出单行结构化报告，能力清单见 `jingshuge-cli capabilities --json` 与 [CLI](CLI.md)、[AI 助手快速上手](AI_GUIDE.md)。两端共用 `crates/engine` 中的 Rust 文本提取、结构解析、清理规则、编辑校验和导出实现。输入支持 TXT、EPUB、DOCX，另存支持 UTF-8 TXT、EPUB 3、AZW3 和 KFX。非标准章首只读复核通过 CLI `headings` 提供，不参与默认解析。自定义广告词、整行白名单和逐行自定义规则经既有 allowlist 通道进入同一清理引擎（U+001F 内部标记），默认不配置时行为不变。桌面“清理正文”另可在“超大章”中确认保留或人工切分超过 2 万字的章节；人工切分在导出时以“原行替换为可识别的新章节标题行 + 原行”的手工修订实现。
+`2.7.0` 的 Flutter 桌面端负责单本书的选书、章节分卷、清理正文、书目信息、排版和导出；设置抽屉、历史记录与关于页围绕同一工作流组织。独立 CLI 负责批量与脚本化处理，同样可做修订（`lines`、`split-plan` 与 `export` 的 `--replace`、`--insert-before`、`--join`、`--rename-heading`、`--split`、`--volume-start`；`--split` 复用桌面端同一个 `preview_chapter_split` 校验），`--json` 输出单行结构化报告，能力清单见 `jingshuge-cli capabilities --json` 与 [CLI](CLI.md)、[AI 助手快速上手](AI_GUIDE.md)。两端共用 `crates/engine` 中的 Rust 文本提取、结构解析、清理规则、编辑校验和导出实现。输入支持 TXT、EPUB、DOCX，另存支持 UTF-8 TXT、EPUB 3、AZW3 和 KFX。非标准章首只读复核通过 CLI `headings` 提供，不参与默认解析。自定义广告词、整行白名单和逐行自定义规则经既有 allowlist 通道进入同一清理引擎（U+001F 内部标记），默认不配置时行为不变。桌面“清理正文”另可在“超大章”中确认保留或人工切分超过 2 万字的章节；人工切分在导出时以“原行替换为可识别的新章节标题行 + 原行”的手工修订实现。
 
 结构识别提供两种结果。候选诊断回答哪些行具有标题形态。整本目录给出引擎结合上下文接受的卷章及其原文范围。两者各有用途，计数不能直接换算为章节正确率。规则及边界详见 [引擎迁移覆盖表](../crates/engine/ENGINE_RULE_COVERAGE.md)。
 
@@ -94,8 +94,16 @@ CLI 的批量 JSON 均带 `schema_version`（`inspect`、`headings` 等为 `1`�
 
 Windows 已验证 Flutter 3.50.3、Dart 3.14.3、Rust 1.100.1、MSVC 和 Windows SDK。`rust-toolchain.toml` 锁定 Rust 版本与组件。`tool/build_windows.ps1` 使用临时 ASCII 盘符规避中文路径构建问题，结束时解除脚本创建的映射。Debug 和 Release 使用对应配置的 DLL 做真实 FFI 测试，桥接冒烟同时导出 AZW3/KFX；构建脚本只把引擎 DLL 放入应用目录，boko 已编入该 DLL，不再有独立转换程序。桌面程序从可执行文件所在目录加载 `jingshuge_engine.dll`。
 
-`tool/package_windows.ps1` 每次只生成一个图形界面与命令行合并版便携 ZIP（`jingshuge-版本-windows-x64-portable-with-cli.zip`），校验器允许单包目录且要求该包包含 CLI。脚本校验并携带 boko 官方源码归档、许可与来源记录；`verify_portable.py` 同时核对 boko 固定文件清单、许可证覆盖和项目许可索引。2.6.0 正式交付提供含 CLI 的 NSIS 安装包与免安装包，见[Windows 安装包说明](WINDOWS_INSTALLERS.md)。安装器使用桌面应用图标，自动识别已安装目录；检测到运行中的净书阁时先写入 `%APPDATA%\JingShuGe\update-stop.request` 让程序把当前工作流程写入 `session.json` 后退出，安装完成后以 `--resume-session` 启动并恢复流程。包内一致性、运行时冒烟、签名和实际窗口交互分别验收。实际升级、配置迁移和多机兼容性仍待验证。
+`tool/package_windows.ps1` 每次只生成一个图形界面与命令行合并版便携 ZIP（`jingshuge-版本-windows-x64-portable-with-cli.zip`），校验器允许单包目录且要求该包包含 CLI。脚本校验并携带 boko 官方源码归档、许可与来源记录；`verify_portable.py` 同时核对 boko 固定文件清单、许可证覆盖和项目许可索引。2.7.0 正式交付提供含 CLI 的 NSIS 安装包与免安装包，见[Windows 安装包说明](WINDOWS_INSTALLERS.md)。安装器使用桌面应用图标，自动识别已安装目录；检测到运行中的净书阁时先写入 `%APPDATA%\JingShuGe\update-stop.request` 让程序把当前工作流程写入 `session.json` 后退出，安装完成后以 `--resume-session` 启动并恢复流程。包内一致性、运行时冒烟、签名和实际窗口交互分别验收。实际升级、配置迁移和多机兼容性仍待验证。
 
 ## 能力边界
 
 目前支持按行复核、手工改行与接句、手动卷首、书目信息、字体嵌入、排版、EPUB/AZW3/KFX 与 TXT 输出；引擎识别诗词和尾注，CLI 计划支持三级目录与章顶导航，圈码转章末注与简繁转换见 [CLI 指南](CLI.md)。外部 EPUB 默认保留原封面、插图原位、多级目录、常用富样式、脚注与内部链接（可选保留清洗后的原书 CSS）；DOCX 默认保留包内支持的插图原位、直接富格式、列表、表格、脚注与书签内部链接（不继承封面），其余文本类书稿按行与分章规则排版。KFX 已能导出未加密文件，并在合成样例中保留卷前/卷/章目录，但实体 Kindle、Fire、移动应用与长中文书冻结场景尚未验收，仍属实验性格式；评估背景见历史归档文档。Android 应用位于 apps/android/，与桌面端共享 Rust 引擎及生成桥接。当前支持 TXT / EPUB / DOCX 导入、章节预览（按原文标题行显示）、清理建议复核、书名与完整书目编辑、封面、按行手工修订、排版设置、会话保存与恢复、EPUB / AZW3 / KFX 导出和系统阅读器选择；不支持 TXT 导出，也不提供字体嵌入或自由 CSS 编辑。
+
+## 导出检查与结构化复核
+
+引擎 `cleanup/category.rs` 统一维护规则原因到稳定类别代码及展示标签的映射，`ReviewRow` 将 `category_code` / `category_label` 同时提供给 CLI 和生成桥接。`cleanup/anomaly.rs` 生成可复核的异常字符与疑似乱码行建议；原稿、标题、图片及结构保护继续生效。`packages/cleanup_review` 优先消费代码，旧数据缺少代码时才回退原因文本。GUI 默认采纳异常建议，用户可保留原文；CLI 全采纳选项仍是显式批量授权。
+
+双端复用 `packages/cover_art/lib/export_preflight.dart` 的检查清单及汇总确认框，各端控制器先完整读取分页，再仅处理待确认行。桌面第二步通过现有 `ReviewFlow` 进入超大章检查，并读取同一确认/切分状态。安卓新增整行清理修订类型 `deleteLine`，沿用会话原有 `kind` / `line` / `replacement` 字段；旧会话仍可读取，原生导出仍执行既有人工修订和结构校验。
+
+结构检查在桌面目录步骤内部切换视图，继续复用同一个 `ReviewFlowState`；返回目录及继续清理不重建修订或切分决定。Android `OutlineContents` 同时供目录独立页和主页原位展开使用。导出前确认采用共享选择控件，选择保留/清理后需再点确认；窄屏使用底部面板。双端普通文字预览共用阅读器包中的有界段落投影，并以真实 EPUB 输出回归验证。

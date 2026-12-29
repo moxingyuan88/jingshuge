@@ -92,6 +92,7 @@ class BookChapter {
   const BookChapter({
     required this.title,
     this.heading = '',
+    this.bodyUnits,
     required this.startLine,
     required this.characterCount,
   });
@@ -100,6 +101,8 @@ class BookChapter {
 
   /// Original heading line trimmed as written in the source, when available.
   final String heading;
+  final int? bodyUnits;
+  int get effectiveBodyUnits => bodyUnits ?? characterCount;
   final int startLine;
   final int characterCount;
 
@@ -108,6 +111,8 @@ class BookChapter {
 
 class CleanupSuggestion {
   const CleanupSuggestion({
+    this.categoryCode = '',
+    this.categoryLabel = '',
     required this.line,
     required this.reason,
     required this.original,
@@ -120,6 +125,8 @@ class CleanupSuggestion {
   final String original;
   final String replacement;
   final bool deleteLine;
+  final String categoryCode;
+  final String categoryLabel;
 }
 
 class EpubExportReceipt {
@@ -174,6 +181,7 @@ Future<BookProbeResult> probeBookFile({
                 BookChapter(
                   title: chapter.title,
                   heading: chapter.heading,
+                  bodyUnits: chapter.bodyUnits,
                   startLine: chapter.startLine,
                   characterCount: chapter.characterCount,
                 ),

@@ -99,6 +99,7 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
   Map<int, String> _volumeStarts = <int, String>{};
   int _step = 0;
   bool _reviewStarted = false;
+  bool _structureWorkspaceOpen = false;
   String? _reviewCacheKey;
   ReviewPageCache<bridge.ReviewPage, bridge.ReviewRow>? _reviewCache;
 
@@ -207,7 +208,10 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
         final pending = rows
             .where(
               (row) =>
-                  CleanupReviewCategory.defaultDecisionForReason(row.reason) ==
+                  CleanupReviewCategory.defaultDecisionForReason(
+                    row.reason,
+                    categoryCode: row.categoryCode,
+                  ) ==
                   null,
             )
             .firstOrNull;
@@ -453,6 +457,34 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
     if (mounted) setState(() => _settingsMounted = false);
   }
 
+  void _openStructureWorkspace() {
+    if (_book == null ||
+        _inspection.inspection == null ||
+        _review.currentState?.busy == true) {
+      return;
+    }
+    if (_review.currentState?.hasUnconfirmedEdit == true) {
+      _showNotice('请先保存当前正文修订。');
+      return;
+    }
+    setState(() {
+      _reviewStarted = true;
+      _step = 1;
+      _structureWorkspaceOpen = true;
+      _reviewContentRevision++;
+    });
+    _scheduleSessionSave();
+  }
+
+  void _returnToOutline() {
+    setState(() {
+      _structureWorkspaceOpen = false;
+      _step = 1;
+      _reviewContentRevision++;
+    });
+    _scheduleSessionSave();
+  }
+
   void _goToStep(int step, {bool largeChecked = false}) {
     if (step < 0 || step >= _stepLabels.length || step == _step) return;
     final result = _inspection.inspection;
@@ -471,7 +503,11 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
         _showNotice('当前行修订尚未采纳，请先在「清理正文」中处理。');
         return;
       }
-      setState(() => _step = step);
+      setState(() {
+        _step = step;
+        _structureWorkspaceOpen = false;
+        _reviewContentRevision++;
+      });
       _scheduleSessionSave();
       return;
     }
@@ -501,7 +537,11 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
 
   void _reviewStepChanged(int step) {
     if (!mounted || step < 0 || step >= _stepLabels.length) return;
-    setState(() => _step = step);
+    setState(() {
+      _step = step;
+      _structureWorkspaceOpen = false;
+      _reviewContentRevision++;
+    });
     _scheduleSessionSave();
   }
 
@@ -530,6 +570,7 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
       _volumeStarts = <int, String>{};
       _step = 0;
       _reviewStarted = false;
+      _structureWorkspaceOpen = false;
       _restoreReview = null;
       _review = GlobalKey<ReviewFlowState>();
       _simpleDraftTitle = null;
@@ -630,6 +671,7 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
       _step = 0;
       _view = _DeskView.convert;
       _reviewStarted = false;
+      _structureWorkspaceOpen = false;
       _restoreReview = null;
       _sessionRestoring = false;
       _review = GlobalKey<ReviewFlowState>();
@@ -1241,6 +1283,7 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
       _step = 0;
       _view = _DeskView.convert;
       _reviewStarted = false;
+      _structureWorkspaceOpen = false;
       _restoreReview = null;
       _review = GlobalKey<ReviewFlowState>();
       _volumeStarts = volumes;
@@ -1272,6 +1315,7 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
         } else {
           _step = 0;
           _reviewStarted = false;
+          _structureWorkspaceOpen = false;
           _restoreReview = null;
           _volumeStarts = <int, String>{};
         }
@@ -1303,6 +1347,7 @@ class DeskHomeState extends State<DeskHome> with TickerProviderStateMixin {
         _book = null;
         _step = 0;
         _reviewStarted = false;
+        _structureWorkspaceOpen = false;
         _restoreReview = null;
         _volumeStarts = <int, String>{};
         _inspection = BookInspectionState.failed(

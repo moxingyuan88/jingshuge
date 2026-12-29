@@ -1221,12 +1221,16 @@ impl SseDecode for crate::api::ReviewRow {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_line = <usize>::sse_decode(deserializer);
+        let mut var_categoryCode = <String>::sse_decode(deserializer);
+        let mut var_categoryLabel = <String>::sse_decode(deserializer);
         let mut var_reason = <String>::sse_decode(deserializer);
         let mut var_deleteLine = <bool>::sse_decode(deserializer);
         let mut var_original = <String>::sse_decode(deserializer);
         let mut var_replacement = <String>::sse_decode(deserializer);
         return crate::api::ReviewRow {
             line: var_line,
+            category_code: var_categoryCode,
+            category_label: var_categoryLabel,
             reason: var_reason,
             delete_line: var_deleteLine,
             original: var_original,
@@ -1826,6 +1830,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::ReviewRow {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.line.into_into_dart().into_dart(),
+            self.category_code.into_into_dart().into_dart(),
+            self.category_label.into_into_dart().into_dart(),
             self.reason.into_into_dart().into_dart(),
             self.delete_line.into_into_dart().into_dart(),
             self.original.into_into_dart().into_dart(),
@@ -2449,6 +2455,8 @@ impl SseEncode for crate::api::ReviewRow {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <usize>::sse_encode(self.line, serializer);
+        <String>::sse_encode(self.category_code, serializer);
+        <String>::sse_encode(self.category_label, serializer);
         <String>::sse_encode(self.reason, serializer);
         <bool>::sse_encode(self.delete_line, serializer);
         <String>::sse_encode(self.original, serializer);

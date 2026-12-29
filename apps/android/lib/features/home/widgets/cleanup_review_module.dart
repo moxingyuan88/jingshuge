@@ -49,7 +49,12 @@ class _CleanupReviewModuleState extends State<CleanupReviewModule> {
   CleanupReviewState<CleanupSuggestion> get queue => CleanupReviewState(
     items: [
       for (final row in home.reviewRows)
-        CleanupReviewItem(line: row.line, reason: row.reason, value: row),
+        CleanupReviewItem(
+          line: row.line,
+          reason: row.reason,
+          categoryCode: row.categoryCode,
+          value: row,
+        ),
     ],
     decisions: {
       for (final line in home.acceptedLines)
@@ -63,7 +68,10 @@ class _CleanupReviewModuleState extends State<CleanupReviewModule> {
       },
     },
     defaultDecisionFor: (item) =>
-        CleanupReviewCategory.defaultDecisionForReason(item.reason),
+        CleanupReviewCategory.defaultDecisionForReason(
+          item.reason,
+          categoryCode: item.categoryCode,
+        ),
   );
 
   List<CleanupSuggestion> get visible => [
@@ -169,7 +177,12 @@ class _CleanupReviewModuleState extends State<CleanupReviewModule> {
   }
 
   CleanupReviewDecision? _decision(CleanupSuggestion row) => queue.decisionFor(
-    CleanupReviewItem(line: row.line, reason: row.reason, value: row),
+    CleanupReviewItem(
+      line: row.line,
+      reason: row.reason,
+      categoryCode: row.categoryCode,
+      value: row,
+    ),
   );
 
   String _chapter(int line) {
@@ -208,7 +221,10 @@ class _CleanupReviewModuleState extends State<CleanupReviewModule> {
       final elsewhere = home.reviewRows.where((row) => _decision(row) == null);
       if (elsewhere.isNotEmpty) {
         setState(() {
-          _category = CleanupReviewCategory.forReason(elsewhere.first.reason);
+          _category = CleanupReviewCategory.forReason(
+            elsewhere.first.reason,
+            categoryCode: elsewhere.first.categoryCode,
+          );
           _detailsOpen = true;
           _line = elsewhere.first.line;
         });
@@ -346,7 +362,9 @@ class _CleanupReviewModuleState extends State<CleanupReviewModule> {
       );
     }
     return _text(
-      revision?.replacement ??
+      (revision?.kind == ManualRevisionKind.deleteLine
+              ? '整行清理（导出时删除，原稿不变）'
+              : revision?.replacement) ??
           (_decision(row) != CleanupReviewDecision.acceptCleanup
               ? row.original
               : row.deleteLine
@@ -459,8 +477,10 @@ class _CleanupReviewModuleState extends State<CleanupReviewModule> {
           Text(
             complete && state.progress.pending == 0
                 ? '各类已处理，可点类别展开复查。'
-                : '广告类、分隔线已默认采纳；其他类型请确认。',
+                : '广告、网址与乱码已默认采纳；其他类型请确认。',
           ),
+          if (CleanupReviewCategory.description(_category).isNotEmpty)
+            Text(CleanupReviewCategory.description(_category)),
           const SizedBox(height: 10),
           Wrap(
             spacing: 6,
@@ -616,7 +636,11 @@ class _CleanupReviewModuleState extends State<CleanupReviewModule> {
                           ),
                           ChoiceButton(
                             key: const ValueKey('review-accept-cleanup'),
-                            label: '采纳清理',
+                            label:
+                                current.categoryCode == 'anomaly' &&
+                                    !current.deleteLine
+                                ? '仅清理乱码字符'
+                                : '采纳清理',
                             selected:
                                 _decision(current) ==
                                 CleanupReviewDecision.acceptCleanup,
@@ -624,6 +648,47 @@ class _CleanupReviewModuleState extends State<CleanupReviewModule> {
                             horizontalPadding: 10,
                             onTap: busy ? null : () => _decide(current, true),
                           ),
+                          if (current.categoryCode == 'anomaly')
+                            OutlinedButton(
+                              key: const ValueKey('review-delete-anomaly-line'),
+                              onPressed: busy
+                                  ? null
+                                  : () async {
+                                      final confirmed = await showDialog<bool>(
+                                        context: context,
+                                        builder: (context) => AlertDialog(
+                                          title: const Text('清理整行？'),
+                                          content: const Text(
+                                            '这一行中的正常文字也会被删除。仅想去掉乱码时，请选择「仅清理乱码字符」。',
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(context, false),
+                                              child: const Text('取消'),
+                                            ),
+                                            FilledButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(context, true),
+                                              child: const Text('确认整行清理'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (confirmed == true && mounted) {
+                                        final ok = await widget.manual
+                                            .deleteSuggestionLine(current.line);
+                                        if (mounted) {
+                                          setState(
+                                            () => _message = ok
+                                                ? '已记录整行清理，可从正文修订中撤销。'
+                                                : widget.manual.actionError,
+                                          );
+                                        }
+                                      }
+                                    },
+                              child: const Text('整行清理'),
+                            ),
                           ChoiceButton(
                             key: const ValueKey('review-edit-line'),
                             label: '编辑正文',

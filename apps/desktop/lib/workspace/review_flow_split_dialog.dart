@@ -264,7 +264,9 @@ class _SplitDialogState extends State<_SplitDialog> {
     };
     final cuts = plan.cuts;
     final maxSegment = plan.segments.fold<int>(0, math.max);
-    final residual = plan.segments.where((units) => units > 20000).length;
+    final residual = plan.segments
+        .where((units) => units > _largeChapterThreshold)
+        .length;
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(

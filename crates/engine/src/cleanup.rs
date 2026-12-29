@@ -11,6 +11,8 @@ use crate::book_context::is_separator;
 use crate::structure::BookStructure;
 use crate::txt_inspection::logical_lines;
 
+mod anomaly;
+mod category;
 mod custom;
 mod inline;
 mod lexicon;
@@ -32,6 +34,10 @@ pub struct Suggestion {
 const SEPARATOR_REASON: &str = "独立分隔线";
 
 impl Suggestion {
+    pub(crate) fn category(&self) -> category::Category {
+        category::Category::for_reason(&self.reason)
+    }
+
     pub(crate) fn is_separator(&self) -> bool {
         self.reason == SEPARATOR_REASON
     }
@@ -142,8 +148,20 @@ pub fn suggest(text: &str, book: &BookStructure, allowlist: &[String]) -> Vec<Su
     }
 
     let mut plan = Vec::new();
+    let mut code_fence = None;
     for (index, raw) in logical_lines(text).enumerate() {
         let line = index + 1;
+        let fenced = code_fence.is_some();
+        let trimmed_start = raw.trim_start();
+        if trimmed_start.starts_with("```") || trimmed_start.starts_with("~~~") {
+            let marker = &trimmed_start[..3];
+            if code_fence == Some(marker) {
+                code_fence = None;
+            } else if code_fence.is_none() {
+                code_fence = Some(marker);
+            }
+            continue;
+        }
         if raw.len() > MAX_REVIEW_LINE_BYTES {
             continue;
         }
@@ -155,22 +173,7 @@ pub fn suggest(text: &str, book: &BookStructure, allowlist: &[String]) -> Vec<Su
         {
             continue;
         }
-        let standard = if is_separator(trimmed) {
-            Some((SEPARATOR_REASON.to_owned(), String::new()))
-        } else if let Some(reason) = rules::whole(trimmed) {
-            Some((reason.to_owned(), String::new()))
-        } else if !counts.is_empty()
-            && rules::repeat_threshold(trimmed)
-                .is_some_and(|required| counts.get(trimmed).is_some_and(|&n| n >= required))
-        {
-            Some(("同书重复水印".to_owned(), String::new()))
-        } else if let Some((reason, replacement)) = inline::replacement(raw) {
-            Some((reason.to_owned(), replacement))
-        } else if let Some((reason, replacement)) = tail::replacement(raw, &tail_counts) {
-            Some((reason.to_owned(), replacement))
-        } else {
-            None
-        };
+        let standard = standard_edit(raw, trimmed, &counts, &tail_counts, !fenced);
         let chosen = match standard {
             Some((reason, replacement)) if replacement.is_empty() => Some((reason, replacement)),
             Some((reason, replacement)) => {
@@ -204,6 +207,34 @@ pub fn suggest(text: &str, book: &BookStructure, allowlist: &[String]) -> Vec<Su
         }
     }
     plan
+}
+
+fn standard_edit(
+    raw: &str,
+    trimmed: &str,
+    counts: &HashMap<&str, u8>,
+    tail_counts: &HashMap<String, u8>,
+    check_anomaly: bool,
+) -> Option<(String, String)> {
+    if let Some((reason, replacement)) = check_anomaly.then(|| anomaly::replacement(raw)).flatten()
+    {
+        Some((reason.to_owned(), replacement))
+    } else if is_separator(trimmed) {
+        Some((SEPARATOR_REASON.to_owned(), String::new()))
+    } else if let Some(reason) = rules::whole(trimmed) {
+        Some((reason.to_owned(), String::new()))
+    } else if !counts.is_empty()
+        && rules::repeat_threshold(trimmed)
+            .is_some_and(|required| counts.get(trimmed).is_some_and(|&n| n >= required))
+    {
+        Some(("同书重复水印".to_owned(), String::new()))
+    } else if let Some((reason, replacement)) = inline::replacement(raw) {
+        Some((reason.to_owned(), replacement))
+    } else if let Some((reason, replacement)) = tail::replacement(raw, tail_counts) {
+        Some((reason.to_owned(), replacement))
+    } else {
+        None
+    }
 }
 
 /// Return a new string with only explicitly accepted edits. Every other byte,

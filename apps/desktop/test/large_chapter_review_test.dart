@@ -1,3 +1,6 @@
+import 'package:file_selector/file_selector.dart';
+import 'package:jingshuge_desktop/workspace/desk_home.dart';
+
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -377,6 +380,53 @@ Future<void> _tap(WidgetTester tester, String text) async {
 }
 
 void main() {
+  testWidgets(
+    'step two opens structure check on first review load and shares confirmation',
+    (tester) async {
+      tester.view.physicalSize = const Size(1180, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: DeskTheme.light,
+          home: DeskHome(
+            engineConnected: true,
+            bookPicker: () async => XFile('synthetic.txt'),
+            inspectionService: (_) async => _inspection(),
+            preferences: const DesktopPreferences(autoCheckUpdates: false),
+            reviewLoader: ({
+              required path,
+              required fingerprint,
+              required allowlist,
+              required offset,
+            }) async => const api.ReviewPage(total: 0, offset: 0, rows: []),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('welcome-pick-button')));
+      for (var frame = 0; frame < 80; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.tap(find.widgetWithText(FilledButton, '下一步'));
+      await tester.pumpAndSettle();
+      expect(find.text('超大章未确认 1 个'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('outline-open-structure')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('structure-workspace')), findsOneWidget);
+      expect(find.text('第 2 步 / 共 6 步'), findsOneWidget);
+      expect(find.text('确认保留原文'), findsOneWidget);
+      await tester.tap(find.text('确认保留原文'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('structure-return-outline')));
+      await tester.pumpAndSettle();
+      expect(find.text('超大章未确认 0 个'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, '下一步'));
+      await tester.pumpAndSettle();
+      expect(find.text('第 3 步 / 共 6 步'), findsOneWidget);
+    },
+  );
   testWidgets('oversized chapters appear in cleanup and gate export', (
     tester,
   ) async {
@@ -390,8 +440,8 @@ void main() {
 
     await _tap(tester, '导出');
     await _tap(tester, '开始导出');
-    expect(find.text('仍有 1 个超大章节未确认'), findsOneWidget);
-    await _tap(tester, '去处理');
+    expect(find.text('导出前确认'), findsOneWidget);
+    await _tap(tester, '去检查超大章');
     expect(find.text('待确认'), findsOneWidget);
     await _tap(tester, '确认保留原文');
     expect(find.text('已确认保留'), findsOneWidget);
@@ -409,8 +459,10 @@ void main() {
     await _open(tester, fake);
     await _tap(tester, '导出');
     await _tap(tester, '开始导出');
-    expect(find.text('仍有 1 个超大章节未确认'), findsOneWidget);
-    await _tap(tester, '全部确认保留并继续');
+    expect(find.text('导出前确认'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('preflight-confirm-large')));
+    await tester.pumpAndSettle();
+    await _tap(tester, '确认并导出');
     expect(fake.saves, 1);
     expect(find.textContaining('已另存'), findsOneWidget);
   });
@@ -434,7 +486,7 @@ void main() {
 
     await _tap(tester, '导出');
     await _tap(tester, '开始导出');
-    expect(find.text('仍有 1 个超大章节未确认'), findsNothing);
+    expect(find.text('导出前确认'), findsNothing);
     expect(fake.saves, 1);
     expect(fake.lastManualEdits.single.line, 10);
     expect(fake.lastManualEdits.single.replacement, startsWith('第1章 长章（续）\n'));

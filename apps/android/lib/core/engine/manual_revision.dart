@@ -12,10 +12,14 @@ class ManualRevision {
   final ManualRevisionKind kind;
   final String replacement;
 
-  String get label => kind == ManualRevisionKind.replace ? '改行' : '接句';
+  String get label => switch (kind) {
+    ManualRevisionKind.replace => '改行',
+    ManualRevisionKind.join => '接句',
+    ManualRevisionKind.deleteLine => '整行清理',
+  };
 }
 
-enum ManualRevisionKind { replace, join }
+enum ManualRevisionKind { replace, join, deleteLine }
 
 /// Keeps at most one revision per line and rejects overlapping joins.
 class ManualRevisionStore {

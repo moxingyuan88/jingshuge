@@ -1,3 +1,5 @@
+import 'package:jingshuge_cover_art/reader_preview_body.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -99,6 +101,7 @@ class _Fake {
   final windowRequests = <int>[];
   final overrides = <int, String>{};
   final reasonOverrides = <int, String>{};
+  final categoryOverrides = <int, String>{};
   int windowTotal = 300;
   bool failWindow = false;
   Future<api.BodyRange> loadLines({
@@ -148,10 +151,13 @@ class _Fake {
       rows: [
         for (var i = offset; i < n && i < offset + 128; i++)
           api.ReviewRow(
+            categoryCode: categoryOverrides[10 + i] ?? '',
+            categoryLabel: '',
             line: 10 + i,
             reason: reasonOverrides[10 + i] ?? (i == 0 ? '独立分隔线' : '段尾推广水印'),
             deleteLine: i == 0,
-            original: long ? '在远方等候。' * 200 : '原文第${i + 10}行',
+            original:
+                overrides[10 + i] ?? (long ? '在远方等候。' * 200 : '原文第${i + 10}行'),
             replacement: i == 0 ? '' : '保留的正文$i',
           ),
       ],
@@ -369,6 +375,161 @@ Future<void> wheelSource(WidgetTester tester, int direction) async {
 }
 
 void main() {
+  for (final size in [const Size(1280, 720), const Size(940, 640)]) {
+    testWidgets('every structured review category is reachable at $size', (
+      tester,
+    ) async {
+      const codes = [
+        'advertising',
+        'separator',
+        'website',
+        'repeated_watermark',
+        'chapter_end',
+        'anomaly',
+        'custom',
+        'future_rule',
+      ];
+      final fake = _Fake()..total = codes.length;
+      for (var i = 0; i < codes.length; i++) {
+        fake.categoryOverrides[10 + i] = codes[i];
+        fake.reasonOverrides[10 + i] = '合成规则说明';
+      }
+      await fake.openEmbedded(tester, size: size, revealCompleted: false);
+      for (var i = 0; i < codes.length; i++) {
+        final name = CleanupReviewCategory.forReason(
+          '合成规则说明',
+          categoryCode: codes[i],
+        );
+        final category = find.byKey(ValueKey('review-category-$name'));
+        expect(
+          category,
+          findsOneWidget,
+          reason: 'Missing category ${codes[i]}',
+        );
+        await tester.ensureVisible(category);
+        await tester.tap(category);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('第 ${10 + i} 行 ·'), findsWidgets);
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
+  for (final keep in [true, false]) {
+    testWidgets(
+      'entity anomaly category preserves export decisions, keep=$keep',
+      (tester) async {
+        final fake = _Fake();
+        final encoded = List.filled(8, '&#x7A7A;&#x6C14;').join();
+        fake.categoryOverrides[10] = 'anomaly';
+        fake.reasonOverrides[10] = '疑似符号乱码段';
+        fake.overrides[10] = encoded;
+        await fake.open(
+          tester,
+          inspection: _previewInspection,
+          revealCompleted: false,
+        );
+        final category = find.byKey(const ValueKey('review-category-乱码与异常字符'));
+        expect(category, findsOneWidget);
+        await tester.ensureVisible(category);
+        await tester.tap(category);
+        await tester.pumpAndSettle();
+        await tap(tester, keep ? '保留原文' : '采纳清理');
+        await tap(tester, '导出');
+        await tap(tester, '开始导出');
+        expect(fake.saves, 1);
+        expect(
+          fake.lastEdits.any(
+            (edit) => edit.line == 10 && edit.replacement.isEmpty,
+          ),
+          false,
+        );
+        expect(fake.lastPlan!.keepLines.contains(10), keep);
+      },
+    );
+  }
+  testWidgets(
+    'reader preview retains sentence boundaries when switching presets',
+    (tester) async {
+      final fake = _Fake();
+      fake.overrides.addAll({
+        9: '　　首段已经结束。',
+        10: '第二段也已结束！',
+        11: '段内软换',
+        12: '行仍在同一段。',
+        13: '',
+      });
+      await fake.open(
+        tester,
+        inspection: _previewInspection,
+        revealCompleted: false,
+      );
+      await tap(tester, '排版');
+      for (final name in ['微信读书', '多看阅读', 'Readest']) {
+        await tap(tester, name);
+        final preview = tester.widget<ReaderPreviewBody>(
+          find.byType(ReaderPreviewBody),
+        );
+        expect(preview.paragraphs.take(3).toList(), [
+          '首段已经结束。',
+          '第二段也已结束！',
+          '段内软换行仍在同一段。',
+        ]);
+        expect(preview.indentEm, name == '微信读书' ? 2 : 0);
+      }
+      await tap(tester, '通用');
+      final generic = tester.widget<ReaderPreviewBody>(
+        find.byType(ReaderPreviewBody),
+      );
+      expect(generic.paragraphs.take(4).toList(), [
+        '首段已经结束。',
+        '第二段也已结束！',
+        '段内软换',
+        '行仍在同一段。',
+      ]);
+    },
+  );
+  for (final keep in [true, false]) {
+    testWidgets(
+      'preflight resolves pending items across all pages, keep=$keep',
+      (tester) async {
+        final fake = _Fake()..total = 260;
+        for (var line = 10; line < 270; line++) {
+          fake.reasonOverrides[line] = '章节尾标记';
+        }
+        await fake.open(tester, revealCompleted: false);
+        await tap(tester, '导出');
+        expect(find.byKey(const ValueKey('export-preflight')), findsOneWidget);
+        await tap(tester, '开始导出');
+        expect(find.text('导出前确认'), findsOneWidget);
+        expect(find.textContaining('清理建议未确认 260 条'), findsWidgets);
+        expect(fake.saves, 0);
+        await tester.tap(
+          find.byKey(ValueKey(keep ? 'preflight-keep' : 'preflight-clean')),
+        );
+        await tester.pumpAndSettle();
+        expect(fake.saves, 0);
+        await tester.tap(find.byKey(const ValueKey('preflight-confirm')));
+        await tester.pumpAndSettle();
+        expect(fake.saves, 1);
+        expect(fake.offsets, containsAll([0, 128, 256]));
+        expect(fake.lastPlan!.keepLines.length, keep ? 260 : 0);
+        expect(fake.lastEdits.length, keep ? 0 : 260);
+      },
+    );
+  }
+  testWidgets('preflight cancellation and incomplete pages never export', (
+    tester,
+  ) async {
+    final fake = _Fake()
+      ..total = 260
+      ..failLaterPage = true;
+    fake.reasonOverrides[10] = '乱码与异常字符';
+    await fake.open(tester, revealCompleted: false);
+    await tap(tester, '导出');
+    await tap(tester, '开始导出');
+    expect(fake.saves, 0);
+    expect(find.text('导出前确认'), findsNothing);
+  });
   testWidgets('embedded workbench steps select their matching review page', (
     tester,
   ) async {
@@ -707,9 +868,8 @@ void main() {
       await tap(tester, '导出');
       await tap(tester, '开始导出');
       expect(fake.saves, 0);
-      expect(find.textContaining('待确认'), findsOneWidget);
-      await tap(tester, '返回');
-      await tap(tester, '清理正文');
+      expect(find.text('导出前确认'), findsOneWidget);
+      await tap(tester, '去复核清理');
       await tap(tester, '下一组');
       expect(find.byType(ReviewHitText), findsOneWidget);
       expect(
@@ -1339,18 +1499,24 @@ void main() {
     (tester) async {
       final fake = _Fake()..total = 260;
       for (var line = 10; line <= 269; line++) {
-        fake.reasonOverrides[line] = line == 269 ? '整行网址' : '章节尾标记';
+        fake.reasonOverrides[line] = line == 269 ? '自定义规则' : '章节尾标记';
       }
+      fake.categoryOverrides[269] = 'custom';
       await fake.open(
         tester,
         revealCompleted: false,
         size: const Size(1280, 860),
       );
       expect(find.byKey(const ValueKey('revision')), findsNothing);
-      expect(find.text('本章全部采纳'), findsNothing);
-      await tap(tester, '其他');
-      await tester.tap(find.byKey(const ValueKey('review-category-toggle-其他')));
+      await tester.tap(find.byKey(const ValueKey('review-category-其他')));
       await tester.pumpAndSettle();
+      final panel = find.byKey(const ValueKey('review-category-panel-其他'));
+      if (panel.evaluate().isEmpty) {
+        await tester.tap(
+          find.byKey(const ValueKey('review-category-toggle-其他')),
+        );
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.byKey(const ValueKey('review-category-item-10')));
       await tester.pumpAndSettle();
       expect(find.text('1 / 260'), findsOneWidget);
@@ -1384,6 +1550,24 @@ void main() {
       expect(fake.lastEdits.length, 259);
     },
   );
+
+  testWidgets('default website and anomaly categories are resolved', (
+    tester,
+  ) async {
+    final fake = _Fake()..total = 2;
+    fake.categoryOverrides[10] = 'website';
+    fake.categoryOverrides[11] = 'anomaly';
+    fake.reasonOverrides[10] = '整行网址';
+    fake.reasonOverrides[11] = '疑似符号乱码段';
+    await fake.open(tester, revealCompleted: false);
+    await tester.pumpAndSettle();
+    expect(find.text('已清理'), findsNWidgets(2));
+    expect(find.text('待确认 0'), findsNothing);
+    await tap(tester, '导出');
+    await tap(tester, '开始导出');
+    expect(fake.saves, 1);
+    expect(fake.lastPlan!.keepLines, isEmpty);
+  });
 
   testWidgets(
     'inline field is opt-in and hiding an unsaved draft is protected',
@@ -1658,7 +1842,7 @@ void main() {
     'category mapping separates site URLs from promotion and watermark rows',
     (tester) async {
       final fake = _Fake()..total = 4;
-      fake.reasonOverrides[11] = '推广语与网址';
+      fake.reasonOverrides[11] = '整行网址';
       fake.reasonOverrides[12] = '段尾推广水印';
       fake.reasonOverrides[13] = '同书重复水印';
       await fake.open(tester, size: const Size(940, 640));

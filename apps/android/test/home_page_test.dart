@@ -838,10 +838,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('workflow-dock-0')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('查看完整目录'));
-    await tester.tap(find.text('查看完整目录'));
+    await tester.ensureVisible(find.text('展开目录与结构'));
+    await tester.tap(find.text('展开目录与结构'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('outline-page')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inline-outline')), findsOneWidget);
   });
 
   testWidgets('export tab summarizes choices and exports the draft', (

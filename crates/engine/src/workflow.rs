@@ -459,6 +459,8 @@ fn rows(text: &str, suggestions: &[Suggestion], include_text: bool) -> Vec<Revie
             };
             ReviewRow {
                 line: item.line,
+                category_code: item.category().code().to_owned(),
+                category_label: item.category().label().to_owned(),
                 reason: item.reason.clone(),
                 delete_line: item.replacement.is_empty(),
                 original: original.into(),

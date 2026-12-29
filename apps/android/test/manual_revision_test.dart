@@ -2,6 +2,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jingshuge_android/core/engine/manual_revision.dart';
 
 void main() {
+  test(
+    'explicit whole-line cleanup preserves empty replacement and join guards',
+    () {
+      final store = ManualRevisionStore();
+      expect(
+        store.add(
+          const ManualRevision(line: 5, kind: ManualRevisionKind.deleteLine),
+        ),
+        isNull,
+      );
+      expect(store.revisions.single.label, '整行清理');
+      expect(store.revisions.single.replacement, '');
+      expect(
+        store.add(const ManualRevision(line: 4, kind: ManualRevisionKind.join)),
+        isNotNull,
+      );
+      store.remove(5);
+      expect(store.revisions, isEmpty);
+    },
+  );
   test('rejects line numbers below one', () {
     final store = ManualRevisionStore();
     expect(

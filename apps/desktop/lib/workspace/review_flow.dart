@@ -1,4 +1,10 @@
 import 'dart:async';
+
+import 'package:jingshuge_reader_profile/paragraph_preview.dart';
+import 'package:jingshuge_cover_art/reader_preview_body.dart';
+
+import 'package:jingshuge_cover_art/export_preflight.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -115,6 +121,9 @@ class ReviewFlow extends StatefulWidget {
     required this.path,
     required this.fingerprint,
     this.inspection,
+    this.structureWorkspace = false,
+    this.onReturnToOutline,
+    this.onOpenStructureWorkspace,
     this.initialTitle,
     this.initialAuthor,
     this.preferences = const DesktopPreferences(),
@@ -142,6 +151,9 @@ class ReviewFlow extends StatefulWidget {
   final String path;
   final String fingerprint;
   final BookInspection? inspection;
+  final bool structureWorkspace;
+  final VoidCallback? onReturnToOutline;
+  final VoidCallback? onOpenStructureWorkspace;
   final String? initialTitle;
   final String? initialAuthor;
   final DesktopPreferences preferences;
@@ -189,7 +201,7 @@ const _layoutPresets =
       '紧凑': (fontSize: 100, lineHeight: 150, margin: 8, indent: 20),
     };
 
-const _largeChapterThreshold = 20000;
+const _largeChapterThreshold = oversizedChapterUnits;
 
 class _LargeChapter {
   const _LargeChapter({
@@ -385,7 +397,7 @@ class ReviewFlowState extends State<ReviewFlow> {
   bridge.ReviewPage? _page;
   int _index = 0;
   static const _reviewSpan = desktopReviewWindowSpan;
-  static const _reviewCategories = ['广告类', '分隔线', '章尾与网址', '其他'];
+  static const _reviewCategories = CleanupReviewCategory.values;
   static final _illustrationPattern = RegExp(r'^\uE100[0-9]+\uE101$');
   String _reviewCategory = '全部';
   List<bridge.ReviewRow> _reviewInventory = const [];
@@ -423,6 +435,7 @@ class ReviewFlowState extends State<ReviewFlow> {
   bridge.ExportTask? _task;
   Timer? _timer;
   String _stage = '';
+  bool _waitingExportConfirmation = false;
   bool _stopping = false;
   String _chapterPreview = '';
   bool _chapterPreviewLoading = false;
@@ -561,6 +574,24 @@ class ReviewFlowState extends State<ReviewFlow> {
         ),
       );
     }
+  }
+
+  bool _openStructureAfterLoad = false;
+  int get pendingLargeCount => _pendingLarge.length;
+  void openStructureCheck() {
+    if (_saving) return;
+    if (_busy) {
+      _openStructureAfterLoad = true;
+      return;
+    }
+    _openStructureAfterLoad = false;
+    _beforeLeaving(() {
+      setState(() {
+        _tab = _Tab.cleanup;
+        _cleanTab = _CleanTab.large;
+      });
+      widget.onStepChanged?.call(2);
+    });
   }
 
   bool get saving => _saving;
@@ -712,7 +743,7 @@ class ReviewFlowState extends State<ReviewFlow> {
     try {
       final count = (chapter.endLineInclusive - chapter.startLine + 1).clamp(
         1,
-        80,
+        readerPreviewLineLimit,
       );
       final range = await widget.loadLargeLines(
         path: widget.path,
@@ -721,10 +752,10 @@ class ReviewFlowState extends State<ReviewFlow> {
         count: count,
       );
       if (!mounted || request != _chapterPreviewRequest) return;
-      final text = range.lines.skip(1).join('\n').trim();
+      final text = range.lines.skip(1).join('\n');
       setState(
-        () => _chapterPreview = text.length > 9000
-            ? text.substring(0, 9000)
+        () => _chapterPreview = text.length > readerPreviewMaxRunes
+            ? String.fromCharCodes(text.runes.take(readerPreviewMaxRunes))
             : text,
       );
     } on Object {

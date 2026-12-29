@@ -1,4 +1,11 @@
+import 'package:jingshuge_reader_profile/paragraph_preview.dart'
+    show readerPreviewMaxRunes, readerPreviewLineLimit;
+import 'package:jingshuge_cleanup_review/cleanup_review.dart'
+    show oversizedChapterUnits;
+
 import 'dart:async';
+
+import 'package:jingshuge_cover_art/export_preflight.dart';
 
 import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:flutter/services.dart'
@@ -114,6 +121,8 @@ class _HomePageState extends State<HomePage>
   bool _arrivalPlaying = false;
   int _draftGeneration = 0;
   int _currentPage = 0;
+  bool _outlineExpanded = false;
+  final _outlinePanelKey = GlobalKey();
   late PageController _pageController;
   final ScrollController _simpleScroll = ScrollController();
   bool _simpleAtBottom = false;
@@ -381,7 +390,67 @@ class _HomePageState extends State<HomePage>
     _scheduleSave();
   }
 
+  bool _checkingExport = false;
+  String? _largeConfirmedFingerprint;
+  int get _pendingLargeCount =>
+      _controller.probe?.fingerprint == _largeConfirmedFingerprint
+      ? 0
+      : _controller.probe?.volumes
+                .expand((volume) => volume.chapters)
+                .where(
+                  (chapter) =>
+                      chapter.effectiveBodyUnits > oversizedChapterUnits,
+                )
+                .length ??
+            0;
+
   Future<void> _export() async {
+    if (_checkingExport || _controller.exporting || _controller.probing) return;
+    final book = _controller.probe;
+    if (book == null) return;
+    if (_titleController.text.trim().isEmpty) {
+      _goToPage(2);
+      return;
+    }
+    setState(() => _checkingExport = true);
+    try {
+      if (!await _controller.loadCompleteReview() ||
+          !mounted ||
+          !identical(book, _controller.probe)) {
+        return;
+      }
+      final pending = _controller.pendingConfirmations(_manual.revisions);
+      final large = _pendingLargeCount;
+      if (pending > 0 || large > 0) {
+        final choice = await confirmExportPreflight(
+          context,
+          pendingCleanup: pending,
+          pendingLarge: large,
+        );
+        if (!mounted || !identical(book, _controller.probe)) return;
+        if (choice == null) return;
+        if (choice == ExportPreflightChoice.reviewCleanup) {
+          _goToPage(1);
+          return;
+        }
+        if (choice == ExportPreflightChoice.reviewStructure) {
+          await _openOutlinePage();
+          return;
+        }
+        _controller.resolvePendingForExport(
+          _manual.revisions,
+          keep: choice == ExportPreflightChoice.keepPending,
+        );
+        _largeConfirmedFingerprint = book.fingerprint;
+        _scheduleSave();
+      }
+      await _exportConfirmed();
+    } finally {
+      if (mounted) setState(() => _checkingExport = false);
+    }
+  }
+
+  Future<void> _exportConfirmed() async {
     final ok = await _controller.exportEpub(
       ExportOptions(
         title: _titleController.text,
@@ -473,6 +542,8 @@ class _HomePageState extends State<HomePage>
     _titleController.clear();
     _authorController.clear();
     _draftGeneration++;
+    _largeConfirmedFingerprint = null;
+    _outlineExpanded = false;
     _goToPage(0);
     if (mounted) setState(() {});
     await _session.clearSaved();
@@ -541,11 +612,21 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _openOutlinePage() async {
-    final book = _controller.probe;
-    if (book == null) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => OutlinePage(book: book)),
-    );
+    if (_controller.probe == null) return;
+    setState(() => _outlineExpanded = true);
+    _goToPage(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _outlinePanelKey.currentContext;
+      if (mounted && target != null) {
+        unawaited(
+          Scrollable.ensureVisible(
+            target,
+            duration: const Duration(milliseconds: 250),
+            alignment: .05,
+          ),
+        );
+      }
+    });
   }
 
   void _goToPage(int index) {
@@ -983,14 +1064,24 @@ class _HomePageState extends State<HomePage>
         WorkflowModule(
           key: const ValueKey('module-outline'),
           icon: Icons.account_tree_outlined,
-          title: '章节结构',
+          title: '目录与结构',
           summary: '${book.volumeCount} 卷 · ${book.chapterCount} 章',
           status: book.chapterCount == 0 ? '待整理' : '已识别',
           statusColor: book.chapterCount == 0
               ? colors.onSurfaceVariant
               : colors.primary,
           children: [
-            if (chapters.isEmpty)
+            SizedBox(key: _outlinePanelKey),
+            if (_outlineExpanded)
+              OutlineContents(
+                key: const ValueKey('inline-outline'),
+                book: book,
+                pendingLargeCount: _pendingLargeCount,
+                onConfirmLarge: () => setState(
+                  () => _largeConfirmedFingerprint = book.fingerprint,
+                ),
+              )
+            else if (chapters.isEmpty)
               Text(
                 '暂未识别到章节标题。',
                 style: Theme.of(context).textTheme.bodySmall
@@ -1012,10 +1103,15 @@ class _HomePageState extends State<HomePage>
                 ),
             ],
             const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _openOutlinePage,
-              icon: const Icon(Icons.open_in_full_rounded, size: 18),
-              label: const Text('查看完整目录'),
+            Text('结构检查 · 超大章未确认 $_pendingLargeCount 个（超过 2 万字）'),
+            ChoiceButton(
+              key: const ValueKey('outline-toggle'),
+              label: _outlineExpanded ? '收起目录' : '展开目录与结构',
+              icon: _outlineExpanded
+                  ? Icons.expand_less_rounded
+                  : Icons.account_tree_outlined,
+              selected: _outlineExpanded,
+              onTap: () => setState(() => _outlineExpanded = !_outlineExpanded),
             ),
           ],
         ),
@@ -1032,7 +1128,7 @@ class _HomePageState extends State<HomePage>
         title: '杂质清理',
         summary: _controller.reviewLoaded
             ? '共 ${_controller.reviewTotal} 条 · 已采纳 ${_controller.acceptedLines.length} 条'
-            : '仅广告类与分隔线默认清理',
+            : '广告、网址与乱码默认清理',
         status: _controller.reviewing
             ? '分析中'
             : _controller.reviewLoaded
@@ -1158,6 +1254,35 @@ class _HomePageState extends State<HomePage>
     ];
   }
 
+  String? _layoutPreviewKey;
+  Future<String>? _layoutPreviewFuture;
+  Future<String> _readLayoutPreview() {
+    final book = _controller.probe!;
+    final key = '${book.path}|${book.fingerprint}';
+    if (key != _layoutPreviewKey || _layoutPreviewFuture == null) {
+      _layoutPreviewKey = key;
+      _layoutPreviewFuture = () async {
+        final chapters = [
+          for (final volume in book.volumes) ...volume.chapters,
+        ];
+        if (chapters.isEmpty) return '';
+        final start = chapters.first.startLine + 1;
+        final end = chapters.length > 1
+            ? chapters[1].startLine - 1
+            : book.lineCount;
+        if (end < start) return '';
+        final lines = await _controller.sourceContext(
+          start,
+          (end - start + 1).clamp(1, readerPreviewLineLimit),
+        );
+        return String.fromCharCodes(
+          lines.join('\n').runes.take(readerPreviewMaxRunes),
+        );
+      }();
+    }
+    return _layoutPreviewFuture!;
+  }
+
   List<Widget> _layoutTab(BuildContext context) {
     if (_controller.probe == null) return [_emptyTab(3)];
     return [
@@ -1168,13 +1293,28 @@ class _HomePageState extends State<HomePage>
         summary: describeLayout(_layout),
         status: 'EPUB',
         children: [
-          LayoutCard(
-            key: ValueKey('layout-$_draftGeneration'),
-            initial: _layout,
-            onChanged: (layout) {
-              setState(() => _layout = layout);
-              _scheduleSave();
-            },
+          FutureBuilder<String>(
+            future: _readLayoutPreview(),
+            builder: (context, snapshot) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (snapshot.hasError)
+                  TextButton(
+                    onPressed: () =>
+                        setState(() => _layoutPreviewFuture = null),
+                    child: const Text('正文预览未载入，点击重试'),
+                  ),
+                LayoutCard(
+                  key: ValueKey('layout-$_draftGeneration'),
+                  initial: _layout,
+                  previewText: snapshot.data,
+                  onChanged: (layout) {
+                    setState(() => _layout = layout);
+                    _scheduleSave();
+                  },
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -1200,7 +1340,34 @@ class _HomePageState extends State<HomePage>
             acceptedCount: _controller.acceptedLines.length,
             layoutSummary: describeLayout(_layout),
             format: _format,
-            busy: _controller.exporting,
+            busy:
+                _controller.exporting ||
+                _checkingExport ||
+                _controller.reviewing,
+            working: _controller.exporting || _controller.reviewing,
+            preflight: ExportPreflightCard(
+              hasTitle: _titleController.text.trim().isNotEmpty,
+              hasCover:
+                  _cover.cover != null ||
+                  (_controller.probe?.hasSourceCover ?? false),
+              pendingCleanup: _controller.pendingConfirmations(
+                _manual.revisions,
+              ),
+              pendingLarge: _pendingLargeCount,
+              complete:
+                  _controller.reviewLoaded &&
+                  _controller.reviewRows.length == _controller.reviewTotal,
+              busy: _controller.exporting || _checkingExport,
+              error: _controller.reviewError,
+              onMetadata: () => _goToPage(2),
+              onCleanup: () {
+                _goToPage(1);
+                if (_controller.reviewError != null) {
+                  unawaited(_controller.loadCompleteReview());
+                }
+              },
+              onStructure: _openOutlinePage,
+            ),
             status: _controller.exportMessage,
             onFormatChanged: (value) => setState(() => _format = value),
             onEditTitleAuthor: () => _goToPage(2),

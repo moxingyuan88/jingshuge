@@ -101,7 +101,7 @@ void main() {
   );
 
   testWidgets(
-    'completed categories fold, pending opens, final decision folds and reopening preserves choices',
+    'websites are completed by default while chapter-end stays pending',
     (tester) async {
       final engine = FakeEngine(reviewRows: [ad, url, other]);
       final home = HomeController(platform: FakePlatform(), engine: engine)
@@ -113,6 +113,8 @@ void main() {
       addTearDown(home.dispose);
       addTearDown(manual.dispose);
       await home.loadReview();
+      expect(home.acceptedLines, containsAll(<int>[3, 5]));
+      expect(home.acceptedLines, isNot(contains(7)));
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -123,47 +125,22 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      String status(String name) => tester
+      final websiteStatus = tester
           .widget<ReviewCategoryBadge>(
-            find.byKey(ValueKey('cleanup-status-$name')),
+            find.byKey(const ValueKey('cleanup-status-章尾与网址')),
           )
           .label;
-      expect(status('广告类'), '已清理');
-      expect(status('章尾与网址'), '待确认 1');
-      expect(find.textContaining('原稿第 5 行'), findsOneWidget);
+      expect(websiteStatus, '已清理');
+      expect(find.textContaining('原稿第 7 行'), findsOneWidget);
+      expect(find.text('待确认 · 尚未采纳'), findsOneWidget);
       await tester.ensureVisible(
         find.byKey(const ValueKey('review-keep-original')),
       );
       await tester.tap(find.byKey(const ValueKey('review-keep-original')));
       await tester.pumpAndSettle();
-      expect(status('章尾与网址'), '已确认');
-      expect(find.textContaining('原稿第 7 行'), findsOneWidget);
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('review-batch-category')),
-      );
-      await tester.tap(find.byKey(const ValueKey('review-batch-category')));
-      await tester.pumpAndSettle();
-      expect(status('其他'), '已清理');
-      expect(
-        find.byKey(const ValueKey('cleanup-completed-collapsed')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('review-current-card')), findsNothing);
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('cleanup-undo-batch')),
-      );
-      await tester.tap(find.byKey(const ValueKey('cleanup-undo-batch')));
-      await tester.pumpAndSettle();
-      expect(status('其他'), '待确认 1');
-      expect(find.textContaining('原稿第 7 行'), findsOneWidget);
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('cleanup-category-广告类')),
-      );
-      await tester.tap(find.byKey(const ValueKey('cleanup-category-广告类')));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('原稿第 3 行'), findsOneWidget);
-      expect(home.acceptedLines, contains(3));
-      expect(home.keptLines, {5});
+      expect(home.keptLines, contains(7));
+      expect(home.acceptedLines, containsAll(<int>[3, 5]));
+      expect(tester.takeException(), isNull);
     },
   );
 

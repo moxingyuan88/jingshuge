@@ -1176,14 +1176,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReviewRow dco_decode_review_row(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return ReviewRow(
       line: dco_decode_CastedPrimitive_usize(arr[0]),
-      reason: dco_decode_String(arr[1]),
-      deleteLine: dco_decode_bool(arr[2]),
-      original: dco_decode_String(arr[3]),
-      replacement: dco_decode_String(arr[4]),
+      categoryCode: dco_decode_String(arr[1]),
+      categoryLabel: dco_decode_String(arr[2]),
+      reason: dco_decode_String(arr[3]),
+      deleteLine: dco_decode_bool(arr[4]),
+      original: dco_decode_String(arr[5]),
+      replacement: dco_decode_String(arr[6]),
     );
   }
 
@@ -1831,12 +1833,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReviewRow sse_decode_review_row(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_line = sse_decode_CastedPrimitive_usize(deserializer);
+    var var_categoryCode = sse_decode_String(deserializer);
+    var var_categoryLabel = sse_decode_String(deserializer);
     var var_reason = sse_decode_String(deserializer);
     var var_deleteLine = sse_decode_bool(deserializer);
     var var_original = sse_decode_String(deserializer);
     var var_replacement = sse_decode_String(deserializer);
     return ReviewRow(
       line: var_line,
+      categoryCode: var_categoryCode,
+      categoryLabel: var_categoryLabel,
       reason: var_reason,
       deleteLine: var_deleteLine,
       original: var_original,
@@ -2458,6 +2464,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_review_row(ReviewRow self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_CastedPrimitive_usize(self.line, serializer);
+    sse_encode_String(self.categoryCode, serializer);
+    sse_encode_String(self.categoryLabel, serializer);
     sse_encode_String(self.reason, serializer);
     sse_encode_bool(self.deleteLine, serializer);
     sse_encode_String(self.original, serializer);

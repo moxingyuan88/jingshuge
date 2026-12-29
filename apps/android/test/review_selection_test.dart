@@ -87,8 +87,13 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('review-keep-original')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('cleanup-completed-collapsed')), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const ValueKey('cleanup-category-其他')));
+      expect(
+        find.byKey(const ValueKey('cleanup-completed-collapsed')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('cleanup-category-其他')),
+      );
       await tester.tap(find.byKey(const ValueKey('cleanup-category-其他')));
       await tester.pumpAndSettle();
       expect(selected('review-keep-original'), true);

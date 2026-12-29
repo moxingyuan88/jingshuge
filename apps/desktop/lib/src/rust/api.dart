@@ -574,6 +574,10 @@ class ReviewPage {
 
 class ReviewRow {
   final int line;
+
+  /// Stable category code; clients must not infer policy from display prose.
+  final String categoryCode;
+  final String categoryLabel;
   final String reason;
   final bool deleteLine;
   final String original;
@@ -581,6 +585,8 @@ class ReviewRow {
 
   const ReviewRow({
     required this.line,
+    required this.categoryCode,
+    required this.categoryLabel,
     required this.reason,
     required this.deleteLine,
     required this.original,
@@ -590,6 +596,8 @@ class ReviewRow {
   @override
   int get hashCode =>
       line.hashCode ^
+      categoryCode.hashCode ^
+      categoryLabel.hashCode ^
       reason.hashCode ^
       deleteLine.hashCode ^
       original.hashCode ^
@@ -601,6 +609,8 @@ class ReviewRow {
       other is ReviewRow &&
           runtimeType == other.runtimeType &&
           line == other.line &&
+          categoryCode == other.categoryCode &&
+          categoryLabel == other.categoryLabel &&
           reason == other.reason &&
           deleteLine == other.deleteLine &&
           original == other.original &&
