@@ -13,6 +13,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:jingshuge_cover_art/book_arrival.dart';
 import 'package:jingshuge_cover_art/choice_controls.dart';
+import 'package:jingshuge_cover_art/reader_profile_picker.dart';
 import 'package:jingshuge_cover_art/mode_switch_slider.dart';
 import 'package:jingshuge_cover_art/workflow_module.dart';
 import 'package:material_ui/material_ui.dart';

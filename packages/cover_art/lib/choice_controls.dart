@@ -188,6 +188,8 @@ class ChoiceButtonGroup<T> extends StatelessWidget {
     this.keyPrefix,
     this.optionKeys,
     this.minHeight,
+    this.horizontalPadding,
+    this.fixedColumns,
   });
 
   final T value;
@@ -207,6 +209,11 @@ class ChoiceButtonGroup<T> extends StatelessWidget {
   final Color? unselectedColor;
   final String? keyPrefix;
   final Map<T, Key>? optionKeys;
+  final double? horizontalPadding;
+
+  /// When set, lays out a fixed number of equal-width columns without a
+  /// [LayoutBuilder], so the group also works inside [IntrinsicHeight].
+  final int? fixedColumns;
 
   Key? _keyFor(T optionValue) {
     final explicit = optionKeys?[optionValue];
@@ -234,11 +241,41 @@ class ChoiceButtonGroup<T> extends StatelessWidget {
     unselectedColor: unselectedColor,
     textStyle: option.textStyle,
     minHeight: minHeight,
+    horizontalPadding: horizontalPadding,
   );
+
+  Widget _fixedGrid(int columns) {
+    final run = runSpacing ?? spacing;
+    final rows = <Widget>[];
+    for (var start = 0; start < options.length; start += columns) {
+      if (rows.isNotEmpty) rows.add(SizedBox(height: run));
+      final rowChildren = <Widget>[];
+      for (var slot = 0; slot < columns; slot++) {
+        if (slot > 0) rowChildren.add(SizedBox(width: spacing));
+        final index = start + slot;
+        rowChildren.add(
+          Expanded(
+            child: index < options.length
+                ? _buildOption(options[index])
+                : const SizedBox.shrink(),
+          ),
+        );
+      }
+      rows.add(Row(children: rowChildren));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: rows,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     if (options.isEmpty) return const SizedBox.shrink();
+    if (expand && fixedColumns != null && fixedColumns! > 0) {
+      return _fixedGrid(fixedColumns!);
+    }
     return LayoutBuilder(
       builder: (context, box) {
         if (!expand || !box.maxWidth.isFinite || box.maxWidth <= 0) {
@@ -258,7 +295,9 @@ class ChoiceButtonGroup<T> extends StatelessWidget {
           return units;
         }
 
-        final extraFixed = compact ? 16.0 : 24.0;
+        final extraFixed = horizontalPadding != null
+            ? horizontalPadding! * 2
+            : (compact ? 16.0 : 24.0);
         var needed = minItemWidth ?? 0.0;
         for (final option in options) {
           final prefix = (option.swatch != null || option.icon != null)

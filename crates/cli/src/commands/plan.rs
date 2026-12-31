@@ -183,7 +183,7 @@ pub(crate) fn json_schema() -> serde_json::Value {
                     "font_file": { "type": "string", "description": "TTF/OTF 字体路径，相对 --plan 文件目录解析，不超过 32 MiB。" },
                     "toc_page": { "type": "boolean" },
                     "custom_css": { "type": "string", "description": "自定义 CSS，上限 64 KiB。" },
-                    "reader_profile": { "type": "string", "enum": ["", "generic", "wechat", "duokan", "readest"] },
+                    "reader_profile": { "type": "string", "enum": ["", "generic", "wechat", "zhangyue", "qqreader", "duokan", "migu", "readest", "kobo"] },
                     "reader_layout": { "type": "string", "enum": ["standard", "indent-css", "no-indent", "preserve"], "default": "standard" },
                     "merge_lines": { "type": "boolean" },
                     "refresh_identifier": { "type": "boolean" },
@@ -199,7 +199,7 @@ pub(crate) fn json_schema() -> serde_json::Value {
                     "required": ["font_name"],
                     "properties": { "font_name": { "type": "string", "pattern": "\\S" } }
                 },
-                "description": "reader_profile 为 generic（或空串）时保留显式排版字段；其他预设覆盖 reader_layout、merge_lines、toc_page 并追加推荐 CSS。custom_css 始终放在最后。写入非空 font_file 时必须同时填写非空 font_name；封面/字体文件是否存在、大小与内容由 CLI 运行时校验。"
+                "description": "reader_profile 为 generic（或空串）时保留显式排版字段；其他预设覆盖 reader_layout、merge_lines、toc_page 并追加推荐 CSS（原则：阅读器自带首行缩进的用 no-indent，不给缩进的预设给全角空格缩进——wechat、zhangyue、duokan、migu、readest 用 no-indent；qqreader、kobo 用 standard 全角空格缩进，kobo 另以 body inherit 规则中和显式字号/行高）。custom_css 始终放在最后。写入非空 font_file 时必须同时填写非空 font_name；封面/字体文件是否存在、大小与内容由 CLI 运行时校验。"
             }
         },
         "description": "未知字段与类型错误会被拒绝。Schema 校验结构、类型、范围与基本格式；ISBN 校验和、真实日历日期、封面/字体文件读取与 font_file 内容匹配等语义校验以 CLI 运行时为准。未传 --no-cleanup 时 --plan 默认采纳未列入 keep_lines 的清理建议。"
@@ -461,7 +461,7 @@ mod tests {
         )
         .unwrap();
         let loaded = load(&path).unwrap();
-        assert_eq!(loaded.plan.layout.reader_layout, "indent-css");
+        assert_eq!(loaded.plan.layout.reader_layout, "no-indent");
         assert!(loaded.plan.layout.merge_lines);
         assert!(!loaded.plan.layout.toc_page);
         assert!(
@@ -472,6 +472,67 @@ mod tests {
                 .starts_with("body{margin:0;padding:0}")
         );
         assert!(loaded.plan.layout.custom_css.ends_with("p{color:#333}"));
+
+        fs::write(
+            &path,
+            r#"{
+                "schema_version": 1,
+                "layout": {
+                    "reader_profile": "kobo",
+                    "reader_layout": "preserve",
+                    "merge_lines": false,
+                    "toc_page": true,
+                    "font_size_percent": 100,
+                    "line_height_percent": 180,
+                    "first_line_indent_tenths": 20,
+                    "custom_css": "p{color:#333}"
+                }
+            }"#,
+        )
+        .unwrap();
+        let kobo = load(&path).unwrap();
+        assert_eq!(kobo.plan.layout.reader_layout, "standard");
+        assert!(kobo.plan.layout.merge_lines);
+        assert!(!kobo.plan.layout.toc_page);
+        assert_eq!(kobo.plan.layout.font_size_percent, 100);
+        assert_eq!(kobo.plan.layout.line_height_percent, 180);
+        assert_eq!(kobo.plan.layout.first_line_indent_tenths, 20);
+        assert!(
+            kobo.plan
+                .layout
+                .custom_css
+                .starts_with("body{font-size:inherit;line-height:inherit;margin:0;padding:0}")
+        );
+        assert!(kobo.plan.layout.custom_css.ends_with("p{color:#333}"));
+
+        for id in ["zhangyue", "duokan", "migu", "readest"] {
+            fs::write(
+                &path,
+                format!(
+                    r#"{{"schema_version":1,"layout":{{"reader_profile":"{id}","reader_layout":"preserve","toc_page":true,"custom_css":""}}}}"#
+                ),
+            )
+            .unwrap();
+            let loaded = load(&path).unwrap();
+            assert_eq!(loaded.plan.layout.reader_layout, "no-indent", "{id}");
+            assert!(loaded.plan.layout.merge_lines, "{id}");
+            assert!(!loaded.plan.layout.toc_page, "{id}");
+            assert_eq!(
+                loaded.plan.layout.custom_css, "body{margin:0;padding:0}",
+                "{id}"
+            );
+        }
+
+        fs::write(
+            &path,
+            r#"{"schema_version":1,"layout":{"reader_profile":"qqreader","reader_layout":"no-indent","merge_lines":false,"toc_page":true}}"#,
+        )
+        .unwrap();
+        let qq = load(&path).unwrap();
+        assert_eq!(qq.plan.layout.reader_layout, "standard");
+        assert!(qq.plan.layout.merge_lines);
+        assert!(!qq.plan.layout.toc_page);
+        assert_eq!(qq.plan.layout.custom_css, "body{margin:0;padding:0}");
 
         fs::write(
             &path,

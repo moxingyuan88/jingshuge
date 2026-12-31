@@ -676,7 +676,7 @@ fn capabilities_json() -> String {
             "2": "参数错误",
             "130": "用户取消"
         },
-        "reader_profiles": ["generic", "wechat", "duokan", "readest"],
+        "reader_profiles": ["generic", "wechat", "zhangyue", "qqreader", "duokan", "migu", "readest", "kobo"],
         "workflow": [
             "jingshuge-cli structure --json --titles 书稿.txt",
             "jingshuge-cli review --json --text 书稿.txt",
@@ -800,7 +800,7 @@ fn capabilities_json() -> String {
                 "volume_starts": "数组 [{chapter_index: 从 0 起的全书章节序号, name: 卷名}]；name 为空串或纯空白时沿用自动命名「第N卷」",
                 "chapters": "数组 [{line: 原稿行号, title: 与原行去掉两端空白后相同}]，锁定章节清单；使用后导出必须带 --fingerprint，且 EPUB 原目录树不再锁定",
                 "metadata": "{translator, publisher, isbn, language, subjects[], description, date(YYYY-MM-DD), identifier, series, series_index}；导出 EPUB/AZW3/KFX 时 EPUB/DOCX 输入下省略的译者/出版社/ISBN/主题/简介/语言继承原书（language 省略时继承原书语言，TXT 或原书无语言时默认 zh）",
-                "layout": "{font_size_percent(0或50-300), line_height_percent(0或100-300), page_margin_tenths(0-200), first_line_indent_tenths(0-100), font_name, font_file(TTF/OTF，须配 font_name), toc_page, custom_css(≤64KiB), reader_profile(generic|wechat|duokan|readest), reader_layout(standard|indent-css|no-indent|preserve), merge_lines, refresh_identifier, chapter_links, group_size, preserve_source_css}"
+                "layout": "{font_size_percent(0或50-300), line_height_percent(0或100-300), page_margin_tenths(0-200), first_line_indent_tenths(0-100), font_name, font_file(TTF/OTF，须配 font_name), toc_page, custom_css(≤64KiB), reader_profile(generic|wechat|zhangyue|qqreader|duokan|migu|readest|kobo), reader_layout(standard|indent-css|no-indent|preserve), merge_lines, refresh_identifier, chapter_links, group_size, preserve_source_css}"
             },
             "rules": "未知字段和类型错误会被拒绝，报错会指出具体字段；reader_profile 非 generic 时覆盖 reader_layout、merge_lines、toc_page 并追加推荐 CSS。layout.preserve_source_css 默认 false，开启时把清洗后的原书 CSS（剔除 @import、外部 url、!important，上限 256 KiB）放在基础样式之后、custom_css 之前，仅对 EPUB 输入导出电子书生效；DOCX 直接粗斜体/表格/图片等富内容始终保留，不依赖该开关。标准 JSON Schema 校验结构、类型、范围与基本格式（非空 font_file 须配非空 font_name、ISBN 位数形态、YYYY-MM-DD 形态）；ISBN 校验和、真实日历日期、封面/字体文件存在与内容、卷名语义等运行时校验以 CLI 为准，错误信息带具体字段名。"
         },
@@ -847,7 +847,7 @@ fn capabilities_text() -> String {
          \x20 jingshuge-cli verify --json \"成品.epub\"\n\
          修订：--replace、--insert-before、--join、--rename-heading、--split（需 --fingerprint）；--volume-start 单独使用可不带 --fingerprint\n\
          输入保留：EPUB 继承封面/目录/插图/富样式；DOCX 保留插图/富样式/脚注链接但不继承封面（--plan cover 可指定 PNG）\n\
-         阅读器预设：generic、wechat、duokan、readest（计划中的 layout.reader_profile）\n\
+         阅读器预设：generic、wechat、zhangyue、qqreader、duokan、migu、readest、kobo（计划中的 layout.reader_profile）\n\
          退出码：0 成功，1 文件或输出失败，2 参数错误，130 取消\n\
          完整用法：jingshuge-cli --help；分命令用法：jingshuge-cli <命令> --help\n\
          机器可读：jingshuge-cli capabilities --json",
@@ -1053,7 +1053,9 @@ mod tests {
         );
         assert_eq!(
             value["reader_profiles"],
-            serde_json::json!(["generic", "wechat", "duokan", "readest"])
+            serde_json::json!([
+                "generic", "wechat", "zhangyue", "qqreader", "duokan", "migu", "readest", "kobo"
+            ])
         );
         let names: Vec<_> = value["commands"]
             .as_array()

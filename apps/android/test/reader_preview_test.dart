@@ -42,13 +42,22 @@ void main() {
           find.byType(ReaderPreviewBody),
         );
         expect(preview.paragraphs, ['第一段。', '第二段！', '段内断行内容。']);
-        expect(preview.indentEm, reader == 'wechat' ? 2 : 0);
+        expect(preview.indentEm, 0);
         expect(selected!.mergeLines, isTrue);
-        expect(
-          selected!.readerLayout,
-          reader == 'wechat' ? 'indent-css' : 'no-indent',
-        );
+        expect(selected!.readerLayout, 'no-indent');
       }
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('layout-reader-qqreader')),
+      );
+      await tester.tap(find.byKey(const ValueKey('layout-reader-qqreader')));
+      await tester.pumpAndSettle();
+      final qqPreview = tester.widget<ReaderPreviewBody>(
+        find.byType(ReaderPreviewBody),
+      );
+      expect(qqPreview.paragraphs, ['第一段。', '第二段！', '段内断行内容。']);
+      expect(qqPreview.indentEm, 2);
+      expect(selected!.mergeLines, isTrue);
+      expect(selected!.readerLayout, 'standard');
       await tester.ensureVisible(
         find.byKey(const ValueKey('layout-reader-generic')),
       );

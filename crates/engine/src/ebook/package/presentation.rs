@@ -31,8 +31,8 @@ pub(super) enum ReaderLayout {
     Preserve,
     Standard,
     NoIndent,
-    /// `WeChat` Reading drops leading full-width spaces and mostly ignores the
-    /// external stylesheet, so this layout writes an inline `text-indent`.
+    /// Writes an inline `text-indent` on every `<p>` for manual choices or
+    /// readers where inline CSS indentation is preferred over leading spaces.
     IndentCss,
 }
 

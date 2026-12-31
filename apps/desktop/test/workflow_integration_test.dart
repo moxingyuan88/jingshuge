@@ -475,7 +475,7 @@ void main() {
         );
         expect(slider.simple, isFalse);
         expect(find.text('第 5 步 / 共 6 步'), findsOneWidget);
-        expect(find.text('排版预设'), findsOneWidget);
+        expect(find.text('字号间距'), findsOneWidget);
         expect(
           tester
               .widgetList<DeskSlideBar>(find.byType(DeskSlideBar))
@@ -507,10 +507,10 @@ void main() {
       }
 
       void expectWechat() {
-        expect(choiceSelected('书内缩进'), isTrue);
+        expect(choiceSelected('不缩进'), isTrue);
         expect(checkValue('合并软换行'), isTrue);
         expect(checkValue('正文目录页'), isFalse);
-        expect(find.text('0.0em'), findsOneWidget);
+        expect(find.text('0.0em'), findsNWidgets(2));
       }
 
       // Different previous readers returning to 通用 must yield one state.
@@ -535,9 +535,9 @@ void main() {
 
       // Re-tapping the active preset restores it after manual tweaks.
       await pickProfile('微信读书');
-      await tester.tap(find.text('不缩进').first);
+      await tester.tap(find.text('书内缩进').first);
       await tester.pumpAndSettle();
-      expect(choiceSelected('不缩进'), isTrue);
+      expect(choiceSelected('书内缩进'), isTrue);
       await pickProfile('微信读书');
       expectWechat();
 

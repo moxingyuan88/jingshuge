@@ -474,7 +474,7 @@ void main() {
           '第二段也已结束！',
           '段内软换行仍在同一段。',
         ]);
-        expect(preview.indentEm, name == '微信读书' ? 2 : 0);
+        expect(preview.indentEm, 0);
       }
       await tap(tester, '通用');
       final generic = tester.widget<ReaderPreviewBody>(
@@ -1283,15 +1283,14 @@ void main() {
     await tap(tester, '排版');
     expect(find.textContaining('标准段落、逐行分段'), findsOneWidget);
     await tap(tester, '微信读书');
-    expect(find.textContaining('边距交给微信读书'), findsOneWidget);
+    expect(find.textContaining('首行缩进在微信读书里切换'), findsOneWidget);
     await tap(tester, '导出');
     await tap(tester, '开始导出');
     final layout = fake.lastPlan!.layout!;
     expect(layout.mergeLines, isTrue);
     expect(layout.tocPage, isFalse);
-    expect(layout.readerLayout, 'indent-css');
-    expect(layout.customCss, contains('body{margin:0;padding:0}'));
-    expect(layout.customCss, contains('p{margin:0;text-align:justify}'));
+    expect(layout.readerLayout, 'no-indent');
+    expect(layout.customCss, 'body{margin:0;padding:0}');
 
     // Going back to 通用 must not leave 微信读书's switches or CSS behind.
     await tap(tester, '排版');
@@ -1433,7 +1432,7 @@ void main() {
       expect(find.byKey(const ValueKey('review-category-广告类')), findsOneWidget);
       expect(fake.windowStarts, [6]);
       expect(fake.windowRequests, [200]);
-      expect(find.text('原文 6–205 · 本屏 1 处 · 定位 10'), findsOneWidget);
+      expect(find.text('原文 6-205 · 本屏 1 处 · 定位 10'), findsOneWidget);
       expect(find.text('采纳清理 1 · 保留原文 0'), findsOneWidget);
       await wheelSource(tester, -1);
       expect(fake.windowStarts.last, 1);
@@ -1445,7 +1444,7 @@ void main() {
       await wheelSource(tester, 1);
       await tester.pumpAndSettle();
       expect(fake.windowStarts.last, 206);
-      expect(find.text('原文 206–300 · 本屏 0 处'), findsOneWidget);
+      expect(find.text('原文 206-300 · 本屏 0 处'), findsOneWidget);
       await wheelSource(tester, -1);
       await tester.pumpAndSettle();
       expect(fake.windowStarts.last, 6);
@@ -1483,13 +1482,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('review-go-button')));
       await tester.pumpAndSettle();
       expect(fake.windowStarts.last, 120);
-      expect(find.text('原文 120–300 · 本屏 0 处'), findsOneWidget);
+      expect(find.text('原文 120-300 · 本屏 0 处'), findsOneWidget);
       await tester.enterText(find.byKey(const ValueKey('review-go')), '152');
       await tester.pump();
       await tester.testTextInput.receiveAction(TextInputAction.go);
       await tester.pumpAndSettle();
       expect(fake.windowStarts.last, 152);
-      expect(find.text('原文 152–300 · 本屏 0 处'), findsOneWidget);
+      expect(find.text('原文 152-300 · 本屏 0 处'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2294,7 +2293,7 @@ void main() {
           findsOneWidget,
         );
         expect(scrollExtent('layout-controls-scroll'), 0);
-        expect(find.text('排版预设'), findsOneWidget);
+        expect(find.text('字号间距'), findsOneWidget);
         expect(find.text('正文目录页'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
@@ -2321,7 +2320,7 @@ void main() {
       inspection: _previewInspection,
       initialTabIndex: 2,
     );
-    expect(find.text('排版预设'), findsOneWidget);
+    expect(find.text('字号间距'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -312,7 +312,7 @@ void main() {
     await tester.tap(find.text('微信读书').last);
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('边距交给微信读书'), findsOneWidget);
+    expect(find.textContaining('首行缩进在微信读书里切换'), findsOneWidget);
   });
 
   testWidgets('wide screen switches to two panes after a book is loaded', (

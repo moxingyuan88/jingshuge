@@ -16,6 +16,7 @@ import 'dart:typed_data';
 import 'package:flutter/physics.dart';
 import 'package:jingshuge_cover_art/book_arrival.dart';
 import 'package:jingshuge_cover_art/choice_controls.dart';
+import 'package:jingshuge_cover_art/reader_profile_picker.dart';
 import 'package:jingshuge_cover_art/mode_switch_slider.dart';
 import 'package:jingshuge_reader_profile/reader_profile.dart';
 import 'package:material_ui/material_ui.dart';
@@ -473,18 +474,7 @@ class _HomePageState extends State<HomePage>
 
   void _selectReaderProfile(ReaderProfile profile) {
     setState(() {
-      _layout = BookLayoutInput(
-        fontSizePercent: 0,
-        lineHeightPercent: 0,
-        pageMarginTenths: 0,
-        firstLineIndentTenths: 0,
-        readerLayout: profile.readerLayout,
-        readerProfile: profile,
-        tocPage: profile.tocPage,
-        mergeLines: profile.mergeLines,
-        refreshIdentifier: _layout.refreshIdentifier,
-        preserveSourceCss: _layout.preserveSourceCss,
-      );
+      _layout = _layout.withReaderProfile(profile);
     });
     _scheduleSave();
   }
@@ -1654,14 +1644,21 @@ class _HomePageState extends State<HomePage>
     );
     final caption = SizedBox(
       width: previewWidth,
-      height: 48,
+      height: cover != null ? 48 : 32,
       child: cover != null
           ? TextButton(
               onPressed: busy ? null : _cover.clear,
               style: TextButton.styleFrom(padding: EdgeInsets.zero),
               child: const Text('移除'),
             )
-          : Center(child: Text('默认', style: theme.textTheme.labelMedium)),
+          : Center(
+              child: Text(
+                '默认封面',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
     );
     Widget selector(
       String key,
@@ -1822,26 +1819,22 @@ class _HomePageState extends State<HomePage>
       title: '导出',
       children: [
         Text('目标阅读器', style: theme.textTheme.labelLarge),
-        const SizedBox(height: 8),
-        ChoiceButtonGroup<ReaderProfile>(
+        const SizedBox(height: 6),
+        ReaderProfilePicker(
           value: _layout.readerProfile,
           keyPrefix: 'simple-reader',
-          options: [
-            for (final profile in ReaderProfile.values)
-              ChoiceOption<ReaderProfile>(value: profile, label: profile.label),
-          ],
+          showHeader: false,
+          showSummary: false,
+          minHeight: 42,
+          fontSize: 13,
+          horizontalPadding: 4,
+          spacing: 6,
+          runSpacing: 4,
           onChanged: busy ? null : _selectReaderProfile,
         ),
-        const SizedBox(height: 6),
-        Text(
-          _layout.readerProfile.hint,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text('文件格式', style: theme.textTheme.labelLarge),
         const SizedBox(height: 8),
+        Text('文件格式', style: theme.textTheme.labelLarge),
+        const SizedBox(height: 6),
         ChoiceButtonGroup<String>(
           key: const ValueKey('simple-export-format'),
           value: _format,

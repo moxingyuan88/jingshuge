@@ -422,7 +422,7 @@ class _DeskSettingsDrawerState extends State<DeskSettingsDrawer> {
   Future<void> _saveCustomCleanup() async {
     final adWords = _lines(_adWords);
     if (adWords.any((word) => word.length < 2 || word.length > 30)) {
-      _notify('自定义广告词需为 2–30 个字符。');
+      _notify('自定义广告词需为 2-30 个字符。');
       return;
     }
     final uniqueWords = adWords.toSet().toList(growable: false);

@@ -362,7 +362,7 @@ extension _DeskDrawerPresentation on _DeskSettingsDrawerState {
         _sectionTitle(context, '自定义清理'),
         _hint(
           context,
-          '保存后对新打开的书稿生效。广告词每行一条（2–30 字），只在整行或行首水印形态下删除；白名单每行一条，去首尾空白精确匹配；规则每行一条：“查找 => 替换”或“/正则/标志 => 替换”，支持 g、i、m、s、u、x，可用 \$1 引用捕获，替换留空且整行清空时删除该行。',
+          '保存后对新打开的书稿生效。广告词每行一条（2-30 字），只在整行或行首水印形态下删除；白名单每行一条，去首尾空白精确匹配；规则每行一条：“查找 => 替换”或“/正则/标志 => 替换”，支持 g、i、m、s、u、x，可用 \$1 引用捕获，替换留空且整行清空时删除该行。',
         ),
         const SizedBox(height: 8),
         const DeskFieldLabel('自定义广告词'),

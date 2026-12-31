@@ -436,7 +436,7 @@ void main() {
     await _tap(tester, '结构检查');
     expect(find.textContaining('卷 1 · 第 1 章 · 长章'), findsOneWidget);
     expect(find.text('待确认'), findsOneWidget);
-    expect(find.text('约 3万字 · 第 1–20 行'), findsOneWidget);
+    expect(find.text('约 3万字 · 第 1-20 行'), findsOneWidget);
 
     await _tap(tester, '导出');
     await _tap(tester, '开始导出');

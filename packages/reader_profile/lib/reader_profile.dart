@@ -2,17 +2,27 @@
 ///
 /// Each preset is a complete snapshot of the layout controls it touches, not a
 /// partial override: selecting a preset always writes the same values whether
-/// the previous selection was another reader or a manual tweak. Presets only
-/// remove presentation that the reader app already controls (page margins,
-/// paragraph spacing, first-line indent) and never force fonts.
+/// the previous selection was another reader or a manual tweak. First-line
+/// indent follows one rule: when the reader app already applies its own indent
+/// we write none (`no-indent`); when the reader does not provide one by default
+/// the preset supplies it in text (`standard` full-width spaces). Fonts are
+/// never forced.
 library;
+
+/// Paragraph layout modes accepted by the shared engine `reader_layout` field.
+const readerLayoutModes = <String>{
+  'standard',
+  'indent-css',
+  'no-indent',
+  'preserve',
+};
 
 /// A reader app whose layout recommendations JingShuGe can apply in one tap.
 enum ReaderProfile {
   generic(
     id: 'generic',
     label: '通用',
-    hint: '标准段落、逐行分段、无目录页、默认间距，不加预设样式。',
+    hint: '标准段落、逐行分段、无目录页，不加预设样式。',
     mergeLines: false,
     readerLayout: 'standard',
     tocPage: false,
@@ -25,15 +35,41 @@ enum ReaderProfile {
   wechat(
     id: 'wechat',
     label: '微信读书',
-    hint: '书内缩进、合并软换行、无目录页，边距交给微信读书。',
+    hint: '不写缩进、合并软换行、无目录页，首行缩进在微信读书里切换。',
     mergeLines: true,
-    readerLayout: 'indent-css',
+    readerLayout: 'no-indent',
     tocPage: false,
     fontSizePercent: 100,
     lineHeightPercent: 180,
     pageMarginTenths: 0,
     firstLineIndentTenths: 20,
-    css: 'body{margin:0;padding:0}\np{margin:0;text-align:justify}',
+    css: 'body{margin:0;padding:0}',
+  ),
+  zhangyue(
+    id: 'zhangyue',
+    label: '掌阅',
+    hint: '不写缩进与页边距、合并软换行、无目录页，交给掌阅排版。',
+    mergeLines: true,
+    readerLayout: 'no-indent',
+    tocPage: false,
+    fontSizePercent: 100,
+    lineHeightPercent: 180,
+    pageMarginTenths: 0,
+    firstLineIndentTenths: 20,
+    css: 'body{margin:0;padding:0}',
+  ),
+  qqreader(
+    id: 'qqreader',
+    label: 'QQ阅读',
+    hint: '全角空格缩进两字符、合并软换行、无目录页，间距交给 QQ 阅读。',
+    mergeLines: true,
+    readerLayout: 'standard',
+    tocPage: false,
+    fontSizePercent: 100,
+    lineHeightPercent: 180,
+    pageMarginTenths: 0,
+    firstLineIndentTenths: 20,
+    css: 'body{margin:0;padding:0}',
   ),
   duokan(
     id: 'duokan',
@@ -48,10 +84,10 @@ enum ReaderProfile {
     firstLineIndentTenths: 20,
     css: 'body{margin:0;padding:0}',
   ),
-  readest(
-    id: 'readest',
-    label: 'Readest',
-    hint: '不写缩进与页边距、合并软换行，段距交给 Readest。',
+  migu(
+    id: 'migu',
+    label: '咪咕阅读',
+    hint: '不写缩进与页边距、合并软换行、无目录页，交给咪咕阅读排版。',
     mergeLines: true,
     readerLayout: 'no-indent',
     tocPage: false,
@@ -60,6 +96,32 @@ enum ReaderProfile {
     pageMarginTenths: 0,
     firstLineIndentTenths: 20,
     css: 'body{margin:0;padding:0}',
+  ),
+  readest(
+    id: 'readest',
+    label: 'Readest',
+    hint: '不写缩进与页边距、合并软换行，段距与中文缩进交给 Readest。',
+    mergeLines: true,
+    readerLayout: 'no-indent',
+    tocPage: false,
+    fontSizePercent: 100,
+    lineHeightPercent: 180,
+    pageMarginTenths: 0,
+    firstLineIndentTenths: 20,
+    css: 'body{margin:0;padding:0}',
+  ),
+  kobo(
+    id: 'kobo',
+    label: 'Kobo',
+    hint: '标准段落配全角空格缩进两字符、合并软换行、无目录页，间距交给 Kobo。',
+    mergeLines: true,
+    readerLayout: 'standard',
+    tocPage: false,
+    fontSizePercent: 100,
+    lineHeightPercent: 180,
+    pageMarginTenths: 0,
+    firstLineIndentTenths: 20,
+    css: 'body{font-size:inherit;line-height:inherit;margin:0;padding:0}',
   );
 
   const ReaderProfile({
@@ -112,6 +174,63 @@ enum ReaderProfile {
 
   /// Stylesheet appended after the engine defaults.
   final String css;
+
+  /// Vertical gap between preview paragraphs in em. Mirrors the engine's base
+  /// `p` margin (`.2em`); presets leave paragraph spacing to the reader app.
+  double get previewParagraphGapEm => .2;
+
+  /// Short summary of the paragraph/merging/TOC choices currently in effect.
+  String effectSummary({
+    String? readerLayout,
+    bool? mergeLines,
+    bool? tocPage,
+  }) {
+    final layout = readerLayout ?? this.readerLayout;
+    final merge = mergeLines ?? this.mergeLines;
+    final toc = tocPage ?? this.tocPage;
+    final indent = switch (layout) {
+      'indent-css' => '书内 2em 缩进',
+      'no-indent' => '不预写缩进',
+      'standard' => '全角空格缩进',
+      _ => '保留原稿缩进',
+    };
+    return '$indent · ${merge ? '合并软换行' : '逐行分段'} · ${toc ? '正文目录页' : '无目录页'}';
+  }
+
+  /// Whether current layout fields still equal this preset's snapshot.
+  ///
+  /// Metric arguments left null (for example Android's default-metrics switch)
+  /// are skipped; the preset stylesheet is attached whenever [this] is selected.
+  bool matchesSnapshot({
+    required String readerLayout,
+    required bool mergeLines,
+    required bool tocPage,
+    int? fontSizePercent,
+    int? lineHeightPercent,
+    int? pageMarginTenths,
+    int? firstLineIndentTenths,
+  }) {
+    if (this.readerLayout != readerLayout ||
+        this.mergeLines != mergeLines ||
+        this.tocPage != tocPage) {
+      return false;
+    }
+    if (fontSizePercent != null && fontSizePercent != this.fontSizePercent) {
+      return false;
+    }
+    if (lineHeightPercent != null &&
+        lineHeightPercent != this.lineHeightPercent) {
+      return false;
+    }
+    if (pageMarginTenths != null && pageMarginTenths != this.pageMarginTenths) {
+      return false;
+    }
+    if (firstLineIndentTenths != null &&
+        firstLineIndentTenths != this.firstLineIndentTenths) {
+      return false;
+    }
+    return true;
+  }
 
   /// Resolves a persisted identifier, falling back to [generic].
   static ReaderProfile fromId(Object? value) {

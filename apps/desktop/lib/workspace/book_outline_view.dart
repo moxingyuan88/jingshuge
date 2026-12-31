@@ -651,7 +651,7 @@ class _ChapterRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final start = chapter.startLine;
     final end = chapter.endLineInclusive;
-    final lines = start == end ? '第 $start 行' : '第 $start–$end 行';
+    final lines = start == end ? '第 $start 行' : '第 $start-$end 行';
     final title = chapter.title;
     final showNumber =
         chapter.number != null && !_numberInTitle.hasMatch(title);

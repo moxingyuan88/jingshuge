@@ -150,7 +150,7 @@ void main() {
 
     await tester.ensureVisible(pick);
     await tester.pumpAndSettle();
-    checkLayout('默认');
+    checkLayout('默认封面');
     await tester.tap(pick);
     await tester.pumpAndSettle();
     checkLayout('移除');
@@ -203,6 +203,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('移除'));
     await tester.pumpAndSettle();
-    checkLayout('默认');
+    checkLayout('默认封面');
   });
 }

@@ -4,9 +4,9 @@ Android 应用与 Windows 桌面端共享仓库的 Rust 引擎，版本号独立
 
 ## 版本策略与合并发布
 
-- Android 版本号采用语义化版本 `主版本.次版本.修订号`，与桌面版本互不关联。首个公开版本为 **1.0.0**，当前为 **1.7.4**。
-- `apps/android/pubspec.yaml` 的 `version` 写成 `1.7.4+17` 的形式：
-  - `+` 前是 `versionName`（如 `1.7.4`），是用户、应用信息页和发布标题里显示的版本号；
+- Android 版本号采用语义化版本 `主版本.次版本.修订号`，与桌面版本互不关联。首个公开版本为 **1.0.0**，当前为 **1.7.5**。
+- `apps/android/pubspec.yaml` 的 `version` 写成 `1.7.5+18` 的形式：
+  - `+` 前是 `versionName`（如 `1.7.5`），是用户、应用信息页和发布标题里显示的版本号；
   - `+` 后是 Android 的 `versionCode`（如 `12`），只用于系统判断覆盖安装与升级，每次对外发布必须递增，不出现在应用名、标题或附件名中。
 - 递增规则：问题修复、文档与小调整递增修订号（`1.0.1`）；向后兼容的新功能或分发调整递增次版本（`1.1.0`、`1.2.0`）；不兼容的大改版递增主版本（`2.0.0`）。每次发布 `versionCode` 至少加 1。
 - **合并发布规则**：每个 GitHub Release 以桌面版本为标签（`v<桌面版本>`，如 `v2.1.0`），标题为 `净书阁 <桌面版本>（Windows 桌面版 + Android <安卓版本>）`，同一页同时提供 Windows 安装程序、免安装包、安装清单与 Android APK，校验和与发布说明各只有一份。不再单独创建 Android-only Release，也不再创建 `android-v*` 标签。即使某次只有 Android 改动，也随一个新的桌面版本标签一起发布（桌面端如无改动，在发布说明中注明）。
@@ -14,7 +14,8 @@ Android 应用与 Windows 桌面端共享仓库的 Rust 引擎，版本号独立
 
 | Android 版本 | versionCode | 所在合并 Release | 日期 | 说明 |
 | --- | --- | --- | --- | --- |
-| 1.7.4 | 17 | [v2.7.0](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.7.0) | 2026-12-30 | 结构化清理分类与乱码异常识别清理，广告、网址与站点、重复水印、分隔线、乱码异常默认清理；导出前检查清单与两阶段确认面板；文件页目录与结构原位展开；目标阅读器文字预览与导出段落一致。详见[合并发布说明](../../../RELEASE_NOTES_2.7.0.md) |
+| 1.7.5 | 18 | [v2.7.1](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.7.1) | 2026-12-31 | 目标阅读器预设扩充至 8 个并接入双端快速/详细模式共享选择器（支持微调提示与再点恢复）；微信读书改用不预写书内缩进，QQ阅读改用全角空格两字符缩进，新增掌阅、咪咕阅读与 Kobo 预设；排版与封面标签、界面文案细节优化。详见[合并发布说明](../../../RELEASE_NOTES_2.7.1.md) |
+| 1.7.4 | 17 | [v2.7.0](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.7.0) | 2026-12-30 | 结构化清理分类与乱码异常识别清理，广告、网址与站点、重复水印、分隔线、乱码异常默认清理；导出前检查清单与两阶段确认面板；文件页目录与结构原位展开；目标阅读器文字预览与导出段落一致。详见[已归档的合并发布说明](../../../release-notes/RELEASE_NOTES_2.7.0.md) |
 | 1.7.3 | 16 | [v2.6.0](https://github.com/moxingyuan88/jingshuge/releases/tag/v2.6.0) | 2026-12-29 | 清理复核主页直接处理与状态折叠、全书/本类跨页批量与撤销、问题导航、按段落修改正文；修复无名多卷目录分组；命令行超大章与 NUL 统计修正。详见[合并发布说明](../../../release-notes/RELEASE_NOTES_2.6.0.md) |
 | 1.0.0 | 2 | `v2.0.9` | 2026-12-21 | 首个公开版，基于 `0.1.0+1` 预览版基线构建；桌面同款图标、自适应与单色主题图标、浅深色启动图、分发与隐私说明（提交 `c909aea`） |
 | 1.1.0 | 3 | `v2.0.9` | 2026-12-21 | 设置页新增“版本与更新”检查更新与“关于与致谢”；正式版声明网络权限仅用于读取 `android-version.json`（提交 `3032022`） |
@@ -73,9 +74,9 @@ flutter build apk --release --target-platform android-arm64
 产物位于 `build\app\outputs\flutter-apk\app-release.apk`，包名 `com.jingshuge.app`，只含 `arm64-v8a` 原生库。发布前把它重命名为 `jingshuge-android-<安卓版本>.apk`，与其他附件一起生成一份合并的校验值（见 [Windows 安装包与打包说明](../../../docs/WINDOWS_INSTALLERS.md)）：
 
 ```powershell
-python -B tool\verify_apk.py jingshuge-android-1.7.4.apk --expect-version 1.7.4 --expect-code 17 --expect-cert (Get-Content apps\android\release-signing.json -Raw | ConvertFrom-Json).certificate_sha256
-Get-FileHash -Algorithm SHA256 -LiteralPath 'jingshuge-android-1.7.4.apk'
-# SHA256SUMS.txt 用 LF 行尾，每行格式：<小写十六进制哈希>  jingshuge-android-1.7.4.apk
+python -B tool\verify_apk.py jingshuge-android-1.7.5.apk --expect-version 1.7.5 --expect-code 18 --expect-cert (Get-Content apps\android\release-signing.json -Raw | ConvertFrom-Json).certificate_sha256
+Get-FileHash -Algorithm SHA256 -LiteralPath 'jingshuge-android-1.7.5.apk'
+# SHA256SUMS.txt 用 LF 行尾，每行格式：<小写十六进制哈希>  jingshuge-android-1.7.5.apk
 ```
 
 `verify_apk.py` 只用 Python 标准库，核对包名、versionName/versionCode、minSdk、权限集合、`allowBackup`/`fullBackupContent`/`dataExtractionRules`、仅 `arm64-v8a` 的原生库、`<queries>` 中用于打开导出文件的 `VIEW` MIME 声明、内置 `assets/licenses/` 许可（须为 LF 且与仓库根目录对应文件字节一致）与 `NOTICES.Z`、APK Signature Scheme v2/v3 证书指纹。CI 的 `android_release` 任务在临时 GitHub Runner 上构建，使用的是当次任务临时生成的 debug 密钥（证书指纹每次不同），所以 CI 这一步只校验签名存在与 APK 元数据而传 `--allow-any-cert`；`--allow-any-cert` 仅限这一场景，发布验收禁止使用。发布固定证书指纹的权威校验在 `verify_release.py`（读取 `apps/android/release-signing.json`，且版本号/指纹缺失时直接失败），发布后必须执行 `verify_release.py` 并在 GitHub Actions 手动运行 `Verify published release` 工作流复核线上附件。
@@ -83,10 +84,10 @@ Get-FileHash -Algorithm SHA256 -LiteralPath 'jingshuge-android-1.7.4.apk'
 核对 APK 的版本、权限与原生库（Android SDK 的 `build-tools` 与 `adb`）：
 
 ```powershell
-adb install -r jingshuge-android-1.7.4.apk
+adb install -r jingshuge-android-1.7.5.apk
 adb shell dumpsys package com.jingshuge.app | Select-String 'versionName|versionCode'
-aapt2 dump permissions jingshuge-android-1.7.4.apk
-aapt2 dump badging jingshuge-android-1.7.4.apk | Select-String 'native-code'
+aapt2 dump permissions jingshuge-android-1.7.5.apk
+aapt2 dump badging jingshuge-android-1.7.5.apk | Select-String 'native-code'
 ```
 
 `native-code` 应只列出 `arm64-v8a`。`release` 包只应声明 `android.permission.INTERNET`（仅用于检查更新）与 AndroidX 自动生成的 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`，不应出现其他权限。`debug` 与 `profile` 清单里的 `INTERNET` 供 Flutter 调试连接使用，与正式版用途无关。
@@ -95,20 +96,20 @@ aapt2 dump badging jingshuge-android-1.7.4.apk | Select-String 'native-code'
 
 1. 更新 `apps/android/pubspec.yaml` 的版本号与 `versionCode`、`apps/android/lib/core/update/update_check.dart` 的 `kAndroidAppVersion`、仓库根目录 `android-version.json`（`version` 为安卓版本，`url` 与 `version.json` 相同，指向新的合并 Release）、`CHANGELOG.md`、`README.md` 与合并后的 `RELEASE_NOTES_<桌面版本>.md`；运行 `flutter analyze --no-pub`、`flutter test --no-pub` 和 `python -B tool\check_consistency.py`、`python -B tool\check_doc_facts.py`、`python -B tool\check_repository_hygiene.py`。`check_consistency.py` 会校验 `pubspec.yaml`、`kAndroidAppVersion`、`android-version.json` 与 `CHANGELOG.md` 中的安卓版本一致，并要求 `android-version.json` 与 `version.json` 的发布地址相同。
 2. 提交改动并推送 `main`，从该提交构建 Android release APK 并整理附件（Windows 安装程序、免安装包、安装清单、Android APK、合并的 `SHA256SUMS.txt` 与 `RELEASE_NOTES_<桌面版本>.md`）；用 `python -B tool\verify_apk.py <apk> --expect-version <安卓版本> --expect-code <versionCode> --expect-cert <固定指纹>` 核对 APK。
-3. 打附注标签并推送：`git tag -a v2.7.0 -m "净书阁 2.7.0"`，`git push origin main v2.7.0`（新版本替换为对应的桌面版本号）。标签必须指向与发布附件对应的提交；`verify_release.py` 会读取标签树中的 `version.json` 与 `android-version.json`，并确认该提交位于 `main` 历史中。
+3. 打附注标签并推送：`git tag -a v2.7.1 -m "净书阁 2.7.1"`，`git push origin main v2.7.1`（新版本替换为对应的桌面版本号）。标签必须指向与发布附件对应的提交；`verify_release.py` 会读取标签树中的 `version.json` 与 `android-version.json`，并确认该提交位于 `main` 历史中。
 4. 创建合并 Release 并上传六个附件（`--latest` 保持最新发布为当前合并版本）：
 
 ```powershell
-gh release create v2.7.0 --repo moxingyuan88/jingshuge `
-  --title "净书阁 2.7.0（Windows 桌面版 + Android 1.7.4）" `
-  --notes-file RELEASE_NOTES_2.7.0.md `
-  "jingshuge-2.7.0-windows-x64-setup-with-cli.exe#净书阁 2.7.0 图形与命令行版安装程序" `
-  "jingshuge-2.7.0-windows-x64-portable-with-cli.zip#净书阁 2.7.0 图形与命令行版免安装包" `
-  "jingshuge-2.7.0-windows-x64-setup-with-cli.json#净书阁 2.7.0 图形与命令行版安装清单" `
-  "jingshuge-android-1.7.4.apk#净书阁 Android 1.7.4 安装包" `
-  "SHA256SUMS.txt#净书阁 2.7.0 文件校验和" `
-  "RELEASE_NOTES_2.7.0.md#净书阁 2.7.0 发布说明"
-python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.7.0
+gh release create v2.7.1 --repo moxingyuan88/jingshuge `
+  --title "净书阁 2.7.1（Windows 桌面版 + Android 1.7.5）" `
+  --notes-file RELEASE_NOTES_2.7.1.md `
+  "jingshuge-2.7.1-windows-x64-setup-with-cli.exe#净书阁 2.7.1 图形与命令行版安装程序" `
+  "jingshuge-2.7.1-windows-x64-portable-with-cli.zip#净书阁 2.7.1 图形与命令行版免安装包" `
+  "jingshuge-2.7.1-windows-x64-setup-with-cli.json#净书阁 2.7.1 图形与命令行版安装清单" `
+  "jingshuge-android-1.7.5.apk#净书阁 Android 1.7.5 安装包" `
+  "SHA256SUMS.txt#净书阁 2.7.1 文件校验和" `
+  "RELEASE_NOTES_2.7.1.md#净书阁 2.7.1 发布说明"
+python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.7.1
 ```
 
 5. `verify_release.py` 返回 `"ok": true`（读取 `android-version.json`、`apps/android/pubspec.yaml` 与 `apps/android/release-signing.json`，核对 Android APK 附件、版本与 versionCode、ABI、权限、备份策略、内置许可、证书指纹、合并校验和、发布说明，以及标签源码树与 `main` 包含关系）；再用 `gh release view` 核对附件，重新下载 APK 校验 SHA-256，并在真机确认安装、启动与版本号。
@@ -117,5 +118,5 @@ python -B tool\verify_release.py --repo moxingyuan88/jingshuge --tag v2.7.0
 
 1. 打开 [Releases](https://github.com/moxingyuan88/jingshuge/releases) 最新发布页，按平台下载：Windows 选安装程序或免安装版，Android 选 `jingshuge-android-<安卓版本>.apk`。
 2. Android 系统提示时允许浏览器或文件管理器“安装未知应用”，然后打开 APK 安装；已装旧版时选择“更新”即可保留数据。1.2.0 起仅支持 `arm64-v8a` 真机。
-3. 需要校验时，把下载文件与 `SHA256SUMS.txt` 放在同一目录，在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 .\jingshuge-android-1.7.4.apk` 或 Linux/macOS 运行 `sha256sum -c SHA256SUMS.txt`，与清单一致后再安装。历史 v2.3.0、v2.3.1 的清单带 CRLF 行尾，`sha256sum -c` 会误报文件名不存在，这两个旧版本请用 `Get-FileHash` 比对或先去除回车符。
+3. 需要校验时，把下载文件与 `SHA256SUMS.txt` 放在同一目录，在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 .\jingshuge-android-1.7.5.apk` 或 Linux/macOS 运行 `sha256sum -c SHA256SUMS.txt`，与清单一致后再安装。历史 v2.3.0、v2.3.1 的清单带 CRLF 行尾，`sha256sum -c` 会误报文件名不存在，这两个旧版本请用 `Get-FileHash` 比对或先去除回车符。
 4. 卸载应用会同时删除应用私有目录中的书稿副本、会话与设置；已导出的 EPUB / AZW3 / KFX 保存在用户自己选择的位置，不受影响。

@@ -923,31 +923,42 @@ class _SimpleModeWorkspaceState extends State<SimpleModeWorkspace> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const DeskSectionTitle('导出设置', compact: true),
-          const Flexible(child: SizedBox(height: 18)),
+          const Flexible(child: SizedBox(height: 10)),
           const DeskFieldLabel('目标阅读器'),
-          _choiceRow([
-            for (final profile in ReaderProfile.values)
-              _SimpleChoice(
-                label: profile.label,
-                selected: widget.preferences.readerProfile == profile,
-                onTap: () {
-                  if (_busy) return;
-                  widget.onPreferencesChanged?.call(
-                    widget.preferences.copyWith(readerProfile: profile),
-                  );
-                },
-              ),
-          ]),
-          const SizedBox(height: 7),
-          Text(
-            widget.preferences.readerProfile.hint,
-            style: TextStyle(
+          const SizedBox(height: 6),
+          ReaderProfilePicker(
+            value: widget.preferences.readerProfile,
+            keyPrefix: 'simple-reader',
+            compact: true,
+            showHeader: false,
+            showSummary: false,
+            fixedColumns: 4,
+            minHeight: 30,
+            fontSize: 13,
+            horizontalPadding: 6,
+            spacing: 6,
+            runSpacing: 6,
+            unselectedColor: palette.cardRaised,
+            hintStyle: TextStyle(
               fontSize: DeskType.caption,
-              height: 1.5,
+              height: 1.4,
               color: palette.inkFaint,
             ),
+            summaryStyle: TextStyle(
+              fontSize: DeskType.caption,
+              height: 1.4,
+              fontWeight: FontWeight.w600,
+              color: palette.inkSoft,
+            ),
+            onChanged: _busy
+                ? null
+                : (profile) {
+                    widget.onPreferencesChanged?.call(
+                      widget.preferences.copyWith(readerProfile: profile),
+                    );
+                  },
           ),
-          const Flexible(child: SizedBox(height: 20)),
+          const Flexible(child: SizedBox(height: 12)),
           const DeskFieldLabel('导出格式'),
           DeskSegmented<String>(
             value: _format,

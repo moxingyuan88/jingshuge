@@ -216,7 +216,7 @@ jingshuge-cli export --json --plan 计划.json --fingerprint <指纹> --volume-s
 | `layout.toc_page` | 生成可点击的正文目录页 |
 | `layout.custom_css` | 追加在推荐 CSS 之后的 CSS，合计不超过 64 KiB |
 | `layout.preserve_source_css` | 布尔，默认 `false`：仅 EPUB 输入导出电子书时生效，把清洗后的原书 CSS（剔除 `@import`、外部 `url()` 与 `!important`，上限 256 KiB）放在基础样式之后、`custom_css` 之前；DOCX 直接粗斜体/表格/插图等富内容始终保留，不受该开关影响 |
-| `layout.reader_profile` | `generic`（默认）或 `wechat`、`duokan`、`readest` |
+| `layout.reader_profile` | `generic`（默认）或 `wechat`、`zhangyue`、`qqreader`、`duokan`、`migu`、`readest`、`kobo` |
 | `layout.reader_layout` | `standard`（默认）、`indent-css`、`no-indent`、`preserve` |
 | `layout.merge_lines` | 合并软换行为段落 |
 | `layout.refresh_identifier` | 在标识中混入导出时间以刷新阅读器缓存 |
@@ -258,11 +258,11 @@ jingshuge-cli export --json --plan 计划.json --fingerprint <指纹> --volume-s
 }
 ```
 
-`layout.reader_profile` 非 `generic` 时，计划中的 `reader_layout`、`merge_lines`、`toc_page` 会被替换为该阅读器的推荐值（微信读书为 `indent-css` 书内缩进，多看与 Readest 为 `no-indent` 不缩进，三者均合并软换行并关闭目录页），推荐 CSS 追加在自定义 CSS 之前：`body{margin:0;padding:0}` 把左右边距交还给阅读器，微信读书另加 `p{margin:0}` 压缩段间距；`generic`（含默认空值）不改动计划中的显式排版字段。微信读书会丢弃行首全角空格，因此它的 `reader_layout` 为 `indent-css`：正文每个 `<p>` 的内联样式写 `text-indent:2em`，样式表再追加同值规则兜底。自定义 CSS 仍排在最后，可覆盖预设；合计超过 64 KiB 时引擎拒绝导出。`reader_profile` 也与桌面排版页、安卓排版卡片适用同一套推荐值。
+`layout.reader_profile` 非 `generic` 时，计划中的 `reader_layout`、`merge_lines`、`toc_page` 会被替换为该阅读器的推荐值：首行缩进按「阅读器接管则不预写、不接管则由预设给」分配——微信读书（由阅读器自身「首行缩进 / 首行顶格」开关控制，书内内联缩进会被其设置覆盖）、掌阅（`zhangyue`）、多看阅读、咪咕阅读（`migu`）与 Readest（默认自带首行缩进）均为 `no-indent` 不预写缩进；QQ阅读（`qqreader`，实测默认不自动加首行缩进）与 Kobo（`kobo`）为 `standard` 标准段落（正文段前写两个全角空格，不使用内联 `text-indent`，文本级缩进不被 CSS 覆盖或剥除）。所有非通用预设均合并软换行并关闭目录页，推荐 CSS 追加在自定义 CSS 之前：`body{margin:0;padding:0}` 把左右边距交还给阅读器（不再额外写 `p{margin:0}`，段距留给阅读器）；Kobo 使用 `body{font-size:inherit;line-height:inherit;margin:0;padding:0}`，用 `inherit` 中和桌面快照可能写入的显式字号与行高，避免固定行高或百分比字号削弱 Kobo 的字号/行距滑杆（CLI 本身不注入 100/180 等 metrics，最小计划只需写 `reader_profile`）。`generic`（含默认空值）不改动计划中的显式排版字段。自定义 CSS 仍排在最后，可覆盖预设；合计超过 64 KiB 时引擎拒绝导出。`reader_profile` 也与桌面排版页、安卓排版卡片适用同一套推荐值。
 
 `capabilities --json` 的 `plan_json_schema` 与运行时校验的范围：Schema 覆盖结构、类型、枚举、数值范围与基本格式（`volume_starts[].name` 允许空串或纯空白，此时沿用自动命名「第N卷」；写入非空 `font_file` 时要求同时有非空 `font_name`；`metadata.isbn` 校验 10/13 位位数形态；`metadata.date` 校验 `YYYY-MM-DD` 形态）；ISBN 校验和、真实日历日期（如闰年）、封面/字体文件是否存在、大小与内容匹配等语义校验由 CLI 在运行时完成，中文字段名或解析后的绝对路径会出现在错误信息中。
 
-`layout.reader_layout` 可选 `standard`（默认，两端对齐 + 全角空格缩进）、`indent-css`（两端对齐 + 内联 `text-indent:2em`，微信读书等丢弃行首空白的阅读器用）、`no-indent`（两端对齐无缩进）或 `preserve`（保留原始换行的旧输出）；`merge_lines` 合并软换行：空行、上一行以句末标点收尾或下一行带行首缩进时另起段落；插图行、含行内图的行、表格行与富样式行不会被合并。`chapters` 模式以清单为准，删掉分隔线后重新定位章首并复查每个标题。
+`layout.reader_layout` 可选 `standard`（默认，两端对齐 + 全角空格缩进）、`indent-css`（两端对齐 + 内联 `text-indent:2em`，供手动选择或需要内联缩进的其他阅读器使用）、`no-indent`（两端对齐无缩进）或 `preserve`（保留原始换行的旧输出）；`merge_lines` 合并软换行：空行、上一行以句末标点收尾或下一行带行首缩进时另起段落；插图行、含行内图的行、表格行与富样式行不会被合并。`chapters` 模式以清单为准，删掉分隔线后重新定位章首并复查每个标题。
 
 ## 另存与批量
 

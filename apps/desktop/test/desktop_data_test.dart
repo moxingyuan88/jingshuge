@@ -32,9 +32,10 @@ void main() {
     expect(ReaderProfile.generic.composeCss(''), isEmpty);
     expect(ReaderProfile.generic.composeCss('p{margin:1em}'), 'p{margin:1em}');
 
-    expect(ReaderProfile.wechat.readerLayout, 'indent-css');
+    expect(ReaderProfile.wechat.readerLayout, 'no-indent');
     expect(ReaderProfile.wechat.mergeLines, isTrue);
     expect(ReaderProfile.wechat.tocPage, isFalse);
+    expect(ReaderProfile.qqreader.readerLayout, 'standard');
     expect(ReaderProfile.duokan.readerLayout, 'no-indent');
     expect(ReaderProfile.readest.readerLayout, 'no-indent');
     for (final profile in ReaderProfile.values) {

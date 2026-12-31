@@ -25,9 +25,9 @@ class BookLayoutInput {
 
   static const Map<String, String> readerLayoutLabels = {
     standard: '标准段落',
-    preserve: '保留原样',
-    noIndent: '不缩进',
     indentCss: '书内缩进',
+    noIndent: '不缩进',
+    preserve: '保留原样',
   };
 
   static const int minFontSizePercent = 50;
@@ -82,4 +82,48 @@ class BookLayoutInput {
       lineHeightPercent == 0 &&
       pageMarginTenths == 0 &&
       firstLineIndentTenths == 0;
+
+  BookLayoutInput copyWith({
+    int? fontSizePercent,
+    int? lineHeightPercent,
+    int? pageMarginTenths,
+    int? firstLineIndentTenths,
+    String? readerLayout,
+    ReaderProfile? readerProfile,
+    bool? tocPage,
+    bool? mergeLines,
+    bool? refreshIdentifier,
+    bool? preserveSourceCss,
+  }) {
+    return BookLayoutInput(
+      fontSizePercent: fontSizePercent ?? this.fontSizePercent,
+      lineHeightPercent: lineHeightPercent ?? this.lineHeightPercent,
+      pageMarginTenths: pageMarginTenths ?? this.pageMarginTenths,
+      firstLineIndentTenths:
+          firstLineIndentTenths ?? this.firstLineIndentTenths,
+      readerLayout: readerLayout ?? this.readerLayout,
+      readerProfile: readerProfile ?? this.readerProfile,
+      tocPage: tocPage ?? this.tocPage,
+      mergeLines: mergeLines ?? this.mergeLines,
+      refreshIdentifier: refreshIdentifier ?? this.refreshIdentifier,
+      preserveSourceCss: preserveSourceCss ?? this.preserveSourceCss,
+    );
+  }
+
+  /// Applies a full reader preset snapshot while keeping non-snapshot switches
+  /// (`refreshIdentifier`, `preserveSourceCss`) and Android default metrics.
+  BookLayoutInput withReaderProfile(ReaderProfile profile) {
+    return BookLayoutInput(
+      fontSizePercent: 0,
+      lineHeightPercent: 0,
+      pageMarginTenths: 0,
+      firstLineIndentTenths: 0,
+      readerLayout: profile.readerLayout,
+      readerProfile: profile,
+      tocPage: profile.tocPage,
+      mergeLines: profile.mergeLines,
+      refreshIdentifier: refreshIdentifier,
+      preserveSourceCss: preserveSourceCss,
+    );
+  }
 }

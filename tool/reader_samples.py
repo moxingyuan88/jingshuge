@@ -100,7 +100,19 @@ def build(cli: Path, dest: Path, kindle: bool, epubcheck: Path | None = None) ->
     with (dest / "验收记录.csv").open("x", encoding="utf-8-sig", newline="") as file:
         writer = csv.writer(file)
         writer.writerow("阅读器,样书,设备,系统,应用版本,导入方式,封面,元数据,卷章,跳转,对齐,缩进,字体,注释,缓存,深色模式,截图,结果".split(","))
-        for reader in ("微信读书", "多看阅读", "Readest", "Kindle", "Apple Books", "静读天下", "Calibre"):
+        for reader in (
+            "微信读书",
+            "掌阅",
+            "QQ阅读",
+            "多看阅读",
+            "咪咕阅读",
+            "Readest",
+            "Kobo",
+            "Kindle",
+            "Apple Books",
+            "静读天下",
+            "Calibre",
+        ):
             if reader == "Kindle" and not kindle:
                 continue
             for name in (["standard.azw3", "standard.kfx"] if reader == "Kindle" else ["standard.epub", "no-indent.epub", "preserve.epub"]):

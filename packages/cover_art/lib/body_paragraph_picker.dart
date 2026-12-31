@@ -126,7 +126,7 @@ class _BodyParagraphPickerState extends State<BodyParagraphPicker> {
               ),
               Expanded(
                 child: Text(
-                  '$_start–${_start + _rows.length - 1} / ${widget.lineCount}',
+                  '$_start-${_start + _rows.length - 1} / ${widget.lineCount}',
                   textAlign: TextAlign.center,
                 ),
               ),

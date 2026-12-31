@@ -837,6 +837,69 @@ fn plan_cover_presets_metadata_revisions_and_protection_for_docx() {
 }
 
 #[test]
+fn kobo_and_migu_presets_export_from_docx() {
+    let mut fixture = Fixture::new();
+    write_rich_docx(&mut fixture, "原书.docx");
+
+    fixture.file(
+        "kobo.json",
+        r#"{"schema_version":1,"layout":{"reader_profile":"kobo","font_size_percent":100,"line_height_percent":180,"first_line_indent_tenths":20,"preserve_source_css":true}}"#,
+    );
+    fixture.output("kobo.epub");
+    let kobo = json(
+        &fixture.run([
+            "export",
+            "--json",
+            "--plan",
+            "kobo.json",
+            "--out",
+            "kobo.epub",
+            "原书.docx",
+        ]),
+        0,
+    );
+    assert_eq!(kobo["results"][0]["result"]["epub_check"]["valid"], true);
+    let kobo_bytes = fs::read(fixture.directory.join("kobo.epub")).unwrap();
+    let page = body_xml(&kobo_bytes);
+    assert!(page.contains("　　"), "Kobo 预设应保留全角空格缩进");
+    assert!(!page.contains("text-indent:2em"), "{page}");
+    let mut zip = open_zip(&fixture.directory.join("kobo.epub"));
+    let css = entry_text(&mut zip, "EPUB/style.css");
+    assert!(
+        css.contains("body{font-size:inherit;line-height:inherit;margin:0;padding:0}"),
+        "{css}"
+    );
+
+    fixture.file(
+        "migu.json",
+        r#"{"schema_version":1,"layout":{"reader_profile":"migu","preserve_source_css":true}}"#,
+    );
+    fixture.output("migu.epub");
+    let migu = json(
+        &fixture.run([
+            "export",
+            "--json",
+            "--plan",
+            "migu.json",
+            "--out",
+            "migu.epub",
+            "原书.docx",
+        ]),
+        0,
+    );
+    assert_eq!(migu["results"][0]["result"]["epub_check"]["valid"], true);
+    let migu_bytes = fs::read(fixture.directory.join("migu.epub")).unwrap();
+    let migu_page = body_xml(&migu_bytes);
+    assert!(!migu_page.contains("text-indent:2em"), "{migu_page}");
+    assert!(!migu_page.contains("　　"), "{migu_page}");
+    let mut migu_zip = open_zip(&fixture.directory.join("migu.epub"));
+    let migu_css = entry_text(&mut migu_zip, "EPUB/style.css");
+    assert!(migu_css.contains("body{margin:0;padding:0}"), "{migu_css}");
+    assert!(!migu_css.contains("font-size:inherit"), "{migu_css}");
+    assert!(!migu_css.contains("text-indent"), "{migu_css}");
+}
+
+#[test]
 fn math_altchunk_and_missing_docx_fail_cleanly() {
     let mut fixture = Fixture::new();
     let frac_doc = wp(

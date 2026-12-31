@@ -695,6 +695,108 @@ fn plan_preserve_source_css_metadata_language_and_cover_override_work_for_epub()
 }
 
 #[test]
+fn reader_profiles_export_new_presets_end_to_end() {
+    let mut fixture = Fixture::new();
+    fixture.file("预设样书.txt", "第1章 风起\n　　正文一。\n正文二。\n");
+
+    fixture.file(
+        "kobo.json",
+        r#"{"schema_version":1,"layout":{"reader_profile":"kobo","font_size_percent":100,"line_height_percent":180,"first_line_indent_tenths":20}}"#,
+    );
+    fixture.output("kobo.epub");
+    let kobo = json(
+        &fixture.run([
+            "export",
+            "--json",
+            "--plan",
+            "kobo.json",
+            "--out",
+            "kobo.epub",
+            "预设样书.txt",
+        ]),
+        0,
+    );
+    assert_eq!(kobo["results"][0]["result"]["epub_check"]["valid"], true);
+    let kobo_bytes = fs::read(fixture.directory.join("kobo.epub")).unwrap();
+    let kobo_page = body_xml(&kobo_bytes);
+    assert!(kobo_page.contains(">　　正文一。</p>"), "{kobo_page}");
+    assert!(kobo_page.contains(">　　正文二。</p>"), "{kobo_page}");
+    assert!(!kobo_page.contains("text-indent"), "{kobo_page}");
+    let mut kobo_zip = ZipArchive::new(Cursor::new(kobo_bytes)).unwrap();
+    let kobo_css = entry_text(&mut kobo_zip, "EPUB/style.css");
+    assert!(
+        kobo_css.contains("body{font-size:inherit;line-height:inherit;margin:0;padding:0}"),
+        "{kobo_css}"
+    );
+    assert!(!kobo_css.contains("text-indent"), "{kobo_css}");
+
+    for profile in ["wechat", "zhangyue", "duokan", "migu", "readest"] {
+        fixture.file(
+            "no-indent.json",
+            format!(r#"{{"schema_version":1,"layout":{{"reader_profile":"{profile}"}}}}"#),
+        );
+        fixture.output("无缩进.epub");
+        let exported = json(
+            &fixture.run([
+                "export",
+                "--json",
+                "--plan",
+                "no-indent.json",
+                "--out",
+                "无缩进.epub",
+                "预设样书.txt",
+            ]),
+            0,
+        );
+        assert_eq!(
+            exported["results"][0]["result"]["epub_check"]["valid"], true,
+            "{profile}"
+        );
+        let bytes = fs::read(fixture.directory.join("无缩进.epub")).unwrap();
+        let page = body_xml(&bytes);
+        assert!(page.contains(">正文一。</p>"), "{profile}: {page}");
+        assert!(!page.contains(">　　正文一。</p>"), "{profile}: {page}");
+        assert!(!page.contains("text-indent"), "{profile}: {page}");
+        let mut zip = ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let css = entry_text(&mut zip, "EPUB/style.css");
+        assert!(css.contains("body{margin:0;padding:0}"), "{profile}: {css}");
+        assert!(!css.contains("p{margin:0"), "{profile}: {css}");
+        assert!(!css.contains("font-size:inherit"), "{profile}: {css}");
+        assert!(!css.contains("text-indent"), "{profile}: {css}");
+        fs::remove_file(fixture.directory.join("无缩进.epub")).unwrap();
+    }
+
+    fixture.file(
+        "qqreader.json",
+        r#"{"schema_version":1,"layout":{"reader_profile":"qqreader"}}"#,
+    );
+    fixture.output("qqreader.epub");
+    let qq = json(
+        &fixture.run([
+            "export",
+            "--json",
+            "--plan",
+            "qqreader.json",
+            "--out",
+            "qqreader.epub",
+            "预设样书.txt",
+        ]),
+        0,
+    );
+    assert_eq!(qq["results"][0]["result"]["epub_check"]["valid"], true);
+    let qq_bytes = fs::read(fixture.directory.join("qqreader.epub")).unwrap();
+    let qq_page = body_xml(&qq_bytes);
+    assert!(qq_page.contains(">　　正文一。</p>"), "{qq_page}");
+    assert!(qq_page.contains(">　　正文二。</p>"), "{qq_page}");
+    assert!(!qq_page.contains("text-indent"), "{qq_page}");
+    let mut qq_zip = ZipArchive::new(Cursor::new(qq_bytes)).unwrap();
+    let qq_css = entry_text(&mut qq_zip, "EPUB/style.css");
+    assert!(qq_css.contains("body{margin:0;padding:0}"), "{qq_css}");
+    assert!(!qq_css.contains("text-indent"), "{qq_css}");
+    assert!(!qq_css.contains("font-size:inherit"), "{qq_css}");
+}
+
+#[test]
 #[allow(clippy::too_many_lines)]
 fn epub_revisions_accept_keep_insert_and_rename_heading_combine() {
     let mut fixture = Fixture::new();

@@ -134,9 +134,7 @@ extension _FlowLayout on ReviewFlowState {
                               style: bodyStyle,
                               preserveWhitespace: _readerLayout == 'preserve',
                               paragraphGapEm:
-                                  _readerProfile == ReaderProfile.wechat
-                                  ? 0
-                                  : .2,
+                                  _readerProfile.previewParagraphGapEm,
                             ),
                         ],
                       ),
@@ -193,6 +191,22 @@ extension _FlowLayout on ReviewFlowState {
       fontWeight: FontWeight.w600,
     );
 
+    final presetCustomized = !_readerProfile.matchesSnapshot(
+      readerLayout: _readerLayout,
+      mergeLines: _mergeLines,
+      tocPage: _tocPage,
+      fontSizePercent: _fontSize,
+      lineHeightPercent: _lineHeight,
+      pageMarginTenths: _margin,
+      firstLineIndentTenths: _indent,
+    );
+    final spacingFromPreset =
+        _readerProfile != ReaderProfile.generic &&
+        _fontSize == _readerProfile.fontSizePercent &&
+        _lineHeight == _readerProfile.lineHeightPercent &&
+        _margin == _readerProfile.pageMarginTenths &&
+        _indent == _readerProfile.firstLineIndentTenths;
+
     Widget heading(String text, {String? value}) => Row(
       children: [
         Text(text, style: labelStyle),
@@ -206,7 +220,7 @@ extension _FlowLayout on ReviewFlowState {
               textAlign: TextAlign.right,
               style: TextStyle(
                 fontSize: DeskType.caption,
-                color: palette.cinnabar,
+                color: palette.inkSoft,
               ),
             ),
           ),
@@ -232,56 +246,66 @@ extension _FlowLayout on ReviewFlowState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        heading('目标阅读器'),
-        const SizedBox(height: 6),
-        ChoiceButtonGroup<ReaderProfile>(
+        ReaderProfilePicker(
           value: _readerProfile,
           keyPrefix: 'layout-reader',
           compact: true,
-          minHeight: 36,
-          options: [
-            for (final profile in ReaderProfile.values)
-              ChoiceOption(value: profile, label: profile.label),
-          ],
-          onChanged: _selectReaderProfile,
-        ),
-        const SizedBox(height: 5),
-        Text(
-          _readerProfile.hint,
-          style: TextStyle(
+          customized: presetCustomized,
+          minHeight: 30,
+          fontSize: 12.5,
+          horizontalPadding: 6,
+          spacing: 6,
+          runSpacing: 4,
+          showSummary: false,
+          labelStyle: labelStyle,
+          hintStyle: TextStyle(
             fontSize: DeskType.caption,
-            height: 1.45,
+            height: 1.4,
             color: palette.inkFaint,
           ),
+          statusColor: palette.cinnabar,
+          onChanged: _selectReaderProfile,
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         inlineHeading(
-          '排版预设',
-          DeskSegmented<String>(
-            value: _layoutPreset,
-            options: const [
-              ('标准', '标准'),
-              ('舒朗', '舒朗'),
-              ('紧凑', '紧凑'),
-              ('自定义', '自定义'),
-            ],
-            compact: true,
-            expand: true,
-            onChanged: (value) {
-              final preset = _layoutPresets[value];
-              setState(() {
-                _layoutPreset = value;
-                if (preset != null) {
-                  _fontSize = preset.fontSize;
-                  _lineHeight = preset.lineHeight;
-                  _margin = preset.margin;
-                  _indent = preset.indent;
-                }
-              });
-            },
+          '字号间距',
+          Tooltip(
+            message: '只调整字号、行高、边距与缩进数值，不改变目标阅读器的兼容样式。',
+            child: DeskSegmented<String>(
+              value: spacingFromPreset ? '预设' : _layoutPreset,
+              options: [
+                if (_readerProfile != ReaderProfile.generic) ('预设', '预设'),
+                ('标准', '标准'),
+                ('舒朗', '舒朗'),
+                ('紧凑', '紧凑'),
+                ('自定义', '自定义'),
+              ],
+              compact: true,
+              expand: true,
+              onChanged: (value) {
+                setState(() {
+                  if (value == '预设') {
+                    _fontSize = _readerProfile.fontSizePercent;
+                    _lineHeight = _readerProfile.lineHeightPercent;
+                    _margin = _readerProfile.pageMarginTenths;
+                    _indent = _readerProfile.firstLineIndentTenths;
+                    _layoutPreset = _matchingLayoutPreset();
+                    return;
+                  }
+                  _layoutPreset = value;
+                  final preset = _layoutPresets[value];
+                  if (preset != null) {
+                    _fontSize = preset.fontSize;
+                    _lineHeight = preset.lineHeight;
+                    _margin = preset.margin;
+                    _indent = preset.indent;
+                  }
+                });
+              },
+            ),
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 3),
         inlineHeading(
           '段落样式',
           DeskSegmented<String>(
@@ -297,9 +321,9 @@ extension _FlowLayout on ReviewFlowState {
             onChanged: (value) => setState(() => _readerLayout = value),
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         heading('字体', value: _fontLabel),
-        const SizedBox(height: 6),
+        const SizedBox(height: 3),
         LayoutBuilder(
           builder: (context, constraints) {
             const gap = 5.0;
@@ -322,7 +346,7 @@ extension _FlowLayout on ReviewFlowState {
             );
           },
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         paired(
           DeskLabeledSlider(
             label: '字号',
@@ -411,7 +435,11 @@ extension _FlowLayout on ReviewFlowState {
                 ? '书内缩进固定 2em。'
                 : _readerLayout == 'no-indent'
                 ? '缩进由阅读器控制。'
-                : '点预设可恢复推荐值。',
+                : presetCustomized
+                ? '已微调，点预设恢复。'
+                : _readerLayout == 'standard'
+                ? '标准段落，全角空格缩进。'
+                : '当前数值即导出数值。',
             style: TextStyle(
               fontSize: DeskType.caption,
               height: 1.4,
@@ -419,12 +447,12 @@ extension _FlowLayout on ReviewFlowState {
             ),
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 3),
         InkWell(
           onTap: () => setState(() => _customCssOpen = !_customCssOpen),
           borderRadius: BorderRadius.circular(5),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
             decoration: BoxDecoration(
               color: palette.cardSoft,
               border: Border.all(color: palette.line),
@@ -482,7 +510,7 @@ extension _FlowLayout on ReviewFlowState {
             ),
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 3),
         Text(
           '字体只在选中时嵌入 EPUB，TXT 不受排版影响。',
           style: TextStyle(

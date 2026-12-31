@@ -1,6 +1,6 @@
 {
-  "version": "1.7.4",
-  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.7.0",
-  "notes": "Android 1.7.4（versionCode 17）：杂质清理加入结构化类别与乱码异常识别，广告、网址与站点、重复水印、分隔线、乱码异常默认清理；导出页新增检查清单与先选策略再确认的汇总面板；文件页目录与结构原位展开；目标阅读器文字预览与导出段落一致。与 Windows 2.7.0 合并发布。",
-  "date": "2026-12-30"
+  "version": "1.7.5",
+  "url": "https://github.com/moxingyuan88/jingshuge/releases/tag/v2.7.1",
+  "notes": "Android 1.7.5（versionCode 18）：目标阅读器预设扩充至 8 个并统一使用共享选择器（支持微调提示与再点恢复）；微信读书改为不预写书内缩进、QQ阅读改用全角空格两字符缩进，新增掌阅、咪咕阅读与 Kobo 预设；排版阅读器按钮、预设说明与「默认封面」标签等界面细节优化。与 Windows 2.7.1 合并发布。",
+  "date": "2026-12-31"
 }

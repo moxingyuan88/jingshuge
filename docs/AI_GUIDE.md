@@ -47,7 +47,7 @@
 | 批量改多卷卷名/定卷首 | `volume-starts.json` 写 `[{"chapter_index":0,"name":"卷一"},{"chapter_index":50,"name":"卷二"}]`（也支持 `"index"` 键或 `[0,"卷名"]`），执行 `export --json --no-cleanup --volume-start-file volume-starts.json --out 成品.epub 书稿.txt`（限单输入） |
 | TXT 含 XML 非法控制符导出失败 | 加 `--sanitize-xml-controls`（默认删除非法字符）或 `--sanitize-xml-controls=replace`（替换 U+FFFD）重试；想先看规模用 `--sanitize-xml-controls=report`（不改字，含非法符时 EPUB 仍拒绝但错误信息附统计与样例行号）。不改原稿、行号不变 |
 | 封面是 JPEG / WebP | `plan.json` 的 `"cover"` 直接写 `.jpg`/`.webp` 路径（相对 plan.json 所在目录，≤16 MiB），CLI 自动转 PNG；PNG 原字节嵌入。报错 message 含绝对路径和原因 |
-| 微信读书 / 多看 / Readest | `plan.json` 里写 `"layout": {"reader_profile": "wechat"}`（或 `duokan`、`readest`） |
+| 微信读书 / 掌阅 / QQ阅读 / 多看 / 咪咕 / Readest / Kobo | `plan.json` 里写 `"layout": {"reader_profile": "wechat"}`（或 `zhangyue`、`qqreader`、`duokan`、`migu`、`readest`、`kobo`；只写 `reader_profile` 即可，CLI 不注入字号/行高/边距快照） |
 | 批量导出 | `export --json --out-dir out --format epub a.txt b.txt`（文件名默认加 `-整理`；批内不同输入同名撞名时自动保留相对子目录或加短哈希；已存在文件仍拒绝覆盖不绕过） |
 | 批量断点续跑 | 加 `--state-file 状态.json`，重启时原样加 `--resume`；参数、目录或输入变了会拒绝并说明原因 |
 | 自定义清理 | `--protect 关键词`、`--ad-word 词组`、`--allow-line 整行`、`--cleanup-rule "查找 => 替换"`、`--rules-file 规则.json` |

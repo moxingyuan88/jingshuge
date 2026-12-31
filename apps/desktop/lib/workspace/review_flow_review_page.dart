@@ -66,7 +66,7 @@ extension _FlowReviewPage on ReviewFlowState {
         _reviewFocusLine <= windowEnd;
     final rangeLabel = windowStart == null || windowEnd == null
         ? '原文'
-        : '原文 $windowStart–$windowEnd · 本屏 $inWindowHits 处'
+        : '原文 $windowStart-$windowEnd · 本屏 $inWindowHits 处'
               '${focusInWindow ? ' · 定位 $_reviewFocusLine' : ''}';
     final chapters = windowStart == null || windowEnd == null
         ? const <_PreviewChapter>[]
@@ -204,7 +204,7 @@ extension _FlowReviewPage on ReviewFlowState {
                 groupButton('上一组', -1, groupNumber > 1),
                 Tooltip(
                   message:
-                      '待核对行每组最多 $ReviewFlowState._groupSize 条，本组为第 ${page.offset + 1}–${page.offset + page.rows.length} 条',
+                      '待核对行每组最多 $ReviewFlowState._groupSize 条，本组为第 ${page.offset + 1}-${page.offset + page.rows.length} 条',
                   child: Text(
                     '第 $groupNumber / $groupCount 组',
                     style: TextStyle(
@@ -216,12 +216,15 @@ extension _FlowReviewPage on ReviewFlowState {
                 groupButton('下一组', 1, groupNumber < groupCount),
               ],
             ),
-          Text(
-            '${position + 1} / ${page.total}',
-            style: TextStyle(
-              fontSize: DeskType.caption,
-              fontFamily: 'Consolas',
-              color: palette.inkSoft,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Text(
+              '${position + 1} / ${page.total}',
+              style: TextStyle(
+                fontSize: DeskType.caption,
+                fontFamily: 'Consolas',
+                color: palette.inkSoft,
+              ),
             ),
           ),
           Row(
@@ -259,7 +262,7 @@ extension _FlowReviewPage on ReviewFlowState {
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 2),
               TextButton(
                 key: const ValueKey('review-go-button'),
                 onPressed: _jumpReviewLine,
@@ -272,13 +275,6 @@ extension _FlowReviewPage on ReviewFlowState {
                 child: const Text(
                   '跳转',
                   style: TextStyle(fontSize: DeskType.caption),
-                ),
-              ),
-              Text(
-                '行',
-                style: TextStyle(
-                  fontSize: DeskType.caption,
-                  color: palette.inkFaint,
                 ),
               ),
             ],
@@ -409,7 +405,7 @@ extension _FlowReviewPage on ReviewFlowState {
             padding: EdgeInsets.fromLTRB(4, 2, 4, compact ? 0 : 6),
             child: Text(
               grouped
-                  ? '本组 ${page.offset + 1}–${page.offset + rows.length} · 本组未处理 $unconfirmedCount / 共 ${page.total} 条'
+                  ? '本组 ${page.offset + 1}-${page.offset + rows.length} · 本组未处理 $unconfirmedCount / 共 ${page.total} 条'
                   : '共 ${rows.length} 条 · 未处理 $unconfirmedCount',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

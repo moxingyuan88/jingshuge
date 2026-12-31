@@ -495,7 +495,7 @@ extension _FlowWindow on ReviewFlowState {
                 children: [
                   Expanded(
                     child: Text(
-                      '${start + 1}–$end/${items.length}',
+                      '${start + 1}-$end/${items.length}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

@@ -1,6 +1,7 @@
 import 'package:jingshuge_reader_profile/paragraph_preview.dart';
 import 'package:jingshuge_cover_art/reader_preview_body.dart';
 import 'package:jingshuge_cover_art/choice_controls.dart';
+import 'package:jingshuge_cover_art/reader_profile_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:jingshuge_reader_profile/reader_profile.dart';
 
@@ -89,20 +90,28 @@ class _LayoutCardState extends State<LayoutCard> {
   static double _metricOr(int value, int fallback) =>
       (value == 0 ? fallback : value).toDouble();
 
+  bool _inSyncWith(BookLayoutInput next) {
+    if (_readerProfile != next.readerProfile ||
+        _readerLayout != next.readerLayout ||
+        _tocPage != next.tocPage ||
+        _mergeLines != next.mergeLines ||
+        _preserveSourceCss != next.preserveSourceCss ||
+        _refreshIdentifier != next.refreshIdentifier ||
+        _defaultMetrics != next.usesDefaultMetrics) {
+      return false;
+    }
+    if (next.usesDefaultMetrics) return true;
+    return _fontSize.round() == next.fontSizePercent &&
+        _lineHeight.round() == next.lineHeightPercent &&
+        _margin.round() == next.pageMarginTenths &&
+        _indent.round() == next.firstLineIndentTenths;
+  }
+
   @override
   void didUpdateWidget(covariant LayoutCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     final next = widget.initial;
-    if (identical(oldWidget.initial, next)) return;
-    if (_readerProfile == next.readerProfile &&
-        _readerLayout == next.readerLayout &&
-        _tocPage == next.tocPage &&
-        _mergeLines == next.mergeLines &&
-        _preserveSourceCss == next.preserveSourceCss &&
-        _refreshIdentifier == next.refreshIdentifier &&
-        _defaultMetrics == next.usesDefaultMetrics) {
-      return;
-    }
+    if (identical(oldWidget.initial, next) || _inSyncWith(next)) return;
     setState(() {
       _defaultMetrics = next.usesDefaultMetrics;
       _fontSize = _metricOr(
@@ -148,6 +157,7 @@ class _LayoutCardState extends State<LayoutCard> {
   }
 
   void _selectReaderProfile(ReaderProfile value) {
+    final generic = value == ReaderProfile.generic;
     setState(() {
       _readerProfile = value;
       _mergeLines = value.mergeLines;
@@ -155,10 +165,16 @@ class _LayoutCardState extends State<LayoutCard> {
       _tocPage = value.tocPage;
       _defaultMetrics = value.useDefaultMetrics;
       _metricsExpandedOverride = null;
-      _fontSize = BookLayoutInput.defaultFontSizePercent.toDouble();
-      _lineHeight = BookLayoutInput.defaultLineHeightPercent.toDouble();
-      _margin = BookLayoutInput.defaultPageMarginTenths.toDouble();
-      _indent = BookLayoutInput.defaultIndentTenths.toDouble();
+      _fontSize = generic
+          ? BookLayoutInput.defaultFontSizePercent.toDouble()
+          : value.fontSizePercent.toDouble();
+      _lineHeight = generic
+          ? BookLayoutInput.defaultLineHeightPercent.toDouble()
+          : value.lineHeightPercent.toDouble();
+      _margin = generic
+          ? BookLayoutInput.defaultPageMarginTenths.toDouble()
+          : value.pageMarginTenths.toDouble();
+      _indent = value.firstLineIndentTenths.toDouble();
     });
     _emit();
   }
@@ -171,30 +187,27 @@ class _LayoutCardState extends State<LayoutCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '目标阅读器',
-          style: theme.textTheme.labelLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 8),
-        ChoiceButtonGroup<ReaderProfile>(
+        ReaderProfilePicker(
           value: _readerProfile,
           keyPrefix: 'layout-reader',
-          options: [
-            for (final profile in ReaderProfile.values)
-              ChoiceOption<ReaderProfile>(value: profile, label: profile.label),
-          ],
-          onChanged: _selectReaderProfile,
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 6, bottom: 4),
-          child: Text(
-            '点击即套用推荐排版，再点一次可恢复推荐。${_readerProfile.hint}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
+          minHeight: 44,
+          fontSize: 13,
+          horizontalPadding: 4,
+          spacing: 6,
+          runSpacing: 8,
+          customized: !_readerProfile.matchesSnapshot(
+            readerLayout: _readerLayout,
+            mergeLines: _mergeLines,
+            tocPage: _tocPage,
+            fontSizePercent: _defaultMetrics ? null : _fontSize.round(),
+            lineHeightPercent: _defaultMetrics ? null : _lineHeight.round(),
+            pageMarginTenths: _defaultMetrics ? null : _margin.round(),
+            firstLineIndentTenths: _defaultMetrics ? null : _indent.round(),
           ),
+          readerLayout: _readerLayout,
+          mergeLines: _mergeLines,
+          tocPage: _tocPage,
+          onChanged: _selectReaderProfile,
         ),
         if (widget.previewText != null) ...[
           const SizedBox(height: 8),
@@ -228,9 +241,7 @@ class _LayoutCardState extends State<LayoutCard> {
                         _defaultMetrics ? 0 : _indent.round(),
                       ),
                       preserveWhitespace: _readerLayout == 'preserve',
-                      paragraphGapEm: _readerProfile == ReaderProfile.wechat
-                          ? 0
-                          : .2,
+                      paragraphGapEm: _readerProfile.previewParagraphGapEm,
                       style: (theme.textTheme.bodyMedium ?? const TextStyle())
                           .copyWith(
                             fontSize:
@@ -241,9 +252,12 @@ class _LayoutCardState extends State<LayoutCard> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  '预览分段与缩进；阅读器字体、原书富样式以成品为准。',
-                  style: TextStyle(fontSize: 12),
+                Text(
+                  '预览分段与缩进；字体与原书样式以成品为准。',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
@@ -288,32 +302,35 @@ class _LayoutCardState extends State<LayoutCard> {
           onTap: () =>
               setState(() => _metricsExpandedOverride = !metricsExpanded),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '字号与间距微调',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '字号与间距微调',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    _defaultMetrics
-                        ? '当前使用默认数值'
-                        : '${_fontSize.round()}% 字号 · ${_lineHeight.round()}% 行高',
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      _defaultMetrics
+                          ? '当前使用默认数值'
+                          : '${_fontSize.round()}% 字号 · ${_lineHeight.round()}% 行高',
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                AnimatedExpandChevron(expanded: metricsExpanded),
-              ],
+                  const SizedBox(width: 4),
+                  AnimatedExpandChevron(expanded: metricsExpanded),
+                ],
+              ),
             ),
           ),
         ),
@@ -454,7 +471,14 @@ class _MetricSlider extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('$label：${value.round()}$suffix'),
+        Text(
+          '$label：${value.round()}$suffix',
+          style: TextStyle(
+            color: enabled
+                ? null
+                : Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
         Slider(
           value: value.clamp(min, max),
           min: min,

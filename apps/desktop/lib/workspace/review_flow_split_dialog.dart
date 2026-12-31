@@ -121,7 +121,7 @@ class _SplitDialogState extends State<_SplitDialog> {
 
   void _selectCut(bridge.SplitCut cut) {
     if (cut.line <= _start || cut.line > _end) {
-      setState(() => _error = '切分行必须位于该章正文内（第 ${_start + 1}–$_end 行）。');
+      setState(() => _error = '切分行必须位于该章正文内（第 ${_start + 1}-$_end 行）。');
       return;
     }
     setState(() {
@@ -135,7 +135,7 @@ class _SplitDialogState extends State<_SplitDialog> {
 
   void _selectLine(int line, {bool loadBody = true}) {
     if (line <= _start || line > _end) {
-      setState(() => _error = '切分行必须位于该章正文内（第 ${_start + 1}–$_end 行）。');
+      setState(() => _error = '切分行必须位于该章正文内（第 ${_start + 1}-$_end 行）。');
       return;
     }
     final planned = _plannedCut(line);
@@ -178,7 +178,7 @@ class _SplitDialogState extends State<_SplitDialog> {
     final entries = <_SplitEntry>[];
     for (final cut in cuts) {
       if (cut.line <= _start || cut.line > _end) {
-        setState(() => _error = '切分行必须位于该章正文内（第 ${_start + 1}–$_end 行）。');
+        setState(() => _error = '切分行必须位于该章正文内（第 ${_start + 1}-$_end 行）。');
         return;
       }
       if (cut.heading.trim().isEmpty || cut.replacement.isEmpty) {
@@ -202,7 +202,7 @@ class _SplitDialogState extends State<_SplitDialog> {
   Future<void> _apply() async {
     final line = int.tryParse(_line.text.trim());
     if (line == null || line <= _start || line > _end) {
-      setState(() => _error = '切分行必须位于该章正文内（第 ${_start + 1}–$_end 行）。');
+      setState(() => _error = '切分行必须位于该章正文内（第 ${_start + 1}-$_end 行）。');
       return;
     }
     final heading = _heading.text.trim();
@@ -519,7 +519,7 @@ class _SplitDialogState extends State<_SplitDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${widget.chapter.displayTitle} · 约 ${formatWordCount(widget.chapter.units)} · 第 $_start–$_end 行',
+              '${widget.chapter.displayTitle} · 约 ${formatWordCount(widget.chapter.units)} · 第 $_start-$_end 行',
               style: TextStyle(
                 fontSize: DeskType.body,
                 fontWeight: FontWeight.w600,

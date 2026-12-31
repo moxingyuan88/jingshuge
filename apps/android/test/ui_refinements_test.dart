@@ -299,7 +299,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(latest?.readerProfile, ReaderProfile.wechat);
     expect(latest?.mergeLines, isTrue);
-    expect(latest?.readerLayout, 'indent-css');
+    expect(latest?.readerLayout, 'no-indent');
 
     await tester.tap(find.byKey(const ValueKey('layout-paragraph-preserve')));
     await tester.pumpAndSettle();
@@ -365,7 +365,7 @@ void main() {
     }
 
     final wechat = await tapProfile(ReaderProfile.wechat);
-    expect(wechat.readerLayout, 'indent-css');
+    expect(wechat.readerLayout, 'no-indent');
     expect(wechat.mergeLines, isTrue);
     expect(wechat.tocPage, isFalse);
     expect(wechat.usesDefaultMetrics, isTrue);
@@ -378,7 +378,7 @@ void main() {
     expect(latest!.usesDefaultMetrics, isFalse);
     final wechatAgain = await tapProfile(ReaderProfile.wechat);
     expect(wechatAgain.usesDefaultMetrics, isTrue);
-    expect(wechatAgain.readerLayout, 'indent-css');
+    expect(wechatAgain.readerLayout, 'no-indent');
 
     for (final via in [ReaderProfile.wechat, ReaderProfile.duokan]) {
       await tapProfile(via);

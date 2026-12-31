@@ -344,7 +344,7 @@ extension _FlowCleanup on ReviewFlowState {
           ),
           const SizedBox(height: 2),
           Text(
-            '约 ${formatWordCount(chapter.units)} · 第 ${chapter.startLine}–${chapter.endLineInclusive} 行',
+            '约 ${formatWordCount(chapter.units)} · 第 ${chapter.startLine}-${chapter.endLineInclusive} 行',
             style: TextStyle(
               fontSize: DeskType.label,
               color: palette.inkSoft,

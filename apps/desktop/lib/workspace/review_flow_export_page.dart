@@ -215,8 +215,11 @@ extension _FlowExportPage on ReviewFlowState {
     final extracted = !lowerPath.endsWith('.txt');
     final keepsRich =
         lowerPath.endsWith('.epub') || lowerPath.endsWith('.docx');
+    final profilePrefix = _readerProfile == ReaderProfile.generic
+        ? ''
+        : '${_readerProfile.label} · ';
     final layoutLine = _formatted
-        ? '$_fontLabel · $_fontSize% · 行高 ${(_lineHeight / 100).toStringAsFixed(2)}'
+        ? '$profilePrefix$_fontLabel · $_fontSize% · 行高 ${(_lineHeight / 100).toStringAsFixed(2)}'
         : 'TXT 纯文本 · 不应用排版';
     final description = switch (_format) {
       'txt' =>

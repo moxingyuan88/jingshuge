@@ -253,7 +253,7 @@ extension ReviewFlowSession on ReviewFlowState {
           100,
           300,
         );
-        _margin = layoutInt('margin', widget.preferences.layoutMargin, 1, 40);
+        _margin = layoutInt('margin', widget.preferences.layoutMargin, 0, 40);
         _indent = layoutInt('indent', widget.preferences.layoutIndent, 0, 40);
         _tocPage = layout is Map && layout['tocPage'] is bool
             ? layout['tocPage'] as bool
@@ -266,13 +266,9 @@ extension ReviewFlowSession on ReviewFlowState {
         final savedReaderLayout = layout is Map ? layout['readerLayout'] : null;
         _readerLayout =
             savedReaderLayout is String &&
-                const [
-                  'standard',
-                  'no-indent',
-                  'preserve',
-                ].contains(savedReaderLayout)
+                readerLayoutModes.contains(savedReaderLayout)
             ? savedReaderLayout
-            : 'standard';
+            : _readerProfile.readerLayout;
         _mergeLines = layout is Map && layout['mergeLines'] is bool
             ? layout['mergeLines'] as bool
             : false;
